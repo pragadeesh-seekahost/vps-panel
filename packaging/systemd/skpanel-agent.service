@@ -1,0 +1,30 @@
+[Unit]
+Description=skpanel privileged agent
+Documentation=https://github.com/pragadeesh-seekahost/vps-panel
+After=network.target
+Before=skpanel.service
+
+[Service]
+Type=simple
+ExecStart=/opt/skpanel/current/skpanel agent --config /etc/skpanel/config.toml
+Restart=on-failure
+RestartSec=2s
+RuntimeDirectory=skpanel
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+
+# The agent runs as root because it manages users, services, web server
+# configs and the firewall. Its only input is the Unix socket, which admits
+# root and the panel user (SO_PEERCRED). Hardening here is limited to what
+# never conflicts with that job.
+ProtectKernelModules=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

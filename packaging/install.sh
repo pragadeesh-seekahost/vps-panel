@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# skpanel installer.
+#
+# Run from an extracted release directory (skpanel_<version>_linux_<arch>/):
+#   sudo ./install.sh
+#
+# Phase 0 installs from the local directory only. Downloading and verifying
+# a signed release from the update server arrives with the updater (Phase 1).
+set -euo pipefail
+
+PANEL_USER=skpanel
+PREFIX=/opt/skpanel
+ETC=/etc/skpanel
+DATA=/var/lib/skpanel
+LOGS=/var/log/skpanel
+PORT=8443
+
+SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+FORCE=0
+
+usage() {
+	echo "usage: $0 [--force]"
+	echo "  --force   install on an unsupported OS release"
+}
+
+die() { echo "install: $*" >&2; exit 1; }
+log() { echo "==> $*"; }
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--force) FORCE=1 ;;
+	-h | --help) usage; exit 0 ;;
+	*) usage >&2; exit 2 ;;
+	esac
+	shift
+done
+
+[ "$(id -u)" -eq 0 ] || die "must run as root"
+[ -x "$SRC_DIR/skpanel" ] || die "skpanel binary not found next to install.sh"
+command -v systemctl >/dev/null || die "systemd is required"
+
+# --- OS check -----------------------------------------------------------
+# shellcheck disable=SC1091
+. /etc/os-release
+case "${ID:-}:${VERSION_ID:-}" in
+ubuntu:22.04 | ubuntu:24.04) ;;
+*)
+	[ "$FORCE" -eq 1 ] || die "unsupported OS ${PRETTY_NAME:-unknown}; supported: Ubuntu 22.04, 24.04 (use --force to override)"
+	log "WARNING: installing on unsupported OS ${PRETTY_NAME:-unknown}"
+	;;
+esac
+
+VERSION=$("$SRC_DIR/skpanel" version | awk '{print $2}')
+[ -n "$VERSION" ] || die "could not read binary version"
+case "$VERSION" in
+*/* | *..* | '') die "refusing suspicious version string '$VERSION'" ;;
+esac
+log "installing skpanel $VERSION"
+
+# --- user and directories -----------------------------------------------
+if ! id "$PANEL_USER" >/dev/null 2>&1; then
+	log "creating system user $PANEL_USER"
+	useradd --system --user-group --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin "$PANEL_USER"
+fi
+
+install -d -m 0755 -o root -g root "$PREFIX" "$PREFIX/releases"
+install -d -m 0750 -o root -g "$PANEL_USER" "$ETC"
+install -d -m 0700 -o "$PANEL_USER" -g "$PANEL_USER" "$ETC/tls"
+install -d -m 0750 -o "$PANEL_USER" -g "$PANEL_USER" "$DATA" "$LOGS"
+
+if [ ! -e "$ETC/config.toml" ]; then
+	log "writing default $ETC/config.toml"
+	install -m 0640 -o root -g "$PANEL_USER" /dev/stdin "$ETC/config.toml" <<CONF
+# skpanel configuration. Restart skpanel and skpanel-agent after changes.
+listen       = ":$PORT"
+data_dir     = "$DATA"
+log_dir      = "$LOGS"
+tls_dir      = "$ETC/tls"
+agent_socket = "/run/skpanel/agent.sock"
+panel_user   = "$PANEL_USER"
+log_level    = "info"
+CONF
+fi
+
+# --- release + atomic switch --------------------------------------------
+REL="$PREFIX/releases/$VERSION"
+install -d -m 0755 "$REL"
+install -m 0755 "$SRC_DIR/skpanel" "$REL/skpanel.new"
+mv -f "$REL/skpanel.new" "$REL/skpanel"
+ln -sfn "$REL" "$PREFIX/current.new"
+mv -T -f "$PREFIX/current.new" "$PREFIX/current"
+
+# Keep the three newest releases.
+find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' |
+	sort -rn | awk 'NR>3 {print $2}' | while read -r old; do
+	[ "$(readlink -f "$PREFIX/current")" = "$old" ] || rm -rf -- "$old"
+done
+
+# --- systemd ------------------------------------------------------------
+install -m 0644 "$SRC_DIR/systemd/skpanel-agent.service" /etc/systemd/system/skpanel-agent.service
+install -m 0644 "$SRC_DIR/systemd/skpanel.service" /etc/systemd/system/skpanel.service
+systemctl daemon-reload
+systemctl enable skpanel-agent.service skpanel.service >/dev/null
+systemctl restart skpanel-agent.service
+systemctl restart skpanel.service
+
+# --- firewall -----------------------------------------------------------
+if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+	log "opening port $PORT/tcp in ufw"
+	ufw allow "$PORT/tcp" comment "skpanel" >/dev/null
+fi
+
+# --- health check -------------------------------------------------------
+log "waiting for the panel to become healthy"
+for _ in $(seq 1 30); do
+	if curl -fsk --max-time 2 "https://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; then
+		IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+		FP=$(openssl x509 -in "$ETC/tls/panel.crt" -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2)
+		echo
+		echo "skpanel $VERSION is running:  https://${IP:-<server-ip>}:$PORT"
+		echo "Certificate SHA-256 fingerprint: ${FP:-unknown}"
+		echo
+		echo "NOTE: this is a Phase 0 build with no login. Do not install it on customer servers."
+		exit 0
+	fi
+	sleep 1
+done
+journalctl -u skpanel -u skpanel-agent -n 30 --no-pager >&2 || true
+die "panel did not become healthy within 30s"

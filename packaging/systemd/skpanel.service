@@ -1,0 +1,43 @@
+[Unit]
+Description=skpanel control panel (HTTPS API and web UI)
+Documentation=https://github.com/pragadeesh-seekahost/vps-panel
+After=network-online.target skpanel-agent.service
+Wants=network-online.target skpanel-agent.service
+
+[Service]
+Type=simple
+User=skpanel
+Group=skpanel
+ExecStart=/opt/skpanel/current/skpanel serve --config /etc/skpanel/config.toml
+Restart=on-failure
+RestartSec=2s
+
+# The internet-facing process: unprivileged and tightly sandboxed. All
+# privileged work goes through the agent socket.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/skpanel /var/log/skpanel /etc/skpanel/tls
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

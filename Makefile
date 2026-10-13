@@ -1,0 +1,55 @@
+# skpanel build entry points. `make help` lists targets.
+
+VERSION ?= 0.0.0-dev
+COMMIT  := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+DATE    := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+PKG     := github.com/pragadeesh-seekahost/vps-panel/internal/version
+LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PKG).Date=$(DATE)
+ARCHES  := amd64 arm64
+
+STATICCHECK := honnef.co/go/tools/cmd/staticcheck@2025.1.1
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.1.4
+
+.PHONY: help web build test lint vuln check dist dev-agent dev-serve clean
+
+help:
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+web: ## build the React UI into web/dist
+	cd web && npm ci && npm run build
+
+build: ## build bin/skpanel for this machine (run `make web` first to embed the UI)
+	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/skpanel ./cmd/skpanel
+
+test: ## run Go tests with the race detector
+	go test -race ./...
+
+lint: ## gofmt, go vet, staticcheck
+	@test -z "$$(gofmt -l . | grep -v '^web/node_modules/')" || (gofmt -l . ; exit 1)
+	go vet ./...
+	go run $(STATICCHECK) ./...
+
+vuln: ## scan dependencies for known vulnerabilities
+	go run $(GOVULNCHECK) ./...
+
+check: lint test vuln ## everything CI runs on the Go side
+
+dist: web ## release tarballs for every architecture in dist/
+	rm -rf dist && mkdir -p dist
+	set -e; for arch in $(ARCHES); do \
+		name=skpanel_$(VERSION)_linux_$$arch; dir=dist/$$name; \
+		mkdir -p $$dir/systemd; \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o $$dir/skpanel ./cmd/skpanel; \
+		cp packaging/install.sh $$dir/; cp packaging/systemd/*.service $$dir/systemd/; \
+		tar -C dist -czf dist/$$name.tar.gz $$name; rm -rf $$dir; \
+	done
+	cd dist && sha256sum *.tar.gz > SHA256SUMS
+
+dev-agent: ## run the agent locally as the current user
+	go run ./cmd/skpanel agent --dev --config packaging/dev.toml
+
+dev-serve: ## run the API locally (pair with dev-agent and `npm run dev` in web/)
+	go run ./cmd/skpanel serve --config packaging/dev.toml
+
+clean:
+	rm -rf bin dist web/dist/assets web/dist/index.html

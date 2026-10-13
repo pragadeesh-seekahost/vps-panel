@@ -1,0 +1,8 @@
+# Local development config: `make dev-agent` and `make dev-serve`.
+listen       = "127.0.0.1:8443"
+data_dir     = "/tmp/skpanel-dev/data"
+log_dir      = "/tmp/skpanel-dev/log"
+tls_dir      = "/tmp/skpanel-dev/tls"
+agent_socket = "/tmp/skpanel-dev/agent.sock"
+panel_user   = "nobody"
+log_level    = "debug"

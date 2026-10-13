@@ -1,0 +1,41 @@
+# Threat model (living document)
+
+Status: initial stub. It is reviewed at the end of every phase and in full before the external pentest (Phase 8).
+
+## Assets
+
+- Root on the customer's VPS.
+- Customer data: site files, databases, backups and their encryption passwords.
+- Panel credentials, TOTP secrets and session tokens.
+- The update signing keys. These protect every customer server at once, so they are the highest-value asset.
+
+## Actors
+
+- **Anonymous internet attacker** who can reach `:8443` and the hosted sites.
+- **Malicious or compromised site code** (for example a hacked WordPress plugin) running as that site's Linux user.
+- **A site user with limited panel access** (`site_manager`).
+- **Network attacker** between the customer and the panel.
+- **Attacker who controls the update CDN or DNS.**
+
+## Trust boundaries and mitigations
+
+| Boundary | Threat | Mitigation | Phase |
+|---|---|---|---|
+| Internet → API | RCE or logic bug in the web layer | API runs unprivileged in a systemd sandbox (ProtectSystem=strict, no capabilities, seccomp `@system-service`); root work only via the agent's typed allow-list | 0 ✅ |
+| API → agent | Abuse of root agent by other local users | Socket 0660 root:skpanel + SO_PEERCRED uid check; unknown ops/fields rejected; no shell | 0 ✅ |
+| API → agent | Argument injection via unit/domain/path values | Per-op `Validate()` allow-lists; `exec` argv with `--` | 0 ✅ (services) |
+| Browser ↔ API | XSS, clickjacking, MIME sniffing | Strict CSP, frame-ancestors none, nosniff; React escaping | 0 ✅ |
+| Browser ↔ API | MITM on first visit (self-signed cert) | Fingerprint printed in installer output and MOTD; LE cert once a hostname is set | 0 ✅ / 1 |
+| Unclaimed panel | Someone claims the server before the owner | Secret claim token (or root password) required; claim endpoints disabled afterwards | 1 |
+| Login | Credential stuffing, brute force | argon2id, mandatory owner TOTP, rate limits, Fail2ban jail on panel auth log | 1 |
+| Session | CSRF, session theft | `__Host-` SameSite=Strict HttpOnly cookies, CSRF header + Origin check, idle/absolute timeouts, sudo mode | 1 |
+| Site ↔ site | Cross-site file read/write | Per-site Linux user + PHP-FPM pool, 0750 homes, open_basedir | 3 |
+| File manager | Path traversal, symlink escape, zip-slip | fs-worker drops to the site uid; `openat2(RESOLVE_BENEATH)`; extraction limits; fuzzing | 4 |
+| Update channel | Malicious or rolled-back update | TUF: offline root keys (threshold), expiring metadata, version monotonicity; health gate + rollback | 1 |
+| Backups | Disclosure of off-site backups | restic client-side encryption; password stored encrypted with `secret.key` | 7 |
+
+## Open items
+
+- [ ] Decide the panel's own licence and check bundled components' licence obligations.
+- [ ] Define who holds the TUF root keys and the signing ceremony.
+- [ ] Decide whether owner 2FA can ever be optional, given the recovery-CLI path.

@@ -1,0 +1,170 @@
+// Package agent is the root-privileged half of the panel. It exposes a fixed
+// allow-list of typed operations on a Unix socket and refuses every caller
+// except root and the panel's own system user.
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+)
+
+const (
+	defaultOpTimeout = 30 * time.Second
+	readTimeout      = 10 * time.Second
+)
+
+type Server struct {
+	log         *slog.Logger
+	allowedUIDs map[uint32]bool
+	ops         map[string]Op
+}
+
+func NewServer(log *slog.Logger, allowedUIDs ...uint32) *Server {
+	s := &Server{log: log, allowedUIDs: map[uint32]bool{}, ops: map[string]Op{}}
+	for _, uid := range allowedUIDs {
+		s.allowedUIDs[uid] = true
+	}
+	return s
+}
+
+func (s *Server) Register(op Op) {
+	if _, dup := s.ops[op.Name]; dup {
+		panic("agent: duplicate op " + op.Name)
+	}
+	if op.Timeout == 0 {
+		op.Timeout = defaultOpTimeout
+	}
+	s.ops[op.Name] = op
+}
+
+// Listen creates the agent socket at path, replacing a stale one, owned by
+// root and the given group with mode 0660. gid < 0 leaves the group as is.
+func Listen(path string, gid int) (*net.UnixListener, error) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("remove stale socket: %w", err)
+	}
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		return nil, err
+	}
+	ln.SetUnlinkOnClose(true)
+	if gid >= 0 {
+		if err := os.Chown(path, -1, gid); err != nil {
+			ln.Close()
+			return nil, fmt.Errorf("chown socket: %w", err)
+		}
+	}
+	if err := os.Chmod(path, 0o660); err != nil {
+		ln.Close()
+		return nil, fmt.Errorf("chmod socket: %w", err)
+	}
+	return ln, nil
+}
+
+// Serve accepts connections until ctx is cancelled, then waits for in-flight
+// operations to finish.
+func (s *Server) Serve(ctx context.Context, ln *net.UnixListener) error {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	stop := context.AfterFunc(ctx, func() { ln.Close() })
+	defer stop()
+	for {
+		conn, err := ln.AcceptUnix()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				continue
+			}
+			return err
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.handle(ctx, conn)
+		}()
+	}
+}
+
+func (s *Server) handle(ctx context.Context, conn *net.UnixConn) {
+	defer conn.Close()
+	uid, pid, err := peerUID(conn)
+	if err != nil {
+		s.log.Error("peer credentials unavailable", "err", err)
+		return
+	}
+	log := s.log.With("peer_uid", uid, "peer_pid", pid)
+	if !s.allowedUIDs[uid] {
+		log.Warn("rejected agent connection from unauthorised uid")
+		s.write(conn, log, nil, &agentproto.Error{Code: agentproto.CodeForbidden, Message: "caller not permitted"})
+		return
+	}
+
+	_ = conn.SetReadDeadline(time.Now().Add(readTimeout))
+	var req agentproto.Request
+	dec := json.NewDecoder(io.LimitReader(conn, agentproto.MaxMessageBytes))
+	if err := dec.Decode(&req); err != nil {
+		s.write(conn, log, nil, &agentproto.Error{Code: agentproto.CodeInvalidRequest, Message: "malformed request"})
+		return
+	}
+	_ = conn.SetReadDeadline(time.Time{})
+
+	op, ok := s.ops[req.Op]
+	if !ok {
+		log.Warn("unknown op", "op", req.Op)
+		s.write(conn, log, nil, &agentproto.Error{Code: agentproto.CodeUnknownOp, Message: "unknown operation"})
+		return
+	}
+	log = log.With("op", op.Name)
+
+	opCtx, cancel := context.WithTimeout(ctx, op.Timeout)
+	defer cancel()
+	start := time.Now()
+	result, err := op.Handle(opCtx, req.Params)
+	dur := time.Since(start)
+	if err != nil {
+		var ae *agentproto.Error
+		switch {
+		case errors.As(err, &ae):
+		case errors.Is(opCtx.Err(), context.DeadlineExceeded):
+			ae = &agentproto.Error{Code: agentproto.CodeTimeout, Message: "operation timed out"}
+		default:
+			log.Error("op failed", "err", err, "duration", dur)
+			ae = &agentproto.Error{Code: agentproto.CodeInternal, Message: "operation failed"}
+		}
+		log.Info("op finished", "ok", false, "code", ae.Code, "duration", dur)
+		s.write(conn, log, nil, ae)
+		return
+	}
+	log.Info("op finished", "ok", true, "duration", dur)
+	s.write(conn, log, result, nil)
+}
+
+func (s *Server) write(conn net.Conn, log *slog.Logger, result any, opErr *agentproto.Error) {
+	resp := agentproto.Response{OK: opErr == nil, Error: opErr}
+	if opErr == nil && result != nil {
+		raw, err := json.Marshal(result)
+		if err != nil {
+			log.Error("encode result", "err", err)
+			resp = agentproto.Response{Error: &agentproto.Error{Code: agentproto.CodeInternal, Message: "operation failed"}}
+		} else {
+			resp.Result = raw
+		}
+	}
+	_ = conn.SetWriteDeadline(time.Now().Add(readTimeout))
+	if err := json.NewEncoder(conn).Encode(resp); err != nil {
+		log.Warn("write response", "err", err)
+	}
+}
