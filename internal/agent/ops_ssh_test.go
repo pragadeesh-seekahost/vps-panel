@@ -80,6 +80,15 @@ func TestSSHReal(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	privPath, authorized := newTestKey(t, dir)
+	// sshd's runtime directory exists only while ssh.service runs; the agent
+	// creates it itself.
+	_ = os.RemoveAll("/run/sshd")
+	if info := w.SSHInfo(ctx); !info.Installed || info.Port == 0 {
+		t.Fatalf("ssh info %+v", info)
+	}
+	if st, err := os.Stat("/run/sshd"); err != nil || st.Mode().Perm() != 0o755 {
+		t.Fatalf("/run/sshd not prepared: %v", err)
+	}
 	rootBefore := sshdEffective(t, "root")
 
 	if err := w.ApplySSH(ctx, agentproto.SSHApplyParams{Slug: slug, Mode: "sftp", Keys: []string{authorized}}); err != nil {

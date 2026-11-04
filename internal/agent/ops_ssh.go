@@ -110,6 +110,9 @@ func (w *WebStack) ensureSSHBase(ctx context.Context) error {
 	if _, err := ensureDir(w.path(sshKeyDir), w.rootUID, -1, 0o755); err != nil {
 		return err
 	}
+	if err := w.ensureSSHDRuntimeDir(); err != nil {
+		return err
+	}
 	txn := &fileTxn{root: w.Root}
 	changed, err := txn.Write(sshdDropIn, SSHDConfig(), 0o644)
 	if err != nil || !changed {
@@ -121,6 +124,20 @@ func (w *WebStack) ensureSSHBase(ctx context.Context) error {
 	}
 	w.reloadSSH(ctx)
 	return nil
+}
+
+// ensureSSHDRuntimeDir creates sshd's privilege separation directory.
+// systemd makes it only while ssh.service runs, so on socket-activated
+// servers (Ubuntu 24.04) `sshd -t` and `sshd -T` fail without it.
+func (w *WebStack) ensureSSHDRuntimeDir() error {
+	_, err := ensureDir(w.path("/run/sshd"), w.rootUID, -1, 0o755)
+	if errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(w.path("/run"), 0o755); err != nil {
+			return err
+		}
+		_, err = ensureDir(w.path("/run/sshd"), w.rootUID, -1, 0o755)
+	}
+	return err
 }
 
 // reloadSSH applies sshd configuration. On Ubuntu 24.04 sshd may be
@@ -201,6 +218,7 @@ func (w *WebStack) SSHInfo(ctx context.Context) agentproto.SSHInfo {
 	if !info.Installed {
 		return info
 	}
+	_ = w.ensureSSHDRuntimeDir()
 	out, err := w.run(ctx, "sshd", "-T")
 	if err != nil {
 		return info
