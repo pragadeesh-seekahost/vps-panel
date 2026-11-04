@@ -242,6 +242,10 @@ if /opt/skpanel/current/skpanel update apply 2>"$WORK/tamper.err"; then fail "in
 [ "$(current)" = $V3 ] || fail "current changed to $(current)"
 wait_healthy $V3
 
+log "sites survive panel updates"
+expect_output "Your site is ready" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+"$WORK/apiclient" site-update --state "$STATE" --domain "$SITE" --aliases "alias.$SITE"
+
 log "safety rails"
 if /opt/skpanel/current/skpanel image-prep --yes 2>"$WORK/prep.err"; then fail "image-prep wiped a claimed server"; fi
 grep -q "claimed by an owner" "$WORK/prep.err" || fail "image-prep refusal message: $(cat "$WORK/prep.err")"
@@ -249,9 +253,5 @@ NEWPW=$(/opt/skpanel/current/skpanel admin reset-password | sed -n 's/^New passw
 [ -n "$NEWPW" ] || fail "reset-password printed no password"
 /opt/skpanel/current/skpanel doctor
 /opt/skpanel/current/skpanel update status >/dev/null
-
-log "sites survive panel updates"
-expect_output "Your site is ready" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
-"$WORK/apiclient" site-update --state "$STATE" --domain "$SITE" --aliases "alias.$SITE"
 
 log "all integration checks passed on $(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release)"
