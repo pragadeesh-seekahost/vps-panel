@@ -25,17 +25,21 @@ Status: initial stub. It is reviewed at the end of every phase and in full befor
 | API → agent | Abuse of root agent by other local users | Socket 0660 root:skpanel + SO_PEERCRED uid check; unknown ops/fields rejected; no shell | 0 ✅ |
 | API → agent | Argument injection via unit/domain/path values | Per-op `Validate()` allow-lists; `exec` argv with `--` | 0 ✅ (services) |
 | Browser ↔ API | XSS, clickjacking, MIME sniffing | Strict CSP, frame-ancestors none, nosniff; React escaping | 0 ✅ |
-| Browser ↔ API | MITM on first visit (self-signed cert) | Fingerprint printed in installer output and MOTD; LE cert once a hostname is set | 0 ✅ / 1 |
-| Unclaimed panel | Someone claims the server before the owner | Secret claim token (or root password) required; claim endpoints disabled afterwards | 1 |
-| Login | Credential stuffing, brute force | argon2id, mandatory owner TOTP, rate limits, Fail2ban jail on panel auth log | 1 |
-| Session | CSRF, session theft | `__Host-` SameSite=Strict HttpOnly cookies, CSRF header + Origin check, idle/absolute timeouts, sudo mode | 1 |
+| Browser ↔ API | MITM on first visit (self-signed cert) | Fingerprint printed in installer output and MOTD; LE cert once a hostname is set | 1 ✅ (fingerprint) / 3 (LE) |
+| Unclaimed panel | Someone claims the server before the owner | ~79-bit claim code (16 characters, 7-day expiry, rate limited, stored hashed), shown only to root (MOTD, `skpanel claim-token`); claim endpoints refuse once claimed | 1 ✅ |
+| Login | Credential stuffing, brute force | argon2id, mandatory owner TOTP with replay protection, per-IP limits + account lockout, Fail2ban-ready auth log (jail ships in Phase 6) | 1 ✅ |
+| Session | CSRF, session theft | `__Host-` SameSite=Strict HttpOnly cookies, CSRF header + Origin check + JSON-only bodies, idle/absolute timeouts, password re-entry for sensitive actions | 1 ✅ |
 | Site ↔ site | Cross-site file read/write | Per-site Linux user + PHP-FPM pool, 0750 homes, open_basedir | 3 |
 | File manager | Path traversal, symlink escape, zip-slip | fs-worker drops to the site uid; `openat2(RESOLVE_BENEATH)`; extraction limits; fuzzing | 4 |
 | Update channel | Malicious or rolled-back update | TUF: offline root keys (threshold), expiring metadata, version monotonicity; health gate + rollback | 1 |
 | Backups | Disclosure of off-site backups | restic client-side encryption; password stored encrypted with `secret.key` | 7 |
 
+| Activity log | Covering up actions by editing the log | Hash chain over every row, verified in the UI; JSON-lines mirror for off-box shipping | 1 ✅ |
+| Secrets at rest | Reading TOTP seeds from a copied database | XChaCha20-Poly1305 with a per-server key, bound to the row (AAD) | 1 ✅ |
+
 ## Open items
 
 - [ ] Decide the panel's own licence and check bundled components' licence obligations.
 - [ ] Define who holds the TUF root keys and the signing ceremony.
-- [ ] Decide whether owner 2FA can ever be optional, given the recovery-CLI path.
+- [ ] Decide whether owner 2FA can ever be optional, given the recovery-CLI path (today: always required; the CLI can only reset it, which forces re-enrolment).
+- [ ] Any shell user on the server sees the claim code in the SSH login message until the server is claimed. Fine on a fresh VPS (root only); revisit if images ever ship extra users.

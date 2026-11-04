@@ -1,7 +1,4 @@
 // Package api serves the panel's HTTP API and the embedded web UI.
-//
-// Phase 0 exposes read-only endpoints only. Endpoints that change the server
-// are added together with authentication in Phase 1.
 package api
 
 import (
@@ -15,6 +12,8 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sysinfo"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
 )
@@ -24,16 +23,25 @@ type AgentCaller interface {
 	Call(ctx context.Context, op string, params, result any) error
 }
 
+type Deps struct {
+	Log   *slog.Logger
+	Agent AgentCaller
+	UI    fs.FS
+	Auth  *auth.Service
+	Audit *audit.Log
+}
+
 type Server struct {
 	log      *slog.Logger
 	agent    AgentCaller
 	ui       fs.FS
+	auth     *auth.Service
+	audit    *audit.Log
 	procRoot string
 }
 
-// New builds the API. ui is the built web app (may be empty in development).
-func New(log *slog.Logger, agent AgentCaller, ui fs.FS) *Server {
-	return &Server{log: log, agent: agent, ui: ui, procRoot: "/"}
+func New(d Deps) *Server {
+	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, procRoot: "/"}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -47,8 +55,42 @@ func (s *Server) Handler() http.Handler {
 	r.Get("/healthz", s.healthz)
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(noStore)
-		r.Get("/system/info", s.systemInfo)
-		r.Get("/services", s.services)
+		r.Use(sameOrigin)
+
+		// Public: bootstrap, claim and sign-in.
+		r.Get("/status", s.status)
+		r.Post("/claim/start", s.claimStart)
+		r.Post("/claim/complete", s.claimComplete)
+		r.Post("/auth/login", s.login)
+		r.Post("/auth/mfa", s.mfa)
+
+		// Signed in.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireSession)
+			r.Get("/auth/me", s.me)
+			r.Post("/auth/logout", s.logout)
+			r.Post("/account/totp/setup", s.totpSetup)
+			r.Post("/account/totp/confirm", s.totpConfirm)
+
+			// Everything else needs two-step login switched on.
+			r.Group(func(r chi.Router) {
+				r.Use(requireTOTP)
+				r.Get("/system/info", s.systemInfo)
+				r.Get("/services", s.services)
+				r.Get("/account/sessions", s.listSessions)
+				r.Delete("/account/sessions/{id}", s.revokeSession)
+				r.Post("/account/password", s.changePassword)
+				r.Post("/account/recovery-codes", s.regenerateRecoveryCodes)
+
+				r.Group(func(r chi.Router) {
+					r.Use(requireRole(auth.RoleOwner, auth.RoleAdmin))
+					r.Post("/services/{unit}/{action}", s.serviceAction)
+					r.Get("/audit", s.listAudit)
+					r.Get("/audit/verify", s.verifyAudit)
+				})
+			})
+		})
+
 		r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "no such endpoint")
 		})
@@ -102,4 +144,21 @@ func (s *Server) services(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) serviceAction(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	unit, action := chi.URLParam(r, "unit"), chi.URLParam(r, "action")
+	var st agentproto.ServiceStatus
+	err := s.agent.Call(r.Context(), agentproto.OpServiceAction, agentproto.ServiceActionParams{Unit: unit, Action: action}, &st)
+	entry := audit.Entry{ActorID: sess.User.ID, Actor: sess.User.Email, IP: clientIP(r), UserAgent: r.UserAgent(),
+		Action: "service." + action, Target: unit, Result: audit.ResultOK}
+	if err != nil {
+		entry.Result = audit.ResultFailed
+		s.audit.MustRecord(r.Context(), entry)
+		s.agentError(w, err)
+		return
+	}
+	s.audit.MustRecord(r.Context(), entry)
+	writeJSON(w, http.StatusOK, st)
 }

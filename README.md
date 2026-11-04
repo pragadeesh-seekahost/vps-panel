@@ -16,20 +16,27 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
 
 ## Status
 
-**Phase 0 — foundations.** What exists so far:
+**Phase 1a is done.** What exists so far:
 
-- the two-process architecture (unprivileged API plus root agent over a peer-authenticated Unix socket)
-- a self-signed TLS panel
-- a read-only overview (host facts, managed service status)
-- systemd units, installer, release tarballs and CI
+- **Two-process architecture:** an unprivileged API plus a root agent over a peer-authenticated Unix socket.
+- **Claim flow:** a one-time claim code is shown in the SSH login message and by `sudo skpanel claim-token`.
+- **Owner account:** argon2id password and mandatory two-step login (TOTP) with 10 single-use recovery codes.
+- **Sessions:** server-side, `__Host-` SameSite=Strict cookies, CSRF token and Origin checks, 30 min idle / 12 h absolute timeouts, a list of signed-in devices with sign-out.
+- **Brute-force protection:** per-IP rate limits, account lockout with backoff, and a Fail2ban-ready `auth.log`.
+- **Tamper-evident activity log:** hash-chained, with a verify button.
+- **Recovery commands** for the root shell: `skpanel admin reset-password` and `skpanel admin disable-2fa`.
+- **Overview page** with service start/stop/restart (owner and admin only, audited).
 
-> [!WARNING]
-> There is **no login yet**; claim, authentication and 2FA arrive in Phase 1. Do not install Phase 0 builds on customer servers.
+Next is Phase 1b: signed automatic updates with rollback, first boot and the OS image.
 
 ## Layout
 
 ```
-cmd/skpanel/          single binary: serve | agent | version
+cmd/skpanel/          single binary: serve | agent | claim-token | admin | version
+internal/auth/        passwords, TOTP, recovery codes, claim, login, sessions, rate limits
+internal/audit/       hash-chained activity log
+internal/store/       SQLite state database and migrations
+internal/secretbox/   encryption of secrets at rest
 internal/agent/       root agent: socket server, peer-cred check, typed op registry, ops
 internal/agentproto/  wire contract shared by agent and API
 internal/agentclient/ API-side agent client
@@ -38,7 +45,7 @@ internal/config/      /etc/skpanel/config.toml
 internal/sysinfo/     host facts from /proc
 internal/tlsutil/     self-signed panel certificate
 web/                  React + TypeScript + Vite UI, embedded via go:embed
-packaging/            install.sh, systemd units, dev config
+packaging/            install.sh, systemd units, SSH login message, dev config
 ```
 
 ## Development

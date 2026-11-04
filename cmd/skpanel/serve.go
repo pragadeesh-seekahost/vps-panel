@@ -1,0 +1,135 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentclient"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/api"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/config"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/tlsutil"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
+	"github.com/pragadeesh-seekahost/vps-panel/web"
+)
+
+func signalContext() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+}
+
+// panel is the opened state shared by `serve` and the admin commands.
+type panel struct {
+	db    *store.DB
+	audit *audit.Log
+	auth  *auth.Service
+}
+
+func openPanel(ctx context.Context, cfg config.Config, log *slog.Logger) (*panel, error) {
+	if err := cfg.EnsureDirs(); err != nil {
+		return nil, err
+	}
+	db, err := store.Open(ctx, filepath.Join(cfg.DataDir, "state.db"))
+	if err != nil {
+		return nil, err
+	}
+	box, err := secretbox.LoadOrCreate(filepath.Join(cfg.DataDir, "secret.key"))
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("secret key: %w", err)
+	}
+	al := audit.New(db, log, filepath.Join(cfg.LogDir, "audit.log"))
+	svc := auth.NewService(auth.Config{
+		DB: db, Box: box, Audit: al, Log: log,
+		AuthLog:        auth.NewAuthLog(filepath.Join(cfg.LogDir, "auth.log")),
+		ClaimTokenFile: filepath.Join(cfg.DataDir, "claim-token"),
+	})
+	return &panel{db: db, audit: al, auth: svc}, nil
+}
+
+func runServe(args []string) error {
+	cfg, err := newFlags("serve").load(args)
+	if err != nil {
+		return err
+	}
+	log := newLogger(cfg.LogLevel)
+	if os.Geteuid() == 0 {
+		return errors.New("refusing to serve as root; run as the panel user (" + cfg.PanelUser + ")")
+	}
+	ctx, stop := signalContext()
+	defer stop()
+
+	p, err := openPanel(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	defer p.db.Close()
+	if err := p.auth.EnsureClaimToken(ctx); err != nil {
+		return fmt.Errorf("claim code: %w", err)
+	}
+	if claimed, _ := p.auth.IsClaimed(ctx); !claimed {
+		log.Info("server is not claimed yet; run `sudo skpanel claim-token` to see the claim code")
+	}
+
+	certPath, keyPath, err := tlsutil.EnsureSelfSigned(cfg.TLSDir, tlsutil.LocalHosts(), time.Now())
+	if err != nil {
+		return fmt.Errorf("tls: %w", err)
+	}
+	if fp, err := tlsutil.Fingerprint(certPath); err == nil {
+		log.Info("panel certificate", "sha256", fp)
+	}
+
+	go func() {
+		t := time.NewTicker(10 * time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := p.auth.Cleanup(ctx); err != nil {
+					log.Warn("session cleanup", "err", err)
+				}
+			}
+		}
+	}()
+
+	handler := api.New(api.Deps{
+		Log: log, Agent: agentclient.New(cfg.AgentSocket), UI: web.Dist(), Auth: p.auth, Audit: p.audit,
+	}).Handler()
+	srv := &http.Server{
+		Addr:              cfg.Listen,
+		Handler:           handler,
+		TLSConfig:         tlsutil.ServerConfig(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      5 * time.Minute,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+	errc := make(chan error, 1)
+	go func() {
+		log.Info("panel listening", "addr", cfg.Listen, "version", version.Version)
+		errc <- srv.ListenAndServeTLS(certPath, keyPath)
+	}()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	log.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdownCtx)
+}

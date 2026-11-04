@@ -56,4 +56,4 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck packaging/install.sh
+      - run: shellcheck packaging/install.sh packaging/motd/90-skpanel

@@ -40,7 +40,7 @@ dist: web ## release tarballs for every architecture in dist/
 		name=skpanel_$(VERSION)_linux_$$arch; dir=dist/$$name; \
 		mkdir -p $$dir/systemd; \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o $$dir/skpanel ./cmd/skpanel; \
-		cp packaging/install.sh $$dir/; cp packaging/systemd/*.service $$dir/systemd/; \
+		mkdir -p $$dir/motd; cp packaging/install.sh $$dir/; cp packaging/systemd/*.service $$dir/systemd/; cp packaging/motd/90-skpanel $$dir/motd/; \
 		tar -C dist -czf dist/$$name.tar.gz $$name; rm -rf $$dir; \
 	done
 	cd dist && sha256sum *.tar.gz > SHA256SUMS

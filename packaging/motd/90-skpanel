@@ -1,0 +1,21 @@
+#!/bin/sh
+# skpanel login message (installed to /etc/update-motd.d/): the panel
+# address and, until the server is claimed, its one-time claim code.
+CONFIG=/etc/skpanel/config.toml
+CLAIM=/var/lib/skpanel/claim-token
+CERT=/etc/skpanel/tls/panel.crt
+
+port=$(sed -n 's/^listen *= *"[^"]*:\([0-9][0-9]*\)".*/\1/p' "$CONFIG" 2>/dev/null)
+ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+
+echo
+echo "  Server Panel:  https://${ip:-<server-ip>}:${port:-8443}"
+if [ -r "$CLAIM" ]; then
+	echo "  Claim code:    $(cat "$CLAIM")"
+	echo "  Open the panel and enter this code to create your admin account."
+fi
+if [ -r "$CERT" ] && command -v openssl >/dev/null 2>&1; then
+	fp=$(openssl x509 -in "$CERT" -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2)
+	[ -n "$fp" ] && echo "  Certificate:   SHA-256 $fp"
+fi
+echo

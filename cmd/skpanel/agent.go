@@ -1,0 +1,57 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/user"
+	"strconv"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agent"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
+)
+
+func runAgent(args []string) error {
+	f := newFlags("agent")
+	cfg, err := f.load(args)
+	if err != nil {
+		return err
+	}
+	log := newLogger(cfg.LogLevel).With("component", "agent")
+
+	allowed := []uint32{0}
+	gid := -1
+	if f.dev {
+		// Development: the API runs as the same user as the agent.
+		allowed = append(allowed, uint32(os.Getuid()))
+		log.Warn("development mode: agent accepts the current user", "uid", os.Getuid())
+	} else {
+		if os.Geteuid() != 0 {
+			return errors.New("the agent must run as root (use --dev for local development)")
+		}
+		u, err := user.Lookup(cfg.PanelUser)
+		if err != nil {
+			return fmt.Errorf("panel user %q: %w", cfg.PanelUser, err)
+		}
+		uid, err := strconv.ParseUint(u.Uid, 10, 32)
+		if err != nil {
+			return err
+		}
+		if gid, err = strconv.Atoi(u.Gid); err != nil {
+			return err
+		}
+		allowed = append(allowed, uint32(uid))
+	}
+
+	ln, err := agent.Listen(cfg.AgentSocket, gid)
+	if err != nil {
+		return fmt.Errorf("agent socket: %w", err)
+	}
+	srv := agent.NewServer(log, allowed...)
+	agent.RegisterDefaultOps(srv, agent.Systemctl{})
+
+	ctx, stop := signalContext()
+	defer stop()
+	log.Info("agent listening", "socket", cfg.AgentSocket, "version", version.Version)
+	return srv.Serve(ctx, ln)
+}

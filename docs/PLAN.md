@@ -38,6 +38,22 @@ Hard constraints from the brief:
 
 The architecture leaves room for all of these later.
 
+## Implementation status
+
+| Phase | State |
+|---|---|
+| 0. Foundations | Done |
+| 1a. Claim, owner account, 2FA, sessions, audit log, recovery CLI | Done |
+| 1b. Signed updates with rollback, first boot, Packer image | Next |
+
+Decisions taken while building, which differ from the design below:
+
+- **Secret key location.** The key lives at `/var/lib/skpanel/secret.key`, not in `/etc/skpanel`. The sandboxed panel process cannot write `/etc`, and it creates the key itself on first start.
+- **Root-password claim is deferred.** Ubuntu stores root's password as a yescrypt hash. Checking it needs a vetted yescrypt implementation in the agent. For now the claim code is the only proof of ownership.
+- **Password policy.** At least 12 characters, not the email, not repetitive, and not on a short built-in list of common passwords. The bundled top-100k breached-password list is still to come.
+- **Sudo mode.** Sensitive account actions (new recovery codes, password change) ask for the password again. The general 10-minute sudo window arrives with the first destructive features (site deletion, firewall, restore).
+- **Database access.** Queries are hand-written on `database/sql` rather than generated with sqlc, which kept the toolchain small for now.
+
 ---
 
 ## 2. Architecture
@@ -76,7 +92,7 @@ The architecture leaves room for all of these later.
 | Layer | Choice |
 |---|---|
 | HTTP | `go-chi/chi`, `net/http`, TLS 1.2+ only |
-| DB access | `sqlc`-generated queries; embedded SQL migrations (`pressly/goose`) |
+| DB access | Hand-written queries over `database/sql`; embedded SQL migrations applied by a small built-in runner |
 | API contract | OpenAPI 3.1 spec in `api/openapi.yaml` → `oapi-codegen` (Go) + `openapi-typescript` (UI client) |
 | Metrics | `shirou/gopsutil/v4`, `/proc`, systemd D-Bus (`coreos/go-systemd/v22/dbus`) |
 | ACME / SSL | `go-acme/lego/v4` (native Go, no certbot) |
@@ -92,8 +108,8 @@ The architecture leaves room for all of these later.
 ```
 /opt/skpanel/releases/<version>/skpanel     # immutable releases (last 3 kept)
 /opt/skpanel/current -> releases/<version>  # atomic symlink switch
-/etc/skpanel/                               # config.toml, secret.key (0600), tls/, templates overrides
-/var/lib/skpanel/                           # state.db, metrics.db, jobs/, backups of state.db
+/etc/skpanel/                               # config.toml, tls/, templates overrides
+/var/lib/skpanel/                           # state.db, secret.key (0600), claim-token, metrics.db, jobs/, backups of state.db
 /var/log/skpanel/                           # panel.log, audit.log (mirror), auth.log (read by fail2ban)
 /run/skpanel/agent.sock
 /home/<siteuser>/                           # root:<siteuser> 0750 (chroot-safe)
@@ -123,7 +139,7 @@ internal/cron/  internal/sshkeys/
 internal/security/          ufw, fail2ban, score, malware (clamav + wp checksums)
 internal/backup/            restic wrapper, schedules, restore
 internal/updater/           TUF client, stage/switch/healthcheck/rollback
-internal/store/             sqlc queries + migrations
+internal/store/             SQLite open + migrations
 web/                        React app
 packaging/                  systemd units, install.sh, firstboot (release = tarball, not .deb: the updater owns /opt/skpanel)
 image/                      Packer template to build the Virtualizor OS template
@@ -427,7 +443,7 @@ docs/                       architecture, threat model, runbooks
   - Strict CSP (no inline script), HSTS once a trusted cert exists, X-Frame-Options DENY.
   - Request size limits and JSON schema validation.
   - Output encoding handled by React. No `dangerouslySetInnerHTML`.
-- **Secrets at rest:** SMTP, S3, DNS-API and restic passwords are encrypted with XChaCha20-Poly1305 using `/etc/skpanel/secret.key`.
+- **Secrets at rest:** SMTP, S3, DNS-API and restic passwords are encrypted with XChaCha20-Poly1305 using `/var/lib/skpanel/secret.key`.
 - **Resource budget (4 GB baseline):**
   - Panel under 100 MB RSS.
   - MariaDB buffer pool about 25% of RAM.

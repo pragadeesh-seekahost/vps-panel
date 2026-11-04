@@ -8,7 +8,8 @@ See [PLAN.md](PLAN.md) §2 for the full target design. This page describes what 
 |---|---|---|---|
 | `skpanel serve` | `skpanel` | `:8443` (TLS) | HTTP API, embedded UI, auth (Phase 1), jobs, metrics |
 | `skpanel agent` | root | `/run/skpanel/agent.sock` | The only code that changes the system |
-| `skpanel update` (Phase 1) | root | — | TUF client, stage, switch, health gate, rollback |
+| `skpanel update` (Phase 1b) | root | — | TUF client, stage, switch, health gate, rollback |
+| `skpanel claim-token`, `skpanel admin …` | root, then drops to `skpanel` | — | Recovery from the root shell; acts on the database directly |
 
 `skpanel serve` refuses to start as root. The agent refuses to start as non-root unless `--dev` is passed.
 
@@ -49,6 +50,37 @@ Every connection passes two checks before any byte is parsed:
 - `/healthz` returns 200 only when the agent answers a ping. The updater uses it as its health gate.
 - The SPA falls back to `index.html` for client routes. Fingerprinted `assets/*` are served as immutable.
 
+## Identity and sessions (`internal/auth`)
+
+**Claim.** On first start the panel issues a 16-character claim code:
+
+- Stored as a SHA-256 hash with a 7-day expiry.
+- Written in plain text to `/var/lib/skpanel/claim-token` (0600), which the root-run SSH login message reads.
+- After a correct code, the browser gets a TOTP secret, held in memory against a one-time ticket.
+- `claim/complete` creates the owner, enables TOTP, stores hashed recovery codes and marks the server claimed. It all happens in one transaction, so a second claim can never succeed.
+
+**Sign-in.**
+
+1. The password is checked (argon2id; a missing account takes the same time).
+2. The panel issues a 5-minute challenge (5 attempts).
+3. The challenge is redeemed with a TOTP code or a recovery code.
+
+Accepted TOTP steps only move forward (`totp_last_step`, updated conditionally), so a code cannot be replayed. Two limits apply: a per-IP token bucket (10, refilling one per 30 s), and per-account lockout after 5 failures (1 min, doubling up to 1 h).
+
+**Sessions.**
+
+- The cookie is a 256-bit random token named `__Host-skp_session` (Secure, HttpOnly, SameSite=Strict). The database keeps only its SHA-256.
+- Timeouts: 30 min idle, 12 h absolute.
+- Every state-changing request needs, in addition:
+  - the session's CSRF token in `X-CSRF-Token`
+  - a matching `Origin`
+  - a JSON body
+- Owners and admins without TOTP (only after `skpanel admin disable-2fa`) can do nothing except enrol a new authenticator.
+
+**Activity log.** Every sign-in, failure and change is a row in `audit_log`. Each row's hash covers the previous row's hash and its own fields. `GET /api/v1/audit/verify` re-walks the chain, and `/var/log/skpanel/audit.log` keeps a JSON-lines copy for shipping off the box.
+
+**Secrets at rest.** TOTP seeds (and later SMTP, S3 and backup passwords) are sealed with XChaCha20-Poly1305 using `/var/lib/skpanel/secret.key`. The row's identity is the associated data, so a sealed value cannot be moved to another row.
+
 ## On-disk layout
 
 | Path | Owner / mode | Contents |
@@ -57,5 +89,9 @@ Every connection passes two checks before any byte is parsed:
 | `/opt/skpanel/current` | symlink | Switched atomically (`ln -sfn` + `mv -T`) |
 | `/etc/skpanel/config.toml` | root:skpanel 0640 | Config |
 | `/etc/skpanel/tls/` | skpanel 0700 | Panel cert/key (key 0600) |
-| `/var/lib/skpanel/` | skpanel 0750 | State (SQLite from Phase 1) |
-| `/var/log/skpanel/` | skpanel 0750 | Logs (audit/auth from Phase 1) |
+| `/var/lib/skpanel/state.db` | skpanel 0600 | State database (SQLite, WAL) |
+| `/var/lib/skpanel/secret.key` | skpanel 0600 | Key for secrets at rest |
+| `/var/lib/skpanel/claim-token` | skpanel 0600 | Claim code until the server is claimed |
+| `/var/log/skpanel/auth.log` | skpanel 0640 | Authentication failures, one line each (Fail2ban) |
+| `/var/log/skpanel/audit.log` | skpanel 0640 | JSON-lines copy of the activity log |
+| `/etc/update-motd.d/90-skpanel` | root 0755 | SSH login message: panel URL, claim code, cert fingerprint |

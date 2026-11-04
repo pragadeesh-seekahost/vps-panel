@@ -99,6 +99,9 @@ done
 # --- systemd ------------------------------------------------------------
 install -m 0644 "$SRC_DIR/systemd/skpanel-agent.service" /etc/systemd/system/skpanel-agent.service
 install -m 0644 "$SRC_DIR/systemd/skpanel.service" /etc/systemd/system/skpanel.service
+if [ -d /etc/update-motd.d ]; then
+	install -m 0755 "$SRC_DIR/motd/90-skpanel" /etc/update-motd.d/90-skpanel
+fi
 systemctl daemon-reload
 systemctl enable skpanel-agent.service skpanel.service >/dev/null
 systemctl restart skpanel-agent.service
@@ -120,7 +123,7 @@ for _ in $(seq 1 30); do
 		echo "skpanel $VERSION is running:  https://${IP:-<server-ip>}:$PORT"
 		echo "Certificate SHA-256 fingerprint: ${FP:-unknown}"
 		echo
-		echo "NOTE: this is a Phase 0 build with no login. Do not install it on customer servers."
+		"$PREFIX/current/skpanel" claim-token || true
 		exit 0
 	fi
 	sleep 1
