@@ -1,20 +1,6 @@
-import { useEffect, useState } from "react";
-
 export interface Sample {
   t: number; // ms since epoch
   value: number; // 0-100
-}
-
-// useSampler keeps the last `size` readings of a value that changes on each
-// poll, so the overview can draw a short live history before the Phase 2
-// metrics collector stores real history on the server.
-export function useSampler(value: number | undefined, size = 24): Sample[] {
-  const [samples, setSamples] = useState<Sample[]>([]);
-  useEffect(() => {
-    if (value === undefined || Number.isNaN(value)) return;
-    setSamples((s) => [...s, { t: Date.now(), value }].slice(-size));
-  }, [value, size]);
-  return samples;
 }
 
 /**

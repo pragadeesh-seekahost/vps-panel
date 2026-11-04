@@ -7,6 +7,7 @@
 //	apiclient login   --state F
 //	apiclient service --state F --unit cron --action restart
 //	apiclient policy  --state F --auto=false
+//	apiclient monitoring --state F
 package main
 
 import (
@@ -144,6 +145,8 @@ func main() {
 		err = login(c)
 	case "service":
 		err = service(c, *unit, *action)
+	case "monitoring":
+		err = monitoring(c)
 	case "policy":
 		var info map[string]any
 		var code int
@@ -263,4 +266,55 @@ func service(c *client, unit, action string) error {
 	expect(len(audit.Entries) > 0 && strings.HasPrefix(audit.Entries[0].Action, "service."), "service action not audited: %+v", audit.Entries)
 	fmt.Printf("ok: %s %s through the agent; ssh stop refused; audited\n", action, unit)
 	return nil
+}
+
+// monitoring checks stored metrics, real journal logs and default alert rules.
+func monitoring(c *client) error {
+	var m struct {
+		Step   int64                            `json:"step"`
+		Series map[string][]struct{ V float64 } `json:"series"`
+	}
+	var code int
+	var err error
+	for i := 0; i < 12; i++ { // the collector stores a point every 10 s
+		code, err = c.do("GET", "/api/v1/metrics?range=1h&series=mem.used_pct,cpu.used_pct,fs.used_pct:*", nil, &m)
+		expect(err == nil && code == 200, "metrics: %d %v", code, err)
+		if len(m.Series["mem.used_pct"]) > 0 && len(m.Series["cpu.used_pct"]) > 0 {
+			break
+		}
+		time.Sleep(5 * time.Second)
+	}
+	expect(len(m.Series["mem.used_pct"]) > 0 && m.Series["mem.used_pct"][0].V > 0, "no stored memory points: %+v", m.Series)
+	expect(len(m.Series["cpu.used_pct"]) > 0, "no stored CPU points")
+	expect(len(m.Series["fs.used_pct:/"]) > 0, "no root filesystem series: %v", keys(m.Series))
+
+	var logs struct {
+		Entries []struct{ Message, Unit string } `json:"entries"`
+	}
+	code, err = c.do("GET", "/api/v1/logs?source=skpanel&priority=7&since=1h&limit=50", nil, &logs)
+	expect(err == nil && code == 200 && len(logs.Entries) > 0, "panel journal logs: %d %v (%d entries)", code, err, len(logs.Entries))
+	code, err = c.do("GET", "/api/v1/logs?source=&priority=6&since=1h&search=skpanel&limit=20", nil, &logs)
+	expect(err == nil && code == 200 && len(logs.Entries) > 0, "journal search: %d %v", code, err)
+
+	var rules struct {
+		Rules []struct{ Name string } `json:"rules"`
+	}
+	code, err = c.do("GET", "/api/v1/alerts/rules", nil, &rules)
+	expect(err == nil && code == 200 && len(rules.Rules) == 7, "alert rules: %d %v %d", code, err, len(rules.Rules))
+	var summary struct {
+		Active []struct{ Rule string } `json:"active"`
+	}
+	code, err = c.do("GET", "/api/v1/alerts", nil, &summary)
+	expect(err == nil && code == 200, "alerts summary: %d %v", code, err)
+	fmt.Printf("ok: %d memory points stored, %d journal lines read, %d alert rules, %d active alerts\n",
+		len(m.Series["mem.used_pct"]), len(logs.Entries), len(rules.Rules), len(summary.Active))
+	return nil
+}
+
+func keys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
 }

@@ -12,8 +12,10 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/alerts"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sysinfo"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
 )
@@ -24,24 +26,31 @@ type AgentCaller interface {
 }
 
 type Deps struct {
-	Log   *slog.Logger
-	Agent AgentCaller
-	UI    fs.FS
-	Auth  *auth.Service
-	Audit *audit.Log
+	Log     *slog.Logger
+	Agent   AgentCaller
+	UI      fs.FS
+	Auth    *auth.Service
+	Audit   *audit.Log
+	Metrics *metrics.Service
+	// AuthLogPath is the panel's sign-in failure log, shown in the logs viewer.
+	AuthLogPath string
+	Alerts      *alerts.Engine
 }
 
 type Server struct {
-	log      *slog.Logger
-	agent    AgentCaller
-	ui       fs.FS
-	auth     *auth.Service
-	audit    *audit.Log
-	procRoot string
+	log         *slog.Logger
+	agent       AgentCaller
+	ui          fs.FS
+	auth        *auth.Service
+	audit       *audit.Log
+	metrics     *metrics.Service
+	authLogPath string
+	alerts      *alerts.Engine
+	procRoot    string
 }
 
 func New(d Deps) *Server {
-	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, procRoot: "/"}
+	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, procRoot: "/"}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -77,6 +86,8 @@ func (s *Server) Handler() http.Handler {
 				r.Use(requireTOTP)
 				r.Get("/system/info", s.systemInfo)
 				r.Get("/services", s.services)
+				r.Get("/metrics", s.metricsHistory)
+				r.Get("/metrics/live", s.metricsLive)
 				r.Get("/account/sessions", s.listSessions)
 				r.Delete("/account/sessions/{id}", s.revokeSession)
 				r.Post("/account/password", s.changePassword)
@@ -91,6 +102,15 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/updates/check", s.updateAction(agentproto.OpUpdateCheck, "update.check", nil))
 					r.Post("/updates/apply", s.updateAction(agentproto.OpUpdateApply, "update.apply", nil))
 					r.Put("/updates/policy", s.updatePolicy)
+					r.Get("/logs", s.logs)
+					r.Get("/logs/sources", s.logSources)
+					r.Get("/alerts", s.alertsSummary)
+					r.Get("/alerts/rules", s.alertRules)
+					r.Put("/alerts/rules/{id}", s.updateAlertRule)
+					r.Get("/alerts/channels", s.listNotifiers)
+					r.Post("/alerts/channels", s.addNotifier)
+					r.Delete("/alerts/channels/{id}", s.deleteNotifier)
+					r.Post("/alerts/channels/{id}/test", s.testNotifier)
 				})
 			})
 		})

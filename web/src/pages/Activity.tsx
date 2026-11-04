@@ -17,6 +17,10 @@ const actionLabels: Record<string, string> = {
   "update.check": "Checked for updates",
   "update.policy": "Changed update settings",
   "update.apply": "Started an update",
+  "alert.rule_update": "Changed an alert rule",
+  "alert.channel_add": "Added a notification channel",
+  "alert.channel_delete": "Deleted a notification channel",
+  "alert.channel_test": "Sent a test notification",
 };
 
 function describe(e: AuditEntry): string {

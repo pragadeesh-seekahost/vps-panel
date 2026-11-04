@@ -10,14 +10,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/alerts"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
@@ -38,6 +41,10 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 	case agentproto.OpUpdateStatus, agentproto.OpUpdateCheck, agentproto.OpUpdateApply, agentproto.OpUpdateSetPolicy:
 		f.actions = append(f.actions, op)
 		*(result.(*agentproto.UpdateInfo)) = agentproto.UpdateInfo{Version: "1.0.0", Status: []byte(`{"state":"idle"}`), Policy: []byte(`{"auto":true}`)}
+	case agentproto.OpLogsJournal:
+		p := params.(agentproto.JournalParams)
+		f.actions = append(f.actions, "journal "+p.Unit+" "+p.Search)
+		*(result.(*agentproto.JournalResult)) = agentproto.JournalResult{Entries: []agentproto.JournalEntry{{Unit: "ssh.service", Message: "hello"}}}
 	case agentproto.OpServiceAction:
 		p := params.(agentproto.ServiceActionParams)
 		f.actions = append(f.actions, p.Action+" "+p.Unit)
@@ -53,11 +60,12 @@ var testUI = fstest.MapFS{
 }
 
 type env struct {
-	t     *testing.T
-	h     http.Handler
-	svc   *auth.Service
-	audit *audit.Log
-	agent *fakeAgent
+	t       *testing.T
+	h       http.Handler
+	svc     *auth.Service
+	audit   *audit.Log
+	agent   *fakeAgent
+	metrics *metrics.Service
 }
 
 func newEnv(t *testing.T, agent *fakeAgent) *env {
@@ -71,13 +79,20 @@ func newEnv(t *testing.T, agent *fakeAgent) *env {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	box, _ := secretbox.New(make([]byte, 32))
 	al := audit.New(db, log, "")
-	svc := auth.NewService(auth.Config{DB: db, Box: box, Audit: al, Log: log, ClaimTokenFile: filepath.Join(dir, "claim-token")})
+	svc := auth.NewService(auth.Config{DB: db, Box: box, Audit: al, Log: log, ClaimTokenFile: filepath.Join(dir, "claim-token"), AuthLog: auth.NewAuthLog(filepath.Join(dir, "auth.log"))})
 	if err := svc.EnsureClaimToken(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	s := New(Deps{Log: log, Agent: agent, UI: testUI, Auth: svc, Audit: al})
+	mstore, err := metrics.OpenStore(context.Background(), filepath.Join(dir, "metrics.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { mstore.Close() })
+	msvc := metrics.NewService(mstore, metrics.NewCollector("../metrics/testdata/root"), log)
+	engine := alerts.NewEngine(alerts.Config{DB: db, Box: box, Log: log, Server: "test", Latest: msvc.Latest, Sender: &recordingSender{}})
+	s := New(Deps{Log: log, Agent: agent, UI: testUI, Auth: svc, Audit: al, Metrics: msvc, AuthLogPath: filepath.Join(dir, "auth.log"), Alerts: engine})
 	s.procRoot = "../sysinfo/testdata/root"
-	return &env{t: t, h: s.Handler(), svc: svc, audit: al, agent: agent}
+	return &env{t: t, h: s.Handler(), svc: svc, audit: al, agent: agent, metrics: msvc}
 }
 
 // client is a minimal browser: it keeps the session cookie and CSRF token.
@@ -366,5 +381,132 @@ func TestUpdateEndpoints(t *testing.T) {
 	anon := &client{e: e}
 	if rec := anon.do("GET", "/api/v1/updates", nil); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous: %d", rec.Code)
+	}
+}
+
+func TestMetricsHistory(t *testing.T) {
+	e := newEnv(t, &fakeAgent{})
+	owner, _ := e.claim()
+	e.metrics.Collect(context.Background(), time.Now())
+	rec := owner.do("GET", "/api/v1/metrics?range=1h&series=mem.used_pct,fs.used_pct:*", nil)
+	if rec.Code != 200 {
+		t.Fatalf("history: %d %s", rec.Code, rec.Body)
+	}
+	got := decode[metricsResponse](t, rec)
+	if got.Step != 10 || len(got.Series["mem.used_pct"]) != 1 || got.Series["mem.used_pct"][0].V != 25 {
+		t.Fatalf("history body %+v", got)
+	}
+	for _, bad := range []string{"range=2h&series=mem.used_pct", "range=1h&series=", "range=1h&series=DROP%20TABLE", "range=1h&series=fs.used_pct:%00"} {
+		if rec := owner.do("GET", "/api/v1/metrics?"+bad, nil); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d", bad, rec.Code)
+		}
+	}
+	anon := &client{e: e}
+	if rec := anon.do("GET", "/api/v1/metrics?range=1h&series=mem.used_pct", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous history: %d", rec.Code)
+	}
+}
+
+func TestMetricsLiveStream(t *testing.T) {
+	e := newEnv(t, &fakeAgent{})
+	owner, _ := e.claim()
+	e.metrics.Collect(context.Background(), time.Now())
+	srv := httptest.NewServer(e.h)
+	defer srv.Close()
+	req, _ := http.NewRequest("GET", srv.URL+"/api/v1/metrics/live", nil)
+	req.Header.Set("Cookie", sessionCookie+"="+owner.cookie.Value)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("stream: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	buf := make([]byte, 4096)
+	done := make(chan string, 1)
+	go func() {
+		n, _ := resp.Body.Read(buf)
+		done <- string(buf[:n])
+	}()
+	select {
+	case first := <-done:
+		if !strings.Contains(first, "event: sample") || !strings.Contains(first, "mem.used_pct") {
+			t.Fatalf("first event %q", first)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no event within 3s (stream not flushed through middleware?)")
+	}
+}
+
+func TestLogsEndpoints(t *testing.T) {
+	e := newEnv(t, &fakeAgent{})
+	owner, _ := e.claim()
+	if rec := owner.do("GET", "/api/v1/logs/sources", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"panel-auth"`) {
+		t.Fatalf("sources: %d %s", rec.Code, rec.Body)
+	}
+	rec := owner.do("GET", "/api/v1/logs?source=ssh&search=accepted&priority=6&limit=50", nil)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") || e.agent.actions[len(e.agent.actions)-1] != "journal ssh accepted" {
+		t.Fatalf("journal: %d %s %v", rec.Code, rec.Body, e.agent.actions)
+	}
+	// A failed sign-in lands in the panel's auth log.
+	(&client{e: e}).do("POST", "/api/v1/auth/login", map[string]string{"email": email, "password": "wrong-password-xx"})
+	rec = owner.do("GET", "/api/v1/logs?source=panel-auth", nil)
+	got := decode[agentproto.JournalResult](t, rec)
+	if len(got.Entries) == 0 || !strings.Contains(got.Entries[len(got.Entries)-1].Message, "authentication failure") || got.Entries[0].Time == 0 {
+		t.Fatalf("auth log entries %+v", got.Entries)
+	}
+}
+
+type recordingSender struct{ n int }
+
+func (r *recordingSender) Send(context.Context, string, alerts.ChannelConfig, alerts.Message) error {
+	r.n++
+	return nil
+}
+
+func TestAlertEndpoints(t *testing.T) {
+	e := newEnv(t, &fakeAgent{})
+	owner, _ := e.claim()
+	rules := decode[struct {
+		Rules []alerts.Rule `json:"rules"`
+	}](t, owner.do("GET", "/api/v1/alerts/rules", nil))
+	if len(rules.Rules) != 7 {
+		t.Fatalf("default rules: %+v", rules.Rules)
+	}
+	id := strconv.FormatInt(rules.Rules[0].ID, 10)
+	if rec := owner.do("PUT", "/api/v1/alerts/rules/"+id, map[string]any{"enabled": true, "threshold": 80, "for_seconds": 300}); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"threshold":80`) {
+		t.Fatalf("update rule: %d %s", rec.Code, rec.Body)
+	}
+	if rec := owner.do("PUT", "/api/v1/alerts/rules/"+id, map[string]any{"enabled": true, "threshold": 500, "for_seconds": 300}); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad threshold: %d", rec.Code)
+	}
+	rec := owner.do("POST", "/api/v1/alerts/channels", map[string]any{"kind": "telegram", "name": "My phone", "config": map[string]string{"bot_token": "123456:ABCdefGHIjklMNOpqrSTUvwxYZ012345", "chat_id": "42"}})
+	if rec.Code != http.StatusCreated || strings.Contains(rec.Body.String(), "ABCdef") {
+		t.Fatalf("add channel: %d %s", rec.Code, rec.Body)
+	}
+	ch := decode[alerts.Notifier](t, rec)
+	if rec := owner.do("POST", "/api/v1/alerts/channels/"+strconv.FormatInt(ch.ID, 10)+"/test", nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("test channel: %d %s", rec.Code, rec.Body)
+	}
+	if rec := owner.do("GET", "/api/v1/alerts/channels", nil); rec.Code != 200 || strings.Contains(rec.Body.String(), "ABCdef") {
+		t.Fatalf("list channels leaks token: %s", rec.Body)
+	}
+	if rec := owner.do("POST", "/api/v1/alerts/channels", map[string]any{"kind": "slack", "name": "x", "config": map[string]string{"url": "https://evil.example/x"}}); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad slack url: %d", rec.Code)
+	}
+	if rec := owner.do("DELETE", "/api/v1/alerts/channels/"+strconv.FormatInt(ch.ID, 10), nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", rec.Code)
+	}
+	if rec := owner.do("GET", "/api/v1/alerts", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"active":[]`) {
+		t.Fatalf("summary: %d %s", rec.Code, rec.Body)
+	}
+	entries, _ := e.audit.List(context.Background(), 0, 10)
+	var actions []string
+	for _, en := range entries {
+		actions = append(actions, en.Action)
+	}
+	if !strings.Contains(strings.Join(actions, ","), "alert.channel_add") || !strings.Contains(strings.Join(actions, ","), "alert.rule_update") {
+		t.Fatalf("alert changes not audited: %v", actions)
 	}
 }

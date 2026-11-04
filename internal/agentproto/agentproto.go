@@ -55,6 +55,8 @@ const (
 	OpRootPasswordStatus = "auth.root_password_status"
 	OpRootPasswordVerify = "auth.root_password_verify"
 
+	OpLogsJournal = "logs.journal"
+
 	OpUpdateStatus    = "update.status"
 	OpUpdateCheck     = "update.check"
 	OpUpdateApply     = "update.apply"
@@ -117,4 +119,27 @@ type UpdatePolicy struct {
 	Channel string `json:"channel"`
 	Window  string `json:"window"`
 	Pin     string `json:"pin"`
+}
+
+// JournalParams filters a read of the systemd journal.
+type JournalParams struct {
+	Unit        string `json:"unit"`         // "" = all units; else an allow-listed unit
+	Priority    int    `json:"priority"`     // 0 (emerg) .. 7 (debug): show this level and more severe
+	Since       string `json:"since"`        // "15m", "1h", "24h", "7d" or "" (no limit)
+	Search      string `json:"search"`       // case-insensitive text match
+	Limit       int    `json:"limit"`        // 1..500, newest entries
+	AfterCursor string `json:"after_cursor"` // only entries after this one (live tail)
+}
+
+type JournalEntry struct {
+	Time     int64  `json:"time"` // Unix milliseconds
+	Unit     string `json:"unit"`
+	Ident    string `json:"ident"`
+	Priority int    `json:"priority"`
+	Message  string `json:"message"`
+	Cursor   string `json:"cursor"`
+}
+
+type JournalResult struct {
+	Entries []JournalEntry `json:"entries"`
 }

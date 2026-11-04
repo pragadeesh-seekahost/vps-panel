@@ -16,7 +16,7 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
 
 ## Status
 
-**Phases 0, 1a and 1b are done.** The next step is rolling out on SeekaHost infrastructure (Phase R in [docs/PLAN.md](docs/PLAN.md)).
+**Phases 0, 1 and 2 are done**, and the panel has been installed and verified on a real Ubuntu 24.04 VPS. Next: the web stack (Phase 3) and the update infrastructure (Phase R) — see [docs/PLAN.md](docs/PLAN.md).
 
 - **Claim:** with the one-time claim code (shown in the SSH login message and by `sudo skpanel claim-token`) or with the server's root password.
 - **Owner account:** argon2id password checked against 46k leaked passwords, mandatory two-step login (TOTP) and 10 recovery codes.
@@ -30,6 +30,9 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
   - Update window, channel and auto setting come from the Updates page.
 - **Server image support:** `skpanel firstboot`, `skpanel image-prep` and a Packer template for Virtualizor OS templates.
 - **`skpanel doctor`** health check, plus recovery commands for the root shell.
+- **Monitoring:** CPU, memory, swap, disk space and inodes per filesystem, disk I/O, network and load, collected every 10 s and kept for 2 years (downsampled); live updates; charts from 1 hour to 1 year.
+- **Logs viewer:** system journal for allow-listed services and the panel, with level, time and text filters and live tail; panel sign-in failures.
+- **Alerts:** default rules for CPU, memory, swap, disk, inodes and stopped services, with a waiting time and a resolve margin; email, webhook, Slack, Discord and Telegram channels (secrets encrypted); bell with active count.
 - **Dark UI** built on design tokens (`#2196F3` accent, 20px containers).
 
 Every push installs the panel on real Ubuntu 22.04 and 24.04 VMs in CI and runs claim, sign-in, service control, update, rollback and forced-upgrade checks (`test/integration/run.sh`).
@@ -42,6 +45,8 @@ cmd/skpanel-release/  update repository tool: init, publish, timestamp (never sh
 internal/updater/     TUF client, staging, health gate, rollback, policy
 internal/release/     channel manifest, semver, repository signing
 internal/doctor/      health checks for `skpanel doctor`
+internal/metrics/     /proc collector, metrics.db tiers and rollups, live fan-out
+internal/alerts/      alert rules engine, history, notification channels
 internal/auth/        passwords, TOTP, recovery codes, claim, login, sessions, rate limits
 internal/audit/       hash-chained activity log
 internal/store/       SQLite state database and migrations

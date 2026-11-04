@@ -53,3 +53,18 @@ export function describeBrowser(ua: string): string {
             : "unknown system";
   return `${browser} on ${os}`;
 }
+
+export function formatRate(bytesPerSec: number): string {
+  return `${formatBytes(bytesPerSec)}/s`;
+}
+
+export function formatPct(v: number): string {
+  return `${v >= 10 || v === 0 ? Math.round(v) : v.toFixed(1)}%`;
+}
+
+export function formatDuration(seconds: number): string {
+  if (seconds === 0) return "immediately";
+  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
+  return `${Math.round((seconds / 3600) * 10) / 10} h`;
+}

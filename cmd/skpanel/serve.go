@@ -14,10 +14,12 @@ import (
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentclient"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/alerts"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/api"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/config"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/tlsutil"
@@ -31,6 +33,7 @@ func signalContext() (context.Context, context.CancelFunc) {
 
 // panel is the opened state shared by `serve` and the admin commands.
 type panel struct {
+	box   *secretbox.Box
 	db    *store.DB
 	audit *audit.Log
 	auth  *auth.Service
@@ -75,7 +78,7 @@ func openPanel(ctx context.Context, cfg config.Config, log *slog.Logger) (*panel
 		AuthLog:        auth.NewAuthLog(filepath.Join(cfg.LogDir, "auth.log")),
 		ClaimTokenFile: filepath.Join(cfg.DataDir, "claim-token"),
 	})
-	return &panel{db: db, audit: al, auth: svc}, nil
+	return &panel{db: db, box: box, audit: al, auth: svc}, nil
 }
 
 func runServe(args []string) error {
@@ -125,8 +128,30 @@ func runServe(args []string) error {
 		}
 	}()
 
+	mstore, err := metrics.OpenStore(ctx, filepath.Join(cfg.DataDir, "metrics.db"))
+	if err != nil {
+		return fmt.Errorf("metrics: %w", err)
+	}
+	defer mstore.Close()
+	msvc := metrics.NewService(mstore, metrics.NewCollector("/"), log.With("component", "metrics"))
+	go msvc.Run(ctx)
+
+	agentc := agentclient.New(cfg.AgentSocket)
+	host, _ := os.Hostname()
+	engine := alerts.NewEngine(alerts.Config{
+		DB: p.db, Box: p.box, Log: log.With("component", "alerts"), Server: host,
+		Latest: msvc.Latest,
+		Services: func(ctx context.Context) ([]agentproto.ServiceStatus, error) {
+			var res agentproto.ServiceListResult
+			err := agentc.Call(ctx, agentproto.OpServiceList, nil, &res)
+			return res.Services, err
+		},
+	})
+	go engine.Run(ctx)
+
 	handler := api.New(api.Deps{
-		Log: log, Agent: agentclient.New(cfg.AgentSocket), UI: web.Dist(), Auth: p.auth, Audit: p.audit,
+		Log: log, Agent: agentc, UI: web.Dist(), Auth: p.auth, Audit: p.audit, Metrics: msvc, Alerts: engine,
+		AuthLogPath: filepath.Join(cfg.LogDir, "auth.log"),
 	}).Handler()
 	srv := &http.Server{
 		Addr:              cfg.Listen,

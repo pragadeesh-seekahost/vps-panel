@@ -121,6 +121,10 @@ echo "root:$ROOT_PASSWORD" | chpasswd
 "$WORK/apiclient" check --state "$STATE" --want-version $V1
 "$WORK/apiclient" service --state "$STATE" --unit cron --action restart
 "$WORK/apiclient" login --state "$STATE"
+
+log "monitoring: stored metrics, journal logs, alert rules"
+"$WORK/apiclient" monitoring --state "$STATE"
+[ "$(stat -c %U:%a /var/lib/skpanel/metrics.db)" = "skpanel:600" ] || fail "metrics.db permissions"
 expect_output "already claimed" /opt/skpanel/current/skpanel claim-token
 
 log "signed update $V1 -> $V2"

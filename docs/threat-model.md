@@ -40,6 +40,9 @@ Status: initial stub. It is reviewed at the end of every phase and in full befor
 | Activity log | Covering up actions by editing the log | Hash chain over every row, verified in the UI; JSON-lines mirror for off-box shipping | 1 ✅ |
 | Secrets at rest | Reading TOTP seeds from a copied database | XChaCha20-Poly1305 with a per-server key, bound to the row (AAD) | 1 ✅ |
 
+| Logs viewer | Reading arbitrary files or running commands through log filters | Agent runs journalctl with argv only; unit allow-list, priority/time enums, regex-quoted search, cursor charset check, 500-entry/1 MB cap; owner/admin only | 2 ✅ |
+| Alert channels | Leaking SMTP passwords / bot tokens; header injection in mail | Channel config sealed with secret.key, masked in API; recipients/sender validated, CR/LF rejected; Slack/Discord hosts pinned | 2 ✅ |
+
 ## Open items
 
 - [ ] Decide the panel's own licence and check bundled components' licence obligations.

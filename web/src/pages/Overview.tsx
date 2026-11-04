@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Clock3, Cpu, HardDrive, MemoryStick, ShieldCheck, Sparkles } from "lucide-react";
 import { api, errorMessage, Me, ServiceStatus } from "../api";
-import LiveBars, { useSampler } from "../components/LiveBars";
+import LiveBars from "../components/LiveBars";
 import { Alert, Badge, Button, Card, Segmented, Stat, Tile } from "../components/ui";
 import { formatBytes, formatUptime } from "../format";
 import { navigate } from "../router";
@@ -97,8 +97,10 @@ export default function Overview({ me }: { me: Me }) {
   const loadPct = d ? Math.min(100, (d.load[0] / Math.max(1, d.cpus)) * 100) : undefined;
   const diskUsed = d ? d.disk_total_bytes - d.disk_free_bytes : 0;
   const diskPct = d && d.disk_total_bytes > 0 ? (diskUsed / d.disk_total_bytes) * 100 : undefined;
-  const memSamples = useSampler(info.dataUpdatedAt ? memPct : undefined);
-  const loadSamples = useSampler(info.dataUpdatedAt ? loadPct : undefined);
+  const hist = useQuery({ queryKey: ["overview-history"], queryFn: () => api.metrics("1h", ["mem.used_pct", "cpu.used_pct"]), refetchInterval: 10_000 });
+  const toSamples = (key: string) => (hist.data?.series[key] ?? []).slice(-24).map((p) => ({ t: p.t * 1000, value: p.v }));
+  const memSamples = toSamples("mem.used_pct");
+  const loadSamples = toSamples("cpu.used_pct");
 
   const running = services.data?.services.filter((s) => s.active_state === "active").length ?? 0;
   const total = services.data?.services.length ?? 0;
@@ -123,8 +125,15 @@ export default function Overview({ me }: { me: Me }) {
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <Card
           className="xl:col-span-2"
-          title={series === "memory" ? "Memory in use" : "CPU load"}
-          description="Live, sampled every 10 seconds while this page is open. Stored history arrives with monitoring."
+          title={series === "memory" ? "Memory in use" : "CPU usage"}
+          description={
+            <>
+              The last 4 minutes, one bar every 10 seconds.{" "}
+              <button className="font-medium text-accent hover:underline" onClick={() => navigate("/monitoring")}>
+                See full history
+              </button>
+            </>
+          }
           actions={
             <Segmented<Series>
               label="Chart"
@@ -132,12 +141,12 @@ export default function Overview({ me }: { me: Me }) {
               onChange={setSeries}
               options={[
                 { value: "memory", label: "Memory" },
-                { value: "load", label: "CPU load" },
+                { value: "load", label: "CPU" },
               ]}
             />
           }
         >
-          <LiveBars samples={series === "memory" ? memSamples : loadSamples} label={series === "memory" ? "Memory in use" : "CPU load as a share of cores"} />
+          <LiveBars samples={series === "memory" ? memSamples : loadSamples} label={series === "memory" ? "Memory in use" : "CPU usage"} />
         </Card>
         <SecurityInsight me={me} isAdmin={isAdmin} />
       </div>

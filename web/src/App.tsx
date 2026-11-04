@@ -7,6 +7,9 @@ import Activity from "./pages/Activity";
 import Claim from "./pages/Claim";
 import EnrollTOTP from "./pages/EnrollTOTP";
 import Login from "./pages/Login";
+import Logs from "./pages/Logs";
+import Monitoring from "./pages/Monitoring";
+import Alerts from "./pages/Alerts";
 import Overview from "./pages/Overview";
 import Security from "./pages/Security";
 import Updates from "./pages/Updates";
@@ -27,6 +30,18 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     title = "Activity log";
     subtitle = "Who did what, when and from where";
     page = <Activity />;
+  } else if (path === "/monitoring" && isAdmin) {
+    title = "Monitoring";
+    subtitle = "CPU, memory, disk and network history";
+    page = <Monitoring />;
+  } else if (path === "/logs" && isAdmin) {
+    title = "Logs";
+    subtitle = "System, service and panel logs";
+    page = <Logs />;
+  } else if (path === "/alerts" && isAdmin) {
+    title = "Alerts";
+    subtitle = "Rules, active alerts and where notifications go";
+    page = <Alerts />;
   } else if (path === "/updates" && isAdmin) {
     title = "Updates";
     subtitle = "Signed panel updates with automatic rollback";

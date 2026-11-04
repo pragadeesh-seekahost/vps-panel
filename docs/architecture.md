@@ -82,6 +82,42 @@ Accepted TOTP steps only move forward (`totp_last_step`, updated conditionally),
 
 **Secrets at rest.** TOTP seeds (and later SMTP, S3 and backup passwords) are sealed with XChaCha20-Poly1305 using `/var/lib/skpanel/secret.key`. The row's identity is the associated data, so a sealed value cannot be moved to another row.
 
+## Monitoring (`internal/metrics`, `internal/alerts`)
+
+**Collector.** Every 10 seconds the panel process reads `/proc/stat`, `/proc/meminfo`, `/proc/loadavg`, `/proc/net/dev` and `/proc/diskstats`, plus `statfs` for each real filesystem in `/proc/self/mounts` (one per device; snaps and tmpfs skipped). It turns those into series:
+
+- CPU used, iowait and steal (%)
+- load 1/5/15
+- memory used (% and bytes) and swap used (%)
+- network in/out (bytes/s, physical interfaces only)
+- disk read/write (bytes/s, whole disks only)
+- process count
+- per filesystem: used %, bytes, total and inodes %
+
+**History.** Samples go to `/var/lib/skpanel/metrics.db` (0600, separate from `state.db`). Every minute, completed buckets are averaged into the next tier, and points past their tier's retention are deleted:
+
+| Tier | Kept for |
+|---|---|
+| 10 s (raw) | 48 hours |
+| 1 minute | 14 days |
+| 5 minutes | 90 days |
+| 1 hour | 2 years |
+
+`GET /api/v1/metrics?range=&series=` picks the finest tier that covers the range in at most 400 points. `fs.*:*` selects every filesystem.
+
+**Live.** `GET /api/v1/metrics/live` is a Server-Sent Events stream of each new sample. It re-checks the session every minute and clears the server write timeout for itself.
+
+**Logs.** The agent's `logs.journal` operation runs `journalctl --output=json` with an allow-listed unit (managed services plus the panel's own units), a priority, a time window, a literal search (`--grep`, regex-quoted) and an optional cursor for live tail. Results are capped at 500 entries with messages truncated to 1000 characters. The panel's own `auth.log` is read by the API directly.
+
+**Alerts.** Every 30 s the engine checks enabled rules against the latest sample and the agent's service list:
+
+- **Metric rules** are evaluated per filesystem for `fs.*:*`. They fire once the value has stayed above the threshold for the rule's duration, and resolve only below threshold − 2 points, so a value hovering at the line does not flap.
+- **The service rule** watches units that are enabled at boot but not active.
+- **Subjects that disappear** (an unmounted disk, for example) resolve their alerts.
+- **Stale samples** (older than 2 minutes) are skipped, so a stopped collector never fires or resolves anything.
+
+Firing and resolving are recorded in `alert_events`, and every enabled channel is notified in the background with a 20 s timeout. Channel settings (SMTP passwords, bot tokens, webhook URLs) are sealed with `secret.key` and masked in the API. The last delivery error is kept per channel.
+
 ## Signed updates (`internal/updater`, `internal/release`)
 
 The update server is a static TUF repository (see `docs/runbooks/update-server.md`):
@@ -135,6 +171,7 @@ The panel reaches the updater through the agent:
 | `/etc/skpanel/config.toml` | root:skpanel 0640 | Config |
 | `/etc/skpanel/tls/` | skpanel 0700 | Panel cert/key (key 0600) |
 | `/var/lib/skpanel/state.db` | skpanel 0600 | State database (SQLite, WAL) |
+| `/var/lib/skpanel/metrics.db` | skpanel 0600 | Metrics history (10 s / 1 min / 5 min / 1 h tiers) |
 | `/var/lib/skpanel/secret.key` | skpanel 0600 | Key for secrets at rest |
 | `/var/lib/skpanel/claim-token` | skpanel 0600 | Claim code until the server is claimed |
 | `/var/log/skpanel/auth.log` | skpanel 0640 | Authentication failures, one line each (Fail2ban) |

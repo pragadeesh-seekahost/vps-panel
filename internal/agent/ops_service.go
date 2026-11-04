@@ -117,6 +117,7 @@ type Deps struct {
 	Services     ServiceManager
 	RootPassword *RootPassword
 	Update       *UpdateOps
+	Journal      *Journal
 }
 
 // RegisterDefaultOps installs every operation.
@@ -130,4 +131,8 @@ func RegisterDefaultOps(s *Server, d Deps) {
 	if d.Update != nil {
 		registerUpdateOps(s, d.Update)
 	}
+	if d.Journal == nil {
+		d.Journal = &Journal{}
+	}
+	registerLogOps(s, d.Journal)
 }

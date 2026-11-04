@@ -46,8 +46,10 @@ The architecture leaves room for all of these later.
 | 1a. Claim, owner account, 2FA, sessions, audit log, recovery CLI | Done |
 | 1b. Signed updates with rollback, first boot, image prep, doctor, Packer template | Done (exercised on real Ubuntu VMs in CI) |
 | Design system | Done: dark theme, `#2196F3` accent, 20px containers, tokens in `web/src/index.css` |
-| **R. Real-server rollout** | **Next** (see below) |
-| 2–8 | As planned in §5 |
+| First real VPS install (Ubuntu 24.04) | Done: install, claim, two-step login, recovery all verified by hand |
+| 2. Monitoring | Done: metrics history (10 s → 1 h tiers, 2 years), live stream, logs viewer, alert rules, email/webhook/Slack/Discord/Telegram |
+| **R. Real-server rollout** | Next infrastructure step (see below); can run alongside Phase 3 |
+| 3–8 | As planned in §5 |
 
 Decisions taken while building, which differ from the design below:
 
@@ -61,6 +63,9 @@ Decisions taken while building, which differ from the design below:
 - **Database access.** Queries are hand-written on `database/sql` rather than generated with sqlc.
 - **Releases are tarballs, not .deb.** The updater owns `/opt/skpanel`.
 - **Update policy file.** The owner's update preferences live in `/etc/skpanel/update.json`, written by the agent. Infrastructure settings (URLs, paths) stay in `config.toml`.
+- **Metrics without gopsutil.** The collector reads `/proc` and `statfs` directly; history lives in a separate `metrics.db` so heavy writes never contend with logins.
+- **Live data as SSE, logs by polling.** Metrics stream over Server-Sent Events; the log viewer's live tail polls the journal with a cursor every 3 s, which is simpler and survives proxies.
+- **Per-site stats deferred.** Per-site traffic and PHP-FPM pool stats need the web stack and move to Phase 3.
 
 ## Phase R: real-server rollout (next)
 

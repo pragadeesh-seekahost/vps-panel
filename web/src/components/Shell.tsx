@@ -1,10 +1,13 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Activity as ActivityIcon,
   ArchiveRestore,
   Bell,
+  BellRing,
   Boxes,
   Database,
+  FileText,
   FolderOpen,
   Globe,
   LayoutGrid,
@@ -16,7 +19,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Me } from "../api";
+import { api, Me } from "../api";
 import { navigate, usePath } from "../router";
 
 export interface NavItem {
@@ -33,7 +36,9 @@ export const navItems: NavItem[] = [
   { label: "One-click apps", icon: Boxes, phase: 5 },
   { label: "Files", icon: FolderOpen, phase: 4 },
   { label: "Databases", icon: Database, phase: 4 },
-  { label: "Monitoring", icon: ActivityIcon, phase: 2 },
+  { path: "/monitoring", label: "Monitoring", icon: ActivityIcon, adminOnly: true },
+  { path: "/logs", label: "Logs", icon: FileText, adminOnly: true },
+  { path: "/alerts", label: "Alerts", icon: BellRing, adminOnly: true },
   { label: "Firewall & security", icon: ShieldCheck, phase: 6 },
   { label: "Backups", icon: ArchiveRestore, phase: 7 },
   { path: "/activity", label: "Activity log", icon: ScrollText, adminOnly: true },
@@ -122,6 +127,29 @@ function AccountMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   );
 }
 
+function AlertBell() {
+  const q = useQuery({ queryKey: ["alerts"], queryFn: api.alerts, refetchInterval: 30_000 });
+  const active = q.data?.active ?? [];
+  const critical = active.some((a) => a.severity === "critical");
+  const label = active.length ? `${active.length} active alert${active.length === 1 ? "" : "s"}` : "Alerts: nothing needs attention";
+  return (
+    <button
+      type="button"
+      className="relative flex h-10 w-10 items-center justify-center rounded-control border border-line bg-surface text-ink-muted hover:text-ink"
+      aria-label={label}
+      title={label}
+      onClick={() => navigate("/alerts")}
+    >
+      <Bell size={18} aria-hidden />
+      {active.length > 0 && (
+        <span className={`absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-pill px-1 text-[11px] font-semibold text-white ${critical ? "bg-bad" : "bg-warn"}`}>
+          {active.length}
+        </span>
+      )}
+    </button>
+  );
+}
+
 export default function Shell({
   me,
   onSignOut,
@@ -162,16 +190,7 @@ export default function Shell({
             {subtitle && <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="relative flex h-10 w-10 items-center justify-center rounded-control border border-line bg-surface text-ink-muted hover:text-ink"
-            aria-label="Notifications: open the activity log"
-            title="Activity log"
-            onClick={() => isAdmin && navigate("/activity")}
-          >
-            <Bell size={18} aria-hidden />
-            <span className="absolute right-2 top-2 h-2 w-2 rounded-pill bg-accent" aria-hidden />
-          </button>
+          {isAdmin && <AlertBell />}
           <AccountMenu me={me} onSignOut={onSignOut} />
           </div>
         </div>
