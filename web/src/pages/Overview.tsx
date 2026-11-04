@@ -1,32 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, errorMessage, ServiceStatus } from "../api";
-import { Alert, Button } from "../components/ui";
+import { Clock3, Cpu, HardDrive, MemoryStick, ShieldCheck, Sparkles } from "lucide-react";
+import { api, errorMessage, Me, ServiceStatus } from "../api";
+import LiveBars, { useSampler } from "../components/LiveBars";
+import { Alert, Badge, Button, Card, Segmented, Stat, Tile } from "../components/ui";
 import { formatBytes, formatUptime } from "../format";
+import { navigate } from "../router";
 
-function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
-  return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-      <div className="text-sm text-slate-500 dark:text-slate-400">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
-      {detail && <div className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">{detail}</div>}
-    </div>
-  );
-}
-
-function StateBadge({ s }: { s: ServiceStatus }) {
-  const tone =
-    s.active_state === "active"
-      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
-      : s.active_state === "failed"
-        ? "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300"
-        : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
-  return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>
-      {s.active_state}
-      {s.sub_state && s.sub_state !== s.active_state ? ` (${s.sub_state})` : ""}
-    </span>
-  );
+function stateTone(s: ServiceStatus) {
+  if (s.active_state === "active") return "good" as const;
+  if (s.active_state === "failed") return "bad" as const;
+  return "neutral" as const;
 }
 
 function ServiceActions({ s, canManage }: { s: ServiceStatus; canManage: boolean }) {
@@ -43,13 +27,13 @@ function ServiceActions({ s, canManage }: { s: ServiceStatus; canManage: boolean
   if (confirming) {
     return (
       <div className="flex items-center justify-end gap-2">
-        <span className="text-xs">
+        <span className="text-xs text-ink-muted">
           {confirming} {s.unit}?
         </span>
-        <Button variant={confirming === "stop" ? "danger" : "primary"} className="px-2.5 py-1 text-xs" disabled={m.isPending} onClick={() => m.mutate(confirming)}>
+        <Button size="sm" variant={confirming === "stop" ? "danger" : "primary"} disabled={m.isPending} onClick={() => m.mutate(confirming)}>
           {m.isPending ? "Working…" : "Yes"}
         </Button>
-        <Button variant="ghost" className="px-2.5 py-1 text-xs" disabled={m.isPending} onClick={() => setConfirming(null)}>
+        <Button size="sm" variant="ghost" disabled={m.isPending} onClick={() => setConfirming(null)}>
           Cancel
         </Button>
       </div>
@@ -57,84 +41,158 @@ function ServiceActions({ s, canManage }: { s: ServiceStatus; canManage: boolean
   }
   return (
     <div className="flex flex-col items-end gap-1">
-      <div className="flex justify-end gap-1">
+      <div className="flex justify-end gap-1.5">
         {actions.map((a) => (
-          <Button key={a} variant="secondary" className="px-2.5 py-1 text-xs capitalize" onClick={() => setConfirming(a)}>
+          <Button key={a} size="sm" variant="secondary" className="capitalize" onClick={() => setConfirming(a)}>
             {a}
           </Button>
         ))}
       </div>
-      {m.isError && <span className="text-xs text-red-600 dark:text-red-400">{errorMessage(m.error)}</span>}
+      {m.isError && <span className="text-xs text-bad">{errorMessage(m.error)}</span>}
     </div>
   );
 }
 
-export default function Overview({ canManage }: { canManage: boolean }) {
+function SecurityInsight({ me, isAdmin }: { me: Me; isAdmin: boolean }) {
+  const verify = useQuery({ queryKey: ["audit-verify"], queryFn: api.auditVerify, enabled: isAdmin });
+  const facts = [
+    me.user.totp_enabled ? "Two-step login is on" : "Two-step login is off",
+    `${me.recovery_codes_left} of 10 recovery codes left`,
+    isAdmin && verify.data ? (verify.data.ok ? `Activity log intact (${verify.data.entries} entries)` : `Activity log tampered at entry #${verify.data.broken_at}`) : null,
+  ].filter(Boolean) as string[];
+  const healthy = me.user.totp_enabled && me.recovery_codes_left > 3 && (!verify.data || verify.data.ok);
+  return (
+    <section className="relative overflow-hidden rounded-card bg-gradient-to-br from-accent to-accent-strong p-6 text-accent-ink shadow-glow">
+      <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10" aria-hidden />
+      <Sparkles className="absolute right-6 top-6 opacity-80" size={26} aria-hidden />
+      <span className="inline-flex items-center gap-1.5 rounded-pill bg-black/25 px-3 py-1 text-xs font-medium">
+        <ShieldCheck size={14} aria-hidden /> Account security
+      </span>
+      <p className="mt-5 text-[22px] font-semibold leading-snug tracking-tight">
+        {healthy ? "Your panel is locked down with two-step login and a verified activity log." : "Your account needs attention to stay protected."}
+      </p>
+      <ul className="mt-4 space-y-1 text-sm text-white/85">
+        {facts.map((f) => (
+          <li key={f}>· {f}</li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => navigate("/settings/security")} className="mt-5 rounded-control bg-black/25 px-4 py-2 text-sm font-medium hover:bg-black/35">
+        Review security
+      </button>
+    </section>
+  );
+}
+
+type Series = "memory" | "load";
+
+export default function Overview({ me }: { me: Me }) {
+  const isAdmin = me.user.role === "owner" || me.user.role === "admin";
   const info = useQuery({ queryKey: ["system-info"], queryFn: api.systemInfo, refetchInterval: 10_000 });
   const services = useQuery({ queryKey: ["services"], queryFn: api.services, refetchInterval: 15_000 });
+  const [series, setSeries] = useState<Series>("memory");
 
   const d = info.data;
   const memUsed = d ? d.mem_total_bytes - d.mem_available_bytes : 0;
-  const memPct = d && d.mem_total_bytes > 0 ? Math.round((memUsed / d.mem_total_bytes) * 100) : 0;
+  const memPct = d && d.mem_total_bytes > 0 ? (memUsed / d.mem_total_bytes) * 100 : undefined;
+  const loadPct = d ? Math.min(100, (d.load[0] / Math.max(1, d.cpus)) * 100) : undefined;
+  const diskUsed = d ? d.disk_total_bytes - d.disk_free_bytes : 0;
+  const diskPct = d && d.disk_total_bytes > 0 ? (diskUsed / d.disk_total_bytes) * 100 : undefined;
+  const memSamples = useSampler(info.dataUpdatedAt ? memPct : undefined);
+  const loadSamples = useSampler(info.dataUpdatedAt ? loadPct : undefined);
+
+  const running = services.data?.services.filter((s) => s.active_state === "active").length ?? 0;
+  const total = services.data?.services.length ?? 0;
 
   return (
-    <div className="space-y-8">
-      <header>
-        <h1 className="text-2xl font-semibold">Overview</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          {d ? `${d.hostname} · ${d.os} · kernel ${d.kernel} · panel ${d.panel_version}` : "Loading server details…"}
-        </p>
-      </header>
-
+    <div className="space-y-5">
       {info.isError && <Alert>{errorMessage(info.error)}</Alert>}
 
-      <section aria-label="Server summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Uptime" value={d ? formatUptime(d.uptime_seconds) : "–"} />
-        <Stat label="CPU" value={d ? `${d.cpus} cores` : "–"} detail={d?.arch} />
-        <Stat label="Load average" value={d ? d.load[0].toFixed(2) : "–"} detail={d ? `5 min ${d.load[1].toFixed(2)} · 15 min ${d.load[2].toFixed(2)}` : undefined} />
-        <Stat label="Memory" value={d ? `${memPct}%` : "–"} detail={d ? `${formatBytes(memUsed)} of ${formatBytes(d.mem_total_bytes)}` : undefined} />
+      <section aria-label="Server summary" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat icon={<Clock3 size={14} />} label="Uptime" value={d ? formatUptime(d.uptime_seconds) : "–"} detail={d ? `${d.hostname} · ${d.os}` : undefined} badge={d && <Badge tone="good">Online</Badge>} />
+        <Stat
+          icon={<Cpu size={14} />}
+          label="CPU load"
+          value={d ? d.load[0].toFixed(2) : "–"}
+          detail={d ? `${d.cpus} cores · 5 min ${d.load[1].toFixed(2)} · 15 min ${d.load[2].toFixed(2)}` : undefined}
+          meter={loadPct}
+        />
+        <Stat icon={<MemoryStick size={14} />} label="Memory" value={memPct !== undefined ? `${Math.round(memPct)}%` : "–"} detail={d ? `${formatBytes(memUsed)} of ${formatBytes(d.mem_total_bytes)}` : undefined} meter={memPct} />
+        <Stat icon={<HardDrive size={14} />} label="Disk" value={diskPct !== undefined ? `${Math.round(diskPct)}%` : "–"} detail={d ? `${formatBytes(diskUsed)} of ${formatBytes(d.disk_total_bytes)} on /` : undefined} meter={diskPct} />
       </section>
 
-      <section aria-labelledby="services-heading" className="space-y-3">
-        <h2 id="services-heading" className="text-lg font-semibold">
-          Services
-        </h2>
-        {services.isError && <Alert>{errorMessage(services.error)}</Alert>}
-        {services.data && services.data.services.length === 0 && <p className="text-sm text-slate-500">No managed services are installed yet.</p>}
-        {services.data && services.data.services.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                <tr>
-                  <th className="px-4 py-2 font-medium">Service</th>
-                  <th className="px-4 py-2 font-medium">State</th>
-                  <th className="px-4 py-2 font-medium">Boot</th>
-                  <th className="px-4 py-2 font-medium">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        <Card
+          className="xl:col-span-2"
+          title={series === "memory" ? "Memory in use" : "CPU load"}
+          description="Live, sampled every 10 seconds while this page is open. Stored history arrives with monitoring."
+          actions={
+            <Segmented<Series>
+              label="Chart"
+              value={series}
+              onChange={setSeries}
+              options={[
+                { value: "memory", label: "Memory" },
+                { value: "load", label: "CPU load" },
+              ]}
+            />
+          }
+        >
+          <LiveBars samples={series === "memory" ? memSamples : loadSamples} label={series === "memory" ? "Memory in use" : "CPU load as a share of cores"} />
+        </Card>
+        <SecurityInsight me={me} isAdmin={isAdmin} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        <Card
+          className="xl:col-span-2"
+          title="Services"
+          description={services.data ? `${running} of ${total} running` : services.isError ? "Couldn't check services" : "Checking services…"}
+          padded={false}
+        >
+          <div className="px-5 pb-5 pt-3">
+            {services.isError && <Alert>{errorMessage(services.error)}</Alert>}
+            {services.data && total === 0 && <p className="text-sm text-ink-muted">No managed services are installed yet. The web stack arrives in phase 3.</p>}
+            {services.data && total > 0 && (
+              <ul className="space-y-2">
                 {services.data.services.map((s) => (
-                  <tr key={s.unit} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
-                    <td className="px-4 py-2">
-                      <div className="font-medium">{s.unit}</div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400">{s.description}</div>
-                    </td>
-                    <td className="px-4 py-2">
-                      <StateBadge s={s} />
-                    </td>
-                    <td className="px-4 py-2">{s.unit_file_state || "–"}</td>
-                    <td className="px-4 py-2">
-                      <ServiceActions s={s} canManage={canManage} />
-                    </td>
-                  </tr>
+                  <li key={s.unit} className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${s.active_state === "active" ? "bg-good" : s.active_state === "failed" ? "bg-bad" : "bg-ink-faint"}`} aria-hidden />
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium">{s.unit}</div>
+                        <div className="truncate text-xs text-ink-muted">{s.description}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Badge tone={stateTone(s)}>
+                        {s.active_state}
+                        {s.sub_state && s.sub_state !== s.active_state ? ` · ${s.sub_state}` : ""}
+                      </Badge>
+                      <ServiceActions s={s} canManage={isAdmin} />
+                    </div>
+                  </li>
                 ))}
-              </tbody>
-            </table>
+              </ul>
+            )}
           </div>
-        )}
-      </section>
+        </Card>
+        <Card title="Server">
+          <dl className="space-y-3 text-sm">
+            {[
+              ["Hostname", d?.hostname],
+              ["Operating system", d?.os],
+              ["Kernel", d?.kernel],
+              ["Architecture", d?.arch],
+              ["Panel version", d?.panel_version],
+            ].map(([k, v]) => (
+              <Tile key={k} className="flex items-center justify-between gap-3 py-3">
+                <dt className="text-ink-muted">{k}</dt>
+                <dd className="truncate font-medium">{v ?? "–"}</dd>
+              </Tile>
+            ))}
+          </dl>
+        </Card>
+      </div>
     </div>
   );
 }

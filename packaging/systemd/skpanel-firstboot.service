@@ -1,0 +1,15 @@
+[Unit]
+Description=skpanel first-boot setup
+Documentation=https://github.com/pragadeesh-seekahost/vps-panel
+# Runs once on servers built from the OS image (image-prep enables it).
+ConditionPathExists=!/var/lib/skpanel/.initialized
+After=local-fs.target
+Before=skpanel-agent.service skpanel.service ssh.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/skpanel/current/skpanel firstboot --config /etc/skpanel/config.toml
+
+[Install]
+WantedBy=multi-user.target

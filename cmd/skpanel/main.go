@@ -6,6 +6,8 @@
 //	skpanel claim-token [--regenerate]  show the one-time code that claims this server
 //	skpanel admin reset-password        set a new random password for the owner
 //	skpanel admin disable-2fa           turn off two-step login so it can be set up again
+//	skpanel update ...                  check for, install and roll back signed updates (root)
+//	skpanel db backup --out FILE        consistent copy of the panel database
 //	skpanel version                     print build information
 package main
 
@@ -28,6 +30,12 @@ commands:
   claim-token [--regenerate]   show the code that claims this server
   admin reset-password         set a new random password for the owner
   admin disable-2fa            turn off two-step login so it can be set up again
+  update check|apply|auto|rollback|status
+                               signed panel updates (root)
+  db backup --out FILE         consistent copy of the panel database
+  doctor [--json]              check that this server's panel is healthy
+  firstboot                    first-boot setup on a server built from the image (root)
+  image-prep --yes             wipe machine-specific data before capturing an OS image (root)
   version                      print version information
 
 common flags: --config PATH (default /etc/skpanel/config.toml)
@@ -48,6 +56,16 @@ func main() {
 		err = runClaimToken(args)
 	case "admin":
 		err = runAdmin(args)
+	case "update":
+		err = runUpdate(args)
+	case "db":
+		err = runDB(args)
+	case "doctor":
+		err = runDoctor(args)
+	case "firstboot":
+		err = runFirstboot(args)
+	case "image-prep":
+		err = runImagePrep(args)
 	case "version", "--version", "-v":
 		fmt.Printf("skpanel %s (commit %s, built %s)\n", version.Version, version.Commit, version.Date)
 	case "help", "--help", "-h":

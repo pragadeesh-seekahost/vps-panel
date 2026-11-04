@@ -113,3 +113,15 @@ func TestLimiter(t *testing.T) {
 		t.Fatal("token not refilled")
 	}
 }
+
+func TestLeakedPasswordList(t *testing.T) {
+	if !isCommonPassword("QWERTYUIOPASDFGHJKL") && !isCommonPassword("1q2w3e4r5t6y") {
+		t.Fatal("well-known leaked passwords not found")
+	}
+	if len(commonSet) < 40000 {
+		t.Fatalf("list has only %d entries", len(commonSet))
+	}
+	if isCommonPassword("tidy-lamp-orbit-91") {
+		t.Fatal("unrelated password flagged")
+	}
+}

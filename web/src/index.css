@@ -1,7 +1,55 @@
+@import "@fontsource-variable/inter";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+/*
+ * Design tokens. The panel ships one dark theme; every colour and radius in
+ * the UI comes from here (via tailwind.config.js), so a rebrand is a change
+ * to this block only.
+ */
+:root {
+  color-scheme: dark;
+
+  --canvas: 11 12 14;          /* page background */
+  --surface: 20 21 24;         /* cards */
+  --surface-raised: 27 28 32;  /* inputs, nested tiles, hover */
+  --surface-sunken: 15 16 18;  /* wells inside cards */
+  --line: 38 40 45;
+  --line-strong: 55 58 64;
+
+  --ink: 236 238 241;
+  --ink-muted: 152 158 167;
+  --ink-faint: 102 107 115;
+
+  --accent: 33 150 243;        /* #2196F3 */
+  --accent-strong: 25 118 210; /* #1976D2 */
+  --accent-ink: 255 255 255;
+
+  --good: 52 199 123;
+  --warn: 245 179 66;
+  --bad: 239 83 80;
+
+  --radius-card: 20px;
+  --radius-control: 12px;
+}
+
+@layer base {
+  html {
+    @apply bg-canvas text-ink antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  body {
+    @apply min-h-screen bg-canvas;
+    background-image: radial-gradient(1200px 600px at 100% 0%, rgb(var(--accent) / 0.08), transparent 60%);
+    background-attachment: fixed;
+  }
+  ::selection {
+    @apply bg-accent/40;
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
+  }
 }

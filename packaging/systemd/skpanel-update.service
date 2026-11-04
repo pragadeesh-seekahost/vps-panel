@@ -1,0 +1,14 @@
+[Unit]
+Description=skpanel scheduled update check
+Documentation=https://github.com/pragadeesh-seekahost/vps-panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Applies the owner's policy: forced updates always, others only when
+# automatic updates are on and the time is inside the update window.
+ExecStart=/opt/skpanel/current/skpanel update auto --config /etc/skpanel/config.toml
+TimeoutStartSec=15min
+Nice=10
+IOSchedulingClass=idle

@@ -37,12 +37,14 @@ func (s *Server) authError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "invalid_email", err.Error())
 	case errors.Is(err, auth.ErrInvalidCredentials), errors.Is(err, auth.ErrInvalidCode),
 		errors.Is(err, auth.ErrInvalidClaimToken), errors.Is(err, auth.ErrBadRecoveryCode),
-		errors.Is(err, auth.ErrWrongPassword):
+		errors.Is(err, auth.ErrWrongPassword), errors.Is(err, auth.ErrInvalidRootPassword):
 		writeError(w, http.StatusUnauthorized, "invalid", err.Error())
 	case errors.Is(err, auth.ErrTicketExpired), errors.Is(err, auth.ErrChallengeExpired), errors.Is(err, auth.ErrSessionInvalid):
 		writeError(w, http.StatusUnauthorized, "expired", err.Error())
 	case errors.Is(err, auth.ErrAlreadyClaimed), errors.Is(err, auth.ErrTOTPAlreadyEnabled):
 		writeError(w, http.StatusConflict, "conflict", err.Error())
+	case errors.Is(err, auth.ErrRootPasswordUnavailable):
+		writeError(w, http.StatusConflict, "unavailable", err.Error())
 	case errors.Is(err, auth.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 	default:
@@ -59,6 +61,9 @@ func (s *Server) internalError(w http.ResponseWriter, err error) {
 
 type statusResponse struct {
 	Claimed bool `json:"claimed"`
+	// RootPasswordClaim is true while unclaimed when root's password can be
+	// used instead of the claim code.
+	RootPasswordClaim bool `json:"root_password_claim"`
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
@@ -67,19 +72,24 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, statusResponse{Claimed: claimed})
+	resp := statusResponse{Claimed: claimed}
+	if !claimed {
+		resp.RootPasswordClaim = s.auth.RootPasswordClaimAvailable(r.Context())
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // ------------------------------------------------------------ claim
 
 func (s *Server) claimStart(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Code string `json:"code"`
+		Code         string `json:"code"`
+		RootPassword string `json:"root_password"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	start, err := s.auth.StartClaim(r.Context(), req.Code, metaFrom(r))
+	start, err := s.auth.StartClaim(r.Context(), auth.ClaimProof{Code: req.Code, RootPassword: req.RootPassword}, metaFrom(r))
 	if err != nil {
 		s.authError(w, err)
 		return

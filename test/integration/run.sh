@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# Real-server integration test: installs the panel on this Ubuntu machine
+# (a CI runner VM or a disposable test VPS — never a customer server), then
+# exercises claim, sign-in, service control, signed updates, rollback of a
+# broken release, forced upgrade of a withdrawn version and the recovery CLI.
+#
+#   sudo test/integration/run.sh
+#
+# Needs: Go (for building), Node 22 (or a prebuilt web/dist), python3, curl.
+set -euo pipefail
+
+REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+WORK=$(mktemp -d /tmp/skpanel-it.XXXXXX)
+UPDATE_PORT=8099
+ROOT_PASSWORD="Ci-Root-Pass-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+STATE="$WORK/session.json"
+GO=${GO:-go}
+
+log() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
+fail() { printf '\n\033[1;31mFAIL: %s\033[0m\n' "$*" >&2; exit 1; }
+
+on_exit() {
+	status=$?
+	if [ "$status" -ne 0 ]; then
+		echo "---- diagnostics ----"
+		systemctl --no-pager status skpanel skpanel-agent 2>&1 | tail -n 40 || true
+		journalctl -u skpanel -u skpanel-agent -u skpanel-update-now --no-pager -n 80 2>&1 || true
+		cat /var/lib/skpanel/update/status.json 2>/dev/null || true
+	fi
+	[ -n "${HTTP_PID:-}" ] && kill "$HTTP_PID" 2>/dev/null || true
+	exit "$status"
+}
+trap on_exit EXIT
+
+[ "$(id -u)" -eq 0 ] || fail "run as root"
+if [ -e /opt/skpanel ] && [ -z "${SKPANEL_IT_REINSTALL:-}" ]; then
+	fail "/opt/skpanel exists; this test is for disposable machines (set SKPANEL_IT_REINSTALL=1 to override)"
+fi
+
+cd "$REPO_ROOT"
+build() { # version -> tarball
+	local v=$1 name="skpanel_${1}_linux_amd64" dir="$WORK/build/skpanel_${1}_linux_amd64"
+	mkdir -p "$dir/systemd" "$dir/motd" "$dir/update"
+	CGO_ENABLED=0 "$GO" build -trimpath -ldflags "-s -w -X github.com/pragadeesh-seekahost/vps-panel/internal/version.Version=$v" -o "$dir/skpanel" ./cmd/skpanel
+	cp packaging/install.sh "$dir/"
+	cp packaging/systemd/* "$dir/systemd/"
+	cp packaging/motd/90-skpanel "$dir/motd/"
+	cp "$WORK/repo/metadata/1.root.json" "$dir/update/root.json"
+	tar -C "$WORK/build" -czf "$WORK/$name.tar.gz" "$name"
+	echo "$WORK/$name.tar.gz"
+}
+publish() { # version tarball [extra flags]
+	local v=$1 t=$2
+	shift 2
+	"$WORK/skpanel-release" publish --repo "$WORK/repo" --keys "$WORK/keys" --channel stable --version "$v" --artifact "amd64=$t" "$@"
+}
+current() { basename "$(readlink /opt/skpanel/current)"; }
+healthy_version() { curl -fsk https://127.0.0.1:8443/healthz | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])'; }
+wait_healthy() { # version
+	for _ in $(seq 1 60); do
+		[ "$(healthy_version 2>/dev/null || true)" = "$1" ] && return 0
+		sleep 1
+	done
+	fail "panel did not report healthy version $1"
+}
+
+log "building the release tool, API client and a signed update repository"
+CGO_ENABLED=0 "$GO" build -o "$WORK/skpanel-release" ./cmd/skpanel-release
+CGO_ENABLED=0 "$GO" build -o "$WORK/apiclient" ./test/integration/apiclient
+"$WORK/skpanel-release" init --repo "$WORK/repo" --keys "$WORK/keys" >/dev/null
+(cd "$WORK/repo" && exec python3 -m http.server "$UPDATE_PORT" --bind 127.0.0.1 >/dev/null 2>&1) &
+HTTP_PID=$!
+
+V1=1.0.0 V2=1.0.1 VBAD=1.0.2 V3=1.0.3
+T1=$(build $V1)
+T2=$(build $V2)
+T3=$(build $V3)
+T5=$(build 1.0.5)
+# A broken release: passes the updater's `version` check but crashes on start.
+TBAD=$(build $VBAD)
+mkdir -p "$WORK/bad" && tar -C "$WORK/bad" -xzf "$TBAD"
+# shellcheck disable=SC2016 # $1 belongs to the generated script
+printf '#!/bin/sh\nif [ "$1" = version ]; then echo "skpanel %s (commit ci, built now)"; exit 0; fi\necho "simulated crash" >&2\nexit 1\n' "$VBAD" >"$WORK/bad/skpanel_${VBAD}_linux_amd64/skpanel"
+tar -C "$WORK/bad" -czf "$TBAD" "skpanel_${VBAD}_linux_amd64"
+
+log "installing $V1 from its tarball"
+mkdir -p "$WORK/install" && tar -C "$WORK/install" -xzf "$T1"
+SKPANEL_UPDATE_URL="http://127.0.0.1:$UPDATE_PORT" "$WORK/install/skpanel_${V1}_linux_amd64/install.sh" --force
+wait_healthy $V1
+[ "$(current)" = $V1 ] || fail "current is $(current)"
+systemctl is-active --quiet skpanel-update.timer || fail "update timer not active"
+if ! sh /etc/update-motd.d/90-skpanel | grep -q "Claim code"; then
+	fail "login message does not show the claim code"
+fi
+/opt/skpanel/current/skpanel doctor || fail "doctor reports failures"
+
+log "file ownership and permissions"
+[ "$(stat -c %U:%a /var/lib/skpanel/state.db)" = "skpanel:600" ] || fail "state.db is $(stat -c %U:%a /var/lib/skpanel/state.db)"
+[ "$(stat -c %U:%a /var/lib/skpanel/secret.key)" = "skpanel:600" ] || fail "secret.key permissions"
+[ "$(stat -c %U:%G:%a /run/skpanel/agent.sock)" = "root:skpanel:660" ] || fail "agent socket is $(stat -c %U:%G:%a /run/skpanel/agent.sock)"
+[ "$(ps -o user= -C skpanel | sort -u | tr '\n' ' ')" = "root skpanel " ] || fail "process users: $(ps -o user=,args= -C skpanel)"
+
+log "claiming with the root password"
+echo "root:$ROOT_PASSWORD" | chpasswd
+"$WORK/apiclient" claim --state "$STATE" --root-password "$ROOT_PASSWORD"
+"$WORK/apiclient" check --state "$STATE" --want-version $V1
+"$WORK/apiclient" service --state "$STATE" --unit cron --action restart
+"$WORK/apiclient" login --state "$STATE"
+/opt/skpanel/current/skpanel claim-token | grep -q "already claimed" || fail "claim-token after claim"
+
+log "signed update $V1 -> $V2"
+publish $V2 "$T2"
+/opt/skpanel/current/skpanel update check | grep -q "Update available: $V1 → $V2" || fail "update not offered"
+/opt/skpanel/current/skpanel update apply
+wait_healthy $V2
+[ "$(current)" = $V2 ] || fail "current is $(current) after update"
+ls /var/lib/skpanel/update/backups/state-$V1-*.db >/dev/null || fail "no pre-update database backup"
+"$WORK/apiclient" check --state "$STATE" --want-version $V2
+
+log "broken release $VBAD must roll back by itself"
+publish $VBAD "$TBAD"
+if /opt/skpanel/current/skpanel update apply; then fail "broken update reported success"; fi
+wait_healthy $V2
+[ "$(current)" = $V2 ] || fail "current is $(current) after rollback"
+python3 - <<PY || fail "status.json does not record the rollback"
+import json; s = json.load(open("/var/lib/skpanel/update/status.json"))
+assert s["state"] == "rolled_back", s["state"]
+assert "$VBAD" in s.get("bad_versions", []), s
+PY
+"$WORK/apiclient" check --state "$STATE" --want-version $V2
+/opt/skpanel/current/skpanel update check | grep -q "failed its health check" || fail "bad version offered again"
+
+log "withdrawn version forces an upgrade even with auto-update off"
+"$WORK/apiclient" policy --state "$STATE" --auto=false
+publish $V3 "$T3" --revoke $V2
+/opt/skpanel/current/skpanel update auto | tee "$WORK/auto.log"
+grep -q "Required update" "$WORK/auto.log" || fail "forced update not detected"
+wait_healthy $V3
+"$WORK/apiclient" check --state "$STATE" --want-version $V3
+
+log "a release whose binary is not the signed version is refused"
+publish 1.0.4 "$T3"
+if /opt/skpanel/current/skpanel update apply 2>"$WORK/mismatch.err"; then fail "installed a binary that reports another version"; fi
+grep -q "reports" "$WORK/mismatch.err" || fail "unexpected error: $(cat "$WORK/mismatch.err")"
+[ "$(current)" = $V3 ] || fail "current changed to $(current)"
+
+log "an artifact modified after signing is refused"
+publish 1.0.5 "$T5"
+for f in "$WORK"/repo/targets/releases/*.skpanel_1.0.5_linux_amd64.tar.gz; do printf 'tampered' >>"$f"; done
+if /opt/skpanel/current/skpanel update apply 2>"$WORK/tamper.err"; then fail "installed a tampered artifact"; fi
+[ "$(current)" = $V3 ] || fail "current changed to $(current)"
+wait_healthy $V3
+
+log "safety rails"
+if /opt/skpanel/current/skpanel image-prep --yes 2>"$WORK/prep.err"; then fail "image-prep wiped a claimed server"; fi
+grep -q "claimed by an owner" "$WORK/prep.err" || fail "image-prep refusal message: $(cat "$WORK/prep.err")"
+NEWPW=$(/opt/skpanel/current/skpanel admin reset-password | sed -n 's/^New password for [^:]*: //p')
+[ -n "$NEWPW" ] || fail "reset-password printed no password"
+/opt/skpanel/current/skpanel doctor
+/opt/skpanel/current/skpanel update status >/dev/null
+
+log "all integration checks passed on $(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release)"

@@ -97,8 +97,8 @@ func CheckPasswordPolicy(password, email string) error {
 		return &ErrWeakPassword{"Don't use your email address as your password."}
 	case isRepetitive(password):
 		return &ErrWeakPassword{"That password is too easy to guess."}
-	case commonPasswords[strings.ToLower(password)]:
-		return &ErrWeakPassword{"That password is too common. Choose another."}
+	case isCommonPassword(password):
+		return &ErrWeakPassword{"That password appears in lists of leaked passwords. Choose another."}
 	}
 	return nil
 }
@@ -109,13 +109,4 @@ func isRepetitive(s string) bool {
 		distinct[r] = true
 	}
 	return len(distinct) < 4
-}
-
-// commonPasswords lists frequent passwords that meet the length rule.
-var commonPasswords = map[string]bool{
-	"password1234": true, "password12345": true, "password123456": true, "123456789012": true,
-	"qwertyuiop12": true, "qwertyuiopasdf": true, "iloveyou1234": true, "administrator": true,
-	"administrator1": true, "letmein12345": true, "welcome12345": true, "changeme1234": true,
-	"passw0rd1234": true, "1q2w3e4r5t6y": true, "1qaz2wsx3edc": true, "abcdefghijkl": true,
-	"abc123456789": true, "qwerty123456": true, "trustno11234": true, "superman1234": true,
 }

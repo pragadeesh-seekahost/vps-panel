@@ -1,13 +1,14 @@
 import { FormEvent, useState } from "react";
 import { api, errorMessage, TOTPSetup } from "../api";
 import TOTPStep from "../components/TOTPStep";
-import { Alert, AuthLayout, Button, Field, RecoveryCodes } from "../components/ui";
+import { Alert, AuthLayout, Button, Checkbox, Field, RecoveryCodes } from "../components/ui";
 
 type Step = "code" | "account" | "totp" | "codes";
 
-export default function Claim({ onDone }: { onDone: () => void }) {
+export default function Claim({ onDone, rootPasswordAvailable }: { onDone: () => void; rootPasswordAvailable: boolean }) {
   const [step, setStep] = useState<Step>("code");
   const [code, setCode] = useState("");
+  const [useRoot, setUseRoot] = useState(false);
   const [setup, setSetup] = useState<TOTPSetup | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -23,7 +24,7 @@ export default function Claim({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setError("");
     try {
-      setSetup(await api.claimStart(code));
+      setSetup(await api.claimStart(useRoot ? { root_password: code } : { code }));
       setStep("account");
     } catch (err) {
       setError(errorMessage(err));
@@ -70,28 +71,38 @@ export default function Claim({ onDone }: { onDone: () => void }) {
 
   if (step === "code") {
     return (
-      <AuthLayout
-        step="Step 1 of 4"
-        title="Claim this server"
-        subtitle="Prove you own this server by entering its one-time claim code."
-      >
+      <AuthLayout step="Step 1 of 4" title="Claim this server" subtitle="Prove you own this server before creating the admin account.">
         <form onSubmit={submitCode} className="space-y-5">
-          <Alert tone="info">
-            The code is shown when you log in to the server over SSH. You can also run <code className="font-mono">sudo skpanel claim-token</code>.
-          </Alert>
-          <Field
-            label="Claim code"
-            placeholder="xxxx-xxxx-xxxx-xxxx"
-            autoComplete="off"
-            spellCheck={false}
-            required
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
+          {useRoot ? (
+            <>
+              <Alert tone="info">Enter the root password from your server's welcome email.</Alert>
+              <Field key="root" label="Root password" type="password" autoComplete="off" required value={code} onChange={(e) => setCode(e.target.value)} />
+            </>
+          ) : (
+            <>
+              <Alert tone="info">
+                The claim code is shown when you log in to the server over SSH. You can also run <code className="font-mono">sudo skpanel claim-token</code>.
+              </Alert>
+              <Field key="code" label="Claim code" placeholder="xxxx-xxxx-xxxx-xxxx" autoComplete="off" spellCheck={false} required value={code} onChange={(e) => setCode(e.target.value)} />
+            </>
+          )}
           {error && <Alert>{error}</Alert>}
           <Button type="submit" className="w-full" disabled={busy || !code.trim()}>
             {busy ? "Checking…" : "Continue"}
           </Button>
+          {rootPasswordAvailable && (
+            <button
+              type="button"
+              className="w-full text-center text-sm font-medium text-accent hover:underline"
+              onClick={() => {
+                setUseRoot(!useRoot);
+                setCode("");
+                setError("");
+              }}
+            >
+              {useRoot ? "Use the claim code instead" : "Use the root password instead"}
+            </button>
+          )}
         </form>
       </AuthLayout>
     );
@@ -125,7 +136,7 @@ export default function Claim({ onDone }: { onDone: () => void }) {
     return (
       <AuthLayout step="Step 3 of 4" title="Set up two-step login" subtitle="Every sign-in will need a code from your phone as well as your password.">
         <TOTPStep setup={setup} busy={busy} error={error} onSubmit={submitTotp} submitLabel="Create account" />
-        <Button variant="ghost" className="mt-3 w-full" onClick={() => setStep("account")}>
+        <Button variant="ghost" className="mt-2 w-full" onClick={() => setStep("account")}>
           Back
         </Button>
       </AuthLayout>
@@ -140,10 +151,7 @@ export default function Claim({ onDone }: { onDone: () => void }) {
     >
       <div className="space-y-5">
         <RecoveryCodes codes={codes} />
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
-          <span>I've saved my recovery codes.</span>
-        </label>
+        <Checkbox label="I've saved my recovery codes." checked={saved} onChange={setSaved} />
         <Button className="w-full" disabled={!saved} onClick={onDone}>
           Go to the panel
         </Button>

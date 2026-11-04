@@ -44,15 +44,41 @@ The architecture leaves room for all of these later.
 |---|---|
 | 0. Foundations | Done |
 | 1a. Claim, owner account, 2FA, sessions, audit log, recovery CLI | Done |
-| 1b. Signed updates with rollback, first boot, Packer image | Next |
+| 1b. Signed updates with rollback, first boot, image prep, doctor, Packer template | Done (exercised on real Ubuntu VMs in CI) |
+| Design system | Done: dark theme, `#2196F3` accent, 20px containers, tokens in `web/src/index.css` |
+| **R. Real-server rollout** | **Next** (see below) |
+| 2–8 | As planned in §5 |
 
 Decisions taken while building, which differ from the design below:
 
-- **Secret key location.** The key lives at `/var/lib/skpanel/secret.key`, not in `/etc/skpanel`. The sandboxed panel process cannot write `/etc`, and it creates the key itself on first start.
-- **Root-password claim is deferred.** Ubuntu stores root's password as a yescrypt hash. Checking it needs a vetted yescrypt implementation in the agent. For now the claim code is the only proof of ownership.
-- **Password policy.** At least 12 characters, not the email, not repetitive, and not on a short built-in list of common passwords. The bundled top-100k breached-password list is still to come.
-- **Sudo mode.** Sensitive account actions (new recovery codes, password change) ask for the password again. The general 10-minute sudo window arrives with the first destructive features (site deletion, firewall, restore).
-- **Database access.** Queries are hand-written on `database/sql` rather than generated with sqlc, which kept the toolchain small for now.
+- **Secret key location.** The key lives at `/var/lib/skpanel/secret.key`, not in `/etc/skpanel`. The sandboxed panel process cannot write `/etc`, so it creates the key itself.
+- **Root-password claim.** The root agent verifies the password against `/etc/shadow` (yescrypt `$y$` and sha512crypt `$6$`/`$5$`):
+  - Locked and key-only root accounts are detected, and the option is hidden for them.
+  - Attempts are spaced out at the agent as well as rate-limited per client.
+  - It can be switched off with `claim_with_root_password = false`.
+- **Password policy.** At least 12 characters. The password is checked against 46,825 leaked passwords of 12+ characters from SecLists (embedded, MIT).
+- **Sudo mode.** Sensitive account actions ask for the password again. The general 10-minute sudo window arrives with the first destructive features (site deletion, firewall, restore).
+- **Database access.** Queries are hand-written on `database/sql` rather than generated with sqlc.
+- **Releases are tarballs, not .deb.** The updater owns `/opt/skpanel`.
+- **Update policy file.** The owner's update preferences live in `/etc/skpanel/update.json`, written by the agent. Infrastructure settings (URLs, paths) stay in `config.toml`.
+
+## Phase R: real-server rollout (next)
+
+Goal: the panel running on SeekaHost infrastructure end to end:
+
+- signed releases built and published by a pipeline
+- OS templates in Virtualizor
+- a test fleet that installs and updates continuously
+
+No new panel features are part of this phase. Phase 2 (monitoring) starts once R1–R3 are done.
+
+| Step | Work | Exit criteria |
+|---|---|---|
+| R1. Update infrastructure | <ul><li>Pick the final update hostname</li><li>Static host + CDN</li><li>Key ceremony (`docs/runbooks/update-server.md`)</li><li>A release workflow: tag → `make dist` → sign → publish to `beta` (keys from secrets, root key never in CI)</li><li>The daily timestamp job with alerting</li><li>Root-rotation command in `skpanel-release`</li></ul> | A tag produces a signed beta release; the timestamp never lapses |
+| R2. Test fleet | <ul><li>3 disposable VPSes from the normal plans (Ubuntu 22.04, 24.04; arm64 if sold)</li><li>A self-hosted runner on one of them running `test/integration/run.sh` nightly</li><li>Each fleet server follows `beta` for update soak</li></ul> | A week of green nightly runs; every beta release installs on the fleet without rollback |
+| R3. OS templates | <ul><li>Build the images with Packer (`image/README.md`)</li><li>Import them into Virtualizor with cloud-init</li><li>Verify the root password/SSH key injection, unique identity per VPS, and the claim with root password</li></ul> | Two VPSes from one template have different claim codes, certificates, machine ids and host keys |
+| R4. Internal dogfood | 5–10 internal servers on `beta` for two weeks, with the manual checklist in `docs/runbooks/test-on-vps.md` | No data loss; all updates healthy; checklist passes |
+| R5. Install path for existing customers | <ul><li>`install.sh` fetching the signed tarball (verifying it against the pinned root before running anything)</li><li>A KB article</li></ul> | An existing VPS can opt in with one command |
 
 ---
 

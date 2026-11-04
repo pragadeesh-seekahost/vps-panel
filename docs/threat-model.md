@@ -31,7 +31,10 @@ Status: initial stub. It is reviewed at the end of every phase and in full befor
 | Session | CSRF, session theft | `__Host-` SameSite=Strict HttpOnly cookies, CSRF header + Origin check + JSON-only bodies, idle/absolute timeouts, password re-entry for sensitive actions | 1 ✅ |
 | Site ↔ site | Cross-site file read/write | Per-site Linux user + PHP-FPM pool, 0750 homes, open_basedir | 3 |
 | File manager | Path traversal, symlink escape, zip-slip | fs-worker drops to the site uid; `openat2(RESOLVE_BENEATH)`; extraction limits; fuzzing | 4 |
-| Update channel | Malicious or rolled-back update | TUF: offline root keys (threshold), expiring metadata, version monotonicity; health gate + rollback | 1 |
+| Update channel | Malicious, tampered or rolled-back update; freeze attack | TUF with a pinned root: signatures, expiring metadata (timestamp 3 days), version monotonicity, length + SHA-256 per artifact, signed per-arch metadata; the binary must report the signed version; health gate + DB-restoring rollback; withdrawn versions force-upgraded. CI covers tampered artifacts, tampered metadata, a foreign root and expired timestamps | 1 ✅ |
+| Update channel | Compromise of an online signing key | Root key offline; online keys limited to their role; rotation via a new signed root (tooling: Phase R1) | R1 |
+| Unclaimed panel | Brute-forcing root's password through the claim page | Per-client limits (5/min, IPv6 by /64) plus agent-side spacing (≥1 s per check); the same password is already exposed to SSH; can be disabled; refused once claimed | 1 ✅ |
+| OS image | Secrets or identity shared between servers from one template | `image-prep` wipes panel state, keys, TLS, logs, SSH host keys and machine id (refuses on a claimed server); every server generates its own on first boot | 1 ✅ |
 | Backups | Disclosure of off-site backups | restic client-side encryption; password stored encrypted with `secret.key` | 7 |
 
 | Activity log | Covering up actions by editing the log | Hash chain over every row, verified in the UI; JSON-lines mirror for off-box shipping | 1 ✅ |

@@ -8,7 +8,8 @@ See [PLAN.md](PLAN.md) §2 for the full target design. This page describes what 
 |---|---|---|---|
 | `skpanel serve` | `skpanel` | `:8443` (TLS) | HTTP API, embedded UI, auth (Phase 1), jobs, metrics |
 | `skpanel agent` | root | `/run/skpanel/agent.sock` | The only code that changes the system |
-| `skpanel update` (Phase 1b) | root | — | TUF client, stage, switch, health gate, rollback |
+| `skpanel update` | root, from `skpanel-update.timer` (hourly) or `skpanel-update-now.service` | — | TUF client, stage, switch, health gate, rollback |
+| `skpanel firstboot` | root, once, from `skpanel-firstboot.service` | — | Machine id, SSH host keys and swap on servers built from the image |
 | `skpanel claim-token`, `skpanel admin …` | root, then drops to `skpanel` | — | Recovery from the root shell; acts on the database directly |
 
 `skpanel serve` refuses to start as root. The agent refuses to start as non-root unless `--dev` is passed.
@@ -81,6 +82,50 @@ Accepted TOTP steps only move forward (`totp_last_step`, updated conditionally),
 
 **Secrets at rest.** TOTP seeds (and later SMTP, S3 and backup passwords) are sealed with XChaCha20-Poly1305 using `/var/lib/skpanel/secret.key`. The row's identity is the associated data, so a sealed value cannot be moved to another row.
 
+## Signed updates (`internal/updater`, `internal/release`)
+
+The update server is a static TUF repository (see `docs/runbooks/update-server.md`):
+
+- The root key is offline; targets, snapshot and timestamp keys belong to the pipeline.
+- Panels pin the root from their install (`/etc/skpanel/update/root.json`) and follow signed root rotations.
+- Each channel (`stable`, `beta`) has a signed manifest naming:
+  - the latest version and its per-architecture tarballs
+  - a minimum version
+  - withdrawn versions
+
+A run of `skpanel update auto`:
+
+1. Refresh and verify metadata (signatures, thresholds, expiry, version monotonicity) and read the channel manifest.
+2. Decide:
+   - **Forced** (the current version is withdrawn or below the minimum): install now.
+   - **Otherwise:** install only when auto-update is on, no version is pinned, and the time is inside the window.
+3. Download the tarball; length and SHA-256 come from signed metadata.
+4. Unpack it to `releases/<v>`, refusing links, absolute or `..` paths, and anything over 256 MB.
+5. Check that `releases/<v>/skpanel version` prints the signed version.
+6. Back up the database (`skpanel db backup`, VACUUM INTO, as the panel user).
+7. Switch `current` atomically, install the release's unit files, `reset-failed`, and restart the agent and panel.
+8. Wait up to 90 s for `/healthz` to report the new version with the agent reachable.
+9. **If unhealthy:**
+   1. Switch back.
+   2. Stop the panel and restore the database backup.
+   3. Restart and confirm the old version is healthy.
+   4. Record the version as bad, so it is never retried.
+
+Updater state lives in `/var/lib/skpanel/update/`:
+
+- `status.json` (shown on the Updates page)
+- the metadata cache
+- the five newest database backups
+
+Only one updater runs at a time (flock).
+
+The panel reaches the updater through the agent:
+
+- `update.status`
+- `update.check` (runs `skpanel update check`)
+- `update.apply` (starts `skpanel-update-now.service`, so the update survives the agent restarting)
+- `update.set_policy` (writes `/etc/skpanel/update.json`)
+
 ## On-disk layout
 
 | Path | Owner / mode | Contents |
@@ -95,3 +140,7 @@ Accepted TOTP steps only move forward (`totp_last_step`, updated conditionally),
 | `/var/log/skpanel/auth.log` | skpanel 0640 | Authentication failures, one line each (Fail2ban) |
 | `/var/log/skpanel/audit.log` | skpanel 0640 | JSON-lines copy of the activity log |
 | `/etc/update-motd.d/90-skpanel` | root 0755 | SSH login message: panel URL, claim code, cert fingerprint |
+| `/etc/skpanel/update/root.json` | root 0644 | Pinned TUF root of trust |
+| `/etc/skpanel/update.json` | root 0644 | Owner's update policy (auto, channel, window, pin) |
+| `/var/lib/skpanel/update/` | root 0750 | Updater status, metadata cache, DB backups, lock |
+| `/var/lib/skpanel/.initialized` | root 0644 | First boot done |

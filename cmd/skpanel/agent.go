@@ -48,7 +48,18 @@ func runAgent(args []string) error {
 		return fmt.Errorf("agent socket: %w", err)
 	}
 	srv := agent.NewServer(log, allowed...)
-	agent.RegisterDefaultOps(srv, agent.Systemctl{})
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	agent.RegisterDefaultOps(srv, agent.Deps{
+		Services:     agent.Systemctl{},
+		RootPassword: &agent.RootPassword{},
+		Update: &agent.UpdateOps{
+			PolicyFile: cfg.Update.PolicyFile, StateDir: cfg.Update.StateDir,
+			Self: self, ConfigPath: f.config,
+		},
+	})
 
 	ctx, stop := signalContext()
 	defer stop()

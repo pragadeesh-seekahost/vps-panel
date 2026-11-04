@@ -13,7 +13,7 @@ func TestRead(t *testing.T) {
 	if info.UptimeSeconds != 93784.52 || info.Load != [3]float64{0.42, 0.35, 0.30} {
 		t.Fatalf("uptime/load: %+v", info)
 	}
-	if info.MemTotalBytes != 4015112*1024 || info.MemAvailBytes != 2801234*1024 {
+	if info.MemTotalBytes != 4015112*1024 || info.MemAvailBytes != 2801234*1024 || info.DiskTotal == 0 {
 		t.Fatalf("memory: %+v", info)
 	}
 }

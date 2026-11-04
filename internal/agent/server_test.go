@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -47,6 +48,10 @@ func (f *fakeSystemd) Action(_ context.Context, action, unit string) error {
 
 // startAgent runs an agent on a temporary socket that admits allowedUIDs.
 func startAgent(t *testing.T, sm ServiceManager, allowedUIDs ...uint32) *agentclient.Client {
+	return startAgentWith(t, sm, &RootPassword{ShadowPath: "/nonexistent"}, allowedUIDs...)
+}
+
+func startAgentWith(t *testing.T, sm ServiceManager, rp *RootPassword, allowedUIDs ...uint32) *agentclient.Client {
 	t.Helper()
 	sock := filepath.Join(t.TempDir(), "agent.sock")
 	ln, err := Listen(sock, -1)
@@ -54,7 +59,7 @@ func startAgent(t *testing.T, sm ServiceManager, allowedUIDs ...uint32) *agentcl
 		t.Fatal(err)
 	}
 	srv := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), allowedUIDs...)
-	RegisterDefaultOps(srv, sm)
+	RegisterDefaultOps(srv, Deps{Services: sm, RootPassword: rp})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ctx, ln) }()
@@ -189,5 +194,42 @@ func TestParseShow(t *testing.T) {
 	st := parseShow("nginx", out)
 	if st.ActiveState != "active" || st.SubState != "running" || st.MainPID != 812 || st.UnitFileState != "enabled" || st.Description == "" {
 		t.Fatalf("parsed %+v", st)
+	}
+}
+
+func TestUpdateOps(t *testing.T) {
+	dir := t.TempDir()
+	var ran []string
+	ops := &UpdateOps{
+		PolicyFile: filepath.Join(dir, "update.json"), StateDir: dir, Self: "/opt/skpanel/current/skpanel", ConfigPath: "/etc/skpanel/config.toml",
+		Run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+			ran = append(ran, name+" "+strings.Join(args, " "))
+			return nil, nil
+		},
+	}
+	sock := filepath.Join(t.TempDir(), "agent.sock")
+	ln, _ := Listen(sock, -1)
+	srv := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), self())
+	RegisterDefaultOps(srv, Deps{Services: &fakeSystemd{}, Update: ops})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go srv.Serve(ctx, ln)
+	c := agentclient.New(sock)
+
+	var info agentproto.UpdateInfo
+	if err := c.Call(ctx, agentproto.OpUpdateStatus, nil, &info); err != nil || !strings.Contains(string(info.Policy), `"stable"`) {
+		t.Fatalf("status: %s %v", info.Policy, err)
+	}
+	if err := c.Call(ctx, agentproto.OpUpdateSetPolicy, agentproto.UpdatePolicy{Channel: "../etc"}, nil); agentCode(t, err) != agentproto.CodeInvalidParams {
+		t.Fatal("bad channel accepted")
+	}
+	if err := c.Call(ctx, agentproto.OpUpdateSetPolicy, agentproto.UpdatePolicy{Auto: false, Channel: "beta", Window: "01:00-04:00"}, &info); err != nil || !strings.Contains(string(info.Policy), `"beta"`) {
+		t.Fatalf("set policy: %s %v", info.Policy, err)
+	}
+	c.Call(ctx, agentproto.OpUpdateCheck, nil, nil)
+	c.Call(ctx, agentproto.OpUpdateApply, nil, nil)
+	want := []string{"/opt/skpanel/current/skpanel update check --config /etc/skpanel/config.toml", "systemctl start --no-block skpanel-update-now.service"}
+	if strings.Join(ran, "|") != strings.Join(want, "|") {
+		t.Fatalf("commands %q", ran)
 	}
 }

@@ -77,7 +77,7 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
           </Button>
           <button
             type="button"
-            className="w-full text-center text-sm text-sky-700 underline-offset-2 hover:underline dark:text-sky-400"
+            className="w-full text-center text-sm font-medium text-accent hover:underline"
             onClick={() => {
               setUseRecovery(!useRecovery);
               setCode("");
@@ -101,7 +101,7 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
         <Button type="submit" className="w-full" disabled={busy}>
           {busy ? "Signing in…" : "Continue"}
         </Button>
-        <p className="text-center text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-center text-xs text-ink-faint">
           Locked out? On the server, run <code className="font-mono">sudo skpanel admin reset-password</code>.
         </p>
       </form>

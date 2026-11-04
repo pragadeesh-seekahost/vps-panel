@@ -50,6 +50,15 @@ const (
 	OpServiceList   = "service.list"
 	OpServiceStatus = "service.status"
 	OpServiceAction = "service.action"
+
+	// Root password checks back the "claim with root password" option.
+	OpRootPasswordStatus = "auth.root_password_status"
+	OpRootPasswordVerify = "auth.root_password_verify"
+
+	OpUpdateStatus    = "update.status"
+	OpUpdateCheck     = "update.check"
+	OpUpdateApply     = "update.apply"
+	OpUpdateSetPolicy = "update.set_policy"
 )
 
 type PingResult struct {
@@ -79,4 +88,33 @@ type ServiceStatus struct {
 
 type ServiceListResult struct {
 	Services []ServiceStatus `json:"services"`
+}
+
+type RootPasswordStatus struct {
+	// Available is false when root has no usable password (locked, key-only
+	// login, or a hash scheme the agent does not support).
+	Available bool `json:"available"`
+}
+
+type RootPasswordVerifyParams struct {
+	Password string `json:"password"`
+}
+
+type RootPasswordVerifyResult struct {
+	Valid bool `json:"valid"`
+}
+
+// UpdateInfo carries the updater's status file and the owner's policy as
+// JSON (their Go types live in internal/updater).
+type UpdateInfo struct {
+	Version string          `json:"version"`
+	Status  json.RawMessage `json:"status"`
+	Policy  json.RawMessage `json:"policy"`
+}
+
+type UpdatePolicy struct {
+	Auto    bool   `json:"auto"`
+	Channel string `json:"channel"`
+	Window  string `json:"window"`
+	Pin     string `json:"pin"`
 }

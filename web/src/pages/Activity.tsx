@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api, AuditEntry, errorMessage } from "../api";
-import { Alert, Button } from "../components/ui";
+import { Alert, Badge, Button, Card } from "../components/ui";
 import { formatDateTime } from "../format";
 
 const actionLabels: Record<string, string> = {
@@ -14,6 +14,9 @@ const actionLabels: Record<string, string> = {
   "auth.totp_enable": "Turned on two-step login",
   "auth.totp_disable": "Turned off two-step login from the server",
   "auth.recovery_codes_regenerate": "Created new recovery codes",
+  "update.check": "Checked for updates",
+  "update.policy": "Changed update settings",
+  "update.apply": "Started an update",
 };
 
 function describe(e: AuditEntry): string {
@@ -35,54 +38,45 @@ export default function Activity() {
   const entries = q.data?.pages.flatMap((p) => p.entries) ?? [];
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Activity log</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Every sign-in and change made through the panel.</p>
-        </div>
-        {verify.data &&
-          (verify.data.ok ? (
-            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
-              Log intact · {verify.data.entries} entries checked
-            </span>
-          ) : (
-            <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-medium text-red-800 dark:bg-red-900/40 dark:text-red-300">
-              Tampering detected at entry #{verify.data.broken_at}
-            </span>
-          ))}
-      </header>
+    <Card
+      title="Every sign-in and change made through the panel"
+      description="Each entry is chained to the one before it, so edits or deletions are detected."
+      actions={
+        verify.data &&
+        (verify.data.ok ? <Badge tone="good">Log intact · {verify.data.entries} entries checked</Badge> : <Badge tone="bad">Tampering detected at entry #{verify.data.broken_at}</Badge>)
+      }
+    >
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="overflow-x-auto rounded-control border border-line">
         <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <thead className="bg-surface-sunken text-xs uppercase tracking-[0.1em] text-ink-faint">
             <tr>
-              <th className="px-4 py-2 font-medium">When</th>
-              <th className="px-4 py-2 font-medium">What</th>
-              <th className="px-4 py-2 font-medium">Who</th>
-              <th className="px-4 py-2 font-medium">From</th>
+              <th className="px-4 py-3 font-medium">When</th>
+              <th className="px-4 py-3 font-medium">What</th>
+              <th className="px-4 py-3 font-medium">Who</th>
+              <th className="px-4 py-3 font-medium">From</th>
             </tr>
           </thead>
           <tbody>
             {entries.map((e) => (
-              <tr key={e.id} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
-                <td className="whitespace-nowrap px-4 py-2 text-slate-500 dark:text-slate-400">{formatDateTime(e.time)}</td>
-                <td className="px-4 py-2">
-                  <span className={e.result === "failed" ? "text-red-700 dark:text-red-400" : ""}>{describe(e)}</span>
-                  {e.result === "failed" && e.details?.reason && <span className="ml-2 text-xs text-slate-500">({e.details.reason.replace(/_/g, " ")})</span>}
+              <tr key={e.id} className="border-t border-line">
+                <td className="whitespace-nowrap px-4 py-3 text-ink-muted">{formatDateTime(e.time)}</td>
+                <td className="px-4 py-3">
+                  <span className={e.result === "failed" ? "text-bad" : ""}>{describe(e)}</span>
+                  {e.result === "failed" && e.details?.reason && <span className="ml-2 text-xs text-ink-faint">({e.details.reason.replace(/_/g, " ")})</span>}
                 </td>
-                <td className="px-4 py-2">{e.actor}</td>
-                <td className="px-4 py-2 font-mono text-xs">{e.ip}</td>
+                <td className="px-4 py-3">{e.actor}</td>
+                <td className="px-4 py-3 font-mono text-xs text-ink-muted">{e.ip}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       {q.hasNextPage && (
-        <Button variant="secondary" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+        <Button variant="secondary" className="mt-4" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
           {q.isFetchingNextPage ? "Loading…" : "Show older entries"}
         </Button>
       )}
-    </div>
+    </Card>
   );
 }

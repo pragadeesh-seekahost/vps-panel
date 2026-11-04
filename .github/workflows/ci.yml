@@ -52,8 +52,44 @@ jobs:
             CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -o bin/skpanel-$arch ./cmd/skpanel
           done
 
+  # Installs the panel on a real Ubuntu VM (the runner) with systemd and runs
+  # claim, sign-in, service control, signed update, rollback of a broken
+  # release, forced upgrade and recovery checks.
+  integration:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist/
+      - name: Warm the Go build cache as the runner user
+        run: go build ./cmd/... ./test/...
+      - name: Real-server integration test
+        run: |
+          sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
+            test/integration/run.sh
+
   shell:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck packaging/install.sh packaging/motd/90-skpanel
+      - run: shellcheck packaging/install.sh packaging/motd/90-skpanel test/integration/run.sh scripts/install-on-vps.sh
+
+  image-template:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-packer@v3
+        with:
+          version: "1.11.2"
+      - run: packer init image/
+      - run: touch /tmp/placeholder.tar.gz && packer validate -var panel_tarball=/tmp/placeholder.tar.gz image/

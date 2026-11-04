@@ -66,6 +66,7 @@ fi
 install -d -m 0755 -o root -g root "$PREFIX" "$PREFIX/releases"
 install -d -m 0750 -o root -g "$PANEL_USER" "$ETC"
 install -d -m 0700 -o "$PANEL_USER" -g "$PANEL_USER" "$ETC/tls"
+install -d -m 0755 -o root -g root "$ETC/update"
 install -d -m 0750 -o "$PANEL_USER" -g "$PANEL_USER" "$DATA" "$LOGS"
 
 if [ ! -e "$ETC/config.toml" ]; then
@@ -73,13 +74,25 @@ if [ ! -e "$ETC/config.toml" ]; then
 	install -m 0640 -o root -g "$PANEL_USER" /dev/stdin "$ETC/config.toml" <<CONF
 # skpanel configuration. Restart skpanel and skpanel-agent after changes.
 listen       = ":$PORT"
+claim_with_root_password = true
 data_dir     = "$DATA"
 log_dir      = "$LOGS"
 tls_dir      = "$ETC/tls"
 agent_socket = "/run/skpanel/agent.sock"
 panel_user   = "$PANEL_USER"
 log_level    = "info"
+
+[update]
+metadata_url = "${SKPANEL_UPDATE_URL:-https://updates.seekahost.com/skpanel}/metadata"
+targets_url  = "${SKPANEL_UPDATE_URL:-https://updates.seekahost.com/skpanel}/targets"
 CONF
+fi
+
+# --- update trust anchor ------------------------------------------------
+# The trusted TUF root ships with the release; after the first install the
+# updater follows signed root rotations itself, so an existing file is kept.
+if [ -f "$SRC_DIR/update/root.json" ] && [ ! -e "$ETC/update/root.json" ]; then
+	install -m 0644 "$SRC_DIR/update/root.json" "$ETC/update/root.json"
 fi
 
 # --- release + atomic switch --------------------------------------------

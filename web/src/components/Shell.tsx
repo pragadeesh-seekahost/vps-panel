@@ -1,0 +1,185 @@
+import { ReactNode, useEffect, useRef, useState } from "react";
+import {
+  Activity as ActivityIcon,
+  ArchiveRestore,
+  Bell,
+  Boxes,
+  Database,
+  FolderOpen,
+  Globe,
+  LayoutGrid,
+  LogOut,
+  RefreshCw,
+  ScrollText,
+  ServerCog,
+  ShieldCheck,
+  SlidersHorizontal,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { Me } from "../api";
+import { navigate, usePath } from "../router";
+
+export interface NavItem {
+  path?: string;
+  label: string;
+  icon: LucideIcon;
+  phase?: number; // planned delivery phase for items not built yet
+  adminOnly?: boolean;
+}
+
+export const navItems: NavItem[] = [
+  { path: "/", label: "Overview", icon: LayoutGrid },
+  { label: "Websites", icon: Globe, phase: 3 },
+  { label: "One-click apps", icon: Boxes, phase: 5 },
+  { label: "Files", icon: FolderOpen, phase: 4 },
+  { label: "Databases", icon: Database, phase: 4 },
+  { label: "Monitoring", icon: ActivityIcon, phase: 2 },
+  { label: "Firewall & security", icon: ShieldCheck, phase: 6 },
+  { label: "Backups", icon: ArchiveRestore, phase: 7 },
+  { path: "/activity", label: "Activity log", icon: ScrollText, adminOnly: true },
+  { path: "/updates", label: "Updates", icon: RefreshCw, adminOnly: true },
+];
+
+function RailButton({ item, current }: { item: NavItem; current: boolean }) {
+  const disabled = !item.path;
+  const Icon = item.icon;
+  const label = disabled ? `${item.label} — coming in phase ${item.phase}` : item.label;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      aria-current={current ? "page" : undefined}
+      onClick={() => item.path && navigate(item.path)}
+      className={[
+        "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-control border transition-colors",
+        current ? "border-accent/40 bg-accent/15 text-accent" : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink",
+        disabled ? "cursor-not-allowed opacity-35 hover:border-line hover:text-ink-muted" : "",
+      ].join(" ")}
+    >
+      {current && <span className="absolute -left-[17px] hidden h-6 w-1 rounded-r-pill bg-accent md:block" aria-hidden />}
+      <Icon size={19} strokeWidth={1.75} aria-hidden />
+    </button>
+  );
+}
+
+function initials(email: string): string {
+  const name = email.split("@")[0] ?? "";
+  const parts = name.split(/[._-]+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? parts[0]?.[1] ?? "")).toUpperCase() || "?";
+}
+
+function AccountMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Account menu"
+        onClick={() => setOpen(!open)}
+        className="flex h-10 w-10 items-center justify-center rounded-control border border-line bg-surface text-xs font-semibold text-ink hover:border-line-strong"
+      >
+        {initials(me.user.email)}
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 z-20 mt-2 w-64 rounded-card border border-line bg-surface-raised p-2 shadow-card">
+          <div className="px-3 py-2">
+            <div className="truncate text-sm font-medium">{me.user.email}</div>
+            <div className="text-xs capitalize text-ink-muted">{me.user.role.replace("_", " ")}</div>
+          </div>
+          <div className="my-1 h-px bg-line" />
+          <button
+            role="menuitem"
+            className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm text-ink-muted hover:bg-surface hover:text-ink"
+            onClick={() => {
+              setOpen(false);
+              navigate("/settings/security");
+            }}
+          >
+            <SlidersHorizontal size={16} aria-hidden /> Account security
+          </button>
+          <button role="menuitem" className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm text-ink-muted hover:bg-surface hover:text-ink" onClick={onSignOut}>
+            <LogOut size={16} aria-hidden /> Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function Shell({
+  me,
+  onSignOut,
+  title,
+  subtitle,
+  banner,
+  children,
+}: {
+  me: Me;
+  onSignOut: () => void;
+  title: string;
+  subtitle?: ReactNode;
+  banner?: ReactNode;
+  children: ReactNode;
+}) {
+  const path = usePath();
+  const isAdmin = me.user.role === "owner" || me.user.role === "admin";
+  const items = navItems.filter((n) => !n.adminOnly || isAdmin);
+  const settingsCurrent = path === "/settings/security";
+
+  return (
+    <div className="flex min-h-screen flex-col md:flex-row">
+      <aside className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-canvas/80 px-4 py-3 backdrop-blur md:h-screen md:w-[84px] md:flex-col md:border-b-0 md:border-r md:px-0 md:py-5">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-accent text-accent-ink shadow-glow" aria-label="Server Panel" role="img">
+          <ServerCog size={20} aria-hidden />
+        </div>
+        <nav aria-label="Main" className="flex flex-1 items-center gap-2 overflow-x-auto md:mt-6 md:flex-col md:overflow-visible">
+          {items.map((item) => (
+            <RailButton key={item.label} item={item} current={!!item.path && item.path === path} />
+          ))}
+        </nav>
+        <RailButton item={{ path: "/settings/security", label: "Account security", icon: SlidersHorizontal }} current={settingsCurrent} />
+      </aside>
+      <div className="min-w-0 flex-1">
+        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-4 px-4 pb-6 pt-6 md:px-8">
+          <div className="min-w-0">
+            <h1 className="text-[22px] font-semibold tracking-tight text-ink">{title}</h1>
+            {subtitle && <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>}
+          </div>
+          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="relative flex h-10 w-10 items-center justify-center rounded-control border border-line bg-surface text-ink-muted hover:text-ink"
+            aria-label="Notifications: open the activity log"
+            title="Activity log"
+            onClick={() => isAdmin && navigate("/activity")}
+          >
+            <Bell size={18} aria-hidden />
+            <span className="absolute right-2 top-2 h-2 w-2 rounded-pill bg-accent" aria-hidden />
+          </button>
+          <AccountMenu me={me} onSignOut={onSignOut} />
+          </div>
+        </div>
+        <main className="mx-auto max-w-[1400px] px-4 pb-10 md:px-8">
+          {banner && <div className="mb-6">{banner}</div>}
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

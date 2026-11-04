@@ -16,23 +16,32 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
 
 ## Status
 
-**Phase 1a is done.** What exists so far:
+**Phases 0, 1a and 1b are done.** The next step is rolling out on SeekaHost infrastructure (Phase R in [docs/PLAN.md](docs/PLAN.md)).
 
-- **Two-process architecture:** an unprivileged API plus a root agent over a peer-authenticated Unix socket.
-- **Claim flow:** a one-time claim code is shown in the SSH login message and by `sudo skpanel claim-token`.
-- **Owner account:** argon2id password and mandatory two-step login (TOTP) with 10 single-use recovery codes.
-- **Sessions:** server-side, `__Host-` SameSite=Strict cookies, CSRF token and Origin checks, 30 min idle / 12 h absolute timeouts, a list of signed-in devices with sign-out.
-- **Brute-force protection:** per-IP rate limits, account lockout with backoff, and a Fail2ban-ready `auth.log`.
-- **Tamper-evident activity log:** hash-chained, with a verify button.
-- **Recovery commands** for the root shell: `skpanel admin reset-password` and `skpanel admin disable-2fa`.
-- **Overview page** with service start/stop/restart (owner and admin only, audited).
+- **Claim:** with the one-time claim code (shown in the SSH login message and by `sudo skpanel claim-token`) or with the server's root password.
+- **Owner account:** argon2id password checked against 46k leaked passwords, mandatory two-step login (TOTP) and 10 recovery codes.
+- **Sessions:** server-side `__Host-` SameSite=Strict cookies, CSRF + Origin + JSON-only checks, idle/absolute timeouts, signed-in device list.
+- **Brute-force protection:** per-IP limits (IPv6 by /64), account lockout, Fail2ban-ready `auth.log`.
+- **Activity log:** hash-chained, with a verify button.
+- **Signed automatic updates:**
+  - TUF-verified against a pinned root.
+  - Health-gated, rolling back with a database restore on failure.
+  - Withdrawn versions are force-upgraded.
+  - Update window, channel and auto setting come from the Updates page.
+- **Server image support:** `skpanel firstboot`, `skpanel image-prep` and a Packer template for Virtualizor OS templates.
+- **`skpanel doctor`** health check, plus recovery commands for the root shell.
+- **Dark UI** built on design tokens (`#2196F3` accent, 20px containers).
 
-Next is Phase 1b: signed automatic updates with rollback, first boot and the OS image.
+Every push installs the panel on real Ubuntu 22.04 and 24.04 VMs in CI and runs claim, sign-in, service control, update, rollback and forced-upgrade checks (`test/integration/run.sh`).
 
 ## Layout
 
 ```
-cmd/skpanel/          single binary: serve | agent | claim-token | admin | version
+cmd/skpanel/          single binary: serve | agent | update | doctor | firstboot | image-prep | claim-token | admin | db | version
+cmd/skpanel-release/  update repository tool: init, publish, timestamp (never shipped to servers)
+internal/updater/     TUF client, staging, health gate, rollback, policy
+internal/release/     channel manifest, semver, repository signing
+internal/doctor/      health checks for `skpanel doctor`
 internal/auth/        passwords, TOTP, recovery codes, claim, login, sessions, rate limits
 internal/audit/       hash-chained activity log
 internal/store/       SQLite state database and migrations
@@ -45,7 +54,11 @@ internal/config/      /etc/skpanel/config.toml
 internal/sysinfo/     host facts from /proc
 internal/tlsutil/     self-signed panel certificate
 web/                  React + TypeScript + Vite UI, embedded via go:embed
-packaging/            install.sh, systemd units, SSH login message, dev config
+packaging/            install.sh, systemd units (panel, agent, updater, first boot), SSH login message
+image/                Packer template for the Virtualizor OS image
+test/integration/     real-server test (CI runs it on Ubuntu 22.04 and 24.04 VMs)
+scripts/              install a build on a disposable test VPS
+docs/runbooks/        testing on a real VPS; running the update server
 ```
 
 ## Development

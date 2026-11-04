@@ -65,7 +65,7 @@ func (f *fixture) claim(t *testing.T) (string, ClaimComplete) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start, err := f.svc.StartClaim(ctx, strings.ToUpper(token), meta)
+	start, err := f.svc.StartClaim(ctx, ClaimProof{Code: strings.ToUpper(token)}, meta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestClaimFlow(t *testing.T) {
 	if err != nil || st.Mode().Perm() != 0o600 {
 		t.Fatalf("claim token file: %v %v", st, err)
 	}
-	if _, err := f.svc.StartClaim(ctx, "wrong-code", meta); !errors.Is(err, ErrInvalidClaimToken) {
+	if _, err := f.svc.StartClaim(ctx, ClaimProof{Code: "wrong-code"}, meta); !errors.Is(err, ErrInvalidClaimToken) {
 		t.Fatalf("wrong code: %v", err)
 	}
 
@@ -105,7 +105,7 @@ func TestClaimFlow(t *testing.T) {
 	if _, err := f.svc.RegenerateClaimToken(ctx); !errors.Is(err, ErrAlreadyClaimed) {
 		t.Fatalf("regenerate after claim: %v", err)
 	}
-	if _, err := f.svc.StartClaim(ctx, "anything", meta); !errors.Is(err, ErrAlreadyClaimed) {
+	if _, err := f.svc.StartClaim(ctx, ClaimProof{Code: "anything"}, meta); !errors.Is(err, ErrAlreadyClaimed) {
 		t.Fatalf("second claim: %v", err)
 	}
 }
@@ -115,7 +115,7 @@ func TestClaimValidation(t *testing.T) {
 	ctx := context.Background()
 	f.svc.EnsureClaimToken(ctx)
 	token, _ := f.svc.ClaimToken()
-	start, err := f.svc.StartClaim(ctx, token, meta)
+	start, err := f.svc.StartClaim(ctx, ClaimProof{Code: token}, meta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestClaimCodeExpiresAndIsRateLimited(t *testing.T) {
 	f.svc.EnsureClaimToken(ctx)
 	old, _ := f.svc.ClaimToken()
 	f.advance(claimTokenTTL + time.Second)
-	if _, err := f.svc.StartClaim(ctx, old, meta); !errors.Is(err, ErrInvalidClaimToken) {
+	if _, err := f.svc.StartClaim(ctx, ClaimProof{Code: old}, meta); !errors.Is(err, ErrInvalidClaimToken) {
 		t.Fatalf("expired code accepted: %v", err)
 	}
 	f.svc.EnsureClaimToken(ctx)
@@ -151,7 +151,7 @@ func TestClaimCodeExpiresAndIsRateLimited(t *testing.T) {
 	}
 	var rl *ErrRateLimited
 	for i := 0; i < 10; i++ {
-		_, err := f.svc.StartClaim(ctx, "nope", meta)
+		_, err := f.svc.StartClaim(ctx, ClaimProof{Code: "nope"}, meta)
 		if errors.As(err, &rl) {
 			return
 		}
@@ -327,5 +327,43 @@ func TestHugeEmailIsBoundedInLogs(t *testing.T) {
 	raw, _ := os.ReadFile(filepath.Join(f.dir, "auth.log"))
 	if len(raw) > 600 {
 		t.Fatalf("auth log line is %d bytes", len(raw))
+	}
+}
+
+type fakeRoot struct {
+	available bool
+	password  string
+}
+
+func (f fakeRoot) Available(context.Context) (bool, error) { return f.available, nil }
+func (f fakeRoot) Verify(_ context.Context, pw string) (bool, error) {
+	return pw == f.password, nil
+}
+
+func TestClaimWithRootPassword(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if _, err := f.svc.StartClaim(ctx, ClaimProof{RootPassword: "x"}, meta); !errors.Is(err, ErrRootPasswordUnavailable) {
+		t.Fatalf("no checker configured: %v", err)
+	}
+	f.svc.rootPassword = fakeRoot{available: false, password: "root-pass"}
+	if f.svc.RootPasswordClaimAvailable(ctx) {
+		t.Fatal("reported available")
+	}
+	f.svc.rootPassword = fakeRoot{available: true, password: "root-pass"}
+	if _, err := f.svc.StartClaim(ctx, ClaimProof{RootPassword: "wrong"}, meta); !errors.Is(err, ErrInvalidRootPassword) {
+		t.Fatalf("wrong root password: %v", err)
+	}
+	start, err := f.svc.StartClaim(ctx, ClaimProof{RootPassword: "root-pass"}, meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _ := TOTPCode(start.TOTPSecret, TOTPStep(f.svc.now()))
+	if _, err := f.svc.CompleteClaim(ctx, start.Ticket, ownerEmail, ownerPass, code, meta); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := f.audit.List(ctx, 0, 5)
+	if entries[0].Action != "panel.claim" || entries[0].Details["method"] != "root_password" {
+		t.Fatalf("claim method not audited: %+v", entries[0])
 	}
 }

@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly skpanel update check
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1h
+RandomizedDelaySec=45min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

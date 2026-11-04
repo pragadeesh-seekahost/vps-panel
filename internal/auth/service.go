@@ -79,6 +79,7 @@ type Service struct {
 	authLog        *AuthLog
 	log            *slog.Logger
 	claimTokenFile string
+	rootPassword   RootPasswordChecker
 	now            func() time.Time
 
 	loginLimit *Limiter
@@ -89,9 +90,16 @@ type Service struct {
 }
 
 type claimTicket struct {
+	method   string // how ownership was proven, for the audit log
 	secret   string
 	expires  time.Time
 	attempts int
+}
+
+// RootPasswordChecker verifies root's system password (through the agent).
+type RootPasswordChecker interface {
+	Available(ctx context.Context) (bool, error)
+	Verify(ctx context.Context, password string) (bool, error)
 }
 
 type Config struct {
@@ -101,12 +109,16 @@ type Config struct {
 	AuthLog        *AuthLog
 	Log            *slog.Logger
 	ClaimTokenFile string // plaintext claim code for the owner to read (0600)
+	// RootPassword, when set, lets the owner claim with root's password
+	// instead of the claim code.
+	RootPassword RootPasswordChecker
 }
 
 func NewService(c Config) *Service {
 	return &Service{
 		db: c.DB, box: c.Box, audit: c.Audit, authLog: c.AuthLog, log: c.Log,
 		claimTokenFile: c.ClaimTokenFile,
+		rootPassword:   c.RootPassword,
 		now:            time.Now,
 		loginLimit:     NewLimiter(10, 30*time.Second),
 		claimLimit:     NewLimiter(5, time.Minute),
@@ -179,7 +191,27 @@ type ClaimStart struct {
 	QRCode     string `json:"qr_code"` // data: URL (PNG)
 }
 
-func (s *Service) StartClaim(ctx context.Context, token string, m Meta) (ClaimStart, error) {
+// ClaimProof is how the visitor proves they own the server: the claim code,
+// or root's password when that option is enabled.
+type ClaimProof struct {
+	Code         string
+	RootPassword string
+}
+
+// RootPasswordClaimAvailable reports whether claiming with root's password
+// is possible right now.
+func (s *Service) RootPasswordClaimAvailable(ctx context.Context) bool {
+	if s.rootPassword == nil {
+		return false
+	}
+	ok, err := s.rootPassword.Available(ctx)
+	if err != nil {
+		s.log.Warn("root password status", "err", err)
+	}
+	return err == nil && ok
+}
+
+func (s *Service) StartClaim(ctx context.Context, proof ClaimProof, m Meta) (ClaimStart, error) {
 	if ok, wait := s.claimLimit.Allow("claim:" + limiterKey(m.IP)); !ok {
 		return ClaimStart{}, &ErrRateLimited{wait}
 	}
@@ -191,9 +223,24 @@ func (s *Service) StartClaim(ctx context.Context, token string, m Meta) (ClaimSt
 	if claimed > 0 {
 		return ClaimStart{}, ErrAlreadyClaimed
 	}
-	if hash == nil || s.now().Unix() >= expires || subtle.ConstantTimeCompare(hash, hashToken(normalizeCode(token))) != 1 {
+	method := "claim_code"
+	if proof.RootPassword != "" {
+		method = "root_password"
+		if !s.RootPasswordClaimAvailable(ctx) {
+			return ClaimStart{}, ErrRootPasswordUnavailable
+		}
+		ok, err := s.rootPassword.Verify(ctx, proof.RootPassword)
+		if err != nil {
+			return ClaimStart{}, err
+		}
+		if !ok {
+			s.authLog.Failure(m.IP, "root", "bad_root_password")
+			s.audit.MustRecord(ctx, audit.Entry{Actor: "anonymous", IP: m.IP, UserAgent: m.UserAgent, Action: "panel.claim_code", Result: audit.ResultFailed, Details: map[string]string{"method": method}})
+			return ClaimStart{}, ErrInvalidRootPassword
+		}
+	} else if hash == nil || s.now().Unix() >= expires || subtle.ConstantTimeCompare(hash, hashToken(normalizeCode(proof.Code))) != 1 {
 		s.authLog.Failure(m.IP, "-", "bad_claim_code")
-		s.audit.MustRecord(ctx, audit.Entry{Actor: "anonymous", IP: m.IP, UserAgent: m.UserAgent, Action: "panel.claim_code", Result: audit.ResultFailed})
+		s.audit.MustRecord(ctx, audit.Entry{Actor: "anonymous", IP: m.IP, UserAgent: m.UserAgent, Action: "panel.claim_code", Result: audit.ResultFailed, Details: map[string]string{"method": method}})
 		return ClaimStart{}, ErrInvalidClaimToken
 	}
 	secret, err := NewTOTPSecret()
@@ -203,7 +250,7 @@ func (s *Service) StartClaim(ctx context.Context, token string, m Meta) (ClaimSt
 	ticket := newToken(32)
 	s.mu.Lock()
 	s.pruneTicketsLocked()
-	s.tickets[ticket] = &claimTicket{secret: secret, expires: s.now().Add(claimTicketTTL)}
+	s.tickets[ticket] = &claimTicket{secret: secret, expires: s.now().Add(claimTicketTTL), method: method}
 	s.mu.Unlock()
 	return s.totpSetup(ticket, secret, "owner")
 }
@@ -311,7 +358,7 @@ func (s *Service) CompleteClaim(ctx context.Context, ticket, email, password, co
 	}
 
 	user := User{ID: userID, Email: email, Role: RoleOwner, TOTPEnabled: true}
-	s.audit.MustRecord(ctx, audit.Entry{ActorID: userID, Actor: email, IP: m.IP, UserAgent: m.UserAgent, Action: "panel.claim", Result: audit.ResultOK})
+	s.audit.MustRecord(ctx, audit.Entry{ActorID: userID, Actor: email, IP: m.IP, UserAgent: m.UserAgent, Action: "panel.claim", Result: audit.ResultOK, Details: map[string]string{"method": t.method}})
 	token, sess, err := s.createSession(ctx, user, m)
 	if err != nil {
 		return ClaimComplete{}, err

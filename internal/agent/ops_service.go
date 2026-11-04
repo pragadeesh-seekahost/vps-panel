@@ -111,8 +111,23 @@ func registerServiceOps(s *Server, sm ServiceManager) {
 	})
 }
 
-// RegisterDefaultOps installs every Phase 0 operation.
-func RegisterDefaultOps(s *Server, sm ServiceManager) {
+// Deps are the system integrations the agent's operations use; tests
+// substitute fakes.
+type Deps struct {
+	Services     ServiceManager
+	RootPassword *RootPassword
+	Update       *UpdateOps
+}
+
+// RegisterDefaultOps installs every operation.
+func RegisterDefaultOps(s *Server, d Deps) {
 	registerSystemOps(s)
-	registerServiceOps(s, sm)
+	registerServiceOps(s, d.Services)
+	if d.RootPassword == nil {
+		d.RootPassword = &RootPassword{}
+	}
+	registerRootPasswordOps(s, d.RootPassword)
+	if d.Update != nil {
+		registerUpdateOps(s, d.Update)
+	}
 }

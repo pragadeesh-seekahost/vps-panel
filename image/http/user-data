@@ -1,0 +1,9 @@
+#cloud-config
+# Build-time only: lets Packer log in. The user is deleted before capture.
+users:
+  - name: packer
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    lock_passwd: false
+    plain_text_passwd: packer-build-only
+ssh_pwauth: true

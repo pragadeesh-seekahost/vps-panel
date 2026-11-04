@@ -1,23 +1,45 @@
+// Shared UI components. Colours and radii come only from the design tokens
+// (src/index.css → tailwind.config.js): containers use rounded-card (20px),
+// controls rounded-control (12px), and the single accent is #2196F3.
 import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useId } from "react";
+import { Copy, Download, ServerCog } from "lucide-react";
+
+type Variant = "primary" | "secondary" | "danger" | "ghost";
+
+const buttonStyles: Record<Variant, string> = {
+  primary: "bg-accent text-accent-ink hover:bg-accent-strong shadow-glow",
+  secondary: "bg-surface-raised text-ink border border-line hover:border-line-strong hover:bg-surface-raised/80",
+  danger: "bg-bad text-white hover:bg-bad/90",
+  ghost: "text-ink-muted hover:text-ink hover:bg-surface-raised",
+};
 
 export function Button({
   variant = "primary",
+  size = "md",
   className = "",
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "ghost" }) {
-  const styles = {
-    primary: "bg-slate-900 text-white hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white",
-    secondary:
-      "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800",
-    danger: "bg-red-600 text-white hover:bg-red-500",
-    ghost: "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
-  }[variant];
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md" }) {
+  const sizing = size === "sm" ? "h-8 px-3 text-xs" : "h-10 px-4 text-sm";
   return (
     <button
       type="button"
       {...props}
-      className={`inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-slate-950 ${styles} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-control font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${sizing} ${buttonStyles[variant]} ${className}`}
     />
+  );
+}
+
+export function IconButton({ label, className = "", children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...props}
+      className={`inline-flex h-10 w-10 items-center justify-center rounded-control border border-line bg-surface text-ink-muted transition-colors hover:border-line-strong hover:text-ink ${className}`}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -30,7 +52,7 @@ export function Field({
   const id = useId();
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium">
+      <label htmlFor={id} className="block text-sm font-medium text-ink">
         {label}
       </label>
       <input
@@ -38,10 +60,10 @@ export function Field({
         aria-invalid={error ? true : undefined}
         aria-describedby={hint || error ? `${id}-desc` : undefined}
         {...props}
-        className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:border-slate-700 dark:bg-slate-900"
+        className="block h-11 w-full rounded-control border border-line bg-surface-sunken px-3.5 text-sm text-ink placeholder:text-ink-faint transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 aria-[invalid=true]:border-bad"
       />
       {(hint || error) && (
-        <p id={`${id}-desc`} className={`text-xs ${error ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-slate-400"}`}>
+        <p id={`${id}-desc`} className={`text-xs ${error ? "text-bad" : "text-ink-faint"}`}>
           {error || hint}
         </p>
       )}
@@ -49,34 +71,135 @@ export function Field({
   );
 }
 
-export function Alert({ tone = "error", children }: { tone?: "error" | "info" | "success" | "warning"; children: ReactNode }) {
-  const styles = {
-    error: "border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-300",
-    info: "border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200",
-    success: "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
-    warning: "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200",
-  }[tone];
+const alertTones = {
+  error: "border-bad/30 bg-bad/10 text-[rgb(255_180_178)]",
+  info: "border-accent/30 bg-accent/10 text-[rgb(178_218_252)]",
+  success: "border-good/30 bg-good/10 text-[rgb(170_236_200)]",
+  warning: "border-warn/30 bg-warn/10 text-[rgb(250_220_160)]",
+};
+
+export function Alert({ tone = "error", children }: { tone?: keyof typeof alertTones; children: ReactNode }) {
   return (
-    <div role={tone === "error" ? "alert" : "status"} className={`rounded-md border p-3 text-sm ${styles}`}>
+    <div role={tone === "error" ? "alert" : "status"} className={`rounded-control border px-3.5 py-3 text-sm ${alertTones[tone]}`}>
       {children}
     </div>
   );
 }
 
-export function Card({ title, description, children, actions }: { title?: string; description?: ReactNode; children: ReactNode; actions?: ReactNode }) {
+/** Card is the 20px-radius container every panel section sits in. */
+export function Card({
+  title,
+  description,
+  actions,
+  children,
+  className = "",
+  padded = true,
+}: {
+  title?: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  padded?: boolean;
+}) {
   return (
-    <section className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <section className={`rounded-card border border-line bg-surface shadow-card ${className}`}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-          <div>
-            {title && <h2 className="text-base font-semibold">{title}</h2>}
-            {description && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p>}
+        <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
+          <div className="min-w-0">
+            {title && <h2 className="text-base font-semibold text-ink">{title}</h2>}
+            {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
           </div>
           {actions}
         </header>
       )}
-      <div className="px-5 py-4">{children}</div>
+      <div className={padded ? "p-5" : ""}>{children}</div>
     </section>
+  );
+}
+
+/** Tile is a nested, sunken block inside a Card (12px radius). */
+export function Tile({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`rounded-control border border-line bg-surface-sunken p-4 ${className}`}>{children}</div>;
+}
+
+export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "accent" | "good" | "warn" | "bad"; children: ReactNode }) {
+  const styles = {
+    neutral: "bg-surface-raised text-ink-muted border-line",
+    accent: "bg-accent/15 text-[rgb(144_202_249)] border-accent/30",
+    good: "bg-good/15 text-[rgb(140_230_180)] border-good/30",
+    warn: "bg-warn/15 text-[rgb(250_210_140)] border-warn/30",
+    bad: "bg-bad/15 text-[rgb(255_160_158)] border-bad/30",
+  }[tone];
+  return <span className={`inline-flex items-center gap-1 rounded-pill border px-2 py-0.5 text-xs font-medium ${styles}`}>{children}</span>;
+}
+
+/** KPI card in the style of the overview header row. */
+export function Stat({
+  icon,
+  label,
+  value,
+  detail,
+  badge,
+  meter,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  detail?: string;
+  badge?: ReactNode;
+  meter?: number; // 0-100, optional usage bar
+}) {
+  return (
+    <div className="rounded-card border border-line bg-surface p-5 shadow-card">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-ink-muted">
+          <span className="text-ink-faint">{icon}</span>
+          {label}
+        </div>
+        {badge}
+      </div>
+      <div className="mt-4 flex items-baseline gap-3">
+        <div className="text-[28px] font-semibold leading-none tracking-tight tabular-nums text-ink">{value}</div>
+      </div>
+      {detail && <div className="mt-2 truncate text-xs text-ink-muted">{detail}</div>}
+      {meter !== undefined && (
+        <div className="mt-4 h-1.5 overflow-hidden rounded-pill bg-surface-raised" role="meter" aria-valuenow={meter} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+          <div className={`h-full rounded-pill ${meter >= 90 ? "bg-bad" : meter >= 75 ? "bg-warn" : "bg-accent"}`} style={{ width: `${Math.min(100, Math.max(0, meter))}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="text-[22px] font-semibold tracking-tight text-ink">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex items-center gap-2">{actions}</div>}
+    </header>
+  );
+}
+
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-control border border-line bg-surface-sunken p-1">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={`rounded-[9px] px-3 py-1.5 text-xs font-medium transition-colors ${o.value === value ? "bg-accent text-accent-ink" : "text-ink-muted hover:text-ink"}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -85,13 +208,16 @@ export function AuthLayout({ title, subtitle, children, step }: { title: string;
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
-        <div className="mb-6 text-center">
-          <div className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Server Panel</div>
+        <div className="mb-8 flex items-center justify-center gap-2.5">
+          <span className="flex h-10 w-10 items-center justify-center rounded-control bg-accent text-accent-ink shadow-glow">
+            <ServerCog size={20} aria-hidden />
+          </span>
+          <span className="text-lg font-semibold tracking-tight">Server Panel</span>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-          {step && <div className="mb-2 text-xs font-medium text-sky-700 dark:text-sky-400">{step}</div>}
-          <h1 className="text-xl font-semibold">{title}</h1>
-          {subtitle && <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{subtitle}</p>}
+        <div className="rounded-card border border-line bg-surface p-6 shadow-card sm:p-8">
+          {step && <div className="mb-2 text-xs font-medium uppercase tracking-[0.14em] text-accent">{step}</div>}
+          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+          {subtitle && <p className="mt-2 text-sm text-ink-muted">{subtitle}</p>}
           <div className="mt-6">{children}</div>
         </div>
       </div>
@@ -111,19 +237,28 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
   };
   return (
     <div className="space-y-3">
-      <ul className="grid grid-cols-2 gap-2 rounded-md border border-slate-200 bg-slate-50 p-4 font-mono text-sm dark:border-slate-800 dark:bg-slate-950">
+      <ul className="grid grid-cols-2 gap-2 rounded-control border border-line bg-surface-sunken p-4 font-mono text-sm text-ink">
         {codes.map((c) => (
           <li key={c}>{c}</li>
         ))}
       </ul>
       <div className="flex gap-2">
-        <Button variant="secondary" onClick={() => void navigator.clipboard?.writeText(text)}>
-          Copy
+        <Button variant="secondary" size="sm" onClick={() => void navigator.clipboard?.writeText(text)}>
+          <Copy size={14} aria-hidden /> Copy
         </Button>
-        <Button variant="secondary" onClick={download}>
-          Download
+        <Button variant="secondary" size="sm" onClick={download}>
+          <Download size={14} aria-hidden /> Download
         </Button>
       </div>
     </div>
+  );
+}
+
+export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ink">
+      <input type="checkbox" className="h-4 w-4 rounded accent-accent" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>{label}</span>
+    </label>
   );
 }

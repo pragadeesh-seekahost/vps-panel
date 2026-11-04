@@ -139,3 +139,25 @@ func runAdmin(args []string) error {
 	}
 	return nil
 }
+
+// runDB implements `skpanel db backup --out FILE`: a consistent copy of the
+// live database (VACUUM INTO), taken as the panel user.
+func runDB(args []string) error {
+	if len(args) == 0 || args[0] != "backup" {
+		return errors.New("usage: skpanel db backup --out FILE")
+	}
+	f := newFlags("db backup")
+	out := f.String("out", "", "destination file (must not exist)")
+	p, err := openForAdmin(f, args[1:])
+	if err != nil {
+		return err
+	}
+	defer p.db.Close()
+	if *out == "" {
+		return errors.New("--out is required")
+	}
+	if _, err := p.db.ExecContext(context.Background(), "VACUUM INTO ?", *out); err != nil {
+		return fmt.Errorf("backup: %w", err)
+	}
+	return nil
+}

@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
@@ -30,6 +31,24 @@ type Config struct {
 	PanelUser string `toml:"panel_user"`
 	// LogLevel is one of debug, info, warn, error.
 	LogLevel string `toml:"log_level"`
+	// ClaimWithRootPassword lets an unclaimed server be claimed with root's
+	// password as well as the claim code.
+	ClaimWithRootPassword bool `toml:"claim_with_root_password"`
+
+	Update Update `toml:"update"`
+}
+
+// Update configures where signed releases come from and where they go.
+// The owner's preferences (auto-update, channel, window) live separately in
+// PolicyFile so the panel can change them.
+type Update struct {
+	MetadataURL string `toml:"metadata_url"`
+	TargetsURL  string `toml:"targets_url"`
+	// RootFile is the trusted TUF root shipped with the panel.
+	RootFile   string `toml:"root_file"`
+	PolicyFile string `toml:"policy_file"`
+	StateDir   string `toml:"state_dir"`
+	Prefix     string `toml:"prefix"`
 }
 
 func Default() Config {
@@ -41,6 +60,17 @@ func Default() Config {
 		AgentSocket: "/run/skpanel/agent.sock",
 		PanelUser:   "skpanel",
 		LogLevel:    "info",
+
+		ClaimWithRootPassword: true,
+
+		Update: Update{
+			MetadataURL: "https://updates.seekahost.com/skpanel/metadata",
+			TargetsURL:  "https://updates.seekahost.com/skpanel/targets",
+			RootFile:    "/etc/skpanel/update/root.json",
+			PolicyFile:  "/etc/skpanel/update.json",
+			StateDir:    "/var/lib/skpanel/update",
+			Prefix:      "/opt/skpanel",
+		},
 	}
 }
 
@@ -70,6 +100,19 @@ func (c Config) Validate() error {
 	} {
 		if !filepath.IsAbs(p) {
 			return fmt.Errorf("%s must be an absolute path, got %q", name, p)
+		}
+	}
+	for name, p := range map[string]string{
+		"update.root_file": c.Update.RootFile, "update.policy_file": c.Update.PolicyFile,
+		"update.state_dir": c.Update.StateDir, "update.prefix": c.Update.Prefix,
+	} {
+		if !filepath.IsAbs(p) {
+			return fmt.Errorf("%s must be an absolute path, got %q", name, p)
+		}
+	}
+	for name, u := range map[string]string{"update.metadata_url": c.Update.MetadataURL, "update.targets_url": c.Update.TargetsURL} {
+		if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://127.0.0.1") && !strings.HasPrefix(u, "http://localhost") {
+			return fmt.Errorf("%s must be https (got %q)", name, u)
 		}
 	}
 	if c.PanelUser == "" {

@@ -1,0 +1,12 @@
+[Unit]
+Description=skpanel update requested from the panel
+Documentation=https://github.com/pragadeesh-seekahost/vps-panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Started by the agent when the owner clicks "Install now". Runs outside the
+# agent and panel because it restarts both.
+ExecStart=/opt/skpanel/current/skpanel update apply --config /etc/skpanel/config.toml
+TimeoutStartSec=15min

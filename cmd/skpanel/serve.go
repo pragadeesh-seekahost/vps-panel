@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentclient"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/api"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
@@ -35,6 +36,21 @@ type panel struct {
 	auth  *auth.Service
 }
 
+// agentRootPassword checks root's password through the agent.
+type agentRootPassword struct{ c *agentclient.Client }
+
+func (a agentRootPassword) Available(ctx context.Context) (bool, error) {
+	var st agentproto.RootPasswordStatus
+	err := a.c.Call(ctx, agentproto.OpRootPasswordStatus, nil, &st)
+	return st.Available, err
+}
+
+func (a agentRootPassword) Verify(ctx context.Context, password string) (bool, error) {
+	var res agentproto.RootPasswordVerifyResult
+	err := a.c.Call(ctx, agentproto.OpRootPasswordVerify, agentproto.RootPasswordVerifyParams{Password: password}, &res)
+	return res.Valid, err
+}
+
 func openPanel(ctx context.Context, cfg config.Config, log *slog.Logger) (*panel, error) {
 	if err := cfg.EnsureDirs(); err != nil {
 		return nil, err
@@ -49,8 +65,13 @@ func openPanel(ctx context.Context, cfg config.Config, log *slog.Logger) (*panel
 		return nil, fmt.Errorf("secret key: %w", err)
 	}
 	al := audit.New(db, log, filepath.Join(cfg.LogDir, "audit.log"))
+	var rootPW auth.RootPasswordChecker
+	if cfg.ClaimWithRootPassword {
+		rootPW = agentRootPassword{agentclient.New(cfg.AgentSocket)}
+	}
 	svc := auth.NewService(auth.Config{
-		DB: db, Box: box, Audit: al, Log: log,
+		RootPassword: rootPW,
+		DB:           db, Box: box, Audit: al, Log: log,
 		AuthLog:        auth.NewAuthLog(filepath.Join(cfg.LogDir, "auth.log")),
 		ClaimTokenFile: filepath.Join(cfg.DataDir, "claim-token"),
 	})

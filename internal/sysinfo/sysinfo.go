@@ -23,6 +23,8 @@ type Info struct {
 	Load          [3]float64 `json:"load"`
 	MemTotalBytes uint64     `json:"mem_total_bytes"`
 	MemAvailBytes uint64     `json:"mem_available_bytes"`
+	DiskTotal     uint64     `json:"disk_total_bytes"` // root filesystem
+	DiskFree      uint64     `json:"disk_free_bytes"`  // available to unprivileged users
 }
 
 // Read gathers Info. root is "/" in production and a fixture dir in tests.
@@ -47,7 +49,8 @@ func Read(root string) (Info, error) {
 	if info.MemTotalBytes, info.MemAvailBytes, err = meminfo(root); err != nil {
 		return info, err
 	}
-	return info, nil
+	info.DiskTotal, info.DiskFree, err = diskUsage(root)
+	return info, err
 }
 
 func readTrim(root, rel string) (string, error) {

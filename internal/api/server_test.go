@@ -35,6 +35,9 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 	switch op {
 	case agentproto.OpServiceList:
 		*(result.(*agentproto.ServiceListResult)) = agentproto.ServiceListResult{Services: f.services}
+	case agentproto.OpUpdateStatus, agentproto.OpUpdateCheck, agentproto.OpUpdateApply, agentproto.OpUpdateSetPolicy:
+		f.actions = append(f.actions, op)
+		*(result.(*agentproto.UpdateInfo)) = agentproto.UpdateInfo{Version: "1.0.0", Status: []byte(`{"state":"idle"}`), Policy: []byte(`{"auto":true}`)}
 	case agentproto.OpServiceAction:
 		p := params.(agentproto.ServiceActionParams)
 		f.actions = append(f.actions, p.Action+" "+p.Unit)
@@ -338,5 +341,30 @@ func TestUINotBuilt(t *testing.T) {
 	spaHandler(fstest.MapFS{}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "make web") {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body)
+	}
+}
+
+func TestUpdateEndpoints(t *testing.T) {
+	e := newEnv(t, &fakeAgent{})
+	owner, _ := e.claim()
+	if rec := owner.do("GET", "/api/v1/updates", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"idle"`) {
+		t.Fatalf("status: %d %s", rec.Code, rec.Body)
+	}
+	if rec := owner.do("POST", "/api/v1/updates/check", nil); rec.Code != 200 {
+		t.Fatalf("check: %d", rec.Code)
+	}
+	if rec := owner.do("PUT", "/api/v1/updates/policy", map[string]any{"auto": false, "channel": "beta", "window": "", "pin": ""}); rec.Code != 200 {
+		t.Fatalf("policy: %d %s", rec.Code, rec.Body)
+	}
+	if rec := owner.do("POST", "/api/v1/updates/apply", nil); rec.Code != 200 {
+		t.Fatalf("apply: %d", rec.Code)
+	}
+	entries, _ := e.audit.List(context.Background(), 0, 3)
+	if entries[0].Action != "update.apply" || entries[1].Action != "update.policy" || entries[1].Details["channel"] != "beta" {
+		t.Fatalf("updates not audited: %+v", entries[:2])
+	}
+	anon := &client{e: e}
+	if rec := anon.do("GET", "/api/v1/updates", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous: %d", rec.Code)
 	}
 }

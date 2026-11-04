@@ -25,6 +25,8 @@ export interface SystemInfo {
   load: [number, number, number];
   mem_total_bytes: number;
   mem_available_bytes: number;
+  disk_total_bytes: number;
+  disk_free_bytes: number;
   panel_version: string;
 }
 
@@ -71,6 +73,41 @@ export interface AuditVerify {
   ok: boolean;
   entries: number;
   broken_at?: number;
+}
+
+export interface UpdatePolicy {
+  auto: boolean;
+  channel: string;
+  window: string;
+  pin?: string;
+}
+
+export interface UpdateEvent {
+  time: string;
+  from: string;
+  to: string;
+  result: "updated" | "rolled_back" | "failed";
+  detail?: string;
+}
+
+export interface UpdateStatus {
+  current: string;
+  channel: string;
+  latest?: string;
+  available: boolean;
+  forced: boolean;
+  reason?: string;
+  last_check?: string;
+  last_error?: string;
+  state: "idle" | "applying" | "updated" | "rolled_back" | "failed";
+  bad_versions?: string[];
+  history?: UpdateEvent[];
+}
+
+export interface UpdateInfo {
+  version: string;
+  status: UpdateStatus;
+  policy: UpdatePolicy;
 }
 
 export class ApiError extends Error {
@@ -125,10 +162,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 type SignedIn = { user: User; csrf_token: string; recovery_codes?: string[] };
 
 export const api = {
-  status: () => request<{ claimed: boolean }>("GET", "/api/v1/status"),
+  status: () => request<{ claimed: boolean; root_password_claim: boolean }>("GET", "/api/v1/status"),
   me: () => request<Me>("GET", "/api/v1/auth/me"),
 
-  claimStart: (code: string) => request<TOTPSetup>("POST", "/api/v1/claim/start", { code }),
+  claimStart: (proof: { code: string } | { root_password: string }) => request<TOTPSetup>("POST", "/api/v1/claim/start", proof),
   claimComplete: (b: { ticket: string; email: string; password: string; code: string }) =>
     request<SignedIn>("POST", "/api/v1/claim/complete", b),
 
@@ -157,6 +194,11 @@ export const api = {
   audit: (before?: number) =>
     request<{ entries: AuditEntry[] }>("GET", `/api/v1/audit?limit=50${before ? `&before=${before}` : ""}`),
   auditVerify: () => request<AuditVerify>("GET", "/api/v1/audit/verify"),
+
+  updates: () => request<UpdateInfo>("GET", "/api/v1/updates"),
+  updateCheck: () => request<UpdateInfo>("POST", "/api/v1/updates/check"),
+  updateApply: () => request<UpdateInfo>("POST", "/api/v1/updates/apply"),
+  updatePolicy: (p: UpdatePolicy) => request<UpdateInfo>("PUT", "/api/v1/updates/policy", { ...p, pin: p.pin ?? "" }),
 };
 
 export function errorMessage(e: unknown): string {

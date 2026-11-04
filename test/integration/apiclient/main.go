@@ -1,0 +1,266 @@
+// Command apiclient drives a real panel over HTTPS for the integration test
+// (test/integration/run.sh). It keeps its session in a small state file so
+// separate invocations act like one browser.
+//
+//	apiclient claim   --state F --root-password P
+//	apiclient check   --state F --want-version V
+//	apiclient login   --state F
+//	apiclient service --state F --unit cron --action restart
+//	apiclient policy  --state F --auto=false
+package main
+
+import (
+	"bytes"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
+)
+
+const (
+	email    = "owner@ci.example.com"
+	password = "integration-test-owner-pass-42"
+)
+
+type state struct {
+	Base       string `json:"base"`
+	Cookie     string `json:"cookie"`
+	CSRF       string `json:"csrf"`
+	TOTPSecret string `json:"totp_secret"`
+	LastStep   int64  `json:"last_step"`
+}
+
+type client struct {
+	st   *state
+	path string
+	http *http.Client
+}
+
+func (c *client) save() error {
+	b, _ := json.MarshalIndent(c.st, "", "  ")
+	return os.WriteFile(c.path, b, 0o600)
+}
+
+func (c *client) do(method, path string, body any, out any) (int, error) {
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, c.st.Base+path, rd)
+	req.Header.Set("Origin", c.st.Base)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.st.Cookie != "" {
+		req.Header.Set("Cookie", "__Host-skp_session="+c.st.Cookie)
+	}
+	if c.st.CSRF != "" && method != http.MethodGet {
+		req.Header.Set("X-CSRF-Token", c.st.CSRF)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	for _, ck := range resp.Cookies() {
+		if ck.Name == "__Host-skp_session" {
+			c.st.Cookie = ck.Value
+		}
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	var csrf struct {
+		CSRF string `json:"csrf_token"`
+	}
+	if json.Unmarshal(raw, &csrf) == nil && csrf.CSRF != "" {
+		c.st.CSRF = csrf.CSRF
+	}
+	if out != nil && len(raw) > 0 {
+		if err := json.Unmarshal(raw, out); err != nil {
+			return resp.StatusCode, fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, raw)
+		}
+	}
+	if resp.StatusCode >= 300 && out == nil {
+		return resp.StatusCode, fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, raw)
+	}
+	return resp.StatusCode, nil
+}
+
+// nextCode returns a TOTP code for a step not used before (replay protection).
+func (c *client) nextCode() string {
+	step := auth.TOTPStep(time.Now())
+	if step <= c.st.LastStep {
+		step = c.st.LastStep + 1
+	}
+	c.st.LastStep = step
+	code, _ := auth.TOTPCode(c.st.TOTPSecret, step)
+	return code
+}
+
+func expect(cond bool, format string, args ...any) {
+	if !cond {
+		fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
+		os.Exit(1)
+	}
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: apiclient <claim|check|login|service|policy> --state FILE ...")
+		os.Exit(2)
+	}
+	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
+	stateFile := fs.String("state", "/tmp/skpanel-it-state.json", "session state file")
+	base := fs.String("base", "https://127.0.0.1:8443", "panel URL")
+	rootPW := fs.String("root-password", "", "root password for the claim")
+	wantVersion := fs.String("want-version", "", "expected panel version")
+	unit := fs.String("unit", "cron", "service")
+	action := fs.String("action", "restart", "service action")
+	autoUpd := fs.Bool("auto", true, "auto-update policy")
+	fs.Parse(os.Args[2:])
+
+	c := &client{st: &state{Base: *base}, path: *stateFile, http: &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, Proxy: nil}, //nolint:gosec // test against self-signed panel
+	}}
+	if raw, err := os.ReadFile(*stateFile); err == nil {
+		json.Unmarshal(raw, c.st)
+	}
+	var err error
+	switch os.Args[1] {
+	case "claim":
+		err = claim(c, *rootPW)
+	case "check":
+		err = check(c, *wantVersion)
+	case "login":
+		err = login(c)
+	case "service":
+		err = service(c, *unit, *action)
+	case "policy":
+		var info map[string]any
+		var code int
+		code, err = c.do("PUT", "/api/v1/updates/policy", map[string]any{"auto": *autoUpd, "channel": "stable", "window": "", "pin": ""}, &info)
+		expect(err == nil && code == 200, "set policy: %d %v", code, err)
+		fmt.Println("ok: update policy auto =", *autoUpd)
+	default:
+		err = errors.New("unknown command")
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "FAIL:", err)
+		os.Exit(1)
+	}
+	if err := c.save(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func claim(c *client, rootPW string) error {
+	var st struct {
+		Claimed           bool `json:"claimed"`
+		RootPasswordClaim bool `json:"root_password_claim"`
+	}
+	if _, err := c.do("GET", "/api/v1/status", nil, &st); err != nil {
+		return err
+	}
+	expect(!st.Claimed, "fresh install reports claimed")
+	expect(st.RootPasswordClaim, "root-password claim not offered although root has a password")
+
+	var e struct{ Error struct{ Code string } }
+	code, _ := c.do("POST", "/api/v1/claim/start", map[string]string{"code": "aaaa-bbbb-cccc-dddd"}, &e)
+	expect(code == 401, "wrong claim code: got %d", code)
+	code, _ = c.do("POST", "/api/v1/claim/start", map[string]string{"root_password": "not-the-root-password"}, &e)
+	expect(code == 401, "wrong root password: got %d", code)
+
+	var start auth.ClaimStart
+	code, err := c.do("POST", "/api/v1/claim/start", map[string]string{"root_password": rootPW}, &start)
+	expect(err == nil && code == 200 && start.Ticket != "", "claim with root password: %d %v", code, err)
+	c.st.TOTPSecret = start.TOTPSecret
+
+	var done struct {
+		RecoveryCodes []string `json:"recovery_codes"`
+	}
+	code, err = c.do("POST", "/api/v1/claim/complete", map[string]string{"ticket": start.Ticket, "email": email, "password": password, "code": c.nextCode()}, &done)
+	expect(err == nil && code == 200 && len(done.RecoveryCodes) == 10 && c.st.Cookie != "", "claim complete: %d %v", code, err)
+	fmt.Println("ok: claimed with the root password; two-step login enrolled")
+	return nil
+}
+
+func check(c *client, want string) error {
+	var me struct {
+		User struct{ Email string } `json:"user"`
+	}
+	code, err := c.do("GET", "/api/v1/auth/me", nil, &me)
+	expect(err == nil && code == 200 && me.User.Email == email, "session lost: %d %v", code, err)
+	var info struct {
+		PanelVersion string `json:"panel_version"`
+	}
+	code, err = c.do("GET", "/api/v1/system/info", nil, &info)
+	expect(err == nil && code == 200, "system info: %d %v", code, err)
+	if want != "" {
+		expect(info.PanelVersion == want, "panel version %s, want %s", info.PanelVersion, want)
+	}
+	var v struct {
+		OK      bool `json:"ok"`
+		Entries int  `json:"entries"`
+	}
+	code, err = c.do("GET", "/api/v1/audit/verify", nil, &v)
+	expect(err == nil && code == 200 && v.OK && v.Entries > 0, "audit chain: %+v %v", v, err)
+	fmt.Printf("ok: session valid, version %s, audit chain intact (%d entries)\n", info.PanelVersion, v.Entries)
+	return nil
+}
+
+func login(c *client) error {
+	c.st.Cookie, c.st.CSRF = "", ""
+	var lr struct {
+		MFA       bool   `json:"mfa_required"`
+		Challenge string `json:"challenge"`
+	}
+	code, err := c.do("POST", "/api/v1/auth/login", map[string]string{"email": email, "password": password}, &lr)
+	expect(err == nil && code == 200 && lr.MFA, "login: %d %v", code, err)
+	var out map[string]any
+	code, err = c.do("POST", "/api/v1/auth/mfa", map[string]string{"challenge": lr.Challenge, "code": c.nextCode()}, &out)
+	expect(err == nil && code == 200 && c.st.Cookie != "", "two-step login: %d %v %v", code, err, out)
+	fmt.Println("ok: fresh sign-in with password and two-step code")
+	return nil
+}
+
+func service(c *client, unit, action string) error {
+	var list struct {
+		Services []struct {
+			Unit        string `json:"unit"`
+			ActiveState string `json:"active_state"`
+		} `json:"services"`
+	}
+	code, err := c.do("GET", "/api/v1/services", nil, &list)
+	expect(err == nil && code == 200, "services: %d %v", code, err)
+	found := false
+	for _, s := range list.Services {
+		found = found || s.Unit == unit
+	}
+	expect(found, "%s not in service list %+v", unit, list.Services)
+	var st struct {
+		ActiveState string `json:"active_state"`
+	}
+	code, err = c.do("POST", "/api/v1/services/"+unit+"/"+action, nil, &st)
+	expect(err == nil && code == 200 && st.ActiveState == "active", "%s %s: %d %+v %v", action, unit, code, st, err)
+
+	var e map[string]any
+	code, _ = c.do("POST", "/api/v1/services/ssh/stop", nil, &e)
+	expect(code == 403, "stopping ssh was not refused: %d", code)
+	var audit struct {
+		Entries []struct{ Action, Target string } `json:"entries"`
+	}
+	c.do("GET", "/api/v1/audit?limit=5", nil, &audit)
+	expect(len(audit.Entries) > 0 && strings.HasPrefix(audit.Entries[0].Action, "service."), "service action not audited: %+v", audit.Entries)
+	fmt.Printf("ok: %s %s through the agent; ssh stop refused; audited\n", action, unit)
+	return nil
+}

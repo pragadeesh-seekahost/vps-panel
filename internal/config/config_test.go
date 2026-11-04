@@ -37,6 +37,7 @@ func TestLoadRejectsBadInput(t *testing.T) {
 		"bad listen":    "listen = \"8443\"\n",
 		"bad level":     "log_level = \"loud\"\n",
 		"empty user":    "panel_user = \"\"\n",
+		"plain http":    "[update]\nmetadata_url = \"http://updates.example.com/m\"\n",
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {

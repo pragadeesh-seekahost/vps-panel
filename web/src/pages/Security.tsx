@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { api, errorMessage, Me } from "../api";
-import { Alert, Button, Card, Field, RecoveryCodes } from "../components/ui";
+import { Monitor, Smartphone } from "lucide-react";
+import { Alert, Badge, Button, Card, Field, RecoveryCodes } from "../components/ui";
 import { describeBrowser, formatDateTime, timeAgo } from "../format";
 
 function Sessions() {
@@ -11,22 +12,25 @@ function Sessions() {
   return (
     <Card title="Signed-in devices" description="Sign out any device you don't recognise. Sessions end after 30 minutes of inactivity or 12 hours.">
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-      <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+      <ul className="space-y-2">
         {q.data?.sessions.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-            <div>
-              <div className="text-sm font-medium">
+          <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 items-center justify-center rounded-control bg-surface-raised text-ink-muted">
+                {/Android|iPhone|iPad/.test(s.user_agent) ? <Smartphone size={17} aria-hidden /> : <Monitor size={17} aria-hidden />}
+              </span>
+              <div>
+              <div className="flex items-center gap-2 text-sm font-medium">
                 {describeBrowser(s.user_agent)}
-                {s.id === q.data.current && (
-                  <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">This device</span>
-                )}
+                {s.id === q.data.current && <Badge tone="accent">This device</Badge>}
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
+              <div className="text-xs text-ink-muted">
                 {s.ip} · signed in {formatDateTime(s.created_at)} · active {timeAgo(s.last_seen)}
+              </div>
               </div>
             </div>
             {s.id !== q.data.current && (
-              <Button variant="secondary" className="px-2.5 py-1 text-xs" disabled={revoke.isPending} onClick={() => revoke.mutate(s.id)}>
+              <Button variant="secondary" size="sm" disabled={revoke.isPending} onClick={() => revoke.mutate(s.id)}>
                 Sign out
               </Button>
             )}
@@ -130,14 +134,12 @@ function RecoveryCodesCard({ me }: { me: Me }) {
 
 export default function Security({ me }: { me: Me }) {
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-semibold">Account security</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Signed in as {me.user.email}</p>
-      </header>
-      <RecoveryCodesCard me={me} />
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+      <div className="space-y-5">
+        <RecoveryCodesCard me={me} />
+        <ChangePassword />
+      </div>
       <Sessions />
-      <ChangePassword />
     </div>
   );
 }
