@@ -1,6 +1,8 @@
 module github.com/pragadeesh-seekahost/vps-panel
 
-go 1.24.7
+go 1.26.0
+
+toolchain go1.26.10
 
 require (
 	github.com/BurntSushi/toml v1.4.0

@@ -50,7 +50,7 @@ packaging/            install.sh, systemd units, SSH login message, dev config
 
 ## Development
 
-Requires Go 1.24+ and Node 22+.
+Requires Go 1.26+ (the toolchain pinned in go.mod is fetched automatically) and Node 22+.
 
 ```sh
 make web          # build the UI into web/dist (embedded into the binary)
