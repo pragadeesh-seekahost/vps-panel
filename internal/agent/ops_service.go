@@ -144,5 +144,6 @@ func RegisterDefaultOps(s *Server, d Deps) {
 		registerDBOps(s, d.Stack.DB)
 		registerCronOps(s, d.Stack)
 		registerSSHOps(s, d.Stack)
+		registerFileOps(s, &FileOps{Stack: d.Stack})
 	}
 }

@@ -45,6 +45,10 @@ func (s *Server) agentError(w http.ResponseWriter, err error) {
 		status = http.StatusNotFound
 	case agentproto.CodeTimeout:
 		status = http.StatusGatewayTimeout
+	case agentproto.CodeConflict:
+		status = http.StatusConflict
+	case agentproto.CodeTooLarge:
+		status = http.StatusRequestEntityTooLarge
 	}
 	writeError(w, status, ae.Code, ae.Message)
 }

@@ -66,6 +66,8 @@ func main() {
 		err = runFirstboot(args)
 	case "image-prep":
 		err = runImagePrep(args)
+	case "fs-worker": // internal: started by the agent as a site user
+		err = runFSWorker(args)
 	case "version", "--version", "-v":
 		fmt.Printf("skpanel %s (commit %s, built %s)\n", version.Version, version.Commit, version.Date)
 	case "help", "--help", "-h":

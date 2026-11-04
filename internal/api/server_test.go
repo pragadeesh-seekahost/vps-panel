@@ -331,8 +331,15 @@ func TestSessionsAndAudit(t *testing.T) {
 func TestSecurityHeadersAndSPA(t *testing.T) {
 	c := &client{e: newEnv(t, &fakeAgent{})}
 	rec := c.do("GET", "/sites/42", nil)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "id=root") || rec.Header().Get("Cache-Control") != "no-cache" {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "id=root") || rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("client route fallback: %d %s", rec.Code, rec.Body)
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "style-src 'self' 'nonce-") || strings.Contains(csp, "unsafe-inline") {
+		t.Errorf("page CSP %q", csp)
+	}
+	if again := c.do("GET", "/", nil).Header().Get("Content-Security-Policy"); again == csp {
+		t.Error("the style nonce is reused")
 	}
 	for _, h := range []string{"Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy"} {
 		if rec.Header().Get(h) == "" {

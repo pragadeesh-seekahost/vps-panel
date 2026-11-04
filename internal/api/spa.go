@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -13,6 +15,12 @@ const uiNotBuilt = `<!doctype html><meta charset="utf-8"><title>skpanel</title>
 
 // spaHandler serves the built single-page app. Unknown paths fall back to
 // index.html so client-side routes work on reload.
+func newNonce() string {
+	b := make([]byte, 18)
+	_, _ = rand.Read(b)
+	return base64.StdEncoding.EncodeToString(b)
+}
+
 func spaHandler(ui fs.FS) http.Handler {
 	files := http.FileServerFS(ui)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -43,8 +51,13 @@ func spaHandler(ui fs.FS) http.Handler {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
+		// A fresh nonce lets the code editor add its own <style> element
+		// without allowing inline styles in general.
+		nonce := newNonce()
+		page := strings.Replace(string(index), "</head>", `<meta name="csp-nonce" content="`+nonce+`"></head>`, 1)
+		w.Header().Set("Content-Security-Policy", strings.Replace(contentSecurityPolicy, "style-src 'self'", "style-src 'self' 'nonce-"+nonce+"'", 1))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		_, _ = w.Write(index)
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write([]byte(page))
 	})
 }

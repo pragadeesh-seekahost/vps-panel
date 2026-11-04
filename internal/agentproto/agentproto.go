@@ -42,6 +42,8 @@ const (
 	CodeNotFound       = "not_found"
 	CodeTimeout        = "timeout"
 	CodeInternal       = "internal"
+	CodeConflict       = "conflict" // already exists, or changed since it was read
+	CodeTooLarge       = "too_large"
 )
 
 // Operation names.
@@ -88,6 +90,12 @@ const (
 	// SSH and SFTP access for a site's system user.
 	OpSSHApply = "ssh.apply"
 	OpSSHInfo  = "ssh.info"
+
+	// Files: every operation runs in a worker process as the site user.
+	OpFS      = "fs.op"    // list, stat, mkdir, rename, copy, delete, chmod, extract, compress
+	OpFSRead  = "fs.read"  // download stream: one file
+	OpFSZip   = "fs.zip"   // download stream: zip of paths
+	OpFSWrite = "fs.write" // upload stream: one file
 )
 
 type PingResult struct {
@@ -331,4 +339,37 @@ type SSHApplyParams struct {
 type SSHInfo struct {
 	Installed bool `json:"installed"`
 	Port      int  `json:"port"`
+}
+
+// FSRequest is one file operation inside a site's home. Paths are relative
+// to the home (e.g. "public/index.php").
+type FSRequest struct {
+	Slug        string   `json:"slug,omitempty"`
+	Op          string   `json:"op"`
+	Path        string   `json:"path,omitempty"`
+	To          string   `json:"to,omitempty"`
+	Paths       []string `json:"paths,omitempty"`
+	Mode        uint32   `json:"mode,omitempty"`
+	Overwrite   bool     `json:"overwrite,omitempty"`
+	MaxBytes    int64    `json:"max_bytes,omitempty"`
+	ExpectMtime int64    `json:"expect_mtime,omitempty,string"` // unix nanoseconds; 0 = don't check
+}
+
+type FSEntry struct {
+	Name    string `json:"name"`
+	Type    string `json:"type"` // file, dir, symlink, other
+	Size    int64  `json:"size"`
+	Mode    string `json:"mode"`         // octal permissions, e.g. "0644"
+	ModTime int64  `json:"mtime,string"` // unix nanoseconds, as a string: too large for a JavaScript number
+	Target  string `json:"target,omitempty"`
+}
+
+type FSResponse struct {
+	OK        bool      `json:"ok"`
+	Code      string    `json:"code,omitempty"` // not_found, exists, conflict, too_large, invalid, denied, error
+	Error     string    `json:"error,omitempty"`
+	Entries   []FSEntry `json:"entries,omitempty"`
+	Entry     *FSEntry  `json:"entry,omitempty"`
+	Truncated bool      `json:"truncated,omitempty"`
+	Count     int       `json:"count,omitempty"`
 }

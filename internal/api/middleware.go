@@ -37,7 +37,8 @@ func noStore(next http.Handler) http.Handler {
 func maxBody(n int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !(r.Method == http.MethodPost && isUploadPath(r.URL.Path)) {
+			editorSave := r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/files/content")
+			if !(r.Method == http.MethodPost && isUploadPath(r.URL.Path)) && !editorSave {
 				r.Body = http.MaxBytesReader(w, r.Body, n)
 			}
 			next.ServeHTTP(w, r)
