@@ -2,8 +2,10 @@
 Description=Hourly skpanel update check
 
 [Timer]
-OnBootSec=10min
-OnUnitActiveSec=1h
+# Hourly with a random offset so servers do not all hit the update server at
+# once. No boot-relative trigger: enabling the timer must not start an
+# update immediately (for example while install.sh is still running).
+OnCalendar=hourly
 RandomizedDelaySec=45min
 Persistent=true
 

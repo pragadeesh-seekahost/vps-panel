@@ -23,11 +23,11 @@ on_exit() {
 	status=$?
 	if [ "$status" -ne 0 ]; then
 		echo "---- diagnostics ----"
-		systemctl --no-pager status skpanel skpanel-agent 2>&1 | tail -n 40 || true
+		systemctl --no-pager status skpanel skpanel-agent skpanel-update.timer 2>&1 | tail -n 60 || true
 		journalctl -u skpanel -u skpanel-agent -u skpanel-update-now --no-pager -n 80 2>&1 || true
 		cat /var/lib/skpanel/update/status.json 2>/dev/null || true
 	fi
-	[ -n "${HTTP_PID:-}" ] && kill "$HTTP_PID" 2>/dev/null || true
+	if [ -n "${HTTP_PID:-}" ]; then kill "$HTTP_PID" 2>/dev/null || true; fi
 	exit "$status"
 }
 trap on_exit EXIT
@@ -88,7 +88,8 @@ mkdir -p "$WORK/install" && tar -C "$WORK/install" -xzf "$T1"
 SKPANEL_UPDATE_URL="http://127.0.0.1:$UPDATE_PORT" "$WORK/install/skpanel_${V1}_linux_amd64/install.sh" --force
 wait_healthy $V1
 [ "$(current)" = $V1 ] || fail "current is $(current)"
-systemctl is-active --quiet skpanel-update.timer || fail "update timer not active"
+[ "$(systemctl is-enabled skpanel-update.timer)" = enabled ] || fail "update timer not enabled"
+systemctl is-active --quiet skpanel-update.timer || fail "update timer not active: $(systemctl show -p ActiveState,SubState skpanel-update.timer)"
 if ! sh /etc/update-motd.d/90-skpanel | grep -q "Claim code"; then
 	fail "login message does not show the claim code"
 fi
