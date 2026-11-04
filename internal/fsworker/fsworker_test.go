@@ -317,3 +317,38 @@ func TestServeProtocol(t *testing.T) {
 		t.Fatalf("missing: %s", out.String())
 	}
 }
+
+// TestWalkFallback repeats the containment tests without openat2.
+func TestWalkFallback(t *testing.T) {
+	walkOnly.Store(true)
+	t.Cleanup(func() { walkOnly.Store(false) })
+	t.Run("list", TestListAndRead)
+	t.Run("escape", func(t *testing.T) {
+		w, root, outside := setup(t)
+		if err := os.Symlink(outside, filepath.Join(root, "public", "leak")); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := w.Read("public/leak", 0); err == nil {
+			t.Fatal("read through a symlink")
+		}
+		if err := os.Symlink(filepath.Dir(outside), filepath.Join(root, "public", "up")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write("public/up/new.txt", strings.NewReader("x"), false, 0); err == nil {
+			t.Fatal("wrote through a symlinked folder")
+		}
+		if res, err := w.List("../.."); err != nil || len(res.Entries) != 1 {
+			t.Fatalf("../ listing: %+v %v", res, err)
+		}
+		if _, err := w.Delete([]string{"public/leak", "public/up"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(outside); err != nil {
+			t.Fatal("deleting a link removed its target")
+		}
+	})
+	t.Run("write", TestWriteAtomicAndConflicts)
+	t.Run("ops", TestMkdirRenameCopyChmodDelete)
+	t.Run("extract", TestExtractIsContained)
+	t.Run("zip", TestZipAndCompress)
+}

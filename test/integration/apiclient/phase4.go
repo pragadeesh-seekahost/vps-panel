@@ -120,12 +120,12 @@ func files(c *client, domain string) error {
 	expect(err == nil && code == 200, "compress: %d %v", code, err)
 	code, err = c.do("POST", base+"/files/op", map[string]any{"op": "extract", "path": "public/b.zip", "to": "public/unz"}, &op)
 	expect(err == nil && code == 200, "extract: %d %v", code, err)
-	code, err = c.do("POST", base+"/files/op", map[string]any{"op": "rename", "path": "public/unz/info.php", "to": "../../../etc/passwd-panel"}, &op)
-	expect(code != 200 || !fileExists("/etc/passwd-panel"), "rename escaped the site")
+	c.do("POST", base+"/files/op", map[string]any{"op": "rename", "path": "public/unz/info.php", "to": "../../../etc/passwd-panel"}, &op)
+	expect(!fileExists("/etc/passwd-panel"), "rename escaped the site")
 	code, body, _ = c.raw("GET", base+"/files/download?path=public/unz/info.php", nil, "")
 	expect(code == 200 && strings.Contains(string(body), "edited-ok"), "download: %d %s", code, body)
 	var list struct{ Entries []struct{ Name string } }
-	code, _ = c.do("GET", base+"/files?path=../../etc", nil, &list)
+	c.do("GET", base+"/files?path=../../etc", nil, &list)
 	for _, e := range list.Entries {
 		expect(e.Name != "shadow" && e.Name != "passwd", "listing escaped the site home")
 	}

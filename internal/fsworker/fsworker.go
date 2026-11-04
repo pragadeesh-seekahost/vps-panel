@@ -27,6 +27,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -133,17 +134,62 @@ func mapErr(err error, what string) error {
 	return fail("error", "%s: %v", what, err)
 }
 
-// open opens p beneath the root.
+// walkOnly makes every lookup use the component-by-component walk; it is
+// set when openat2 is unavailable (an old kernel or a seccomp filter that
+// predates it) and by tests.
+var walkOnly atomic.Bool
+
+// open opens p beneath the root. openat2(RESOLVE_BENEATH) is preferred;
+// without it the path is walked one component at a time with O_NOFOLLOW,
+// which refuses every symlink (stricter, equally contained).
 func (w *Worker) open(p string, flags int, mode uint32) (int, error) {
 	c, err := clean(p)
 	if err != nil {
 		return -1, err
 	}
-	fd, err := unix.Openat2(w.root, c, &unix.OpenHow{Flags: uint64(flags | unix.O_CLOEXEC), Mode: uint64(mode), Resolve: resolveFlags})
+	if !walkOnly.Load() {
+		fd, err := unix.Openat2(w.root, c, &unix.OpenHow{Flags: uint64(flags | unix.O_CLOEXEC), Mode: uint64(mode), Resolve: resolveFlags})
+		if err == nil {
+			return fd, nil
+		}
+		if !errors.Is(err, unix.ENOSYS) {
+			return -1, mapErr(err, displayName(c))
+		}
+		walkOnly.Store(true)
+	}
+	fd, err := w.walk(c, flags, mode)
 	if err != nil {
+		if errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENOTDIR) && strings.Contains(c, "/") {
+			return -1, fail("denied", "%s goes through a link, which can't be opened here", displayName(c))
+		}
 		return -1, mapErr(err, displayName(c))
 	}
 	return fd, nil
+}
+
+// walk resolves c (already cleaned: no "..", no leading "/") from the root
+// without following any symlink.
+func (w *Worker) walk(c string, flags int, mode uint32) (int, error) {
+	if c == "." {
+		return unix.Openat(w.root, ".", flags|unix.O_CLOEXEC, mode)
+	}
+	parts := strings.Split(c, "/")
+	cur := w.root
+	for _, part := range parts[:len(parts)-1] {
+		next, err := unix.Openat(cur, part, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if cur != w.root {
+			unix.Close(cur)
+		}
+		if err != nil {
+			return -1, err
+		}
+		cur = next
+	}
+	fd, err := unix.Openat(cur, parts[len(parts)-1], flags|unix.O_NOFOLLOW|unix.O_CLOEXEC, mode)
+	if cur != w.root {
+		unix.Close(cur)
+	}
+	return fd, err
 }
 
 func displayName(c string) string {
