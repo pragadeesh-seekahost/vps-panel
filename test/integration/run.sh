@@ -55,6 +55,17 @@ publish() { # version tarball [extra flags]
 	"$WORK/skpanel-release" publish --repo "$WORK/repo" --keys "$WORK/keys" --channel stable --version "$v" --artifact "amd64=$t" "$@"
 }
 current() { basename "$(readlink /opt/skpanel/current)"; }
+# expect_output PATTERN CMD...: run CMD, fail unless its output contains
+# PATTERN. Output is captured first so an early-exiting grep cannot SIGPIPE it.
+expect_output() {
+	local pattern=$1 out
+	shift
+	out=$("$@" 2>&1) || fail "$* exited with an error: $out"
+	case "$out" in
+	*"$pattern"*) ;;
+	*) fail "$*: expected \"$pattern\" in: $out" ;;
+	esac
+}
 healthy_version() { curl -fsk https://127.0.0.1:8443/healthz | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])'; }
 wait_healthy() { # version
 	for _ in $(seq 1 60); do
@@ -90,9 +101,11 @@ wait_healthy $V1
 [ "$(current)" = $V1 ] || fail "current is $(current)"
 [ "$(systemctl is-enabled skpanel-update.timer)" = enabled ] || fail "update timer not enabled"
 systemctl is-active --quiet skpanel-update.timer || fail "update timer not active: $(systemctl show -p ActiveState,SubState skpanel-update.timer)"
-if ! sh /etc/update-motd.d/90-skpanel | grep -q "Claim code"; then
-	fail "login message does not show the claim code"
-fi
+MOTD=$(sh /etc/update-motd.d/90-skpanel)
+case "$MOTD" in
+*"Claim code:"*) ;;
+*) fail "login message does not show the claim code: $MOTD" ;;
+esac
 /opt/skpanel/current/skpanel doctor || fail "doctor reports failures"
 
 log "file ownership and permissions"
@@ -107,11 +120,11 @@ echo "root:$ROOT_PASSWORD" | chpasswd
 "$WORK/apiclient" check --state "$STATE" --want-version $V1
 "$WORK/apiclient" service --state "$STATE" --unit cron --action restart
 "$WORK/apiclient" login --state "$STATE"
-/opt/skpanel/current/skpanel claim-token | grep -q "already claimed" || fail "claim-token after claim"
+expect_output "already claimed" /opt/skpanel/current/skpanel claim-token
 
 log "signed update $V1 -> $V2"
 publish $V2 "$T2"
-/opt/skpanel/current/skpanel update check | grep -q "Update available: $V1 → $V2" || fail "update not offered"
+expect_output "Update available: $V1 → $V2" /opt/skpanel/current/skpanel update check
 /opt/skpanel/current/skpanel update apply
 wait_healthy $V2
 [ "$(current)" = $V2 ] || fail "current is $(current) after update"
@@ -129,7 +142,7 @@ assert s["state"] == "rolled_back", s["state"]
 assert "$VBAD" in s.get("bad_versions", []), s
 PY
 "$WORK/apiclient" check --state "$STATE" --want-version $V2
-/opt/skpanel/current/skpanel update check | grep -q "failed its health check" || fail "bad version offered again"
+expect_output "failed its health check" /opt/skpanel/current/skpanel update check
 
 log "withdrawn version forces an upgrade even with auto-update off"
 "$WORK/apiclient" policy --state "$STATE" --auto=false
