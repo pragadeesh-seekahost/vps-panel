@@ -26,7 +26,7 @@ export default function LiveBars({ samples, label, slots = 24 }: { samples: Samp
   const h = 220;
   const top = 28;
   const bottom = 26;
-  const left = 36;
+  const left = 48;
   const plotH = h - top - bottom;
   const slotW = (w - left) / slots;
   const barW = Math.min(34, slotW * 0.62);
@@ -35,7 +35,7 @@ export default function LiveBars({ samples, label, slots = 24 }: { samples: Samp
   // Scale the axis to the data so low readings stay visible.
   const peak = Math.max(0, ...samples.map((s) => s.value));
   const yMax = [10, 25, 50, 100].find((m) => peak * 1.25 <= m) ?? 100;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * yMax * 10) / 10);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax);
 
   return (
     <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${label}${last ? `, now ${Math.round(last.value)}%` : ""}`} className="h-auto w-full">
@@ -51,7 +51,7 @@ export default function LiveBars({ samples, label, slots = 24 }: { samples: Samp
           <g key={v}>
             <line x1={left} x2={w} y1={y} y2={y} stroke="rgb(var(--line))" strokeDasharray={v === 0 ? undefined : "2 4"} />
             <text x={left - 8} y={y + 4} textAnchor="end" fontSize="11" fill="rgb(var(--ink-faint))">
-              {v}%
+              {Number.isInteger(v) ? v : v.toFixed(1)}%
             </text>
           </g>
         );

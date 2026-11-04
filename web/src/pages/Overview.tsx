@@ -58,7 +58,7 @@ function SecurityInsight({ me, isAdmin }: { me: Me; isAdmin: boolean }) {
   const facts = [
     me.user.totp_enabled ? "Two-step login is on" : "Two-step login is off",
     `${me.recovery_codes_left} of 10 recovery codes left`,
-    isAdmin && verify.data ? (verify.data.ok ? `Activity log intact (${verify.data.entries} entries)` : `Activity log tampered at entry #${verify.data.broken_at}`) : null,
+    isAdmin && verify.data ? (verify.data.ok ? `Activity log intact (${verify.data.entries} ${verify.data.entries === 1 ? "entry" : "entries"})` : `Activity log tampered at entry #${verify.data.broken_at}`) : null,
   ].filter(Boolean) as string[];
   const healthy = me.user.totp_enabled && me.recovery_codes_left > 3 && (!verify.data || verify.data.ok);
   return (
