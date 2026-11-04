@@ -84,6 +84,10 @@ const (
 	OpCronSet = "cron.set"
 	OpCronRun = "cron.run"
 	OpCronLog = "cron.log"
+
+	// SSH and SFTP access for a site's system user.
+	OpSSHApply = "ssh.apply"
+	OpSSHInfo  = "ssh.info"
 )
 
 type PingResult struct {
@@ -310,4 +314,21 @@ type CronLogParams struct {
 type CronLogResult struct {
 	Output   string `json:"output"`
 	Modified int64  `json:"modified"` // Unix seconds; 0 if it never ran
+}
+
+// SSHApplyParams sets how a site's system user may log in. Mode is none,
+// sftp (chrooted to the site's home) or shell. Keys are authorized_keys
+// lines. Password "" keeps the current password; PasswordAuth allows
+// password logins (the user must then have a password).
+type SSHApplyParams struct {
+	Slug         string   `json:"slug"`
+	Mode         string   `json:"mode"`
+	Keys         []string `json:"keys"`
+	Password     string   `json:"password,omitempty"`
+	PasswordAuth bool     `json:"password_auth"`
+}
+
+type SSHInfo struct {
+	Installed bool `json:"installed"`
+	Port      int  `json:"port"`
 }

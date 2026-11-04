@@ -198,4 +198,3 @@ func (svc *Service) CronLog(ctx context.Context, site Site, id int64) (agentprot
 func (svc *Service) ResyncCron(ctx context.Context, site Site) error {
 	return svc.db.Tx(ctx, func(tx *sql.Tx) error { return svc.syncCron(ctx, tx, site) })
 }
-

@@ -240,6 +240,8 @@ export interface Site {
   ssl_error?: string;
   ssl_hosts: string[];
   force_https: boolean;
+  ssh_mode: SSHMode;
+  ssh_password: boolean;
   created_at: string;
   busy: boolean;
 }
@@ -286,6 +288,27 @@ export interface CronRunResult {
   exit_code: number;
   duration_ms: number;
   timed_out: boolean;
+}
+
+export type SSHMode = "none" | "sftp" | "shell";
+
+export interface SSHKey {
+  id: number;
+  label: string;
+  type: string;
+  fingerprint: string;
+  comment: string;
+  created_at: string;
+}
+
+export interface SSHAccess {
+  mode: SSHMode;
+  password_enabled: boolean;
+  keys: SSHKey[];
+  user: string;
+  port: number;
+  installed: boolean;
+  start_folder: string;
 }
 
 export interface JobStarted {
@@ -460,6 +483,11 @@ export const api = {
   cronLog: (site: number, id: number) => request<{ output: string; modified: number }>("GET", `/api/v1/sites/${site}/cron/${id}/log`),
   cronPreview: (schedule: string) =>
     request<{ valid: boolean; error?: string; description?: string; next?: string[] }>("GET", `/api/v1/cron/preview?schedule=${encodeURIComponent(schedule)}`),
+  ssh: (site: number) => request<SSHAccess>("GET", `/api/v1/sites/${site}/ssh`),
+  updateSSH: (site: number, b: { mode: SSHMode; password_enabled: boolean; reset_password?: boolean }) =>
+    request<{ password: string }>("PUT", `/api/v1/sites/${site}/ssh`, { reset_password: false, ...b }),
+  addSSHKey: (site: number, label: string, key: string) => request<SSHKey>("POST", `/api/v1/sites/${site}/ssh/keys`, { label, key }),
+  deleteSSHKey: (site: number, id: number) => request<void>("DELETE", `/api/v1/sites/${site}/ssh/keys/${id}`),
   databaseExportURL: (site: number, name: string) => `/api/v1/sites/${site}/databases/${encodeURIComponent(name)}/export`,
   importDatabase: (site: number, name: string, file: File, onProgress?: (f: number) => void) =>
     upload<{ bytes: number }>(`/api/v1/sites/${site}/databases/${encodeURIComponent(name)}/import`, file, onProgress),

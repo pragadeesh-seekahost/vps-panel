@@ -49,23 +49,25 @@ var (
 )
 
 type Site struct {
-	ID         int64     `json:"id"`
-	Domain     string    `json:"domain"`         // ASCII (punycode)
-	Display    string    `json:"display_domain"` // Unicode form for people
-	Slug       string    `json:"slug"`
-	SystemUser string    `json:"system_user"`
-	DocRoot    string    `json:"doc_root"`
-	Kind       string    `json:"kind"`
-	PHP        string    `json:"php,omitempty"`
-	WWW        string    `json:"www"`
-	Aliases    []string  `json:"aliases"`
-	State      string    `json:"state"`
-	SSLState   string    `json:"ssl_state"`
-	SSLExpires time.Time `json:"ssl_expires,omitzero"`
-	SSLError   string    `json:"ssl_error,omitempty"`
-	SSLHosts   []string  `json:"ssl_hosts"`
-	ForceHTTPS bool      `json:"force_https"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID          int64     `json:"id"`
+	Domain      string    `json:"domain"`         // ASCII (punycode)
+	Display     string    `json:"display_domain"` // Unicode form for people
+	Slug        string    `json:"slug"`
+	SystemUser  string    `json:"system_user"`
+	DocRoot     string    `json:"doc_root"`
+	Kind        string    `json:"kind"`
+	PHP         string    `json:"php,omitempty"`
+	WWW         string    `json:"www"`
+	Aliases     []string  `json:"aliases"`
+	State       string    `json:"state"`
+	SSLState    string    `json:"ssl_state"`
+	SSLExpires  time.Time `json:"ssl_expires,omitzero"`
+	SSLError    string    `json:"ssl_error,omitempty"`
+	SSLHosts    []string  `json:"ssl_hosts"`
+	ForceHTTPS  bool      `json:"force_https"`
+	SSHMode     string    `json:"ssh_mode"` // none, sftp or shell
+	SSHPassword bool      `json:"ssh_password"`
+	CreatedAt   time.Time `json:"created_at"`
 	// Busy is true while a job is working on the site.
 	Busy bool `json:"busy"`
 }
@@ -133,15 +135,15 @@ func display(ascii string) string {
 	return ascii
 }
 
-const siteCols = `id, domain, slug, system_user, kind, php_version, www, state, ssl_state, ssl_expires, ssl_error, ssl_hosts, force_https, created_at`
+const siteCols = `id, domain, slug, system_user, kind, php_version, www, state, ssl_state, ssl_expires, ssl_error, ssl_hosts, force_https, ssh_mode, ssh_password, created_at`
 
 func scanSite(sc interface{ Scan(...any) error }) (Site, error) {
 	var s Site
 	var sslExp, created int64
-	var force int
+	var force, sshPW int
 	var hosts string
 	if err := sc.Scan(&s.ID, &s.Domain, &s.Slug, &s.SystemUser, &s.Kind, &s.PHP, &s.WWW, &s.State,
-		&s.SSLState, &sslExp, &s.SSLError, &hosts, &force, &created); err != nil {
+		&s.SSLState, &sslExp, &s.SSLError, &hosts, &force, &s.SSHMode, &sshPW, &created); err != nil {
 		return s, err
 	}
 	s.Display = display(s.Domain)
@@ -151,6 +153,7 @@ func scanSite(sc interface{ Scan(...any) error }) (Site, error) {
 	}
 	s.SSLHosts = strings.Fields(hosts)
 	s.ForceHTTPS = force != 0
+	s.SSHPassword = sshPW != 0
 	s.CreatedAt = time.Unix(created, 0).UTC()
 	s.Aliases = []string{}
 	return s, nil

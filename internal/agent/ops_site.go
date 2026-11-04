@@ -271,6 +271,7 @@ func (w *WebStack) Delete(ctx context.Context, slug string) error {
 	if err := os.RemoveAll(w.path(stack.HomeDir(slug))); err != nil {
 		return err
 	}
+	w.removeSSH(slug)
 	if err := os.RemoveAll(w.path(filepath.Join(stack.CertDir, slug))); err != nil {
 		return err
 	}

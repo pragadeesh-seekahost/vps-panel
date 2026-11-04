@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ArrowLeft, Clock, Database, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Clock, Database, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2 } from "lucide-react";
 import { api, errorMessage, Job, Site, WWWMode } from "../api";
 import JobProgress from "../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, Field, Select, Tabs, TextArea, Tile } from "../components/ui";
 import { formatDateTime, timeAgo } from "../format";
 import { navigate } from "../router";
 import { parseAliases, siteStateBadge, sslBadge, wwwOptions } from "./Sites";
+import Access from "./site/Access";
 import Cron from "./site/Cron";
 import Databases from "./site/Databases";
 
@@ -14,6 +15,7 @@ export const siteTabs = [
   { id: "overview", label: "Overview", icon: <LayoutGrid size={16} aria-hidden /> },
   { id: "databases", label: "Databases", icon: <Database size={16} aria-hidden /> },
   { id: "cron", label: "Cron jobs", icon: <Clock size={16} aria-hidden /> },
+  { id: "access", label: "SSH & SFTP", icon: <KeyRound size={16} aria-hidden /> },
 ];
 
 function canonical(s: Site): string {
@@ -275,6 +277,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
           {tab !== "overview" && site.state !== "active" && site.state !== "error" && <Alert tone="info">The site is still being set up.</Alert>}
           {tab === "databases" && (site.state === "active" || site.state === "error") && <Databases site={site} />}
           {tab === "cron" && (site.state === "active" || site.state === "error") && <Cron site={site} />}
+          {tab === "access" && (site.state === "active" || site.state === "error") && <Access site={site} />}
         </>
       )}
     </div>
