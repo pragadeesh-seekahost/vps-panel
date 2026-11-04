@@ -363,9 +363,12 @@ max_connections = 150
 		return err
 	}
 	if out, err := w.run(ctx, "systemctl", "restart", "mariadb.service"); err != nil {
+		journal, _ := w.run(ctx, "journalctl", "-u", "mariadb.service", "-n", "15", "--no-pager", "-o", "cat")
 		_ = txn.Rollback()
-		_, _ = w.run(ctx, "systemctl", "restart", "mariadb.service")
-		return cmdError("restarting MariaDB", out, err)
+		if _, rerr := w.run(ctx, "systemctl", "restart", "mariadb.service"); rerr == nil {
+			return &agentproto.Error{Code: agentproto.CodeInternal, Message: "MariaDB did not start with the tuned settings, so they were removed and MariaDB runs with its defaults: " + tail(journal, 1200, err)}
+		}
+		return cmdError("starting MariaDB", append(append(out, '\n'), journal...), err)
 	}
 	return nil
 }

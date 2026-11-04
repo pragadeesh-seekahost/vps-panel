@@ -33,9 +33,15 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
 - **Monitoring:** CPU, memory, swap, disk space and inodes per filesystem, disk I/O, network and load, collected every 10 s and kept for 2 years (downsampled); live updates; charts from 1 hour to 1 year.
 - **Logs viewer:** system journal for allow-listed services and the panel, with level, time and text filters and live tail; panel sign-in failures.
 - **Alerts:** default rules for CPU, memory, swap, disk, inodes and stopped services, with a waiting time and a resolve margin; email, webhook, Slack, Discord and Telegram channels (secrets encrypted); bell with active count.
+- **Websites:**
+  - One-click web stack: Nginx, PHP 8.1–8.4 (several side by side) and MariaDB.
+  - Each site gets its own system user, PHP-FPM pool, folder and logs; sites cannot read each other's files.
+  - Extra domains, www ↔ apex redirects, PHP version switch without downtime.
+  - Free Let's Encrypt certificates with a DNS check first, HTTPS redirect and automatic renewal.
+  - Every config change is tested (`nginx -t`, `php-fpm -t`) and rolled back if rejected; progress shows live.
 - **Dark UI** built on design tokens (`#2196F3` accent, 20px containers).
 
-Every push installs the panel on real Ubuntu 22.04 and 24.04 VMs in CI and runs claim, sign-in, service control, update, rollback and forced-upgrade checks (`test/integration/run.sh`).
+Every push installs the panel on real Ubuntu 22.04 and 24.04 VMs in CI and runs claim, sign-in, service control, web stack install, site isolation, certificates (against a local ACME server), update, rollback and forced-upgrade checks (`test/integration/run.sh`).
 
 ## Layout
 
@@ -47,6 +53,9 @@ internal/release/     channel manifest, semver, repository signing
 internal/doctor/      health checks for `skpanel doctor`
 internal/metrics/     /proc collector, metrics.db tiers and rollups, live fan-out
 internal/alerts/      alert rules engine, history, notification channels
+internal/stack/       site validation, paths and Nginx/PHP-FPM templates (pure)
+internal/sites/       site lifecycle, Let's Encrypt (HTTP-01), renewals
+internal/jobs/        background jobs with persisted steps and log
 internal/auth/        passwords, TOTP, recovery codes, claim, login, sessions, rate limits
 internal/audit/       hash-chained activity log
 internal/store/       SQLite state database and migrations

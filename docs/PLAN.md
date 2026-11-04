@@ -48,8 +48,9 @@ The architecture leaves room for all of these later.
 | Design system | Done: dark theme, `#2196F3` accent, 20px containers, tokens in `web/src/index.css` |
 | First real VPS install (Ubuntu 24.04) | Done: install, claim, two-step login, recovery all verified by hand |
 | 2. Monitoring | Done: metrics history (10 s → 1 h tiers, 2 years), live stream, logs viewer, alert rules, email/webhook/Slack/Discord/Telegram |
-| **R. Real-server rollout** | Next infrastructure step (see below); can run alongside Phase 3 |
-| 3–8 | As planned in §5 |
+| 3. Web stack, sites and SSL | Done: one-click Nginx/PHP 8.1–8.4/MariaDB install, isolated sites, domains and www handling, PHP switching, Let's Encrypt with auto-renewal; verified with real Nginx/PHP-FPM and a local ACME CA in CI |
+| R. Real-server rollout | On hold until the update server exists (see below) |
+| 4–8 | As planned in §5 |
 
 Decisions taken while building, which differ from the design below:
 
@@ -65,7 +66,12 @@ Decisions taken while building, which differ from the design below:
 - **Update policy file.** The owner's update preferences live in `/etc/skpanel/update.json`, written by the agent. Infrastructure settings (URLs, paths) stay in `config.toml`.
 - **Metrics without gopsutil.** The collector reads `/proc` and `statfs` directly; history lives in a separate `metrics.db` so heavy writes never contend with logins.
 - **Live data as SSE, logs by polling.** Metrics stream over Server-Sent Events; the log viewer's live tail polls the journal with a cursor every 3 s, which is simpler and survives proxies.
-- **Per-site stats deferred.** Per-site traffic and PHP-FPM pool stats need the web stack and move to Phase 3.
+- **Per-site stats deferred.** Per-site traffic and PHP-FPM pool stats are logged in a parseable format since Phase 3; the charts come with Phase 4.
+- **Distro packages for the stack.** Nginx and MariaDB come from Ubuntu's own archive (security-supported by Canonical, no extra repositories). PHP versions Ubuntu does not ship come from the ondrej/php PPA, added only when such a version is chosen.
+- **Packages install in a transient systemd unit.** The agent runs `apt-get` through `systemd-run`, so package scripts do not inherit the agent's sandbox and an install survives an agent restart. `needrestart` is suspended during installs.
+- **Certificates with `x/crypto/acme`.** HTTP-01 through a shared, root-owned webroot that the agent writes; no lego, no extra dependencies. Before ordering, the panel publishes a test token and fetches it over HTTP for each name, the same check Let's Encrypt makes, so DNS mistakes fail fast with a clear message.
+- **Desired-state site operations.** `site.apply` takes the full site spec and makes the server match it (create, rename domains, switch PHP, enable TLS), so retrying a failed change is the same call.
+- **Site logs.** Nginx logs for each site live in `/var/log/nginx/skp-<site>.*`, not in the site's home, so a symlink in a home directory can never redirect a log file root opens.
 
 ## Phase R: real-server rollout (next)
 

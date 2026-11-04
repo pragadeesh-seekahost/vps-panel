@@ -118,6 +118,29 @@ Accepted TOTP steps only move forward (`totp_last_step`, updated conditionally),
 
 Firing and resolving are recorded in `alert_events`, and every enabled channel is notified in the background with a 20 s timeout. Channel settings (SMTP passwords, bot tokens, webhook URLs) are sealed with `secret.key` and masked in the API. The last delivery error is kept per channel.
 
+## Web stack and sites (`internal/stack`, `internal/sites`, `internal/jobs`)
+
+**Layers.** `internal/stack` is pure: validation, names, paths and the Nginx/PHP-FPM templates (golden-file tested). The agent (`ops_stack.go`, `ops_site.go`) applies them as root. `internal/sites` in the API process keeps the `sites` table and runs every change as a background job.
+
+**Jobs.** `internal/jobs` runs named steps in a goroutine and persists state, current step and a capped log in the `jobs` table. One job per target (`stack`, `site:<slug>`) at a time. The UI polls `GET /api/v1/jobs/{id}`. Jobs cut short by a restart are marked `interrupted`, and their sites `error`, so the owner can retry.
+
+**Isolation per site** (slug `s` → system user `s_s`):
+
+| Thing | Where | Owner / mode |
+|---|---|---|
+| Home | `/home/s_s` | `root:s_s 0750`: the user cannot swap its subdirectories for symlinks |
+| Document root | `/home/s_s/public` | `s_s 0750`; `www-data` is in group `s_s` to read static files |
+| PHP | pool `skp-s` on `/run/php/skp-s.sock` | runs as `s_s`; `open_basedir` = home; program-running functions disabled |
+| Nginx vhost | `/etc/nginx/skpanel/sites/s.conf` | root; `disable_symlinks if_not_owner` |
+| Logs | `/var/log/nginx/skp-s.*`, `/home/s_s/logs/php-error.log` | root / site user |
+| Certificate | `/etc/ssl/skpanel/s/` | root, key `0600` |
+
+**Safe changes.** `site.apply` writes the pool and vhost in one file transaction (atomic renames, previous contents and symlinks remembered). It then runs `php-fpm -t` and `nginx -t`; if either fails, every file is put back. The new PHP pool goes live before Nginx points at it; a pool for the old PHP version is removed only after Nginx has switched, so a PHP switch has no downtime.
+
+**Certificates.** Order: preflight (each name resolves, and a test token published through `acme.put` is served back over HTTP) → ACME order with HTTP-01 (tokens in `/var/www/skpanel-acme`, served by every vhost and the default server) → `site.cert` (validated chain/key, root-only) → `site.apply` with TLS. Names that fail the preflight are left off the certificate, as long as the main name passes. A renewal check runs twice a day and renews 30 days before expiry; a failed renewal keeps the working certificate and records the error.
+
+**Default server.** Requests for host names no site claims get a 404 from the panel's own default server, which replaces Ubuntu's welcome page.
+
 ## Signed updates (`internal/updater`, `internal/release`)
 
 The update server is a static TUF repository (see `docs/runbooks/update-server.md`):
@@ -181,3 +204,11 @@ The panel reaches the updater through the agent:
 | `/etc/skpanel/update.json` | root 0644 | Owner's update policy (auto, channel, window, pin) |
 | `/var/lib/skpanel/update/` | root 0750 | Updater status, metadata cache, DB backups, lock |
 | `/var/lib/skpanel/.initialized` | root 0644 | First boot done |
+| `/var/lib/skpanel/acme-account.key` | skpanel 0600 | Let's Encrypt account key |
+| `/etc/nginx/conf.d/skpanel.conf` | root 0644 | Panel log format, includes for the default server and site vhosts |
+| `/etc/nginx/skpanel/` | root 0755 | `acme.conf`, `default.conf`, `sites/<slug>.conf` |
+| `/etc/php/<v>/fpm/pool.d/skp-<slug>.conf` | root 0644 | Per-site PHP-FPM pool |
+| `/etc/mysql/mariadb.conf.d/90-skpanel.cnf` | root 0644 | MariaDB sized for the server's memory, bound to 127.0.0.1 |
+| `/var/www/skpanel-acme/` | root 0755 | HTTP-01 challenge webroot |
+| `/etc/ssl/skpanel/<slug>/` | root 0700 | Site certificate chain and key (0600) |
+| `/home/s_<slug>/` | root:s_<slug> 0750 | Site home: `public/`, `logs/`, `tmp/`, `sessions/` |

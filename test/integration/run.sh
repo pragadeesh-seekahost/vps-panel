@@ -136,8 +136,8 @@ log "web stack: install Nginx, PHP and MariaDB through the panel"
 # CI runner images ship MySQL, which conflicts with MariaDB.
 if dpkg -l 'mysql-server*' 2>/dev/null | grep -q '^ii'; then
 	systemctl stop mysql 2>/dev/null || true
-	DEBIAN_FRONTEND=noninteractive apt-get purge -y -q 'mysql-server*' 'mysql-client*' >/dev/null
-	rm -rf /var/lib/mysql /etc/mysql
+	DEBIAN_FRONTEND=noninteractive apt-get purge -y -q 'mysql-server*' 'mysql-client*' mysql-common >/dev/null
+	rm -rf /var/lib/mysql /var/log/mysql
 fi
 systemctl stop apache2 2>/dev/null || true
 "$WORK/apiclient" stack-install --state "$STATE"
