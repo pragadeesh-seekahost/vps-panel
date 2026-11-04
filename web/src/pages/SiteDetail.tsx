@@ -1,12 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ArrowLeft, ExternalLink, FolderOpen, Lock, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Database, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2 } from "lucide-react";
 import { api, errorMessage, Job, Site, WWWMode } from "../api";
 import JobProgress from "../components/JobProgress";
-import { Alert, Badge, Button, Card, Checkbox, Field, Select, TextArea, Tile } from "../components/ui";
+import { Alert, Badge, Button, Card, Checkbox, Field, Select, Tabs, TextArea, Tile } from "../components/ui";
 import { formatDateTime, timeAgo } from "../format";
 import { navigate } from "../router";
 import { parseAliases, siteStateBadge, sslBadge, wwwOptions } from "./Sites";
+import Databases from "./site/Databases";
+
+export const siteTabs = [
+  { id: "overview", label: "Overview", icon: <LayoutGrid size={16} aria-hidden /> },
+  { id: "databases", label: "Databases", icon: <Database size={16} aria-hidden /> },
+];
 
 function canonical(s: Site): string {
   return s.www === "www" ? `www.${s.display_domain}` : s.display_domain;
@@ -165,7 +171,7 @@ function History({ jobs }: { jobs: Job[] }) {
   );
 }
 
-export default function SiteDetail({ id }: { id: number }) {
+export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["site", id], queryFn: () => api.site(id), refetchInterval: (query) => (query.state.data?.site.busy ? 3000 : false) });
   const site = q.data?.site;
@@ -255,10 +261,17 @@ export default function SiteDetail({ id }: { id: number }) {
 
       {site.state !== "deleting" && (
         <>
-          <HTTPS site={site} onJob={setJobId} />
-          <Settings key={`${site.php}-${site.www}-${site.aliases.join()}`} site={site} onJob={setJobId} />
-          <History jobs={jobs.data ?? []} />
-          <DeleteSite site={site} onJob={setJobId} />
+          <Tabs label="Site sections" tabs={siteTabs} current={tab} onSelect={(t) => navigate(t === "overview" ? `/sites/${site.id}` : `/sites/${site.id}/${t}`)} />
+          {tab === "overview" && (
+            <>
+              <HTTPS site={site} onJob={setJobId} />
+              <Settings key={`${site.php}-${site.www}-${site.aliases.join()}`} site={site} onJob={setJobId} />
+              <History jobs={jobs.data ?? []} />
+              <DeleteSite site={site} onJob={setJobId} />
+            </>
+          )}
+          {tab !== "overview" && site.state !== "active" && site.state !== "error" && <Alert tone="info">The site is still being set up.</Alert>}
+          {tab === "databases" && (site.state === "active" || site.state === "error") && <Databases site={site} />}
         </>
       )}
     </div>

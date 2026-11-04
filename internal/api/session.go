@@ -79,7 +79,14 @@ func sameOrigin(next http.Handler) http.Handler {
 			return
 		}
 		if r.ContentLength != 0 {
-			if ct := r.Header.Get("Content-Type"); ct != "application/json" && !hasPrefix(ct, "application/json;") {
+			ct := r.Header.Get("Content-Type")
+			// Uploads send raw bytes; application/octet-stream also needs a
+			// CORS preflight, so the same protection holds.
+			if r.Method == http.MethodPost && isUploadPath(r.URL.Path) && ct == "application/octet-stream" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if ct != "application/json" && !hasPrefix(ct, "application/json;") {
 				writeError(w, http.StatusUnsupportedMediaType, "bad_content_type", "send JSON")
 				return
 			}

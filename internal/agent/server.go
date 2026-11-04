@@ -131,25 +131,101 @@ func (s *Server) handle(ctx context.Context, conn *net.UnixConn) {
 
 	opCtx, cancel := context.WithTimeout(ctx, op.Timeout)
 	defer cancel()
+	// A stalled peer must not hold a stream open past the op's timeout.
+	stopDeadline := context.AfterFunc(opCtx, func() { _ = conn.SetDeadline(time.Now()) })
+	defer stopDeadline()
 	start := time.Now()
-	result, err := op.Handle(opCtx, req.Params)
+	var result any
+	switch {
+	case op.Upload != nil:
+		fr := agentproto.NewFrameReader(agentproto.AfterJSON(dec, conn))
+		result, err = op.Upload(opCtx, req.Params, fr)
+		if err == nil && !fr.Done() {
+			// The handler stopped early; the stream must still be complete.
+			if derr := fr.Drain(); derr != nil {
+				err = &agentproto.Error{Code: agentproto.CodeInvalidRequest, Message: "upload was cut short"}
+			}
+		}
+	case op.Download != nil:
+		s.download(opCtx, conn, log, op, req.Params, start)
+		return
+	default:
+		result, err = op.Handle(opCtx, req.Params)
+	}
 	dur := time.Since(start)
 	if err != nil {
-		var ae *agentproto.Error
-		switch {
-		case errors.As(err, &ae):
-		case errors.Is(opCtx.Err(), context.DeadlineExceeded):
-			ae = &agentproto.Error{Code: agentproto.CodeTimeout, Message: "operation timed out"}
-		default:
-			log.Error("op failed", "err", err, "duration", dur)
-			ae = &agentproto.Error{Code: agentproto.CodeInternal, Message: "operation failed"}
-		}
-		log.Info("op finished", "ok", false, "code", ae.Code, "duration", dur)
+		ae := s.opError(opCtx, log, err, dur)
 		s.write(conn, log, nil, ae)
 		return
 	}
 	log.Info("op finished", "ok", true, "duration", dur)
 	s.write(conn, log, result, nil)
+}
+
+// opError converts a handler error into what the caller is told.
+func (s *Server) opError(ctx context.Context, log *slog.Logger, err error, dur time.Duration) *agentproto.Error {
+	var ae *agentproto.Error
+	switch {
+	case errors.As(err, &ae):
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		ae = &agentproto.Error{Code: agentproto.CodeTimeout, Message: "operation timed out"}
+	default:
+		log.Error("op failed", "err", err, "duration", dur)
+		ae = &agentproto.Error{Code: agentproto.CodeInternal, Message: "operation failed"}
+	}
+	log.Info("op finished", "ok", false, "code", ae.Code, "duration", dur)
+	return ae
+}
+
+// lazyHeader writes the OK response header before the first data frame, so
+// a handler that fails before producing data reports a plain error.
+type lazyHeader struct {
+	conn    net.Conn
+	fw      *agentproto.FrameWriter
+	started bool
+	err     error
+}
+
+func (l *lazyHeader) start() error {
+	if l.started {
+		return l.err
+	}
+	l.started = true
+	_ = l.conn.SetWriteDeadline(time.Time{})
+	l.err = json.NewEncoder(l.conn).Encode(agentproto.Response{OK: true})
+	return l.err
+}
+
+func (l *lazyHeader) Write(p []byte) (int, error) {
+	if err := l.start(); err != nil {
+		return 0, err
+	}
+	return l.fw.Write(p)
+}
+
+func (s *Server) download(ctx context.Context, conn *net.UnixConn, log *slog.Logger, op Op, params json.RawMessage, start time.Time) {
+	lw := &lazyHeader{conn: conn, fw: agentproto.NewFrameWriter(conn)}
+	result, err := op.Download(ctx, params, lw)
+	dur := time.Since(start)
+	var ae *agentproto.Error
+	if err != nil {
+		ae = s.opError(ctx, log, err, dur)
+		if !lw.started {
+			s.write(conn, log, nil, ae)
+			return
+		}
+	} else {
+		log.Info("op finished", "ok", true, "duration", dur)
+	}
+	if err := lw.start(); err != nil {
+		log.Warn("write stream header", "err", err)
+		return
+	}
+	if err := lw.fw.Close(); err != nil {
+		log.Warn("end stream", "err", err)
+		return
+	}
+	s.write(conn, log, result, ae)
 }
 
 func (s *Server) write(conn net.Conn, log *slog.Logger, result any, opErr *agentproto.Error) {

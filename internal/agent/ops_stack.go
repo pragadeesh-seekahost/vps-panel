@@ -31,6 +31,8 @@ type WebStack struct {
 	LookupUser func(name string) (uid, gid int, err error)
 	// MemBytes is the server's RAM, used to size PHP and MariaDB.
 	MemBytes uint64
+	// DB manages the sites' databases (removed with the site).
+	DB *DBOps
 
 	// rootUID owns root-owned files; tests set it to their own uid.
 	rootUID int

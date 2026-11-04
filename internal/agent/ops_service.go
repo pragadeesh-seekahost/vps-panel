@@ -138,5 +138,9 @@ func RegisterDefaultOps(s *Server, d Deps) {
 	registerLogOps(s, d.Journal)
 	if d.Stack != nil {
 		registerStackOps(s, d.Stack)
+		if d.Stack.DB == nil {
+			d.Stack.DB = &DBOps{Stack: d.Stack}
+		}
+		registerDBOps(s, d.Stack.DB)
 	}
 }

@@ -1,7 +1,7 @@
 // Shared UI components. Colours and radii come only from the design tokens
 // (src/index.css → tailwind.config.js): containers use rounded-card (20px),
 // controls rounded-control (12px), and the single accent is #2196F3.
-import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useId } from "react";
+import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useEffect, useId } from "react";
 import { Copy, Download, ServerCog } from "lucide-react";
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
@@ -329,6 +329,105 @@ export function TextArea({
         className="block w-full rounded-control border border-line bg-surface-sunken px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
       />
       {hint && <p className="text-xs text-ink-faint">{hint}</p>}
+    </div>
+  );
+}
+
+/** Tabs is a row of links that switch sub-pages (the URL holds the tab). */
+export function Tabs({ tabs, current, onSelect, label }: { tabs: { id: string; label: string; icon?: ReactNode }[]; current: string; onSelect: (id: string) => void; label: string }) {
+  return (
+    <nav aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+      {tabs.map((t) => {
+        const active = t.id === current;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            aria-current={active ? "page" : undefined}
+            onClick={() => onSelect(t.id)}
+            className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-control border px-4 text-sm font-medium transition-colors ${
+              active ? "border-accent/40 bg-accent/15 text-[rgb(144_202_249)]" : "border-transparent text-ink-muted hover:border-line hover:bg-surface hover:text-ink"
+            }`}
+          >
+            {t.icon}
+            {t.label}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Secrets shows values that are visible only once, with copy buttons. */
+export function Secrets({ title, items, onDismiss }: { title: string; items: { label: string; value: string; secret?: boolean }[]; onDismiss: () => void }) {
+  const all = items.map((i) => `${i.label}: ${i.value}`).join("\n");
+  return (
+    <div className="rounded-control border border-good/30 bg-good/10 p-4" role="status">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div className="text-sm font-medium text-[rgb(170_236_200)]">{title}</div>
+          <p className="mt-1 text-xs text-ink-muted">Copy the password now. For your security it is not stored and won't be shown again.</p>
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" variant="secondary" onClick={() => void navigator.clipboard?.writeText(all)}>
+            <Copy size={14} aria-hidden /> Copy all
+          </Button>
+          <Button size="sm" variant="ghost" onClick={onDismiss}>
+            Done
+          </Button>
+        </div>
+      </div>
+      <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+        {items.map((i) => (
+          <div key={i.label} className="rounded-control border border-line bg-surface-sunken px-3 py-2">
+            <dt className="text-[11px] uppercase tracking-[0.12em] text-ink-faint">{i.label}</dt>
+            <dd className="mt-0.5 flex items-center justify-between gap-2">
+              <span className={`break-all font-mono text-sm ${i.secret ? "text-ink" : "text-ink"}`}>{i.value}</span>
+              <button
+                type="button"
+                aria-label={`Copy ${i.label}`}
+                title={`Copy ${i.label}`}
+                className="shrink-0 text-ink-faint hover:text-ink"
+                onClick={() => void navigator.clipboard?.writeText(i.value)}
+              >
+                <Copy size={14} aria-hidden />
+              </button>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/** EmptyState is the centred placeholder for an empty list. */
+export function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-10 text-center">
+      <span className="flex h-12 w-12 items-center justify-center rounded-card bg-accent/15 text-accent">{icon}</span>
+      <div className="text-sm font-medium">{title}</div>
+      {children && <div className="max-w-sm text-sm text-ink-muted">{children}</div>}
+    </div>
+  );
+}
+
+/** Modal is a centred dialog over a dimmed page; Escape and the backdrop close it. */
+export function Modal({ title, description, onClose, children, wide = false }: { title: string; description?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const id = useId();
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-labelledby={id} className={`max-h-[90vh] w-full overflow-auto rounded-card border border-line bg-surface p-6 shadow-card ${wide ? "max-w-3xl" : "max-w-lg"}`}>
+        <h2 id={id} className="text-base font-semibold">
+          {title}
+        </h2>
+        {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
+        <div className="mt-5">{children}</div>
+      </div>
     </div>
   );
 }

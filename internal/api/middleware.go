@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -31,13 +32,21 @@ func noStore(next http.Handler) http.Handler {
 	})
 }
 
+// maxBody caps request bodies. Upload routes (paths ending in /import or
+// /upload) set their own, larger limit in the handler.
 func maxBody(n int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Body = http.MaxBytesReader(w, r.Body, n)
+			if !(r.Method == http.MethodPost && isUploadPath(r.URL.Path)) {
+				r.Body = http.MaxBytesReader(w, r.Body, n)
+			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func isUploadPath(p string) bool {
+	return strings.HasPrefix(p, "/api/v1/sites/") && (strings.HasSuffix(p, "/import") || strings.HasSuffix(p, "/upload"))
 }
 
 func (s *Server) requestLogger(next http.Handler) http.Handler {

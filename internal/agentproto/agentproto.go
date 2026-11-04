@@ -70,6 +70,15 @@ const (
 	OpSiteCert     = "site.cert"
 	OpACMEPut      = "acme.put"
 	OpACMEClear    = "acme.clear"
+
+	// Databases (MariaDB). Names always start with the site's slug and "_".
+	OpDBList       = "db.list"
+	OpDBCreate     = "db.create"
+	OpDBDrop       = "db.drop"
+	OpDBUserApply  = "db.user_apply"
+	OpDBUserDrop   = "db.user_drop"
+	OpDBExport     = "db.export" // download stream: gzip-compressed SQL
+	OpDBImport     = "db.import" // upload stream: SQL, optionally gzip-compressed
 )
 
 type PingResult struct {
@@ -220,4 +229,46 @@ type ACMEPutParams struct {
 
 type ACMEClearParams struct {
 	Token string `json:"token"`
+}
+
+type DBSiteParams struct {
+	Slug string `json:"slug"`
+}
+
+type DBNameParams struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+// DBUserApplyParams creates or updates a database user. An empty Password
+// keeps the current one (it is required for a new user). DBs lists every
+// database of the site the user may use; access to others is removed.
+type DBUserApplyParams struct {
+	Slug     string   `json:"slug"`
+	Name     string   `json:"name"`
+	Password string   `json:"password,omitempty"`
+	DBs      []string `json:"dbs"`
+}
+
+type DBInfo struct {
+	Name   string `json:"name"`
+	Bytes  int64  `json:"bytes"`
+	Tables int    `json:"tables"`
+}
+
+type DBUser struct {
+	Name string   `json:"name"`
+	DBs  []string `json:"dbs"`
+}
+
+type DBListResult struct {
+	Installed bool     `json:"installed"`
+	Running   bool     `json:"running"`
+	Version   string   `json:"version,omitempty"`
+	DBs       []DBInfo `json:"dbs"`
+	Users     []DBUser `json:"users"`
+}
+
+type DBImportResult struct {
+	Bytes int64 `json:"bytes"` // uncompressed SQL read
 }

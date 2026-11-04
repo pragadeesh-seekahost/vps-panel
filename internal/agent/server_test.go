@@ -53,13 +53,19 @@ func startAgent(t *testing.T, sm ServiceManager, allowedUIDs ...uint32) *agentcl
 
 func startAgentWith(t *testing.T, sm ServiceManager, rp *RootPassword, allowedUIDs ...uint32) *agentclient.Client {
 	t.Helper()
+	return startAgentOps(t, func(srv *Server) { RegisterDefaultOps(srv, Deps{Services: sm, RootPassword: rp}) }, allowedUIDs...)
+}
+
+// startAgentOps runs an agent whose operations register adds.
+func startAgentOps(t *testing.T, register func(*Server), allowedUIDs ...uint32) *agentclient.Client {
+	t.Helper()
 	sock := filepath.Join(t.TempDir(), "agent.sock")
 	ln, err := Listen(sock, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), allowedUIDs...)
-	RegisterDefaultOps(srv, Deps{Services: sm, RootPassword: rp})
+	register(srv)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ctx, ln) }()

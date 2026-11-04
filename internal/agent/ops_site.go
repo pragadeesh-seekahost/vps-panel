@@ -232,6 +232,11 @@ func (w *WebStack) Delete(ctx context.Context, slug string) error {
 	if errors.As(userErr, &ae) {
 		return userErr // a user the panel did not create: touch nothing
 	}
+	if w.DB != nil {
+		if err := w.DB.dropSite(ctx, slug); err != nil {
+			return err
+		}
+	}
 	if err := os.Remove(w.path(stack.VhostFile(slug))); err == nil {
 		if err := w.nginxTest(ctx); err != nil {
 			return err

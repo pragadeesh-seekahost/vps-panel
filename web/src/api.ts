@@ -244,6 +244,25 @@ export interface Site {
   busy: boolean;
 }
 
+export interface DBInfo {
+  name: string;
+  bytes: number;
+  tables: number;
+}
+
+export interface DBUser {
+  name: string;
+  dbs: string[];
+}
+
+export interface DBList {
+  installed: boolean;
+  running: boolean;
+  version?: string;
+  dbs: DBInfo[];
+  users: DBUser[];
+}
+
 export interface JobStarted {
   job: Job;
   site?: Site;
@@ -262,6 +281,41 @@ export class ApiError extends Error {
 let csrfToken = "";
 export function setCsrfToken(t: string) {
   csrfToken = t;
+}
+
+/**
+ * upload sends a file as a raw body with progress reports (fetch cannot
+ * report upload progress). Resolves with the parsed JSON response.
+ */
+export function upload<T>(path: string, file: Blob, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", path);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.setRequestHeader("Accept", "application/json");
+    if (csrfToken) xhr.setRequestHeader("X-CSRF-Token", csrfToken);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    xhr.onerror = () => reject(new ApiError(0, "network", "The upload was interrupted. Check your connection and try again."));
+    xhr.onabort = () => reject(new ApiError(0, "aborted", "Upload cancelled."));
+    xhr.onload = () => {
+      let data: unknown = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        // not JSON
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data as T);
+        return;
+      }
+      const err = (data as { error?: { code?: string; message?: string } } | null)?.error;
+      const apiErr = new ApiError(xhr.status, err?.code ?? "http_error", err?.message ?? `Upload failed (${xhr.status})`);
+      if (xhr.status === 401 && apiErr.code === "unauthenticated") onUnauthenticated();
+      reject(apiErr);
+    };
+    signal?.addEventListener("abort", () => xhr.abort());
+    xhr.send(file);
+  });
 }
 
 // Called when the server says the session is gone, so the app can show sign-in.
@@ -363,6 +417,19 @@ export const api = {
     request<JobStarted>("PUT", `/api/v1/sites/${id}`, b),
   deleteSite: (id: number, confirm: string) => request<JobStarted>("DELETE", `/api/v1/sites/${id}`, { confirm }),
   issueCert: (id: number) => request<JobStarted>("POST", `/api/v1/sites/${id}/ssl`),
+
+  databases: (site: number) => request<DBList>("GET", `/api/v1/sites/${site}/databases`),
+  createDatabase: (site: number, name: string, user: string) =>
+    request<{ name: string; user?: string; password?: string }>("POST", `/api/v1/sites/${site}/databases`, { name, user }),
+  dropDatabase: (site: number, name: string) => request<void>("DELETE", `/api/v1/sites/${site}/databases/${encodeURIComponent(name)}`, { confirm: name }),
+  createDatabaseUser: (site: number, name: string, dbs: string[]) =>
+    request<{ name: string; password: string }>("POST", `/api/v1/sites/${site}/database-users`, { name, dbs }),
+  updateDatabaseUser: (site: number, name: string, b: { dbs: string[]; generate_password?: boolean }) =>
+    request<{ name: string; password: string }>("PUT", `/api/v1/sites/${site}/database-users/${encodeURIComponent(name)}`, b),
+  dropDatabaseUser: (site: number, name: string) => request<void>("DELETE", `/api/v1/sites/${site}/database-users/${encodeURIComponent(name)}`),
+  databaseExportURL: (site: number, name: string) => `/api/v1/sites/${site}/databases/${encodeURIComponent(name)}/export`,
+  importDatabase: (site: number, name: string, file: File, onProgress?: (f: number) => void) =>
+    upload<{ bytes: number }>(`/api/v1/sites/${site}/databases/${encodeURIComponent(name)}/import`, file, onProgress),
 
   updates: () => request<UpdateInfo>("GET", "/api/v1/updates"),
   updateCheck: () => request<UpdateInfo>("POST", "/api/v1/updates/check"),

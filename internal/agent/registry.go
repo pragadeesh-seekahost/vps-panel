@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
@@ -15,10 +16,22 @@ import (
 // its details are only logged.
 type Handler func(ctx context.Context, params json.RawMessage) (any, error)
 
+// UploadHandler runs an operation that receives a data stream after its
+// parameters (file uploads, database imports).
+type UploadHandler func(ctx context.Context, params json.RawMessage, r io.Reader) (any, error)
+
+// DownloadHandler runs an operation that sends a data stream (file
+// downloads, database dumps). Nothing written before an error is returned
+// reaches the caller as data: the error is reported instead.
+type DownloadHandler func(ctx context.Context, params json.RawMessage, w io.Writer) (any, error)
+
+// Op is one operation. Exactly one of Handle, Upload and Download is set.
 type Op struct {
-	Name    string
-	Timeout time.Duration
-	Handle  Handler
+	Name     string
+	Timeout  time.Duration
+	Handle   Handler
+	Upload   UploadHandler
+	Download DownloadHandler
 }
 
 // Params is implemented by every operation's parameter struct. Validate must
@@ -32,26 +45,58 @@ type NoParams struct{}
 
 func (NoParams) Validate() error { return nil }
 
+// decodeParams decodes and validates parameters strictly: unknown JSON
+// fields are rejected and Validate must pass.
+func decodeParams[P Params](raw json.RawMessage) (P, error) {
+	var p P
+	if len(raw) > 0 && !bytes.Equal(raw, []byte("null")) {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&p); err != nil {
+			return p, invalidParams("malformed parameters")
+		}
+	}
+	if err := p.Validate(); err != nil {
+		var ae *agentproto.Error
+		if errors.As(err, &ae) {
+			return p, ae
+		}
+		return p, invalidParams(err.Error())
+	}
+	return p, nil
+}
+
 // Typed adapts a strongly typed function into a Handler. Unknown JSON fields
 // are rejected and Validate runs before fn is called.
 func Typed[P Params, R any](fn func(context.Context, P) (R, error)) Handler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
-		var p P
-		if len(raw) > 0 && !bytes.Equal(raw, []byte("null")) {
-			dec := json.NewDecoder(bytes.NewReader(raw))
-			dec.DisallowUnknownFields()
-			if err := dec.Decode(&p); err != nil {
-				return nil, invalidParams("malformed parameters")
-			}
-		}
-		if err := p.Validate(); err != nil {
-			var ae *agentproto.Error
-			if errors.As(err, &ae) {
-				return nil, ae
-			}
-			return nil, invalidParams(err.Error())
+		p, err := decodeParams[P](raw)
+		if err != nil {
+			return nil, err
 		}
 		return fn(ctx, p)
+	}
+}
+
+// TypedUpload is Typed for operations that receive a data stream.
+func TypedUpload[P Params, R any](fn func(context.Context, P, io.Reader) (R, error)) UploadHandler {
+	return func(ctx context.Context, raw json.RawMessage, r io.Reader) (any, error) {
+		p, err := decodeParams[P](raw)
+		if err != nil {
+			return nil, err
+		}
+		return fn(ctx, p, r)
+	}
+}
+
+// TypedDownload is Typed for operations that send a data stream.
+func TypedDownload[P Params, R any](fn func(context.Context, P, io.Writer) (R, error)) DownloadHandler {
+	return func(ctx context.Context, raw json.RawMessage, w io.Writer) (any, error) {
+		p, err := decodeParams[P](raw)
+		if err != nil {
+			return nil, err
+		}
+		return fn(ctx, p, w)
 	}
 }
 

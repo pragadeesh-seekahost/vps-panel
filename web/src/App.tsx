@@ -12,7 +12,7 @@ import Monitoring from "./pages/Monitoring";
 import Alerts from "./pages/Alerts";
 import Overview from "./pages/Overview";
 import Security from "./pages/Security";
-import SiteDetail from "./pages/SiteDetail";
+import SiteDetail, { siteTabs } from "./pages/SiteDetail";
 import Sites from "./pages/Sites";
 import Updates from "./pages/Updates";
 import { navigate, usePath } from "./router";
@@ -48,11 +48,13 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     title = "Websites";
     subtitle = "Sites, domains, HTTPS and the web server they run on";
     page = <Sites />;
-  } else if (/^\/sites\/\d+$/.test(path) && isAdmin) {
-    const id = Number(path.split("/")[2]);
+  } else if (/^\/sites\/\d+(\/[a-z]+)?$/.test(path) && isAdmin) {
+    const [, , idPart, tabPart] = path.split("/");
+    const id = Number(idPart);
+    const tab = siteTabs.some((t) => t.id === tabPart) ? tabPart! : "overview";
     title = "Website";
     subtitle = undefined;
-    page = <SiteDetail key={id} id={id} />;
+    page = <SiteDetail key={id} id={id} tab={tab} />;
   } else if (path === "/updates" && isAdmin) {
     title = "Updates";
     subtitle = "Signed panel updates with automatic rollback";
