@@ -9,7 +9,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -48,8 +47,13 @@ type Job struct {
 	FinishedAt time.Time `json:"finished_at,omitzero"`
 }
 
+// Message is an error written for the user.
+type Message string
+
+func (m Message) Error() string { return string(m) }
+
 // ErrBusy means another job holds the same target.
-var ErrBusy = errors.New("Another operation on this is still running. Wait for it to finish.")
+const ErrBusy = Message("Another operation on this is still running. Wait for it to finish.")
 
 type Runner struct {
 	db  *store.DB

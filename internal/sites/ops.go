@@ -1,0 +1,289 @@
+package sites
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
+)
+
+// MaxSites bounds how many sites one server can hold.
+const MaxSites = 500
+
+type CreateRequest struct {
+	Domain  string   `json:"domain"`
+	Kind    string   `json:"kind"` // php or static
+	PHP     string   `json:"php"`
+	WWW     string   `json:"www"` // apex, www or off
+	Aliases []string `json:"aliases"`
+}
+
+// Create records a new site and starts the job that builds it.
+func (svc *Service) Create(ctx context.Context, req CreateRequest, actorID int64) (Site, jobs.Job, error) {
+	domain, err := NormalizeDomain(req.Domain)
+	if err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	if req.WWW == "" {
+		req.WWW = "apex"
+	}
+	if strings.HasPrefix(domain, "www.") && req.WWW != "off" {
+		domain = strings.TrimPrefix(domain, "www.")
+	}
+	if req.Kind == "static" {
+		req.PHP = ""
+	}
+	aliases, err := svc.normalizeAliases(req.Aliases, domain)
+	if err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	var n int
+	if err := svc.db.QueryRowContext(ctx, `SELECT count(*) FROM sites`).Scan(&n); err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	if n >= MaxSites {
+		return Site{}, jobs.Job{}, Invalid(fmt.Sprintf("this server already has the maximum of %d sites", MaxSites))
+	}
+	slug, err := svc.freeSlug(ctx, stack.SlugFor(domain))
+	if err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	spec := agentproto.SiteSpec{Slug: slug, Domain: domain, Aliases: aliases, Kind: req.Kind, PHP: req.PHP, WWW: req.WWW}
+	if err := stack.ValidateSite(spec); err != nil {
+		return Site{}, jobs.Job{}, Invalid(err.Error())
+	}
+	if err := svc.checkFree(ctx, spec, 0); err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	if err := svc.checkStack(ctx, spec); err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+
+	var id int64
+	err = svc.db.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `INSERT INTO sites (domain, slug, system_user, kind, php_version, www, state, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, 'creating', ?)`, domain, slug, stack.SystemUser(slug), spec.Kind, spec.PHP, spec.WWW, svc.now().Unix())
+		if err != nil {
+			return err
+		}
+		if id, err = res.LastInsertId(); err != nil {
+			return err
+		}
+		return insertAliases(ctx, tx, id, aliases)
+	})
+	if err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	site, err := svc.Get(ctx, id)
+	if err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	job, err := svc.applyJob(ctx, site, "site.create", "Create "+site.Display, actorID)
+	return site, job, err
+}
+
+func insertAliases(ctx context.Context, tx *sql.Tx, id int64, aliases []string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM site_aliases WHERE site_id = ?`, id); err != nil {
+		return err
+	}
+	for _, a := range aliases {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO site_aliases (name, site_id) VALUES (?, ?)`, a, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (svc *Service) freeSlug(ctx context.Context, base string) (string, error) {
+	for i := 0; i < 1000; i++ {
+		slug := base
+		if i > 0 {
+			slug = fmt.Sprintf("%s%d", base, i+1)
+		}
+		var n int
+		if err := svc.db.QueryRowContext(ctx, `SELECT count(*) FROM sites WHERE slug = ?`, slug).Scan(&n); err != nil {
+			return "", err
+		}
+		if n == 0 {
+			return slug, nil
+		}
+	}
+	return "", errors.New("no free site id")
+}
+
+// applyJob runs site.apply for the site's current spec and records the outcome.
+func (svc *Service) applyJob(ctx context.Context, site Site, kind, title string, actorID int64) (jobs.Job, error) {
+	spec := site.spec()
+	steps := []jobs.Step{{
+		Name: "Set up the site user, files, PHP and Nginx",
+		Run: func(ctx context.Context, p *jobs.Progress) error {
+			p.Logf("System user %s, files in %s", site.SystemUser, site.DocRoot)
+			if spec.Kind == "php" {
+				p.Logf("PHP %s pool %s", spec.PHP, stack.PoolName(spec.Slug))
+			}
+			p.Logf("Serving %s", strings.Join(stack.CertHosts(spec), ", "))
+			return svc.agent.Call(ctx, agentproto.OpSiteApply, spec, nil)
+		},
+	}}
+	return svc.jobs.Submit(ctx, kind, site.target(), title, actorID, steps, func(ctx context.Context, err error) {
+		state := StateActive
+		if err != nil {
+			state = StateError
+		}
+		svc.setState(ctx, site.ID, state)
+	})
+}
+
+func (svc *Service) setState(ctx context.Context, id int64, state string) {
+	if _, err := svc.db.ExecContext(ctx, `UPDATE sites SET state = ? WHERE id = ?`, state, id); err != nil {
+		svc.log.Error("site state", "site", id, "err", err)
+	}
+}
+
+type UpdateRequest struct {
+	PHP        string   `json:"php"`
+	WWW        string   `json:"www"`
+	Aliases    []string `json:"aliases"`
+	ForceHTTPS bool     `json:"force_https"`
+}
+
+// Update changes a site's settings and re-applies it. It also repairs a
+// site whose last change failed.
+func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, actorID int64) (Site, jobs.Job, error) {
+	site, err := svc.Get(ctx, id)
+	if err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	if site.State == StateDeleting {
+		return Site{}, jobs.Job{}, Invalid("this site is being deleted")
+	}
+	if site.Busy {
+		return Site{}, jobs.Job{}, ErrBusy
+	}
+	aliases, err := svc.normalizeAliases(req.Aliases, site.Domain)
+	if err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	next := site
+	next.Aliases = aliases
+	next.WWW = req.WWW
+	next.ForceHTTPS = req.ForceHTTPS
+	if site.Kind == "php" {
+		next.PHP = req.PHP
+	}
+	spec := next.spec()
+	if err := stack.ValidateSite(spec); err != nil {
+		return Site{}, jobs.Job{}, Invalid(err.Error())
+	}
+	if err := svc.checkFree(ctx, spec, id); err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	if err := svc.checkStack(ctx, spec); err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	err = svc.db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE sites SET php_version = ?, www = ?, force_https = ? WHERE id = ?`,
+			next.PHP, next.WWW, boolInt(next.ForceHTTPS), id); err != nil {
+			return err
+		}
+		return insertAliases(ctx, tx, id, aliases)
+	})
+	if err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	job, err := svc.applyJob(ctx, next, "site.update", "Update "+site.Display, actorID)
+	return next, job, err
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// Delete removes a site and all its files. confirm must equal the domain.
+func (svc *Service) Delete(ctx context.Context, id int64, confirm string, actorID int64) (jobs.Job, error) {
+	site, err := svc.Get(ctx, id)
+	if err != nil {
+		return jobs.Job{}, err
+	}
+	if c, err := NormalizeDomain(confirm); err != nil || c != site.Domain {
+		return jobs.Job{}, Invalid("type the site's domain to confirm")
+	}
+	if site.Busy {
+		return jobs.Job{}, ErrBusy
+	}
+	svc.setState(ctx, id, StateDeleting)
+	steps := []jobs.Step{{
+		Name: "Remove the site's web server config, PHP pool, user and files",
+		Run: func(ctx context.Context, p *jobs.Progress) error {
+			p.Logf("Deleting %s and everything in %s", site.Display, stack.HomeDir(site.Slug))
+			return svc.agent.Call(ctx, agentproto.OpSiteDelete, agentproto.SiteDeleteParams{Slug: site.Slug}, nil)
+		},
+	}}
+	job, err := svc.jobs.Submit(ctx, "site.delete", site.target(), "Delete "+site.Display, actorID, steps, func(ctx context.Context, err error) {
+		if err != nil {
+			svc.setState(ctx, id, StateError)
+			return
+		}
+		if _, err := svc.db.ExecContext(ctx, `DELETE FROM sites WHERE id = ?`, id); err != nil {
+			svc.log.Error("delete site row", "site", id, "err", err)
+		}
+	})
+	if err != nil {
+		svc.setState(ctx, id, site.State)
+	}
+	return job, err
+}
+
+type StackRequest struct {
+	Nginx   bool     `json:"nginx"`
+	MariaDB bool     `json:"mariadb"`
+	PHP     []string `json:"php"`
+}
+
+// InstallStack installs the requested components in one job.
+func (svc *Service) InstallStack(ctx context.Context, req StackRequest, actorID int64) (jobs.Job, error) {
+	var comps []agentproto.StackInstallParams
+	var names []string
+	if req.Nginx {
+		comps = append(comps, agentproto.StackInstallParams{Component: "nginx"})
+		names = append(names, "Nginx")
+	}
+	for _, v := range req.PHP {
+		if err := stack.ValidPHP(v); err != nil {
+			return jobs.Job{}, Invalid(err.Error())
+		}
+		comps = append(comps, agentproto.StackInstallParams{Component: "php", PHP: v})
+		names = append(names, "PHP "+v)
+	}
+	if req.MariaDB {
+		comps = append(comps, agentproto.StackInstallParams{Component: "mariadb"})
+		names = append(names, "MariaDB")
+	}
+	if len(comps) == 0 {
+		return jobs.Job{}, Invalid("choose at least one component to install")
+	}
+	var steps []jobs.Step
+	for i, c := range comps {
+		steps = append(steps, jobs.Step{
+			Name: "Install " + names[i],
+			Run: func(ctx context.Context, p *jobs.Progress) error {
+				p.Logf("Downloading and installing packages; this can take a few minutes.")
+				var out agentproto.CommandOutput
+				err := svc.agent.Call(ctx, agentproto.OpStackInstall, c, &out)
+				if out.Output != "" {
+					p.Logf("%s", out.Output)
+				}
+				return err
+			},
+		})
+	}
+	return svc.jobs.Submit(ctx, "stack.install", "stack", "Install "+strings.Join(names, ", "), actorID, steps, nil)
+}

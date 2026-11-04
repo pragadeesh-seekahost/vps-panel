@@ -1,0 +1,193 @@
+package api
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
+)
+
+// sitesError maps site and job errors onto responses.
+func (s *Server) sitesError(w http.ResponseWriter, err error) {
+	var inv sites.Invalid
+	var ae *agentproto.Error
+	switch {
+	case errors.Is(err, sites.ErrNotFound), errors.Is(err, sql.ErrNoRows):
+		writeError(w, http.StatusNotFound, "not_found", "Not found.")
+	case errors.Is(err, jobs.ErrBusy):
+		writeError(w, http.StatusConflict, "busy", err.Error())
+	case errors.As(err, &inv):
+		writeError(w, http.StatusUnprocessableEntity, "invalid", err.Error())
+	case errors.As(err, &ae):
+		s.agentError(w, err)
+	default:
+		s.internalError(w, err)
+	}
+}
+
+type jobResponse struct {
+	Job  jobs.Job    `json:"job"`
+	Site *sites.Site `json:"site,omitempty"`
+}
+
+func (s *Server) stackStatus(w http.ResponseWriter, r *http.Request) {
+	st, err := s.sites.Stack(r.Context())
+	if err != nil {
+		s.agentError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stack": st, "busy": s.jobs.Busy("stack")})
+}
+
+func (s *Server) stackInstall(w http.ResponseWriter, r *http.Request) {
+	var req sites.StackRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	job, err := s.sites.InstallStack(r.Context(), req, sessionFrom(r).User.ID)
+	s.auditAction(r, "stack.install", "stack", map[string]string{
+		"nginx": boolString(req.Nginx), "mariadb": boolString(req.MariaDB), "php": strings.Join(req.PHP, ","),
+	}, err)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
+}
+
+func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	list, err := s.jobs.List(r.Context(), limit)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	for i := range list {
+		list[i].Log = "" // the list stays small; fetch one job for its log
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"jobs": list})
+}
+
+func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
+	j, err := s.jobs.Get(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"job": j})
+}
+
+func (s *Server) listSites(w http.ResponseWriter, r *http.Request) {
+	list, err := s.sites.List(r.Context())
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sites": list})
+}
+
+func (s *Server) getSite(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "Not found.")
+		return
+	}
+	site, err := s.sites.Get(r.Context(), id)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"site": site})
+}
+
+func (s *Server) createSite(w http.ResponseWriter, r *http.Request) {
+	var req sites.CreateRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	site, job, err := s.sites.Create(r.Context(), req, sessionFrom(r).User.ID)
+	target := site.Domain
+	if target == "" {
+		target = req.Domain
+	}
+	s.auditAction(r, "site.create", truncateRunes(target, 253), map[string]string{"kind": req.Kind, "php": req.PHP, "www": req.WWW}, err)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, jobResponse{Job: job, Site: &site})
+}
+
+func (s *Server) updateSite(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "Not found.")
+		return
+	}
+	var req sites.UpdateRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	site, job, err := s.sites.Update(r.Context(), id, req, sessionFrom(r).User.ID)
+	s.auditAction(r, "site.update", chi.URLParam(r, "id"), map[string]string{
+		"php": req.PHP, "www": req.WWW, "aliases": truncateRunes(strings.Join(req.Aliases, " "), 500), "force_https": boolString(req.ForceHTTPS),
+	}, err)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, jobResponse{Job: job, Site: &site})
+}
+
+func (s *Server) deleteSite(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "Not found.")
+		return
+	}
+	var req struct {
+		Confirm string `json:"confirm"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	site, _ := s.sites.Get(r.Context(), id)
+	job, err := s.sites.Delete(r.Context(), id, req.Confirm, sessionFrom(r).User.ID)
+	s.auditAction(r, "site.delete", site.Domain, nil, err)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
+}
+
+func (s *Server) issueCert(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "Not found.")
+		return
+	}
+	site, _ := s.sites.Get(r.Context(), id)
+	job, err := s.sites.IssueCert(r.Context(), id, sessionFrom(r).User.ID)
+	s.auditAction(r, "site.ssl_issue", site.Domain, nil, err)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
+}
+
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}

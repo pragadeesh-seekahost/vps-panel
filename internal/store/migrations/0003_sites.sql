@@ -28,6 +28,7 @@ CREATE TABLE sites (
     ssl_state    TEXT    NOT NULL DEFAULT 'none' CHECK (ssl_state IN ('none', 'pending', 'active', 'error')),
     ssl_expires  INTEGER NOT NULL DEFAULT 0,
     ssl_error    TEXT    NOT NULL DEFAULT '',
+    ssl_hosts    TEXT    NOT NULL DEFAULT '',  -- space-separated names the certificate covers
     force_https  INTEGER NOT NULL DEFAULT 0,
     created_at   INTEGER NOT NULL
 );

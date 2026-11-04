@@ -15,7 +15,9 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/alerts"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sysinfo"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
 )
@@ -35,6 +37,8 @@ type Deps struct {
 	// AuthLogPath is the panel's sign-in failure log, shown in the logs viewer.
 	AuthLogPath string
 	Alerts      *alerts.Engine
+	Sites       *sites.Service
+	Jobs        *jobs.Runner
 }
 
 type Server struct {
@@ -46,11 +50,13 @@ type Server struct {
 	metrics     *metrics.Service
 	authLogPath string
 	alerts      *alerts.Engine
+	sites       *sites.Service
+	jobs        *jobs.Runner
 	procRoot    string
 }
 
 func New(d Deps) *Server {
-	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, procRoot: "/"}
+	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, sites: d.Sites, jobs: d.Jobs, procRoot: "/"}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -111,6 +117,17 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/alerts/channels", s.addNotifier)
 					r.Delete("/alerts/channels/{id}", s.deleteNotifier)
 					r.Post("/alerts/channels/{id}/test", s.testNotifier)
+
+					r.Get("/jobs", s.listJobs)
+					r.Get("/jobs/{id}", s.getJob)
+					r.Get("/stack", s.stackStatus)
+					r.Post("/stack/install", s.stackInstall)
+					r.Get("/sites", s.listSites)
+					r.Post("/sites", s.createSite)
+					r.Get("/sites/{id}", s.getSite)
+					r.Put("/sites/{id}", s.updateSite)
+					r.Delete("/sites/{id}", s.deleteSite)
+					r.Post("/sites/{id}/ssl", s.issueCert)
 				})
 			})
 		})

@@ -61,6 +61,15 @@ const (
 	OpUpdateCheck     = "update.check"
 	OpUpdateApply     = "update.apply"
 	OpUpdateSetPolicy = "update.set_policy"
+
+	// Web stack and sites.
+	OpStackStatus  = "stack.status"
+	OpStackInstall = "stack.install"
+	OpSiteApply    = "site.apply"
+	OpSiteDelete   = "site.delete"
+	OpSiteCert     = "site.cert"
+	OpACMEPut      = "acme.put"
+	OpACMEClear    = "acme.clear"
 )
 
 type PingResult struct {
@@ -142,4 +151,73 @@ type JournalEntry struct {
 
 type JournalResult struct {
 	Entries []JournalEntry `json:"entries"`
+}
+
+// Package is one installed (or missing) Debian package.
+type Package struct {
+	Installed bool   `json:"installed"`
+	Version   string `json:"version,omitempty"`
+}
+
+// PHPStatus describes one PHP release the panel manages.
+type PHPStatus struct {
+	Version   string `json:"version"`
+	Installed bool   `json:"installed"`
+	Package   string `json:"package,omitempty"` // Debian package version
+	Native    bool   `json:"native"`            // shipped by Ubuntu itself (no PPA needed)
+}
+
+type StackStatus struct {
+	Codename string      `json:"codename"` // jammy, noble, ...
+	Nginx    Package     `json:"nginx"`
+	MariaDB  Package     `json:"mariadb"`
+	PHP      []PHPStatus `json:"php"`
+	// Configured is true once the panel's base Nginx config is in place.
+	Configured bool `json:"configured"`
+}
+
+// StackInstallParams installs one component. Component is "nginx",
+// "mariadb" or "php" (with PHP set to a managed version).
+type StackInstallParams struct {
+	Component string `json:"component"`
+	PHP       string `json:"php,omitempty"`
+}
+
+// CommandOutput carries the tail of a command's output for the job log.
+type CommandOutput struct {
+	Output string `json:"output"`
+}
+
+// SiteSpec is the full desired state of one site. site.apply makes the
+// server match it and is safe to repeat.
+type SiteSpec struct {
+	Slug       string   `json:"slug"`
+	Domain     string   `json:"domain"`  // ASCII, lowercase, without "www."
+	Aliases    []string `json:"aliases"` // extra host names served by the site
+	Kind       string   `json:"kind"`    // php or static
+	PHP        string   `json:"php,omitempty"`
+	WWW        string   `json:"www"` // apex (www redirects to apex), www (apex redirects to www), off
+	TLS        bool     `json:"tls"` // a certificate was installed with site.cert
+	ForceHTTPS bool     `json:"force_https"`
+}
+
+type SiteDeleteParams struct {
+	Slug string `json:"slug"`
+}
+
+// SiteCertParams installs a certificate chain and key for a site.
+type SiteCertParams struct {
+	Slug    string `json:"slug"`
+	CertPEM string `json:"cert_pem"`
+	KeyPEM  string `json:"key_pem"`
+}
+
+// ACMEPutParams publishes an HTTP-01 challenge response.
+type ACMEPutParams struct {
+	Token   string `json:"token"`
+	KeyAuth string `json:"key_auth"`
+}
+
+type ACMEClearParams struct {
+	Token string `json:"token"`
 }

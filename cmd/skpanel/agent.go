@@ -54,6 +54,7 @@ func runAgent(args []string) error {
 	}
 	agent.RegisterDefaultOps(srv, agent.Deps{
 		Services:     agent.Systemctl{},
+		Stack:        &agent.WebStack{},
 		RootPassword: &agent.RootPassword{},
 		Update: &agent.UpdateOps{
 			PolicyFile: cfg.Update.PolicyFile, StateDir: cfg.Update.StateDir,

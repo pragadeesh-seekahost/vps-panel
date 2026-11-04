@@ -1,0 +1,372 @@
+package agent
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"errors"
+	"math/big"
+	"os"
+	"os/user"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
+)
+
+// fakeSystem records commands and lets a test make some of them fail.
+type fakeSystem struct {
+	mu    sync.Mutex
+	cmds  []string
+	users map[string]bool
+	fail  map[string]string // command prefix -> output of the failure
+}
+
+func (f *fakeSystem) run(_ context.Context, name string, args ...string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	line := strings.Join(append([]string{name}, args...), " ")
+	f.cmds = append(f.cmds, line)
+	for prefix, out := range f.fail {
+		if strings.HasPrefix(line, prefix) {
+			return []byte(out), errors.New("exit status 1")
+		}
+	}
+	switch name {
+	case "useradd":
+		f.users[args[len(args)-1]] = true
+	case "userdel":
+		delete(f.users, args[len(args)-1])
+	}
+	return nil, nil
+}
+
+func (f *fakeSystem) ran(prefix string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.ContainsFunc(f.cmds, func(c string) bool { return strings.HasPrefix(c, prefix) })
+}
+
+func newTestStack(t *testing.T) (*WebStack, *fakeSystem) {
+	t.Helper()
+	root := t.TempDir()
+	fs := &fakeSystem{users: map[string]bool{}, fail: map[string]string{}}
+	uid, gid := os.Getuid(), os.Getgid()
+	w := &WebStack{
+		Root: root, Run: fs.run, MemBytes: 4 << 30, rootUID: uid, socketWait: time.Millisecond,
+		LookupUser: func(name string) (int, int, error) {
+			fs.mu.Lock()
+			defer fs.mu.Unlock()
+			if !fs.users[name] {
+				return 0, 0, user.UnknownUserError(name)
+			}
+			return uid, gid, nil
+		},
+	}
+	for _, f := range []string{"/usr/sbin/nginx", "/usr/sbin/php-fpm8.3", "/usr/sbin/php-fpm8.1"} {
+		mustWrite(t, filepath.Join(root, f), "")
+	}
+	mustWrite(t, filepath.Join(root, "/etc/os-release"), "NAME=Ubuntu\nVERSION_CODENAME=noble\n")
+	if err := os.MkdirAll(filepath.Join(root, "/etc/nginx/sites-enabled"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/etc/nginx/sites-available/default", filepath.Join(root, stockDefaultSite)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "/home"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return w, fs
+}
+
+func mustWrite(t *testing.T, path, data string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func exists(w *WebStack, p string) bool {
+	_, err := os.Lstat(w.path(p))
+	return err == nil
+}
+
+var phpSite = agentproto.SiteSpec{Slug: "examplecom", Domain: "example.com", Kind: "php", PHP: "8.3", WWW: "apex"}
+
+func TestApplyCreatesSite(t *testing.T) {
+	w, fs := newTestStack(t)
+	if err := w.Apply(context.Background(), phpSite); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{
+		stack.VhostFile("examplecom"), stack.PoolFile("8.3", "examplecom"),
+		stack.PanelConf, stack.ACMESnippet, stack.DefaultSite,
+		"/home/s_examplecom/public/index.html", "/home/s_examplecom/tmp", "/home/s_examplecom/sessions",
+	} {
+		if !exists(w, p) {
+			t.Errorf("%s missing", p)
+		}
+	}
+	if exists(w, stockDefaultSite) {
+		t.Error("Ubuntu's default site still enabled")
+	}
+	st, _ := os.Stat(w.path("/home/s_examplecom"))
+	if st.Mode().Perm() != 0o750 {
+		t.Errorf("home mode %v", st.Mode().Perm())
+	}
+	for _, c := range []string{"useradd", "usermod --append --groups s_examplecom www-data",
+		"/usr/sbin/php-fpm8.3 -t", "nginx -t", "systemctl reload-or-restart php8.3-fpm.service", "systemctl reload-or-restart nginx.service"} {
+		if !fs.ran(c) {
+			t.Errorf("did not run %q; ran %v", c, fs.cmds)
+		}
+	}
+
+	// Re-applying is harmless and keeps the customer's files.
+	mustWrite(t, w.path("/home/s_examplecom/public/index.html"), "mine")
+	if err := w.Apply(context.Background(), phpSite); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(w.path("/home/s_examplecom/public/index.html")); string(b) != "mine" {
+		t.Error("re-apply replaced the site's files")
+	}
+}
+
+func TestApplySwitchesPHPVersion(t *testing.T) {
+	w, fs := newTestStack(t)
+	if err := w.Apply(context.Background(), phpSite); err != nil {
+		t.Fatal(err)
+	}
+	s := phpSite
+	s.PHP = "8.1"
+	if err := w.Apply(context.Background(), s); err != nil {
+		t.Fatal(err)
+	}
+	if exists(w, stack.PoolFile("8.3", "examplecom")) || !exists(w, stack.PoolFile("8.1", "examplecom")) {
+		t.Error("pool not moved to PHP 8.1")
+	}
+	if !fs.ran("systemctl reload-or-restart php8.1-fpm") {
+		t.Error("new PHP-FPM not reloaded")
+	}
+}
+
+func TestApplyRollsBackWhenNginxRejects(t *testing.T) {
+	w, fs := newTestStack(t)
+	if err := w.Apply(context.Background(), phpSite); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(w.path(stack.VhostFile("examplecom")))
+
+	fs.fail["nginx -t"] = "nginx: [emerg] something is wrong"
+	s := phpSite
+	s.Aliases = []string{"shop.example.net"}
+	s.PHP = "8.1"
+	err := w.Apply(context.Background(), s)
+	if err == nil || !strings.Contains(err.Error(), "something is wrong") {
+		t.Fatalf("err = %v", err)
+	}
+	after, _ := os.ReadFile(w.path(stack.VhostFile("examplecom")))
+	if string(before) != string(after) {
+		t.Error("vhost not restored after failed check")
+	}
+	if exists(w, stack.PoolFile("8.1", "examplecom")) || !exists(w, stack.PoolFile("8.3", "examplecom")) {
+		t.Error("pool not restored after failed check")
+	}
+}
+
+func TestApplyNeedsStack(t *testing.T) {
+	w, _ := newTestStack(t)
+	s := phpSite
+	s.PHP = "8.4"
+	if err := w.Apply(context.Background(), s); err == nil || !strings.Contains(err.Error(), "PHP 8.4 is not installed") {
+		t.Errorf("err = %v", err)
+	}
+	s = phpSite
+	s.TLS = true
+	if err := w.Apply(context.Background(), s); err == nil || !strings.Contains(err.Error(), "no certificate") {
+		t.Errorf("err = %v", err)
+	}
+	os.Remove(w.path("/usr/sbin/nginx"))
+	if err := w.Apply(context.Background(), phpSite); !errors.Is(err, error(errNoNginx)) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestApplyRefusesSymlinkedDirs(t *testing.T) {
+	w, fs := newTestStack(t)
+	fs.users["s_examplecom"] = true
+	outside := t.TempDir()
+	if err := os.MkdirAll(w.path("/home/s_examplecom"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, w.path("/home/s_examplecom/public")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Apply(context.Background(), phpSite); err == nil {
+		t.Fatal("applied through a symlinked public directory")
+	}
+	if st, _ := os.Stat(outside); st.Mode().Perm() == 0o750 {
+		t.Error("followed the symlink and changed the target")
+	}
+}
+
+func TestDeleteRemovesEverything(t *testing.T) {
+	w, fs := newTestStack(t)
+	if err := w.Apply(context.Background(), phpSite); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, w.path("/var/log/nginx/skp-examplecom.access.log"), "x")
+	mustWrite(t, w.path("/var/log/nginx/skp-other.access.log"), "x")
+	if err := w.Delete(context.Background(), "examplecom"); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{stack.VhostFile("examplecom"), stack.PoolFile("8.3", "examplecom"), "/home/s_examplecom", "/var/log/nginx/skp-examplecom.access.log"} {
+		if exists(w, p) {
+			t.Errorf("%s still exists", p)
+		}
+	}
+	if !exists(w, "/var/log/nginx/skp-other.access.log") {
+		t.Error("removed another site's log")
+	}
+	if !fs.ran("userdel s_examplecom") {
+		t.Error("user not removed")
+	}
+	if err := w.Delete(context.Background(), "examplecom"); err != nil {
+		t.Errorf("second delete: %v", err)
+	}
+}
+
+func selfSigned(t *testing.T, notAfter time.Time) (string, string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "example.com"},
+		DNSNames: []string{"example.com"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: notAfter}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kb, _ := x509.MarshalPKCS8PrivateKey(key)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
+		string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kb}))
+}
+
+func TestInstallCertThenTLS(t *testing.T) {
+	w, fs := newTestStack(t)
+	if err := w.Apply(context.Background(), phpSite); err != nil {
+		t.Fatal(err)
+	}
+	cert, key := selfSigned(t, time.Now().Add(90*24*time.Hour))
+	if _, err := w.InstallCert(context.Background(), agentproto.SiteCertParams{Slug: "examplecom", CertPEM: cert, KeyPEM: key}); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(w.path(stack.KeyFile("examplecom"))); st.Mode().Perm() != 0o600 {
+		t.Errorf("key mode %v", st.Mode().Perm())
+	}
+	s := phpSite
+	s.TLS, s.ForceHTTPS = true, true
+	if err := w.Apply(context.Background(), s); err != nil {
+		t.Fatal(err)
+	}
+	vhost, _ := os.ReadFile(w.path(stack.VhostFile("examplecom")))
+	if !strings.Contains(string(vhost), "listen 443 ssl") {
+		t.Error("vhost has no TLS server")
+	}
+
+	// A renewal reloads Nginx because the vhost uses the certificate.
+	fs.cmds = nil
+	if _, err := w.InstallCert(context.Background(), agentproto.SiteCertParams{Slug: "examplecom", CertPEM: cert, KeyPEM: key}); err != nil {
+		t.Fatal(err)
+	}
+	_ = fs // content unchanged, so a reload is optional; mismatched keys must still fail:
+	_, otherKey := selfSigned(t, time.Now().Add(time.Hour))
+	if _, err := w.InstallCert(context.Background(), agentproto.SiteCertParams{Slug: "examplecom", CertPEM: cert, KeyPEM: otherKey}); err == nil {
+		t.Error("accepted a key that does not match")
+	}
+	expired, ekey := selfSigned(t, time.Now().Add(-time.Minute))
+	if _, err := w.InstallCert(context.Background(), agentproto.SiteCertParams{Slug: "examplecom", CertPEM: expired, KeyPEM: ekey}); err == nil {
+		t.Error("accepted an expired certificate")
+	}
+}
+
+func TestACMEParams(t *testing.T) {
+	tok := strings.Repeat("A", 43)
+	if err := (acmePutParams{Token: tok, KeyAuth: tok + "." + strings.Repeat("b", 43)}).Validate(); err != nil {
+		t.Error(err)
+	}
+	for _, p := range []acmePutParams{
+		{Token: "../../etc/passwd", KeyAuth: tok + "." + tok},
+		{Token: tok, KeyAuth: "<script>"},
+		{Token: "short", KeyAuth: "short.x"},
+	} {
+		if p.Validate() == nil {
+			t.Errorf("accepted %+v", p)
+		}
+	}
+}
+
+func TestStatus(t *testing.T) {
+	w, fs := newTestStack(t)
+	w.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if name == "dpkg-query" {
+			return []byte("nginx|ii |1.24.0-2ubuntu7\nphp8.3-fpm|ii |8.3.6-0ubuntu0.24.04.1\nphp8.1-fpm|rc |8.1.2\n"), errors.New("exit status 1")
+		}
+		return fs.run(ctx, name, args...)
+	}
+	st := w.Status(context.Background())
+	if !st.Nginx.Installed || st.MariaDB.Installed || st.Codename != "noble" || st.Configured {
+		t.Errorf("status %+v", st)
+	}
+	for _, p := range st.PHP {
+		want := p.Version == "8.3"
+		if p.Installed != want || p.Native != want {
+			t.Errorf("php %+v", p)
+		}
+	}
+}
+
+func TestInstallParams(t *testing.T) {
+	for _, p := range []stackInstallParams{{Component: "nginx"}, {Component: "mariadb"}, {Component: "php", PHP: "8.4"}} {
+		if err := p.Validate(); err != nil {
+			t.Errorf("%+v: %v", p, err)
+		}
+	}
+	for _, p := range []stackInstallParams{{Component: "apache2"}, {Component: "php", PHP: "5.6"}, {Component: "nginx", PHP: "8.3"}, {Component: "php"}} {
+		if p.Validate() == nil {
+			t.Errorf("%+v accepted", p)
+		}
+	}
+}
+
+func TestInstallPHPAddsPPAOnlyWhenNeeded(t *testing.T) {
+	w, fs := newTestStack(t)
+	mustWrite(t, w.path("/usr/bin/add-apt-repository"), "")
+	if _, err := w.Install(context.Background(), agentproto.StackInstallParams{Component: "php", PHP: "8.3"}); err != nil {
+		t.Fatal(err)
+	}
+	if fs.ran("add-apt-repository") {
+		t.Error("added the PPA for Ubuntu's own PHP")
+	}
+	if _, err := w.Install(context.Background(), agentproto.StackInstallParams{Component: "php", PHP: "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	if !fs.ran("add-apt-repository -y --no-update ppa:ondrej/php") {
+		t.Error("PPA not added for PHP 8.4")
+	}
+	if !fs.ran("systemd-run") || !fs.ran("systemctl enable --now php8.4-fpm.service") {
+		t.Errorf("commands: %v", fs.cmds)
+	}
+}

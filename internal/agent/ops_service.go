@@ -118,6 +118,7 @@ type Deps struct {
 	RootPassword *RootPassword
 	Update       *UpdateOps
 	Journal      *Journal
+	Stack        *WebStack
 }
 
 // RegisterDefaultOps installs every operation.
@@ -135,4 +136,7 @@ func RegisterDefaultOps(s *Server, d Deps) {
 		d.Journal = &Journal{}
 	}
 	registerLogOps(s, d.Journal)
+	if d.Stack != nil {
+		registerStackOps(s, d.Stack)
+	}
 }

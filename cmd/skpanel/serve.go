@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,8 +21,10 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/config"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/tlsutil"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
@@ -79,6 +83,27 @@ func openPanel(ctx context.Context, cfg config.Config, log *slog.Logger) (*panel
 		ClaimTokenFile: filepath.Join(cfg.DataDir, "claim-token"),
 	})
 	return &panel{db: db, box: box, audit: al, auth: svc}, nil
+}
+
+// acmeHTTPClient trusts the system roots plus, for test CAs, caFile.
+func acmeHTTPClient(caFile string) (*http.Client, error) {
+	if caFile == "" {
+		return &http.Client{Timeout: 60 * time.Second}, nil
+	}
+	pool, err := x509.SystemCertPool()
+	if err != nil {
+		pool = x509.NewCertPool()
+	}
+	pemData, err := os.ReadFile(caFile)
+	if err != nil {
+		return nil, fmt.Errorf("acme ca_file: %w", err)
+	}
+	if !pool.AppendCertsFromPEM(pemData) {
+		return nil, fmt.Errorf("acme ca_file %s: no certificates", caFile)
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	return &http.Client{Timeout: 60 * time.Second, Transport: tr}, nil
 }
 
 func runServe(args []string) error {
@@ -149,7 +174,28 @@ func runServe(args []string) error {
 	})
 	go engine.Run(ctx)
 
+	runner := jobs.NewRunner(p.db, log.With("component", "jobs"))
+	if err := runner.Recover(ctx); err != nil {
+		return fmt.Errorf("jobs: %w", err)
+	}
+	acmeHTTP, err := acmeHTTPClient(cfg.ACME.CAFile)
+	if err != nil {
+		return err
+	}
+	sitesSvc := sites.New(sites.Config{
+		DB: p.db, Agent: agentc, Jobs: runner, Log: log.With("component", "sites"),
+		ACME: sites.NewACME(sites.ACMEConfig{
+			DirectoryURL: cfg.ACME.DirectoryURL, AccountKeyFile: filepath.Join(cfg.DataDir, "acme-account.key"),
+			HTTPClient: acmeHTTP, SkipPreflight: cfg.ACME.SkipPreflight,
+		}),
+	})
+	if err := sitesSvc.Recover(ctx); err != nil {
+		return fmt.Errorf("sites: %w", err)
+	}
+	go sitesSvc.RunRenewals(ctx)
+
 	handler := api.New(api.Deps{
+		Sites: sitesSvc, Jobs: runner,
 		Log: log, Agent: agentc, UI: web.Dist(), Auth: p.auth, Audit: p.audit, Metrics: msvc, Alerts: engine,
 		AuthLogPath: filepath.Join(cfg.LogDir, "auth.log"),
 	}).Handler()
@@ -177,5 +223,14 @@ func runServe(args []string) error {
 	log.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	err = srv.Shutdown(shutdownCtx)
+	// Give running jobs a moment to finish so their record is complete.
+	done := make(chan struct{})
+	go func() { runner.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		log.Warn("jobs still running at shutdown; they will be marked interrupted")
+	}
+	return err
 }

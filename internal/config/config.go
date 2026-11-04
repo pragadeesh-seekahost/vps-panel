@@ -36,6 +36,17 @@ type Config struct {
 	ClaimWithRootPassword bool `toml:"claim_with_root_password"`
 
 	Update Update `toml:"update"`
+	ACME   ACME   `toml:"acme"`
+}
+
+// ACME configures where site certificates come from.
+type ACME struct {
+	// DirectoryURL is the ACME server; Let's Encrypt production by default.
+	DirectoryURL string `toml:"directory_url"`
+	// CAFile adds trusted roots for talking to the ACME server (test CAs).
+	CAFile string `toml:"ca_file"`
+	// SkipPreflight skips the DNS and HTTP reachability check (tests only).
+	SkipPreflight bool `toml:"skip_preflight"`
 }
 
 // Update configures where signed releases come from and where they go.
@@ -71,6 +82,7 @@ func Default() Config {
 			StateDir:    "/var/lib/skpanel/update",
 			Prefix:      "/opt/skpanel",
 		},
+		ACME: ACME{DirectoryURL: "https://acme-v02.api.letsencrypt.org/directory"},
 	}
 }
 
@@ -114,6 +126,12 @@ func (c Config) Validate() error {
 		if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://127.0.0.1") && !strings.HasPrefix(u, "http://localhost") {
 			return fmt.Errorf("%s must be https (got %q)", name, u)
 		}
+	}
+	if !strings.HasPrefix(c.ACME.DirectoryURL, "https://") {
+		return fmt.Errorf("acme.directory_url must be https (got %q)", c.ACME.DirectoryURL)
+	}
+	if c.ACME.CAFile != "" && !filepath.IsAbs(c.ACME.CAFile) {
+		return fmt.Errorf("acme.ca_file must be an absolute path, got %q", c.ACME.CAFile)
 	}
 	if c.PanelUser == "" {
 		return errors.New("panel_user must be set")
