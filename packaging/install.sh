@@ -110,8 +110,9 @@ find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' |
 done
 
 # --- systemd ------------------------------------------------------------
-install -m 0644 "$SRC_DIR/systemd/skpanel-agent.service" /etc/systemd/system/skpanel-agent.service
-install -m 0644 "$SRC_DIR/systemd/skpanel.service" /etc/systemd/system/skpanel.service
+for unit in "$SRC_DIR"/systemd/*; do
+	install -m 0644 "$unit" "/etc/systemd/system/$(basename "$unit")"
+done
 if [ -d /etc/update-motd.d ]; then
 	install -m 0755 "$SRC_DIR/motd/90-skpanel" /etc/update-motd.d/90-skpanel
 fi
@@ -119,6 +120,11 @@ systemctl daemon-reload
 systemctl enable skpanel-agent.service skpanel.service >/dev/null
 systemctl restart skpanel-agent.service
 systemctl restart skpanel.service
+if [ -f "$ETC/update/root.json" ]; then
+	systemctl enable --now skpanel-update.timer >/dev/null 2>&1
+else
+	log "no update trust root in this build: automatic updates stay off"
+fi
 
 # --- firewall -----------------------------------------------------------
 if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
