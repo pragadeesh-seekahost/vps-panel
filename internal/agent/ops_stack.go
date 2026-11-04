@@ -142,11 +142,12 @@ func (w *WebStack) nginxInstalled() bool {
 
 // apt runs apt-get in a transient systemd unit, so package scripts get a
 // clean environment instead of inheriting the agent's sandbox, and an
-// install is not cut off if the agent restarts.
+// install is not cut off if the agent restarts. needrestart is suspended so
+// an install never restarts unrelated services behind the owner's back.
 func (w *WebStack) apt(ctx context.Context, args ...string) ([]byte, error) {
 	base := []string{"--quiet", "--wait", "--pipe", "--collect", "--service-type=exec",
 		"--unit=skpanel-apt-" + randomSuffix(),
-		"--setenv=DEBIAN_FRONTEND=noninteractive", "--setenv=NEEDRESTART_MODE=a",
+		"--setenv=DEBIAN_FRONTEND=noninteractive", "--setenv=NEEDRESTART_SUSPEND=1",
 		"--", "apt-get", "-q", "-o", "DPkg::Lock::Timeout=600"}
 	return w.run(ctx, "systemd-run", append(base, args...)...)
 }

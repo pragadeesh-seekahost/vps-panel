@@ -12,6 +12,8 @@ import Monitoring from "./pages/Monitoring";
 import Alerts from "./pages/Alerts";
 import Overview from "./pages/Overview";
 import Security from "./pages/Security";
+import SiteDetail from "./pages/SiteDetail";
+import Sites from "./pages/Sites";
 import Updates from "./pages/Updates";
 import { navigate, usePath } from "./router";
 
@@ -42,6 +44,15 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     title = "Alerts";
     subtitle = "Rules, active alerts and where notifications go";
     page = <Alerts />;
+  } else if (path === "/sites" && isAdmin) {
+    title = "Websites";
+    subtitle = "Sites, domains, HTTPS and the web server they run on";
+    page = <Sites />;
+  } else if (/^\/sites\/\d+$/.test(path) && isAdmin) {
+    const id = Number(path.split("/")[2]);
+    title = "Website";
+    subtitle = undefined;
+    page = <SiteDetail key={id} id={id} />;
   } else if (path === "/updates" && isAdmin) {
     title = "Updates";
     subtitle = "Signed panel updates with automatic rollback";

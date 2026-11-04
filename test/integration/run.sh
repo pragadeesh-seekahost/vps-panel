@@ -2,7 +2,9 @@
 # Real-server integration test: installs the panel on this Ubuntu machine
 # (a CI runner VM or a disposable test VPS — never a customer server), then
 # exercises claim, sign-in, service control, signed updates, rollback of a
-# broken release, forced upgrade of a withdrawn version and the recovery CLI.
+# broken release, forced upgrade of a withdrawn version and the recovery CLI,
+# plus the web stack: installing Nginx/PHP/MariaDB, isolated sites and
+# certificates from a local ACME server (Pebble).
 #
 #   sudo test/integration/run.sh
 #
@@ -26,8 +28,11 @@ on_exit() {
 		systemctl --no-pager status skpanel skpanel-agent skpanel-update.timer 2>&1 | tail -n 60 || true
 		journalctl -u skpanel -u skpanel-agent -u skpanel-update-now --no-pager -n 80 2>&1 || true
 		cat /var/lib/skpanel/update/status.json 2>/dev/null || true
+		nginx -T 2>/dev/null | tail -n 80 || true
+		tail -n 40 "$WORK/pebble.log" 2>/dev/null || true
 	fi
 	if [ -n "${HTTP_PID:-}" ]; then kill "$HTTP_PID" 2>/dev/null || true; fi
+	if [ -n "${PEBBLE_PID:-}" ]; then kill "$PEBBLE_PID" 2>/dev/null || true; fi
 	exit "$status"
 }
 trap on_exit EXIT
@@ -127,6 +132,73 @@ log "monitoring: stored metrics, journal logs, alert rules"
 [ "$(stat -c %U:%a /var/lib/skpanel/metrics.db)" = "skpanel:600" ] || fail "metrics.db permissions"
 expect_output "already claimed" /opt/skpanel/current/skpanel claim-token
 
+log "web stack: install Nginx, PHP and MariaDB through the panel"
+# CI runner images ship MySQL, which conflicts with MariaDB.
+if dpkg -l 'mysql-server*' 2>/dev/null | grep -q '^ii'; then
+	systemctl stop mysql 2>/dev/null || true
+	DEBIAN_FRONTEND=noninteractive apt-get purge -y -q 'mysql-server*' 'mysql-client*' >/dev/null
+	rm -rf /var/lib/mysql /etc/mysql
+fi
+systemctl stop apache2 2>/dev/null || true
+"$WORK/apiclient" stack-install --state "$STATE"
+nginx -t 2>&1 || fail "nginx config invalid after install"
+systemctl is-active --quiet mariadb || fail "MariaDB not running"
+[ ! -e /etc/nginx/sites-enabled/default ] || fail "Ubuntu's default site still enabled"
+
+log "sites: create, isolation, aliases, delete"
+SITE=shop.ci-test.example
+OTHER=blog.ci-test.example
+grep -q "$SITE" /etc/hosts || echo "127.0.0.1 $SITE www.$SITE alias.$SITE $OTHER" >>/etc/hosts
+"$WORK/apiclient" site-create --state "$STATE" --domain "$SITE" --aliases "alias.$SITE"
+"$WORK/apiclient" site-create --state "$STATE" --domain "$OTHER"
+U1=s_shopcitestexample
+U2=s_blogcitestexample
+[ "$(stat -c %U:%G:%a "/home/$U1")" = "root:$U1:750" ] || fail "site home is $(stat -c %U:%G:%a "/home/$U1")"
+[ "$(stat -c %U:%a "/home/$U1/public")" = "$U1:750" ] || fail "docroot ownership"
+expect_output "Your site is ready" curl -fsS "http://$SITE/"
+expect_output "Your site is ready" curl -fsS "http://alias.$SITE/"
+[ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://www.$SITE/x")" = "301 http://$SITE/x" ] || fail "www does not redirect to the apex"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: unknown.example' http://127.0.0.1/)" = 404 ] || fail "unknown host is not refused"
+cat >"/home/$U1/public/who.php" <<'PHP'
+<?php
+echo "user=", posix_getpwuid(posix_geteuid())["name"], "\n";
+echo is_readable("/home/s_blogcitestexample/public/index.html") ? "other-site=READABLE" : "other-site=blocked", "\n";
+echo @file_get_contents("/etc/shadow") === false ? "shadow=blocked" : "shadow=READABLE", "\n";
+PHP
+chown "$U1:$U1" "/home/$U1/public/who.php"
+WHO=$(curl -fsS "http://$SITE/who.php")
+case "$WHO" in *"user=$U1"*"other-site=blocked"*"shadow=blocked"*) ;; *) fail "site isolation: $WHO" ;; esac
+if su -s /bin/sh "$U1" -c "cat /home/$U2/public/index.html" >/dev/null 2>&1; then fail "$U1 can read $U2's files"; fi
+ln -s "/home/$U2/public/index.html" "/home/$U1/public/leak.html" && chown -h "$U1:$U1" "/home/$U1/public/leak.html"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "http://$SITE/leak.html")" != 200 ] || fail "a symlink exposed another site's file"
+"$WORK/apiclient" site-update --state "$STATE" --domain "$OTHER" --aliases "www2.$OTHER"
+"$WORK/apiclient" site-delete --state "$STATE" --domain "$OTHER"
+if id "$U2" >/dev/null 2>&1; then fail "deleted site's user still exists"; fi
+[ ! -e "/home/$U2" ] || fail "deleted site's files still exist"
+
+log "certificates from a local ACME server (Pebble)"
+GOBIN="$WORK/bin" "$GO" install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.8.0
+PEBBLE_SRC=$("$GO" env GOMODCACHE)/github.com/letsencrypt/pebble/v2@v2.8.0/test
+sed -e 's/"httpPort": 5002/"httpPort": 80/' -e "s|test/certs|$PEBBLE_SRC/certs|g" \
+	"$PEBBLE_SRC/config/pebble-config.json" >"$WORK/pebble.json"
+(cd "$WORK" && PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 exec "$WORK/bin/pebble" -config "$WORK/pebble.json" >"$WORK/pebble.log" 2>&1) &
+PEBBLE_PID=$!
+for _ in $(seq 1 30); do curl -fsk https://localhost:14000/dir >/dev/null 2>&1 && break; sleep 1; done
+install -m 0644 "$PEBBLE_SRC/certs/pebble.minica.pem" /etc/skpanel/acme-test-ca.pem
+cat >>/etc/skpanel/config.toml <<TOML
+
+[acme]
+directory_url = "https://localhost:14000/dir"
+ca_file = "/etc/skpanel/acme-test-ca.pem"
+TOML
+systemctl restart skpanel
+wait_healthy $V1
+"$WORK/apiclient" site-ssl --state "$STATE" --domain "$SITE"
+curl -fsk https://localhost:15000/roots/0 >"$WORK/pebble-root.pem"
+expect_output "Your site is ready" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+[ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://$SITE/y")" = "301 https://$SITE/y" ] || fail "HTTP does not redirect to HTTPS"
+[ "$(stat -c %U:%a /etc/ssl/skpanel/shopcitestexample/privkey.pem)" = "root:600" ] || fail "certificate key permissions"
+
 log "signed update $V1 -> $V2"
 publish $V2 "$T2"
 expect_output "Update available: $V1 → $V2" /opt/skpanel/current/skpanel update check
@@ -177,5 +249,9 @@ NEWPW=$(/opt/skpanel/current/skpanel admin reset-password | sed -n 's/^New passw
 [ -n "$NEWPW" ] || fail "reset-password printed no password"
 /opt/skpanel/current/skpanel doctor
 /opt/skpanel/current/skpanel update status >/dev/null
+
+log "sites survive panel updates"
+expect_output "Your site is ready" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+"$WORK/apiclient" site-update --state "$STATE" --domain "$SITE" --aliases "alias.$SITE"
 
 log "all integration checks passed on $(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release)"

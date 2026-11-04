@@ -1,0 +1,266 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { ArrowLeft, ExternalLink, FolderOpen, Lock, RefreshCw, Trash2 } from "lucide-react";
+import { api, errorMessage, Job, Site, WWWMode } from "../api";
+import JobProgress from "../components/JobProgress";
+import { Alert, Badge, Button, Card, Checkbox, Field, Select, TextArea, Tile } from "../components/ui";
+import { formatDateTime, timeAgo } from "../format";
+import { navigate } from "../router";
+import { parseAliases, siteStateBadge, sslBadge, wwwOptions } from "./Sites";
+
+function canonical(s: Site): string {
+  return s.www === "www" ? `www.${s.display_domain}` : s.display_domain;
+}
+
+function allHosts(s: Site): string[] {
+  const h = [s.www === "www" ? `www.${s.domain}` : s.domain];
+  if (s.www === "apex") h.push(`www.${s.domain}`);
+  if (s.www === "www") h.push(s.domain);
+  return [...h, ...s.aliases];
+}
+
+function useSiteJobs(site?: Site) {
+  return useQuery({
+    queryKey: ["jobs", site?.slug],
+    queryFn: () => api.jobs(100),
+    enabled: !!site,
+    select: (d) => d.jobs.filter((j) => j.target === `site:${site?.slug}`),
+    refetchInterval: site?.busy ? 3000 : false,
+  });
+}
+
+function Settings({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
+  const stack = useQuery({ queryKey: ["stack"], queryFn: api.stack });
+  const [php, setPHP] = useState(site.php ?? "");
+  const [www, setWWW] = useState<WWWMode>(site.www);
+  const [aliases, setAliases] = useState(site.aliases.join("\n"));
+  const save = useMutation({
+    mutationFn: () => api.updateSite(site.id, { php, www, aliases: parseAliases(aliases), force_https: site.force_https }),
+    onSuccess: (r) => onJob(r.job.id),
+  });
+  const dirty = php !== (site.php ?? "") || www !== site.www || parseAliases(aliases).join(",") !== site.aliases.join(",");
+  const installed = stack.data?.stack.php.filter((p) => p.installed || p.version === site.php) ?? [];
+
+  return (
+    <Card title="Settings" description="Changes are checked before they go live; if the web server rejects them, nothing changes.">
+      <div className="space-y-5">
+        <div className="grid gap-5 md:grid-cols-2">
+          <Select label="www address" value={www} onChange={(v) => setWWW(v as WWWMode)} options={wwwOptions(site.display_domain)} />
+          {site.kind === "php" && (
+            <Select label="PHP version" value={php} onChange={setPHP} options={installed.map((p) => ({ value: p.version, label: `PHP ${p.version}` }))} hint="Switching takes effect without downtime." />
+          )}
+        </div>
+        <TextArea label="Extra domains" value={aliases} onChange={setAliases} placeholder="shop.example.net" hint="Other names that show this same site, one per line." rows={3} />
+        {site.ssl_state === "active" && dirty && www !== site.www && <Alert tone="info">After changing domains, renew the certificate so it covers the new names.</Alert>}
+        {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
+        <div className="flex gap-2">
+          <Button disabled={!dirty || site.busy || save.isPending} onClick={() => save.mutate()}>
+            Save changes
+          </Button>
+          {site.state === "error" && !dirty && (
+            <Button variant="secondary" disabled={site.busy || save.isPending} onClick={() => save.mutate()}>
+              <RefreshCw size={16} aria-hidden /> Try again
+            </Button>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function HTTPS({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
+  const issue = useMutation({ mutationFn: () => api.issueCert(site.id), onSuccess: (r) => onJob(r.job.id) });
+  const force = useMutation({
+    mutationFn: (on: boolean) => api.updateSite(site.id, { php: site.php ?? "", www: site.www, aliases: site.aliases, force_https: on }),
+    onSuccess: (r) => onJob(r.job.id),
+  });
+  const hasCert = !!site.ssl_expires;
+  const uncovered = hasCert ? allHosts(site).filter((h) => !site.ssl_hosts.includes(h)) : [];
+  const days = site.ssl_expires ? Math.round((new Date(site.ssl_expires).getTime() - Date.now()) / 86_400_000) : 0;
+
+  return (
+    <Card title="HTTPS" description="Free certificates from Let's Encrypt, renewed automatically 30 days before they expire." actions={sslBadge(site)}>
+      <div className="space-y-4">
+        {hasCert ? (
+          <div className="grid gap-3 md:grid-cols-2">
+            <Tile>
+              <div className="text-xs text-ink-muted">Valid until</div>
+              <div className="mt-1 text-sm font-medium">
+                {formatDateTime(site.ssl_expires!)} <span className="text-ink-muted">({days} days)</span>
+              </div>
+            </Tile>
+            <Tile>
+              <div className="text-xs text-ink-muted">Covers</div>
+              <div className="mt-1 break-words text-sm font-medium">{site.ssl_hosts.join(", ")}</div>
+            </Tile>
+          </div>
+        ) : (
+          <p className="text-sm text-ink-muted">
+            Before you start, point <span className="font-medium text-ink">{canonical(site)}</span> to this server in your domain's DNS settings. Let's Encrypt checks it can reach
+            the site over HTTP.
+          </p>
+        )}
+        {site.ssl_error && <Alert tone={site.ssl_state === "active" ? "warning" : "error"}>{site.ssl_error}</Alert>}
+        {uncovered.length > 0 && <Alert tone="info">Not covered by the certificate: {uncovered.join(", ")}. Renew to include them once their DNS points here.</Alert>}
+        {issue.isError && <Alert>{errorMessage(issue.error)}</Alert>}
+        {force.isError && <Alert>{errorMessage(force.error)}</Alert>}
+        <div className="flex flex-wrap items-center gap-4">
+          <Button disabled={site.busy || site.state !== "active" || issue.isPending} onClick={() => issue.mutate()}>
+            <Lock size={16} aria-hidden /> {hasCert ? "Renew now" : "Get free certificate"}
+          </Button>
+          {hasCert && (
+            <Checkbox label="Always use HTTPS (redirect http:// visitors)" checked={site.force_https} onChange={(on) => !site.busy && force.mutate(on)} />
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function DeleteSite({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState("");
+  const del = useMutation({ mutationFn: () => api.deleteSite(site.id, confirm), onSuccess: (r) => onJob(r.job.id) });
+  return (
+    <Card title="Delete site" description="Removes the site's web server settings, PHP process, certificate, system user and every file in its folder.">
+      {!open ? (
+        <Button variant="danger" disabled={site.busy} onClick={() => setOpen(true)}>
+          <Trash2 size={16} aria-hidden /> Delete site…
+        </Button>
+      ) : (
+        <div className="max-w-md space-y-4">
+          <Alert tone="warning">This cannot be undone. Download anything you need first.</Alert>
+          <Field label={`Type ${site.display_domain} to confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
+          {del.isError && <Alert>{errorMessage(del.error)}</Alert>}
+          <div className="flex gap-2">
+            <Button variant="danger" disabled={del.isPending || confirm.trim().toLowerCase() !== site.display_domain.toLowerCase()} onClick={() => del.mutate()}>
+              Delete permanently
+            </Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function History({ jobs }: { jobs: Job[] }) {
+  if (jobs.length === 0) return null;
+  return (
+    <Card title="Recent changes">
+      <ul className="space-y-2 text-sm">
+        {jobs.slice(0, 8).map((j) => (
+          <li key={j.id} className="flex flex-wrap items-center justify-between gap-2">
+            <span>{j.title}</span>
+            <span className="flex items-center gap-2 text-xs text-ink-muted">
+              {timeAgo(j.created_at)}
+              <Badge tone={j.state === "succeeded" ? "good" : j.state === "running" ? "accent" : "bad"}>{j.state}</Badge>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+export default function SiteDetail({ id }: { id: number }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["site", id], queryFn: () => api.site(id), refetchInterval: (query) => (query.state.data?.site.busy ? 3000 : false) });
+  const site = q.data?.site;
+  const jobs = useSiteJobs(site);
+  const [jobId, setJobId] = useState<string>();
+  const running = jobId ?? jobs.data?.find((j) => j.state === "running")?.id;
+  const last = jobs.data?.[0];
+
+  const refresh = (j: Job) => {
+    void qc.invalidateQueries({ queryKey: ["site", id] });
+    void qc.invalidateQueries({ queryKey: ["sites"] });
+    void qc.invalidateQueries({ queryKey: ["jobs"] });
+    if (j.kind === "site.delete" && j.state === "succeeded") navigate("/sites");
+  };
+
+  const back = (
+    <button className="inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink" onClick={() => navigate("/sites")}>
+      <ArrowLeft size={16} aria-hidden /> All sites
+    </button>
+  );
+  if (q.isError) {
+    return (
+      <div className="space-y-4">
+        {back}
+        <Alert>{errorMessage(q.error)}</Alert>
+      </div>
+    );
+  }
+  if (!site) return <p className="text-sm text-ink-muted">Loading…</p>;
+  const scheme = site.ssl_state === "active" ? "https" : "http";
+
+  return (
+    <div className="space-y-6">
+      {back}
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate text-xl font-semibold tracking-tight">{site.display_domain}</h2>
+              {siteStateBadge(site)}
+              {sslBadge(site)}
+            </div>
+            <div className="mt-1 text-sm text-ink-muted">
+              {site.kind === "php" ? `PHP ${site.php}` : "Static site"} · created {formatDateTime(site.created_at)}
+            </div>
+          </div>
+          <a
+            href={`${scheme}://${canonical(site)}/`}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="inline-flex h-10 items-center gap-2 rounded-control border border-line bg-surface-raised px-4 text-sm font-medium hover:border-line-strong"
+          >
+            Visit site <ExternalLink size={14} aria-hidden />
+          </a>
+        </div>
+        <div className="mt-5 grid gap-3 md:grid-cols-2">
+          <Tile>
+            <div className="flex items-center gap-2 text-xs text-ink-muted">
+              <FolderOpen size={14} aria-hidden /> Files folder
+            </div>
+            <div className="mt-1 break-all font-mono text-sm">{site.doc_root}</div>
+          </Tile>
+          <Tile>
+            <div className="text-xs text-ink-muted">System user</div>
+            <div className="mt-1 font-mono text-sm">{site.system_user}</div>
+          </Tile>
+        </div>
+      </Card>
+
+      {running && (
+        <Card title={jobs.data?.find((j) => j.id === running)?.title ?? "Working…"}>
+          <JobProgress
+            key={running}
+            jobId={running}
+            onFinished={(j) => {
+              setJobId(undefined);
+              refresh(j);
+            }}
+          />
+        </Card>
+      )}
+      {!running && site.state === "error" && last && last.state !== "succeeded" && (
+        <Card title="The last change did not complete">
+          <JobProgress key={last.id} jobId={last.id} />
+        </Card>
+      )}
+
+      {site.state !== "deleting" && (
+        <>
+          <HTTPS site={site} onJob={setJobId} />
+          <Settings key={`${site.php}-${site.www}-${site.aliases.join()}`} site={site} onJob={setJobId} />
+          <History jobs={jobs.data ?? []} />
+          <DeleteSite site={site} onJob={setJobId} />
+        </>
+      )}
+    </div>
+  );
+}

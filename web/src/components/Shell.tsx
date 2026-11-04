@@ -32,7 +32,7 @@ export interface NavItem {
 
 export const navItems: NavItem[] = [
   { path: "/", label: "Overview", icon: LayoutGrid },
-  { label: "Websites", icon: Globe, phase: 3 },
+  { path: "/sites", label: "Websites", icon: Globe, adminOnly: true },
   { label: "One-click apps", icon: Boxes, phase: 5 },
   { label: "Files", icon: FolderOpen, phase: 4 },
   { label: "Databases", icon: Database, phase: 4 },
@@ -178,7 +178,7 @@ export default function Shell({
         </div>
         <nav aria-label="Main" className="flex flex-1 items-center gap-2 overflow-x-auto md:mt-6 md:flex-col md:overflow-visible">
           {items.map((item) => (
-            <RailButton key={item.label} item={item} current={!!item.path && item.path === path} />
+            <RailButton key={item.label} item={item} current={!!item.path && (item.path === path || (item.path !== "/" && path.startsWith(item.path + "/")))} />
           ))}
         </nav>
         <RailButton item={{ path: "/settings/security", label: "Account security", icon: SlidersHorizontal }} current={settingsCurrent} />

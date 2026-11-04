@@ -187,6 +187,68 @@ export interface AlertChannel {
   last_error?: string;
 }
 
+export interface Job {
+  id: string;
+  kind: string;
+  target: string;
+  title: string;
+  state: "running" | "succeeded" | "failed" | "interrupted";
+  steps: string[];
+  step: number;
+  log: string;
+  error?: string;
+  created_at: string;
+  finished_at?: string;
+}
+
+export interface PackageStatus {
+  installed: boolean;
+  version?: string;
+}
+
+export interface PHPStatus {
+  version: string;
+  installed: boolean;
+  package?: string;
+  native: boolean;
+}
+
+export interface StackStatus {
+  codename: string;
+  nginx: PackageStatus;
+  mariadb: PackageStatus;
+  php: PHPStatus[];
+  configured: boolean;
+}
+
+export type WWWMode = "apex" | "www" | "off";
+
+export interface Site {
+  id: number;
+  domain: string;
+  display_domain: string;
+  slug: string;
+  system_user: string;
+  doc_root: string;
+  kind: "php" | "static";
+  php?: string;
+  www: WWWMode;
+  aliases: string[];
+  state: "creating" | "active" | "error" | "deleting";
+  ssl_state: "none" | "pending" | "active" | "error";
+  ssl_expires?: string;
+  ssl_error?: string;
+  ssl_hosts: string[];
+  force_https: boolean;
+  created_at: string;
+  busy: boolean;
+}
+
+export interface JobStarted {
+  job: Job;
+  site?: Site;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -288,6 +350,19 @@ export const api = {
   addAlertChannel: (c: { kind: ChannelKind; name: string; config: ChannelConfig }) => request<AlertChannel>("POST", "/api/v1/alerts/channels", c),
   deleteAlertChannel: (id: number) => request<void>("DELETE", `/api/v1/alerts/channels/${id}`),
   testAlertChannel: (id: number) => request<void>("POST", `/api/v1/alerts/channels/${id}/test`),
+
+  jobs: (limit = 50) => request<{ jobs: Job[] }>("GET", `/api/v1/jobs?limit=${limit}`),
+  job: (id: string) => request<{ job: Job }>("GET", `/api/v1/jobs/${encodeURIComponent(id)}`),
+  stack: () => request<{ stack: StackStatus; busy: boolean }>("GET", "/api/v1/stack"),
+  installStack: (b: { nginx: boolean; mariadb: boolean; php: string[] }) => request<JobStarted>("POST", "/api/v1/stack/install", b),
+  sites: () => request<{ sites: Site[] }>("GET", "/api/v1/sites"),
+  site: (id: number) => request<{ site: Site }>("GET", `/api/v1/sites/${id}`),
+  createSite: (b: { domain: string; kind: "php" | "static"; php: string; www: WWWMode; aliases: string[] }) =>
+    request<JobStarted>("POST", "/api/v1/sites", b),
+  updateSite: (id: number, b: { php: string; www: WWWMode; aliases: string[]; force_https: boolean }) =>
+    request<JobStarted>("PUT", `/api/v1/sites/${id}`, b),
+  deleteSite: (id: number, confirm: string) => request<JobStarted>("DELETE", `/api/v1/sites/${id}`, { confirm }),
+  issueCert: (id: number) => request<JobStarted>("POST", `/api/v1/sites/${id}/ssl`),
 
   updates: () => request<UpdateInfo>("GET", "/api/v1/updates"),
   updateCheck: () => request<UpdateInfo>("POST", "/api/v1/updates/check"),

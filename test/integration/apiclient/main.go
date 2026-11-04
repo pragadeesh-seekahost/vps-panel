@@ -8,6 +8,8 @@
 //	apiclient service --state F --unit cron --action restart
 //	apiclient policy  --state F --auto=false
 //	apiclient monitoring --state F
+//	apiclient stack-install --state F
+//	apiclient site-create|site-update|site-ssl|site-delete --state F --domain D [--aliases a,b]
 package main
 
 import (
@@ -126,6 +128,9 @@ func main() {
 	unit := fs.String("unit", "cron", "service")
 	action := fs.String("action", "restart", "service action")
 	autoUpd := fs.Bool("auto", true, "auto-update policy")
+	claimCode := fs.String("code", "", "claim code (instead of the root password)")
+	domain := fs.String("domain", "", "site domain")
+	aliases := fs.String("aliases", "", "comma-separated extra domains")
 	fs.Parse(os.Args[2:])
 
 	c := &client{st: &state{Base: *base}, path: *stateFile, http: &http.Client{
@@ -138,7 +143,7 @@ func main() {
 	var err error
 	switch os.Args[1] {
 	case "claim":
-		err = claim(c, *rootPW)
+		err = claim(c, *rootPW, *claimCode)
 	case "check":
 		err = check(c, *wantVersion)
 	case "login":
@@ -147,6 +152,16 @@ func main() {
 		err = service(c, *unit, *action)
 	case "monitoring":
 		err = monitoring(c)
+	case "stack-install":
+		err = stackInstall(c)
+	case "site-create":
+		err = siteCreate(c, *domain, *aliases)
+	case "site-update":
+		err = siteUpdate(c, *domain, *aliases)
+	case "site-ssl":
+		err = siteSSL(c, *domain)
+	case "site-delete":
+		err = siteDelete(c, *domain)
 	case "policy":
 		var info map[string]any
 		var code int
@@ -166,7 +181,7 @@ func main() {
 	}
 }
 
-func claim(c *client, rootPW string) error {
+func claim(c *client, rootPW, claimCode string) error {
 	var st struct {
 		Claimed           bool `json:"claimed"`
 		RootPasswordClaim bool `json:"root_password_claim"`
@@ -175,16 +190,24 @@ func claim(c *client, rootPW string) error {
 		return err
 	}
 	expect(!st.Claimed, "fresh install reports claimed")
-	expect(st.RootPasswordClaim, "root-password claim not offered although root has a password")
+	if claimCode == "" {
+		expect(st.RootPasswordClaim, "root-password claim not offered although root has a password")
+	}
 
 	var e struct{ Error struct{ Code string } }
 	code, _ := c.do("POST", "/api/v1/claim/start", map[string]string{"code": "aaaa-bbbb-cccc-dddd"}, &e)
 	expect(code == 401, "wrong claim code: got %d", code)
-	code, _ = c.do("POST", "/api/v1/claim/start", map[string]string{"root_password": "not-the-root-password"}, &e)
-	expect(code == 401, "wrong root password: got %d", code)
+	if claimCode == "" {
+		code, _ = c.do("POST", "/api/v1/claim/start", map[string]string{"root_password": "not-the-root-password"}, &e)
+		expect(code == 401, "wrong root password: got %d", code)
+	}
 
 	var start auth.ClaimStart
-	code, err := c.do("POST", "/api/v1/claim/start", map[string]string{"root_password": rootPW}, &start)
+	proof := map[string]string{"root_password": rootPW}
+	if claimCode != "" {
+		proof = map[string]string{"code": claimCode}
+	}
+	code, err := c.do("POST", "/api/v1/claim/start", proof, &start)
 	expect(err == nil && code == 200 && start.Ticket != "", "claim with root password: %d %v", code, err)
 	c.st.TOTPSecret = start.TOTPSecret
 
