@@ -49,8 +49,9 @@ The architecture leaves room for all of these later.
 | First real VPS install (Ubuntu 24.04) | Done: install, claim, two-step login, recovery all verified by hand |
 | 2. Monitoring | Done: metrics history (10 s → 1 h tiers, 2 years), live stream, logs viewer, alert rules, email/webhook/Slack/Discord/Telegram |
 | 3. Web stack, sites and SSL | Done: one-click Nginx/PHP 8.1–8.4/MariaDB install, isolated sites, domains and www handling, PHP switching, Let's Encrypt with auto-renewal; verified with real Nginx/PHP-FPM and a local ACME CA in CI |
+| 4. Files, databases, cron, SSH and users | Done: file manager with editor, MariaDB databases with import/export, cron jobs, SFTP/SSH access with keys, site-scoped panel users; verified with real MariaDB, cron and sshd, and in CI |
 | R. Real-server rollout | On hold until the update server exists (see below) |
-| 4–8 | As planned in §5 |
+| 5–8 | As planned in §5 |
 
 Decisions taken while building, which differ from the design below:
 
@@ -71,6 +72,12 @@ Decisions taken while building, which differ from the design below:
 - **Packages install in a transient systemd unit.** The agent runs `apt-get` through `systemd-run`, so package scripts do not inherit the agent's sandbox and an install survives an agent restart. `needrestart` is suspended during installs.
 - **Certificates with `x/crypto/acme`.** HTTP-01 through a shared, root-owned webroot that the agent writes; no lego, no extra dependencies. Before ordering, the panel publishes a test token and fetches it over HTTP for each name, the same check Let's Encrypt makes, so DNS mistakes fail fast with a clear message.
 - **Desired-state site operations.** `site.apply` takes the full site spec and makes the server match it (create, rename domains, switch PHP, enable TLS), so retrying a failed change is the same call.
+- **Streaming agent transport.** File transfers and database dumps travel over the agent socket as length-prefixed frames with a final status message, so a transfer that fails half-way is reported instead of looking complete.
+- **File worker process.** File operations run in `skpanel fs-worker`, started by the agent with the site user's uid/gid; paths resolve with `openat2(RESOLVE_BENEATH)` from the site home. The agent never opens site files as root.
+- **No phpMyAdmin yet.** Databases are managed in the panel (create, users, grants, import, export). A built-in SQL browser or phpMyAdmin single sign-on is deferred; most customers only need a database for an app's installer.
+- **Database imports run unprivileged.** A temporary MariaDB user limited to the target database runs the SQL through a client process with the site user's identity, `--sandbox` and `--local-infile=0`.
+- **MariaDB as root over the socket.** The agent uses Ubuntu's `unix_socket` root login; no database password is stored on disk.
+- **No trash for deletes.** Deleting files asks for confirmation instead; backups (Phase 7) cover recovery.
 - **Site logs.** Nginx logs for each site live in `/var/log/nginx/skp-<site>.*`, not in the site's home, so a symlink in a home directory can never redirect a log file root opens.
 
 ## Phase R: real-server rollout (next)

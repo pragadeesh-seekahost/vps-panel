@@ -10,6 +10,8 @@
 //	apiclient monitoring --state F
 //	apiclient stack-install --state F
 //	apiclient site-create|site-update|site-ssl|site-delete --state F --domain D [--aliases a,b]
+//	apiclient databases|cron|files|roles --state F --domain D
+//	apiclient ssh --state F --domain D --key PATH
 package main
 
 import (
@@ -131,6 +133,7 @@ func main() {
 	claimCode := fs.String("code", "", "claim code (instead of the root password)")
 	domain := fs.String("domain", "", "site domain")
 	aliases := fs.String("aliases", "", "comma-separated extra domains")
+	keyPath := fs.String("key", "/tmp/skpanel-it-key", "where to write the SSH private key")
 	fs.Parse(os.Args[2:])
 
 	c := &client{st: &state{Base: *base}, path: *stateFile, http: &http.Client{
@@ -162,6 +165,16 @@ func main() {
 		err = siteSSL(c, *domain)
 	case "site-delete":
 		err = siteDelete(c, *domain)
+	case "databases":
+		err = databases(c, *domain)
+	case "cron":
+		err = cronJobs(c, *domain)
+	case "files":
+		err = files(c, *domain)
+	case "ssh":
+		err = sshAccess(c, *domain, *keyPath)
+	case "roles":
+		err = roles(c, *domain)
 	case "policy":
 		var info map[string]any
 		var code int

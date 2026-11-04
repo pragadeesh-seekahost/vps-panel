@@ -39,9 +39,15 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
   - Extra domains, www ↔ apex redirects, PHP version switch without downtime.
   - Free Let's Encrypt certificates with a DNS check first, HTTPS redirect and automatic renewal.
   - Every config change is tested (`nginx -t`, `php-fpm -t`) and rolled back if rejected; progress shows live.
+- **Per-site tools:**
+  - File manager: upload with progress and drag and drop, code editor, zip/unzip, move, copy, permissions, folder download. Runs as the site user, locked to its folder.
+  - Databases: create databases and users with generated passwords, choose access, import `.sql`/`.sql.gz`, export.
+  - Cron jobs: presets, live schedule preview, run now with output, last-run log.
+  - SSH/SFTP: SFTP locked to the site's folder or a shell as the site user, SSH keys, optional password.
+- **Panel users:** admins, site managers and viewers, each limited to chosen sites; temporary passwords that must be changed at first sign-in.
 - **Dark UI** built on design tokens (`#2196F3` accent, 20px containers).
 
-Every push installs the panel on real Ubuntu 22.04 and 24.04 VMs in CI and runs claim, sign-in, service control, web stack install, site isolation, certificates (against a local ACME server), update, rollback and forced-upgrade checks (`test/integration/run.sh`).
+Every push installs the panel on real Ubuntu 22.04 and 24.04 VMs in CI and runs claim, sign-in, service control, web stack install, site isolation, certificates (against a local ACME server), databases, cron, file manager, SFTP chroot, site-scoped users, update, rollback and forced-upgrade checks (`test/integration/run.sh`).
 
 ## Layout
 
@@ -56,6 +62,9 @@ internal/alerts/      alert rules engine, history, notification channels
 internal/stack/       site validation, paths and Nginx/PHP-FPM templates (pure)
 internal/sites/       site lifecycle, Let's Encrypt (HTTP-01), renewals
 internal/jobs/        background jobs with persisted steps and log
+internal/fsworker/    file operations inside a site home (openat2, runs as the site user)
+internal/cron/        crontab schedule parser, next runs, descriptions
+internal/sshkeys/     SSH public key validation
 internal/auth/        passwords, TOTP, recovery codes, claim, login, sessions, rate limits
 internal/audit/       hash-chained activity log
 internal/store/       SQLite state database and migrations

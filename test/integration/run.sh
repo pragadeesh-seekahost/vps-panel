@@ -199,6 +199,32 @@ expect_output "Your site is ready" curl -fsS --cacert "$WORK/pebble-root.pem" "h
 [ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://$SITE/y")" = "301 https://$SITE/y" ] || fail "HTTP does not redirect to HTTPS"
 [ "$(stat -c %U:%a /etc/ssl/skpanel/shopcitestexample/privkey.pem)" = "root:600" ] || fail "certificate key permissions"
 
+log "phase 4: databases, cron, files, SSH/SFTP and site-scoped users"
+"$WORK/apiclient" databases --state "$STATE" --domain "$SITE"
+read -r DB_NAME DB_USER DB_PASS </tmp/skpanel-it-db.txt
+cat >"/home/$U1/public/db.php" <<PHP
+<?php
+\$db = new mysqli('localhost', '$DB_USER', '$DB_PASS', '$DB_NAME');
+echo \$db->query("SELECT body FROM notes WHERE id = 1")->fetch_row()[0];
+PHP
+chown "$U1:$U1" "/home/$U1/public/db.php"
+expect_output "imported over the panel" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/db.php"
+"$WORK/apiclient" cron --state "$STATE" --domain "$SITE"
+crontab -u "$U1" -l | grep -q "echo cron-ok" || fail "cron job missing from the site user's crontab"
+"$WORK/apiclient" files --state "$STATE" --domain "$SITE"
+[ "$(stat -c %U "/home/$U1/public/info.php")" = "$U1" ] || fail "uploaded file not owned by the site user"
+[ ! -e /etc/passwd-panel ] || fail "a file operation escaped the site"
+"$WORK/apiclient" ssh --state "$STATE" --domain "$SITE" --key "$WORK/site_key"
+systemctl is-active --quiet ssh || systemctl start ssh || systemctl start ssh.socket
+SFTP_OUT=$(printf 'pwd\nls\ncd /etc\nls\n' | sftp -b - -i "$WORK/site_key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes "$U1@127.0.0.1" 2>&1) || true
+case "$SFTP_OUT" in *"/public"*"info.php"*) ;; *) fail "SFTP login: $SFTP_OUT" ;; esac
+case "$SFTP_OUT" in *"passwd"*) fail "SFTP user escaped the chroot: $SFTP_OUT" ;; esac
+if ssh -i "$WORK/site_key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes "$U1@127.0.0.1" id 2>/dev/null | grep -q uid=; then
+	fail "SFTP-only user got a shell"
+fi
+sshd -T -C user=root,host=ci,addr=127.0.0.1 | grep -q '^chrootdirectory none' || fail "panel changed root's SSH settings"
+"$WORK/apiclient" roles --state "$STATE" --domain "$SITE"
+
 log "signed update $V1 -> $V2"
 publish $V2 "$T2"
 expect_output "Update available: $V1 → $V2" /opt/skpanel/current/skpanel update check
