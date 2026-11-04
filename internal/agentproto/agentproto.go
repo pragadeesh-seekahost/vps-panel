@@ -72,13 +72,18 @@ const (
 	OpACMEClear    = "acme.clear"
 
 	// Databases (MariaDB). Names always start with the site's slug and "_".
-	OpDBList       = "db.list"
-	OpDBCreate     = "db.create"
-	OpDBDrop       = "db.drop"
-	OpDBUserApply  = "db.user_apply"
-	OpDBUserDrop   = "db.user_drop"
-	OpDBExport     = "db.export" // download stream: gzip-compressed SQL
-	OpDBImport     = "db.import" // upload stream: SQL, optionally gzip-compressed
+	OpDBList      = "db.list"
+	OpDBCreate    = "db.create"
+	OpDBDrop      = "db.drop"
+	OpDBUserApply = "db.user_apply"
+	OpDBUserDrop  = "db.user_drop"
+	OpDBExport    = "db.export" // download stream: gzip-compressed SQL
+	OpDBImport    = "db.import" // upload stream: SQL, optionally gzip-compressed
+
+	// Cron jobs run as the site's system user.
+	OpCronSet = "cron.set"
+	OpCronRun = "cron.run"
+	OpCronLog = "cron.log"
 )
 
 type PingResult struct {
@@ -271,4 +276,38 @@ type DBListResult struct {
 
 type DBImportResult struct {
 	Bytes int64 `json:"bytes"` // uncompressed SQL read
+}
+
+type CronJob struct {
+	ID       int64  `json:"id"`
+	Schedule string `json:"schedule"`
+	Command  string `json:"command"`
+}
+
+// CronSetParams replaces the site's whole crontab with Jobs.
+type CronSetParams struct {
+	Slug string    `json:"slug"`
+	Jobs []CronJob `json:"jobs"`
+}
+
+type CronRunParams struct {
+	Slug    string `json:"slug"`
+	Command string `json:"command"`
+}
+
+type CronRunResult struct {
+	Output     string `json:"output"`
+	ExitCode   int    `json:"exit_code"`
+	DurationMS int64  `json:"duration_ms"`
+	TimedOut   bool   `json:"timed_out"`
+}
+
+type CronLogParams struct {
+	Slug string `json:"slug"`
+	ID   int64  `json:"id"`
+}
+
+type CronLogResult struct {
+	Output   string `json:"output"`
+	Modified int64  `json:"modified"` // Unix seconds; 0 if it never ran
 }

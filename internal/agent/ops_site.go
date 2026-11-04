@@ -259,7 +259,9 @@ func (w *WebStack) Delete(ctx context.Context, slug string) error {
 		}
 	}
 	if userErr == nil {
-		// Stop anything still running as the user (cron jobs, SSH sessions).
+		// Remove its cron jobs and stop anything still running as the user
+		// (cron jobs, SSH sessions).
+		_, _ = w.run(ctx, "crontab", "-u", name, "-r")
 		_, _ = w.run(ctx, "pkill", "-KILL", "-u", name)
 		if out, err := w.run(ctx, "userdel", name); err != nil {
 			return cmdError("removing system user "+name, out, err)
