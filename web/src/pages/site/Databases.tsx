@@ -5,6 +5,7 @@ import { api, DBInfo, DBUser, errorMessage, Site } from "../../api";
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Modal, Secrets } from "../../components/ui";
 import { formatBytes } from "../../format";
 import { navigate } from "../../router";
+import { useCanEdit } from "../../session";
 
 type Shown = { title: string; items: { label: string; value: string; secret?: boolean }[] };
 
@@ -224,6 +225,7 @@ type Dialog =
 
 export default function Databases({ site }: { site: Site }) {
   const qc = useQueryClient();
+  const canEdit = useCanEdit();
   const q = useQuery({ queryKey: ["databases", site.id], queryFn: () => api.databases(site.id) });
   const [dialog, setDialog] = useState<Dialog>();
   const [shown, setShown] = useState<Shown>();
@@ -272,9 +274,11 @@ export default function Databases({ site }: { site: Site }) {
         title="Databases"
         description={`MariaDB ${data.version ?? ""} · connect from the site with host localhost`}
         actions={
-          <Button onClick={() => setDialog({ kind: "create" })}>
-            <Plus size={16} aria-hidden /> New database
-          </Button>
+          canEdit && (
+            <Button onClick={() => setDialog({ kind: "create" })}>
+              <Plus size={16} aria-hidden /> New database
+            </Button>
+          )
         }
       >
         {data.dbs.length === 0 ? (
@@ -306,12 +310,16 @@ export default function Databases({ site }: { site: Site }) {
                     >
                       <Download size={14} aria-hidden /> Export
                     </a>
-                    <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "import", db: d.name })}>
-                      <Upload size={14} aria-hidden /> Import
-                    </Button>
-                    <Button size="sm" variant="ghost" aria-label={`Delete ${d.name}`} onClick={() => setDialog({ kind: "drop", db: d.name })}>
-                      <Trash2 size={14} aria-hidden />
-                    </Button>
+                    {canEdit && (
+                      <>
+                        <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "import", db: d.name })}>
+                          <Upload size={14} aria-hidden /> Import
+                        </Button>
+                        <Button size="sm" variant="ghost" aria-label={`Delete ${d.name}`} onClick={() => setDialog({ kind: "drop", db: d.name })}>
+                          <Trash2 size={14} aria-hidden />
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </li>
               );
@@ -324,9 +332,11 @@ export default function Databases({ site }: { site: Site }) {
         title="Database users"
         description="Apps sign in to MariaDB with one of these users."
         actions={
-          <Button variant="secondary" onClick={() => setDialog({ kind: "user" })}>
-            <Plus size={16} aria-hidden /> New user
-          </Button>
+          canEdit && (
+            <Button variant="secondary" onClick={() => setDialog({ kind: "user" })}>
+              <Plus size={16} aria-hidden /> New user
+            </Button>
+          )
         }
       >
         {data.users.length === 0 ? (
@@ -346,7 +356,7 @@ export default function Databases({ site }: { site: Site }) {
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className={`flex flex-wrap gap-2 ${canEdit ? "" : "hidden"}`}>
                   <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "user", user: u })}>
                     Access
                   </Button>

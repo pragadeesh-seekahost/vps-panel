@@ -1,11 +1,20 @@
 // Typed client for the panel API. Types mirror internal/api, internal/auth,
 // internal/audit and internal/agentproto.
 
+export type Role = "owner" | "admin" | "site_manager" | "viewer";
+
 export interface User {
   id: number;
   email: string;
-  role: "owner" | "admin" | "site_manager" | "viewer";
+  role: Role;
   totp_enabled: boolean;
+  must_change_password?: boolean;
+}
+
+export interface UserInfo extends User {
+  site_ids: number[];
+  created_at: string;
+  last_seen?: string;
 }
 
 export interface Me {
@@ -519,6 +528,12 @@ export const api = {
   zipDownloadURL: (site: number, paths: string[]) => `/api/v1/sites/${site}/files/zip?${paths.map((p) => `path=${encodeURIComponent(p)}`).join("&")}`,
   uploadFile: (site: number, path: string, file: Blob, overwrite: boolean, onProgress?: (f: number) => void, signal?: AbortSignal) =>
     upload<{ entry?: FileEntry }>(`/api/v1/sites/${site}/files/upload?path=${encodeURIComponent(path)}${overwrite ? "&overwrite=1" : ""}`, file, onProgress, signal),
+  users: () => request<{ users: UserInfo[] }>("GET", "/api/v1/users"),
+  createUser: (b: { email: string; role: Role; site_ids: number[] }) => request<{ user: User; password: string }>("POST", "/api/v1/users", b),
+  updateUser: (id: number, b: { role: Role; site_ids: number[] }) => request<void>("PUT", `/api/v1/users/${id}`, b),
+  deleteUser: (id: number) => request<void>("DELETE", `/api/v1/users/${id}`),
+  resetUserPassword: (id: number) => request<{ password: string }>("POST", `/api/v1/users/${id}/reset-password`),
+  resetUserTOTP: (id: number) => request<void>("POST", `/api/v1/users/${id}/reset-totp`),
   databaseExportURL: (site: number, name: string) => `/api/v1/sites/${site}/databases/${encodeURIComponent(name)}/export`,
   importDatabase: (site: number, name: string, file: File, onProgress?: (f: number) => void) =>
     upload<{ bytes: number }>(`/api/v1/sites/${site}/databases/${encodeURIComponent(name)}/import`, file, onProgress),

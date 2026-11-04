@@ -47,6 +47,12 @@ func (s *Server) authError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "unavailable", err.Error())
 	case errors.Is(err, auth.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
+	case errors.Is(err, auth.ErrCannotManage):
+		writeError(w, http.StatusForbidden, "forbidden", err.Error())
+	case errors.Is(err, auth.ErrUserExists):
+		writeError(w, http.StatusConflict, "conflict", err.Error())
+	case errors.Is(err, auth.ErrInvalidRole), errors.Is(err, auth.ErrNeedSites), errors.Is(err, auth.ErrUnknownSite), errors.Is(err, auth.ErrTooManyUsers):
+		writeError(w, http.StatusUnprocessableEntity, "invalid", err.Error())
 	default:
 		s.internalError(w, err)
 	}

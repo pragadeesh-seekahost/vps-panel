@@ -3,8 +3,9 @@ import { FormEvent, useState } from "react";
 import { ChevronRight, Globe, Lock, LockOpen, Plus, Server } from "lucide-react";
 import { api, errorMessage, Site, StackStatus, WWWMode } from "../api";
 import JobProgress from "../components/JobProgress";
-import { Alert, Badge, Button, Card, Checkbox, Field, Segmented, Select, TextArea, Tile } from "../components/ui";
+import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Segmented, Select, TextArea, Tile } from "../components/ui";
 import { navigate } from "../router";
+import { useIsAdmin } from "../session";
 
 export function siteStateBadge(s: Site) {
   if (s.state === "error") return <Badge tone="bad">Needs attention</Badge>;
@@ -246,11 +247,20 @@ export default function Sites() {
   const stackQ = useQuery({ queryKey: ["stack"], queryFn: api.stack, refetchInterval: (q) => (q.state.data?.busy ? 5000 : false) });
   const sitesQ = useQuery({ queryKey: ["sites"], queryFn: api.sites, refetchInterval: (q) => (q.state.data?.sites.some((s) => s.busy) ? 3000 : false) });
   const [adding, setAdding] = useState(false);
+  const admin = useIsAdmin();
 
   if (stackQ.isError) return <Alert>{errorMessage(stackQ.error)}</Alert>;
   if (!stackQ.data) return <p className="text-sm text-ink-muted">Loading…</p>;
   const { stack, busy } = stackQ.data;
-  if (!stack.nginx.installed || !stack.configured) return <StackSetup stack={stack} busy={busy} />;
+  if (!stack.nginx.installed || !stack.configured) {
+    return admin ? (
+      <StackSetup stack={stack} busy={busy} />
+    ) : (
+      <Card>
+        <EmptyState icon={<Globe size={22} aria-hidden />} title="No sites yet" />
+      </Card>
+    );
+  }
 
   const list = sitesQ.data?.sites ?? [];
   return (
@@ -260,6 +270,7 @@ export default function Sites() {
         title="Sites"
         description={list.length ? `${list.length} site${list.length === 1 ? "" : "s"} on this server` : undefined}
         actions={
+          admin &&
           !adding && (
             <Button onClick={() => setAdding(true)}>
               <Plus size={16} aria-hidden /> Add site
@@ -274,7 +285,9 @@ export default function Sites() {
               <Globe size={22} aria-hidden />
             </span>
             <div className="text-sm font-medium">No sites yet</div>
-            <p className="max-w-sm text-sm text-ink-muted">Add your first site. You can install WordPress on it or upload your own files.</p>
+            <p className="max-w-sm text-sm text-ink-muted">
+              {admin ? "Add your first site. You can install WordPress on it or upload your own files." : "No sites have been shared with your account yet. Ask the server's owner."}
+            </p>
           </div>
         )}
         <ul className="divide-y divide-line">
@@ -307,7 +320,7 @@ export default function Sites() {
           ))}
         </ul>
       </Card>
-      <StackSummary stack={stack} busy={busy} />
+      {admin && <StackSummary stack={stack} busy={busy} />}
     </div>
   );
 }

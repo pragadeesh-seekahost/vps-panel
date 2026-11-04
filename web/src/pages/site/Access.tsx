@@ -4,6 +4,7 @@ import { FolderLock, KeyRound, Plus, Terminal, Trash2, Ban } from "lucide-react"
 import { api, errorMessage, Site, SSHAccess, SSHKey, SSHMode } from "../../api";
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Modal, Secrets, TextArea, Tile } from "../../components/ui";
 import { formatDateTime } from "../../format";
+import { useCanEdit } from "../../session";
 
 const modes: { id: SSHMode; title: string; text: string; icon: ReactNode }[] = [
   { id: "none", title: "No access", text: "Nobody can log in as this site.", icon: <Ban size={18} aria-hidden /> },
@@ -113,6 +114,7 @@ function AddKey({ site, onClose }: { site: Site; onClose: () => void }) {
 
 export default function Access({ site }: { site: Site }) {
   const qc = useQueryClient();
+  const canEdit = useCanEdit();
   const q = useQuery({ queryKey: ["ssh", site.id], queryFn: () => api.ssh(site.id) });
   const [draft, setDraft] = useState<{ mode: SSHMode; password: boolean }>();
   const [password, setPassword] = useState<string>();
@@ -159,7 +161,7 @@ export default function Access({ site }: { site: Site }) {
       )}
 
       <Card title="Login access" description={`Log in as the site's own user, ${access.user}. It can only touch this site's files.`}>
-        <div className="space-y-5">
+        <div className={`space-y-5 ${canEdit ? "" : "pointer-events-none opacity-70"}`} aria-disabled={!canEdit}>
           <ModePicker value={mode} onChange={(m) => setDraft({ mode: m, password: m === "none" ? false : pwOn })} />
           {mode !== "none" && (
             <div className="rounded-control border border-line bg-surface-sunken p-4">
@@ -168,7 +170,7 @@ export default function Access({ site }: { site: Site }) {
             </div>
           )}
           {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
-          <div className="flex flex-wrap gap-2">
+          <div className={`flex flex-wrap gap-2 ${canEdit ? "" : "hidden"}`}>
             <Button disabled={!dirty || save.isPending} onClick={() => save.mutate({ mode, password_enabled: pwOn })}>
               Save access
             </Button>
@@ -196,9 +198,11 @@ export default function Access({ site }: { site: Site }) {
         title="SSH keys"
         description={access.mode === "none" ? "Keys are kept but unused while access is off." : "Each key lets one computer log in without a password."}
         actions={
-          <Button variant="secondary" onClick={() => setDialog({ kind: "add" })}>
-            <Plus size={16} aria-hidden /> Add key
-          </Button>
+          canEdit && (
+            <Button variant="secondary" onClick={() => setDialog({ kind: "add" })}>
+              <Plus size={16} aria-hidden /> Add key
+            </Button>
+          )
         }
       >
         {access.keys.length === 0 ? (
@@ -219,9 +223,11 @@ export default function Access({ site }: { site: Site }) {
                     <div className="text-xs text-ink-faint">Added {formatDateTime(k.created_at)}</div>
                   </div>
                 </div>
-                <Button size="sm" variant="ghost" aria-label={`Remove ${k.label}`} onClick={() => setDialog({ kind: "delete", key: k })}>
-                  <Trash2 size={14} aria-hidden />
-                </Button>
+                {canEdit && (
+                  <Button size="sm" variant="ghost" aria-label={`Remove ${k.label}`} onClick={() => setDialog({ kind: "delete", key: k })}>
+                    <Trash2 size={14} aria-hidden />
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

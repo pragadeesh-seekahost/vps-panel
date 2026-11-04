@@ -4,6 +4,7 @@ import { Clock, FileText, Pencil, Play, Plus, Timer, Trash2 } from "lucide-react
 import { api, CronInput, CronJob, CronRunResult, errorMessage, Site } from "../../api";
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Modal } from "../../components/ui";
 import { formatDateTime, timeAgo } from "../../format";
+import { useCanEdit } from "../../session";
 
 const schedulePresets = [
   { label: "Every 5 minutes", value: "*/5 * * * *" },
@@ -178,6 +179,7 @@ type Dialog = { kind: "edit"; job?: CronJob } | { kind: "log"; job: CronJob } | 
 
 export default function Cron({ site }: { site: Site }) {
   const qc = useQueryClient();
+  const canEdit = useCanEdit();
   const q = useQuery({ queryKey: ["cron", site.id], queryFn: () => api.cronJobs(site.id) });
   const [dialog, setDialog] = useState<Dialog>();
   const close = () => setDialog(undefined);
@@ -209,9 +211,11 @@ export default function Cron({ site }: { site: Site }) {
         title="Cron jobs"
         description={`Commands that run on a schedule as ${site.system_user}, from the site's public folder.`}
         actions={
-          <Button onClick={() => setDialog({ kind: "edit" })}>
-            <Plus size={16} aria-hidden /> New job
-          </Button>
+          canEdit && (
+            <Button onClick={() => setDialog({ kind: "edit" })}>
+              <Plus size={16} aria-hidden /> New job
+            </Button>
+          )
         }
       >
         {(toggle.isError || run.isError) && (
@@ -242,19 +246,27 @@ export default function Cron({ site }: { site: Site }) {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Checkbox label="On" checked={j.enabled} onChange={() => !toggle.isPending && toggle.mutate(j)} />
-                  <Button size="sm" variant="secondary" disabled={run.isPending} onClick={() => run.mutate(j)}>
-                    <Play size={14} aria-hidden /> {run.isPending && run.variables?.id === j.id ? "Running…" : "Run now"}
-                  </Button>
+                  {canEdit && (
+                    <>
+                      <Checkbox label="On" checked={j.enabled} onChange={() => !toggle.isPending && toggle.mutate(j)} />
+                      <Button size="sm" variant="secondary" disabled={run.isPending} onClick={() => run.mutate(j)}>
+                        <Play size={14} aria-hidden /> {run.isPending && run.variables?.id === j.id ? "Running…" : "Run now"}
+                      </Button>
+                    </>
+                  )}
                   <Button size="sm" variant="ghost" aria-label="Last output" title="Last output" onClick={() => setDialog({ kind: "log", job: j })}>
                     <FileText size={14} aria-hidden />
                   </Button>
-                  <Button size="sm" variant="ghost" aria-label="Edit" title="Edit" onClick={() => setDialog({ kind: "edit", job: j })}>
-                    <Pencil size={14} aria-hidden />
-                  </Button>
-                  <Button size="sm" variant="ghost" aria-label="Delete" title="Delete" onClick={() => setDialog({ kind: "delete", job: j })}>
-                    <Trash2 size={14} aria-hidden />
-                  </Button>
+                  {canEdit && (
+                    <>
+                      <Button size="sm" variant="ghost" aria-label="Edit" title="Edit" onClick={() => setDialog({ kind: "edit", job: j })}>
+                        <Pencil size={14} aria-hidden />
+                      </Button>
+                      <Button size="sm" variant="ghost" aria-label="Delete" title="Delete" onClick={() => setDialog({ kind: "delete", job: j })}>
+                        <Trash2 size={14} aria-hidden />
+                      </Button>
+                    </>
+                  )}
                 </div>
               </li>
             ))}

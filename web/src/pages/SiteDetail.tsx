@@ -11,6 +11,7 @@ import Access from "./site/Access";
 import Cron from "./site/Cron";
 import Files from "./site/Files";
 import Databases from "./site/Databases";
+import { useCanEdit, useIsAdmin } from "../session";
 
 export const siteTabs = [
   { id: "overview", label: "Overview", icon: <LayoutGrid size={16} aria-hidden /> },
@@ -80,7 +81,7 @@ function Settings({ site, onJob }: { site: Site; onJob: (id: string) => void }) 
   );
 }
 
-function HTTPS({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
+function HTTPS({ site, onJob, readOnly }: { site: Site; onJob: (id: string) => void; readOnly: boolean }) {
   const issue = useMutation({ mutationFn: () => api.issueCert(site.id), onSuccess: (r) => onJob(r.job.id) });
   const force = useMutation({
     mutationFn: (on: boolean) => api.updateSite(site.id, { php: site.php ?? "", www: site.www, aliases: site.aliases, force_https: on }),
@@ -116,7 +117,7 @@ function HTTPS({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
         {uncovered.length > 0 && <Alert tone="info">Not covered by the certificate: {uncovered.join(", ")}. Renew to include them once their DNS points here.</Alert>}
         {issue.isError && <Alert>{errorMessage(issue.error)}</Alert>}
         {force.isError && <Alert>{errorMessage(force.error)}</Alert>}
-        <div className="flex flex-wrap items-center gap-4">
+        <div className={`flex flex-wrap items-center gap-4 ${readOnly ? "hidden" : ""}`}>
           <Button disabled={site.busy || site.state !== "active" || issue.isPending} onClick={() => issue.mutate()}>
             <Lock size={16} aria-hidden /> {hasCert ? "Renew now" : "Get free certificate"}
           </Button>
@@ -179,6 +180,8 @@ function History({ jobs }: { jobs: Job[] }) {
 
 export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
   const qc = useQueryClient();
+  const admin = useIsAdmin();
+  const canEdit = useCanEdit();
   const q = useQuery({ queryKey: ["site", id], queryFn: () => api.site(id), refetchInterval: (query) => (query.state.data?.site.busy ? 3000 : false) });
   const site = q.data?.site;
   const jobs = useSiteJobs(site);
@@ -270,10 +273,10 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
           <Tabs label="Site sections" tabs={siteTabs} current={tab} onSelect={(t) => navigate(t === "overview" ? `/sites/${site.id}` : `/sites/${site.id}/${t}`)} />
           {tab === "overview" && (
             <>
-              <HTTPS site={site} onJob={setJobId} />
-              <Settings key={`${site.php}-${site.www}-${site.aliases.join()}`} site={site} onJob={setJobId} />
+              <HTTPS site={site} onJob={setJobId} readOnly={!canEdit} />
+              {canEdit && <Settings key={`${site.php}-${site.www}-${site.aliases.join()}`} site={site} onJob={setJobId} />}
               <History jobs={jobs.data ?? []} />
-              <DeleteSite site={site} onJob={setJobId} />
+              {admin && <DeleteSite site={site} onJob={setJobId} />}
             </>
           )}
           {tab !== "overview" && site.state !== "active" && site.state !== "error" && <Alert tone="info">The site is still being set up.</Alert>}

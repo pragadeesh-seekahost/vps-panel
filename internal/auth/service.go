@@ -52,6 +52,8 @@ type User struct {
 	Email       string `json:"email"`
 	Role        string `json:"role"`
 	TOTPEnabled bool   `json:"totp_enabled"`
+	// MustChangePassword is set for accounts with a temporary password.
+	MustChangePassword bool `json:"must_change_password"`
 }
 
 // Session is an authenticated browser session.
@@ -397,10 +399,11 @@ func (s *Service) userByEmail(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, email string) (userRow, error) {
 	var u userRow
-	var totp int
-	err := q.QueryRowContext(ctx, `SELECT id, email, role, password_hash, totp_secret_enc, totp_enabled, totp_last_step, failed_logins, locked_until
-		FROM users WHERE email = ?`, email).Scan(&u.ID, &u.Email, &u.Role, &u.passwordHash, &u.totpEnc, &totp, &u.lastStep, &u.failed, &u.lockedUntil)
+	var totp, mustChange int
+	err := q.QueryRowContext(ctx, `SELECT id, email, role, password_hash, totp_secret_enc, totp_enabled, totp_last_step, failed_logins, locked_until, must_change_password
+		FROM users WHERE email = ?`, email).Scan(&u.ID, &u.Email, &u.Role, &u.passwordHash, &u.totpEnc, &totp, &u.lastStep, &u.failed, &u.lockedUntil, &mustChange)
 	u.TOTPEnabled = totp == 1
+	u.MustChangePassword = mustChange == 1
 	return u, err
 }
 
@@ -588,12 +591,12 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 	h := hashToken(token)
 	var sess Session
 	var created, lastSeen, expires int64
-	var totp int
+	var totp, mustChange int
 	err := s.db.QueryRowContext(ctx, `SELECT s.public_id, s.csrf_token, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at,
-			u.id, u.email, u.role, u.totp_enabled
+			u.id, u.email, u.role, u.totp_enabled, u.must_change_password
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, h).Scan(
 		&sess.PublicID, &sess.CSRFToken, &sess.IP, &sess.UserAgent, &created, &lastSeen, &expires,
-		&sess.User.ID, &sess.User.Email, &sess.User.Role, &totp)
+		&sess.User.ID, &sess.User.Email, &sess.User.Role, &totp, &mustChange)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrSessionInvalid
 	}
@@ -612,6 +615,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 		lastSeen = now.Unix()
 	}
 	sess.User.TOTPEnabled = totp == 1
+	sess.User.MustChangePassword = mustChange == 1
 	sess.CreatedAt, sess.LastSeen, sess.ExpiresAt = time.Unix(created, 0).UTC(), time.Unix(lastSeen, 0).UTC(), time.Unix(expires, 0).UTC()
 	return sess, nil
 }
@@ -682,7 +686,7 @@ func (s *Service) ChangePassword(ctx context.Context, sess Session, current, nex
 		return err
 	}
 	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?`, h, s.now().Unix(), u.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?`, h, s.now().Unix(), u.ID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND public_id != ?`, u.ID, sess.PublicID)

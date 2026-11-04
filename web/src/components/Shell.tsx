@@ -6,9 +6,7 @@ import {
   Bell,
   BellRing,
   Boxes,
-  Database,
   FileText,
-  FolderOpen,
   Globe,
   LayoutGrid,
   LogOut,
@@ -17,6 +15,7 @@ import {
   ServerCog,
   ShieldCheck,
   SlidersHorizontal,
+  UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api, Me } from "../api";
@@ -31,16 +30,15 @@ export interface NavItem {
 }
 
 export const navItems: NavItem[] = [
-  { path: "/", label: "Overview", icon: LayoutGrid },
-  { path: "/sites", label: "Websites", icon: Globe, adminOnly: true },
+  { path: "/", label: "Overview", icon: LayoutGrid, adminOnly: true },
+  { path: "/sites", label: "Websites", icon: Globe },
   { label: "One-click apps", icon: Boxes, phase: 5 },
-  { label: "Files", icon: FolderOpen, phase: 4 },
-  { label: "Databases", icon: Database, phase: 4 },
   { path: "/monitoring", label: "Monitoring", icon: ActivityIcon, adminOnly: true },
   { path: "/logs", label: "Logs", icon: FileText, adminOnly: true },
   { path: "/alerts", label: "Alerts", icon: BellRing, adminOnly: true },
   { label: "Firewall & security", icon: ShieldCheck, phase: 6 },
   { label: "Backups", icon: ArchiveRestore, phase: 7 },
+  { path: "/users", label: "Users", icon: UsersRound, adminOnly: true },
   { path: "/activity", label: "Activity log", icon: ScrollText, adminOnly: true },
   { path: "/updates", label: "Updates", icon: RefreshCw, adminOnly: true },
 ];

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -69,16 +70,34 @@ func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	for i := range list {
-		list[i].Log = "" // the list stays small; fetch one job for its log
+	slugs, err := s.scopedSlugs(r)
+	if err != nil {
+		s.internalError(w, err)
+		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"jobs": list})
+	out := list[:0]
+	for _, j := range list {
+		if s.jobVisible(r, j.Target, slugs) {
+			j.Log = "" // the list stays small; fetch one job for its log
+			out = append(out, j)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"jobs": out})
 }
 
 func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
 	j, err := s.jobs.Get(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
 		s.sitesError(w, err)
+		return
+	}
+	slugs, err := s.scopedSlugs(r)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if !s.jobVisible(r, j.Target, slugs) {
+		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"job": j})
@@ -90,18 +109,50 @@ func (s *Server) listSites(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	ids, err := s.siteScope(r)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if ids != nil {
+		visible := list[:0]
+		for _, site := range list {
+			if slices.Contains(ids, site.ID) {
+				visible = append(visible, site)
+			}
+		}
+		list = visible
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"sites": list})
 }
 
-func (s *Server) getSite(w http.ResponseWriter, r *http.Request) {
+// scopedSite loads the site named by {id} if the user may see it (and, with
+// change, modify it).
+func (s *Server) scopedSite(w http.ResponseWriter, r *http.Request, change bool) (sites.Site, bool) {
 	id, ok := pathID(r)
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.")
-		return
+		return sites.Site{}, false
 	}
 	site, err := s.sites.Get(r.Context(), id)
 	if err != nil {
 		s.sitesError(w, err)
+		return site, false
+	}
+	if !s.canSeeSite(r, site) {
+		writeError(w, http.StatusNotFound, "not_found", "Not found.")
+		return site, false
+	}
+	if change && !s.canChangeSite(r, site) {
+		writeError(w, http.StatusForbidden, "forbidden", "Your account can view this site but not change it.")
+		return site, false
+	}
+	return site, true
+}
+
+func (s *Server) getSite(w http.ResponseWriter, r *http.Request) {
+	site, ok := s.scopedSite(w, r, false)
+	if !ok {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"site": site})
@@ -126,11 +177,11 @@ func (s *Server) createSite(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateSite(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	cur, ok := s.scopedSite(w, r, true)
 	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return
 	}
+	id := cur.ID
 	var req sites.UpdateRequest
 	if !decodeJSON(w, r, &req) {
 		return
@@ -169,12 +220,11 @@ func (s *Server) deleteSite(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) issueCert(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	site, ok := s.scopedSite(w, r, true)
 	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return
 	}
-	site, _ := s.sites.Get(r.Context(), id)
+	id := site.ID
 	job, err := s.sites.IssueCert(r.Context(), id, sessionFrom(r).User.ID)
 	s.auditAction(r, "site.ssl_issue", site.Domain, nil, err)
 	if err != nil {

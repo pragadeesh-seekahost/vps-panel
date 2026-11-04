@@ -20,8 +20,10 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/alerts"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
@@ -60,6 +62,7 @@ var testUI = fstest.MapFS{
 }
 
 type env struct {
+	db      *store.DB
 	t       *testing.T
 	h       http.Handler
 	svc     *auth.Service
@@ -90,9 +93,11 @@ func newEnv(t *testing.T, agent *fakeAgent) *env {
 	t.Cleanup(func() { mstore.Close() })
 	msvc := metrics.NewService(mstore, metrics.NewCollector("../metrics/testdata/root"), log)
 	engine := alerts.NewEngine(alerts.Config{DB: db, Box: box, Log: log, Server: "test", Latest: msvc.Latest, Sender: &recordingSender{}})
-	s := New(Deps{Log: log, Agent: agent, UI: testUI, Auth: svc, Audit: al, Metrics: msvc, AuthLogPath: filepath.Join(dir, "auth.log"), Alerts: engine})
+	runner := jobs.NewRunner(db, log)
+	sitesSvc := sites.New(sites.Config{DB: db, Agent: agent, Jobs: runner, Log: log})
+	s := New(Deps{Log: log, Agent: agent, UI: testUI, Auth: svc, Audit: al, Metrics: msvc, AuthLogPath: filepath.Join(dir, "auth.log"), Alerts: engine, Sites: sitesSvc, Jobs: runner})
 	s.procRoot = "../sysinfo/testdata/root"
-	return &env{t: t, h: s.Handler(), svc: svc, audit: al, agent: agent, metrics: msvc}
+	return &env{db: db, t: t, h: s.Handler(), svc: svc, audit: al, agent: agent, metrics: msvc}
 }
 
 // client is a minimal browser: it keeps the session cookie and CSRF token.

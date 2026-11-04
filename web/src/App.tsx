@@ -15,6 +15,9 @@ import Security from "./pages/Security";
 import SiteDetail, { siteTabs } from "./pages/SiteDetail";
 import Sites from "./pages/Sites";
 import Updates from "./pages/Updates";
+import Users from "./pages/Users";
+import ChangePassword from "./pages/ChangePassword";
+import { MeContext } from "./session";
 import { navigate, usePath } from "./router";
 
 function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
@@ -24,7 +27,11 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   let title = "Overview";
   let subtitle: string | undefined = "Server health, services and account security at a glance";
   let page = <Overview me={me} />;
-  if (path === "/settings/security") {
+  if (!isAdmin && path === "/") {
+    title = "Your sites";
+    subtitle = "The sites your account can manage";
+    page = <Sites />;
+  } else if (path === "/settings/security") {
     title = "Account security";
     subtitle = `Signed in as ${me.user.email}`;
     page = <Security me={me} />;
@@ -44,11 +51,15 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     title = "Alerts";
     subtitle = "Rules, active alerts and where notifications go";
     page = <Alerts />;
-  } else if (path === "/sites" && isAdmin) {
+  } else if (path === "/users" && isAdmin) {
+    title = "Users";
+    subtitle = "Who can sign in, and what they can reach";
+    page = <Users />;
+  } else if (path === "/sites") {
     title = "Websites";
     subtitle = "Sites, domains, HTTPS and the web server they run on";
     page = <Sites />;
-  } else if (/^\/sites\/\d+(\/[a-z]+)?$/.test(path) && isAdmin) {
+  } else if (/^\/sites\/\d+(\/[a-z]+)?$/.test(path)) {
     const [, , idPart, tabPart] = path.split("/");
     const id = Number(idPart);
     const tab = siteTabs.some((t) => t.id === tabPart) ? tabPart! : "overview";
@@ -62,7 +73,7 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   }
 
   const banner =
-    me.recovery_codes_left === 0 ? (
+    me.user.totp_enabled && me.recovery_codes_left === 0 ? (
       <Alert tone="warning">
         You have no recovery codes left.{" "}
         <button className="font-medium underline" onClick={() => navigate("/settings/security")}>
@@ -73,9 +84,11 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     ) : undefined;
 
   return (
-    <Shell me={me} onSignOut={onSignOut} title={title} subtitle={subtitle} banner={banner}>
-      {page}
-    </Shell>
+    <MeContext.Provider value={me}>
+      <Shell me={me} onSignOut={onSignOut} title={title} subtitle={subtitle} banner={banner}>
+        {page}
+      </Shell>
+    </MeContext.Provider>
   );
 }
 
@@ -136,6 +149,9 @@ export default function App() {
   if (!me.data) return <Login onSignedIn={refresh} notice={notice} />;
 
   const u = me.data.user;
+  if (u.must_change_password) {
+    return <ChangePassword email={u.email} onDone={refresh} onSignOut={() => void signOut()} />;
+  }
   if (!u.totp_enabled && (u.role === "owner" || u.role === "admin")) {
     return <EnrollTOTP onDone={refresh} onSignOut={() => void signOut()} />;
   }
