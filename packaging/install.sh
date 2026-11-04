@@ -103,6 +103,9 @@ mv -f "$REL/skpanel.new" "$REL/skpanel"
 ln -sfn "$REL" "$PREFIX/current.new"
 mv -T -f "$PREFIX/current.new" "$PREFIX/current"
 
+# `skpanel` on the PATH for the recovery commands (always the current release).
+ln -sfn "$PREFIX/current/skpanel" /usr/local/bin/skpanel
+
 # Keep the three newest releases.
 find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' |
 	sort -rn | awk 'NR>3 {print $2}' | while read -r old; do

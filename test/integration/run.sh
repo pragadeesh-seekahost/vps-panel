@@ -99,6 +99,7 @@ mkdir -p "$WORK/install" && tar -C "$WORK/install" -xzf "$T1"
 SKPANEL_UPDATE_URL="http://127.0.0.1:$UPDATE_PORT" "$WORK/install/skpanel_${V1}_linux_amd64/install.sh" --force
 wait_healthy $V1
 [ "$(current)" = $V1 ] || fail "current is $(current)"
+[ "$(command -v skpanel)" = /usr/local/bin/skpanel ] || fail "skpanel is not on PATH"
 [ "$(systemctl is-enabled skpanel-update.timer)" = enabled ] || fail "update timer not enabled"
 systemctl is-active --quiet skpanel-update.timer || fail "update timer not active: $(systemctl show -p ActiveState,SubState skpanel-update.timer)"
 MOTD=$(sh /etc/update-motd.d/90-skpanel)
