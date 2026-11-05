@@ -15,6 +15,7 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -189,7 +190,12 @@ func phpMyAdmin(c *client, domain string) error {
 		return resp.StatusCode, resp.Request.URL.Path, string(b)
 	}
 	code, _, body := get(opened.URL)
-	expect(code == 200 && strings.Contains(body, "wp_options") && strings.Contains(body, db), "phpMyAdmin page: %d %.400s", code, body)
+	// WordPress tables get a random prefix ("wp7k2_options").
+	signedIn := strings.Contains(body, db) && regexp.MustCompile(`[a-z0-9]+_options\b`).MatchString(body) && !strings.Contains(body, "input_password")
+	if i := strings.Index(body, "<body"); i > 0 {
+		body = body[i:]
+	}
+	expect(code == 200 && signedIn, "phpMyAdmin page: %d %.1500s", code, body)
 	code, _, body = get("/pma/index.php?route=/server/databases")
 	expect(code == 200 && !strings.Contains(body, "information_schema</a>") && strings.Contains(body, db), "server databases: %d", code)
 	for _, p := range []string{"/pma/config.inc.php", "/pma/setup/index.php", "/pma/libraries/vendor_config.php", "/pma/show_config_errors.php"} {
