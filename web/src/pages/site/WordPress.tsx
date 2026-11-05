@@ -173,7 +173,29 @@ function Manage({ site, status, onJob }: { site: Site; status: WPStatus; onJob: 
     },
   });
   const verify = useMutation({ mutationFn: () => api.verifyWordPress(site.id), onSuccess: setIntegrity });
-  const settings = useMutation({ mutationFn: (b: Parameters<typeof api.wordpressSettings>[1]) => api.wordpressSettings(site.id, b), onSuccess: refresh });
+  // The switches flip at once; the server's answer follows in the background
+  // and a failure puts them back.
+  const settings = useMutation({
+    mutationFn: (b: Parameters<typeof api.wordpressSettings>[1]) => api.wordpressSettings(site.id, b),
+    onMutate: async (b) => {
+      const key = ["wordpress", site.id];
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<WPStatus>(key);
+      qc.setQueryData<WPStatus>(key, (s) =>
+        s && {
+          ...s,
+          maintenance: b.maintenance ?? s.maintenance,
+          plugins:
+            b.plugin_auto_updates === undefined
+              ? s.plugins
+              : s.plugins.map((p) => (p.status === "must-use" ? p : { ...p, auto_update: b.plugin_auto_updates ? "on" : "off" })),
+        },
+      );
+      return { before };
+    },
+    onError: (_e, _b, ctx) => ctx?.before && qc.setQueryData(["wordpress", site.id], ctx.before),
+    onSettled: refresh,
+  });
   const uninstall = useMutation({
     mutationFn: () => api.uninstallWordPress(site.id, confirm),
     onSuccess: (r) => {

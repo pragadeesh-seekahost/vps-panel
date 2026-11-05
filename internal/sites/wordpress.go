@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"database/sql"
@@ -467,25 +468,53 @@ func (svc *Service) WordPress(ctx context.Context, site Site) (WPStatus, error) 
 		return notInstalled()
 	}
 	st.Installed, st.MariaDB = true, true
-	if v, err := svc.wp(ctx, site, "", 60, "core", "version"); err == nil {
-		st.Version = strings.TrimSpace(v)
+	// Each WP-CLI run boots WordPress (about half a second), so the reads run
+	// side by side; each one fills its own fields.
+	var wg sync.WaitGroup
+	run := func(f func()) {
+		wg.Add(1)
+		go func() { defer wg.Done(); f() }()
 	}
-	if out, err := svc.wp(ctx, site, "", 120, "core", "check-update", "--format=json", "--fields=version,update_type"); err == nil && strings.HasPrefix(strings.TrimSpace(out), "[") {
-		var ups []struct{ Version string }
-		if json.Unmarshal([]byte(out), &ups) == nil && len(ups) > 0 {
-			st.CoreUpdate = ups[0].Version
+	run(func() {
+		if v, err := svc.wp(ctx, site, "", 60, "core", "version"); err == nil {
+			st.Version = strings.TrimSpace(v)
 		}
+	})
+	run(func() {
+		if out, err := svc.wp(ctx, site, "", 120, "core", "check-update", "--format=json", "--fields=version,update_type"); err == nil && strings.HasPrefix(strings.TrimSpace(out), "[") {
+			var ups []struct{ Version string }
+			if json.Unmarshal([]byte(out), &ups) == nil && len(ups) > 0 {
+				st.CoreUpdate = ups[0].Version
+			}
+		}
+	})
+	run(func() {
+		if out, err := svc.wp(ctx, site, "", 120, "plugin", "list", "--format=json", "--fields=name,title,status,version,update,update_version,auto_update"); err == nil {
+			_ = json.Unmarshal([]byte(out), &st.Plugins)
+		}
+	})
+	run(func() {
+		if out, err := svc.wp(ctx, site, "", 120, "theme", "list", "--format=json", "--fields=name,title,status,version,update,update_version"); err == nil {
+			_ = json.Unmarshal([]byte(out), &st.Themes)
+		}
+	})
+	run(func() {
+		// Maintenance mode is the .maintenance file in the WordPress folder,
+		// which is what WP-CLI checks too.
+		_, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "stat", Path: "public/.maintenance"})
+		st.Maintenance = err == nil
+	})
+	run(func() {
+		if u, err := svc.wp(ctx, site, "", 60, "option", "get", "home"); err == nil {
+			st.URL = strings.TrimSpace(u)
+		}
+	})
+	wg.Wait()
+	if st.Plugins == nil {
+		st.Plugins = []WPItem{}
 	}
-	if out, err := svc.wp(ctx, site, "", 120, "plugin", "list", "--format=json", "--fields=name,title,status,version,update,update_version,auto_update"); err == nil {
-		_ = json.Unmarshal([]byte(out), &st.Plugins)
-	}
-	if out, err := svc.wp(ctx, site, "", 120, "theme", "list", "--format=json", "--fields=name,title,status,version,update,update_version"); err == nil {
-		_ = json.Unmarshal([]byte(out), &st.Themes)
-	}
-	_, merr := svc.wp(ctx, site, "", 60, "maintenance-mode", "is-active")
-	st.Maintenance = merr == nil
-	if u, err := svc.wp(ctx, site, "", 60, "option", "get", "home"); err == nil {
-		st.URL = strings.TrimSpace(u)
+	if st.Themes == nil {
+		st.Themes = []WPItem{}
 	}
 	return st, nil
 }
