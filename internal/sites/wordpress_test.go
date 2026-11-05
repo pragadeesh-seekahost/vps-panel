@@ -45,7 +45,7 @@ func (a *wpAgent) Call(ctx context.Context, op string, params, result any) error
 		case cmd == "core install":
 			a.installed = true
 		case cmd == "core download":
-			a.files["wordpress-6.8.3-en_US.tar.gz"] = "archive"
+			a.files["wp_6721f3a9c4b2e.tar.gz"] = "archive"
 		case cmd == "core version":
 			res.Output = "6.8.3\n"
 		case cmd == "user get":

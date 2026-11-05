@@ -363,7 +363,10 @@ func (svc *Service) InstallWordPress(ctx context.Context, site Site, req WPInsta
 	return job, adminPass, nil
 }
 
-var wpArchiveRe = regexp.MustCompile(`^wordpress-[0-9A-Za-z._-]+\.(tar\.gz|zip)$`)
+// wpArchiveRe matches the archive "core download --no-extract" leaves in
+// the target folder: a fresh download keeps its temporary name
+// (wp_<uniqid>.tar.gz) while a cached one is named after the release.
+var wpArchiveRe = regexp.MustCompile(`^(wordpress-[0-9A-Za-z._-]+|wp_[0-9a-f]+)\.(tar\.gz|zip)$`)
 
 // unpackWordPress extracts the archive WP-CLI downloaded into public/ and
 // moves the files out of its wordpress/ folder.
