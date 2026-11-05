@@ -575,7 +575,7 @@ func (b *BackupOps) Run(ctx context.Context, p agentproto.BackupRunParams) (agen
 		}
 		home := b.Stack.path(stack.HomeDir(p.Slug))
 		args = append(args, "--tag", "site:"+p.Slug,
-			"--exclude", home+"/tmp", "--exclude", home+"/"+restorePrefix+"*")
+			"--exclude", home+"/tmp", "--exclude", home+"/sessions", "--exclude", home+"/"+restorePrefix+"*")
 		paths = append(paths, home)
 		staging := b.stagingDir(p.Slug)
 		_ = os.RemoveAll(staging)
@@ -780,6 +780,7 @@ func (b *BackupOps) Restore(ctx context.Context, p agentproto.BackupRestoreParam
 	homeRel := stack.HomeDir(p.Slug)
 	home := b.Stack.path(homeRel)
 
+	cleanStaleRestores(home)
 	// The staging folder sits in the site's home, which only root can
 	// change, so the site cannot interfere while restic writes as root.
 	stageName := restorePrefix + randomHex(6)
@@ -893,6 +894,20 @@ func (b *BackupOps) Restore(ctx context.Context, p agentproto.BackupRestoreParam
 		res.Files++
 	}
 	return res, nil
+}
+
+// cleanStaleRestores removes staging folders an interrupted restore left
+// (only one restore per site runs at a time). If the interruption came
+// between moving public out and the restored one in, public goes back.
+func cleanStaleRestores(home string) {
+	stale, _ := filepath.Glob(filepath.Join(home, restorePrefix+"*"))
+	for _, dir := range stale {
+		pub := filepath.Join(home, "public")
+		if _, err := os.Lstat(pub); errors.Is(err, os.ErrNotExist) {
+			_ = os.Rename(filepath.Join(dir, "previous-public"), pub)
+		}
+		_ = os.RemoveAll(dir)
+	}
 }
 
 // restoreDatabase empties the database and loads the dump into it. Grants

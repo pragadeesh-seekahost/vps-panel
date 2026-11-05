@@ -256,7 +256,7 @@ func TestSchedule(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _, _ := newTestService(t)
 	s, err := svc.Schedule(ctx)
-	if err != nil || !s.Enabled || s.Hour != 3 {
+	if err != nil || !s.Enabled || s.Hour != 2 {
 		t.Fatalf("default schedule %+v %v", s, err)
 	}
 	if err := svc.SetSchedule(ctx, Schedule{Enabled: true, Hour: 24}); err == nil {

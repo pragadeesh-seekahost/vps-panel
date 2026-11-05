@@ -30,8 +30,8 @@ const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00`;
 const kindIcon = { local: Server, s3: Cloud, sftp: KeyRound };
 const kindLabel = { local: "Folder on this server", s3: "S3-compatible storage", sftp: "SFTP server" };
 
-function schedule(p: BackupPlan): string {
-  return p.frequency === "daily" ? `Every day at ${hourLabel(p.hour)}` : `${weekdays[p.weekday]}s at ${hourLabel(p.hour)}`;
+function schedule(p: BackupPlan, tz: string): string {
+  return p.frequency === "daily" ? `Every day at ${hourLabel(p.hour)} ${tz}` : `${weekdays[p.weekday]}s at ${hourLabel(p.hour)} ${tz}`;
 }
 
 function keepText(p: { keep_daily: number; keep_weekly: number; keep_monthly: number }): string {
@@ -61,7 +61,7 @@ function useBackups() {
 
 // ---------------------------------------------------------------- plans
 
-function PlanForm({ plan, destinations, onClose, onSaved }: { plan?: BackupPlan; destinations: BackupDestination[]; onClose: () => void; onSaved: () => void }) {
+function PlanForm({ plan, destinations, timeZone, onClose, onSaved }: { plan?: BackupPlan; destinations: BackupDestination[]; timeZone: string; onClose: () => void; onSaved: () => void }) {
   const sites = useQuery({ queryKey: ["sites"], queryFn: api.sites });
   const [p, setP] = useState<BackupPlanInput>(
     plan ?? {
@@ -139,7 +139,7 @@ function PlanForm({ plan, destinations, onClose, onSaved }: { plan?: BackupPlan;
             <Select label="Day" value={String(p.weekday)} onChange={(v) => setP({ ...p, weekday: Number(v) })} options={weekdays.map((d, i) => ({ value: String(i), label: d }))} />
           )}
           <Select
-            label="Time (server time)"
+            label={`Time (${timeZone}, the server's time)`}
             value={String(p.hour)}
             onChange={(v) => setP({ ...p, hour: Number(v) })}
             options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourLabel(h) }))}
@@ -187,7 +187,7 @@ function Plans() {
 
   if (q.isError) return <Alert>{errorMessage(q.error)}</Alert>;
   if (!q.data) return <p className="text-sm text-ink-muted">Loading…</p>;
-  const { destinations, plans, runs } = q.data;
+  const { destinations, plans, runs, time_zone: tz } = q.data;
   const running = runs.find((r) => r.state === "running");
   const siteName = (id: number) => sites.data?.sites.find((s) => s.id === id)?.display_domain ?? `site ${id}`;
 
@@ -241,7 +241,7 @@ function Plans() {
                       {p.enabled ? <Badge tone="good">On</Badge> : <Badge>Paused</Badge>}
                     </div>
                     <div className="mt-0.5 text-sm text-ink-muted">
-                      {schedule(p)} → {p.destination}
+                      {schedule(p, tz)} → {p.destination}
                     </div>
                   </div>
                   <div className="flex shrink-0 gap-1">
@@ -259,7 +259,7 @@ function Plans() {
                   <dt className="text-ink-faint">Keeps</dt>
                   <dd>{keepText(p)}</dd>
                   <dt className="text-ink-faint">Next run</dt>
-                  <dd>{p.enabled && p.next_run ? formatDateTime(p.next_run) : "—"}</dd>
+                  <dd>{p.enabled && p.next_run ? `${formatDateTime(p.next_run)} (your time)` : "—"}</dd>
                   <dt className="text-ink-faint">Last run</dt>
                   <dd className="flex flex-wrap items-center gap-2">
                     {p.last_run ? (
@@ -335,7 +335,7 @@ function Plans() {
         )}
       </Card>
 
-      {editing && <PlanForm plan={editing === "new" ? undefined : editing} destinations={destinations} onClose={() => setEditing(undefined)} onSaved={refresh} />}
+      {editing && <PlanForm plan={editing === "new" ? undefined : editing} destinations={destinations} timeZone={tz} onClose={() => setEditing(undefined)} onSaved={refresh} />}
       {deleting && (
         <Modal title={`Delete the plan “${deleting.name}”?`} onClose={() => setDeleting(undefined)}>
           <div className="space-y-4">

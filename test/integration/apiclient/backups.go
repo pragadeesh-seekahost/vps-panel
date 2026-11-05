@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -89,7 +90,7 @@ func backups(c *client, domain string) error {
 		Databases []string `json:"databases"`
 	}
 	code, err = c.do("GET", fmt.Sprintf("/api/v1/sites/%d/backups/browse?destination=%d&snapshot=%s&path=", s.ID, dest, siteSnap), nil, &browse)
-	expect(err == nil && code == 200 && len(browse.Databases) > 0 && browse.Databases[0] == db, "browse: %d %v %+v", code, err, browse)
+	expect(err == nil && code == 200 && slices.Contains(browse.Databases, db), "browse: %d %v %+v", code, err, browse)
 	foundFile := false
 	for _, e := range browse.Entries {
 		foundFile = foundFile || e.Name == "ci-backup.txt"

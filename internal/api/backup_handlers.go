@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -47,10 +48,22 @@ type backupsResponse struct {
 	Destinations []backup.Destination `json:"destinations"`
 	Plans        []backup.Plan        `json:"plans"`
 	Runs         []backup.Run         `json:"runs"`
+	TimeZone     string               `json:"time_zone"` // the server's, which schedules use
+}
+
+// serverTimeZone names the server's time zone for schedule labels, e.g.
+// "UTC" or "IST (UTC+05:30)".
+func serverTimeZone() string {
+	now := time.Now()
+	name, off := now.Zone()
+	if off == 0 {
+		return "UTC"
+	}
+	return name + " (UTC" + now.Format("-07:00") + ")"
 }
 
 func (s *Server) backupsOverview(w http.ResponseWriter, r *http.Request) {
-	var res backupsResponse
+	res := backupsResponse{TimeZone: serverTimeZone()}
 	var err error
 	if res.Destinations, err = s.backups.Destinations(r.Context()); err == nil {
 		if res.Plans, err = s.backups.Plans(r.Context()); err == nil {

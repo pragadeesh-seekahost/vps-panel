@@ -107,7 +107,7 @@ export default function SecurityOverview() {
   return (
     <div className="space-y-6">
       {fw.data?.pending && <PendingChange pending={fw.data.pending} />}
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,420px)_1fr]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,420px)_1fr]">
         <Card>
           <div className="flex flex-wrap items-center gap-6">
             <ScoreRing score={score} />

@@ -212,6 +212,21 @@ func TestBackupRestoreWithRestic(t *testing.T) {
 	}
 }
 
+func TestCleanStaleRestores(t *testing.T) {
+	home := t.TempDir()
+	mustWrite(t, filepath.Join(home, restorePrefix+"aaaa/previous-public/index.php"), "old")
+	mustWrite(t, filepath.Join(home, restorePrefix+"bbbb/home/x"), "junk")
+	cleanStaleRestores(home)
+	expectFile(t, filepath.Join(home, "public/index.php"), "old")
+	if left, _ := filepath.Glob(filepath.Join(home, restorePrefix+"*")); len(left) != 0 {
+		t.Fatalf("left: %v", left)
+	}
+	// With public in place, a stale copy is just removed.
+	mustWrite(t, filepath.Join(home, restorePrefix+"cccc/previous-public/index.php"), "older")
+	cleanStaleRestores(home)
+	expectFile(t, filepath.Join(home, "public/index.php"), "old")
+}
+
 func expectFile(t *testing.T, p, want string) {
 	t.Helper()
 	b, err := os.ReadFile(p)

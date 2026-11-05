@@ -568,6 +568,7 @@ export interface MalwareSchedule {
 }
 
 export interface MalwareStatus {
+  time_zone: string;
   summary: MalwareSummary;
   schedule: MalwareSchedule;
   scans: MalwareScan[];
@@ -910,7 +911,7 @@ export const api = {
   malwareAct: (id: number, action: "quarantine" | "delete" | "ignore" | "restore" | "purge" | "reopen") =>
     request<MalwareFinding>("POST", `/api/v1/malware/findings/${id}/${action}`),
   malwareRecent: (site: number, days: number) => request<{ files: RecentFile[]; truncated: boolean }>("GET", `/api/v1/malware/recent?site=${site}&days=${days}`),
-  backups: () => request<{ destinations: BackupDestination[]; plans: BackupPlan[]; runs: BackupRun[] }>("GET", "/api/v1/backups"),
+  backups: () => request<{ destinations: BackupDestination[]; plans: BackupPlan[]; runs: BackupRun[]; time_zone: string }>("GET", "/api/v1/backups"),
   backupSSHKey: () => request<{ public_key: string }>("GET", "/api/v1/backups/ssh-key"),
   createBackupDestination: (d: DestinationInput) =>
     request<{ destination: BackupDestination; password: string; created: boolean }>("POST", "/api/v1/backups/destinations", d),

@@ -215,10 +215,11 @@ type malwareResponse struct {
 	Schedule security.Schedule       `json:"schedule"`
 	Scans    []security.Scan         `json:"scans"`
 	Findings []security.Finding      `json:"findings"`
+	TimeZone string                  `json:"time_zone"`
 }
 
 func (s *Server) malwareStatus(w http.ResponseWriter, r *http.Request) {
-	var res malwareResponse
+	res := malwareResponse{TimeZone: serverTimeZone()}
 	var err error
 	if res.Summary, err = s.security.MalwareSummary(r.Context()); err == nil {
 		if res.Schedule, err = s.security.Schedule(r.Context()); err == nil {
