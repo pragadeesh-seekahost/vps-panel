@@ -119,6 +119,8 @@ type Deps struct {
 	Update       *UpdateOps
 	Journal      *Journal
 	Stack        *WebStack
+	// Security needs Stack; its Stack and Files are filled in when unset.
+	Security *SecurityOps
 }
 
 // RegisterDefaultOps installs every operation.
@@ -144,7 +146,17 @@ func RegisterDefaultOps(s *Server, d Deps) {
 		registerDBOps(s, d.Stack.DB)
 		registerCronOps(s, d.Stack)
 		registerSSHOps(s, d.Stack)
-		registerFileOps(s, &FileOps{Stack: d.Stack})
+		files := &FileOps{Stack: d.Stack}
+		registerFileOps(s, files)
 		registerWPOps(s, &WPOps{Stack: d.Stack})
+		if d.Security != nil {
+			if d.Security.Stack == nil {
+				d.Security.Stack = d.Stack
+			}
+			if d.Security.Files == nil {
+				d.Security.Files = files
+			}
+			registerSecurityOps(s, d.Security)
+		}
 	}
 }

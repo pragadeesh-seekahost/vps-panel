@@ -51,8 +51,9 @@ The architecture leaves room for all of these later.
 | 3. Web stack, sites and SSL | Done: one-click Nginx/PHP 8.1–8.4/MariaDB install, isolated sites, domains and www handling, PHP switching, Let's Encrypt with auto-renewal; verified with real Nginx/PHP-FPM and a local ACME CA in CI |
 | 4. Files, databases, cron, SSH and users | Done: file manager with editor, MariaDB databases with import/export, cron jobs, SFTP/SSH access with keys, site-scoped panel users; verified with real MariaDB, cron and sshd, and in CI |
 | 5. WordPress | Done: one-click install (own database, verified files, unique keys, server cron, HTTPS), toolkit (updates, integrity check, one-time wp-admin sign-in, admin password reset, maintenance mode, plugin auto-updates, removal); verified on real servers in CI |
+| 6. Security | Done: UFW firewall with automatic undo of unconfirmed risky changes, Fail2ban (SSH, panel, WordPress, repeat offenders), server-wide SSH settings (root login, password login, port), security score with one-click fixes, automatic security updates, ClamAV malware scans (nightly, quarantine/restore/delete), recently changed PHP files; verified on real servers in CI |
 | R. Real-server rollout | On hold until the update server exists (see below) |
-| 6–8 | As planned in §5 |
+| 7–8 | As planned in §5 |
 
 Decisions taken while building, which differ from the design below:
 
@@ -83,6 +84,11 @@ Decisions taken while building, which differ from the design below:
 - **WordPress hardening by default.** Random table prefix, `DISALLOW_FILE_EDIT`, automatic minor core updates, `DISABLE_WP_CRON` with a real 5-minute server cron, pretty permalinks, and Nginx refuses to run PHP under `wp-content/uploads`.
 - **One-click wp-admin sign-in.** A must-use plugin accepts a random token whose SHA-256 is stored in a WordPress option for 2 minutes; any attempt consumes it.
 - **Staging copies deferred.** Clone-to-staging and push-to-live move to a later release.
+- **Firewall rules live in UFW only.** The panel reads them with `ufw show added` and changes them with UFW commands, so rules added by hand show up too. Turning the firewall on first allows SSH, the panel and (with Nginx) ports 80/443. Turning it on and removing the only rule that keeps SSH or the panel reachable are commit-confirm changes: UFW's files are snapshotted and restored after 60 seconds unless the panel confirms, also across an agent restart. Ordinary rule changes apply at once.
+- **Fail2ban bans stay out of UFW.** Bans use Fail2ban's default iptables/nftables action, so they never appear as, or disturb, firewall rules. A jail whose log does not exist yet stays off, because Fail2ban refuses to start with a missing log.
+- **SSH settings in the panel's drop-in.** Server-wide `Port`, `PermitRootLogin` and `PasswordAuthentication` go at the top of `10-skpanel.conf` (read first, so they win). Switching root to keys only is refused while root has no key unless the owner confirms another way in. A port change opens the new port in the firewall first, restarts `ssh.socket` (Ubuntu 24.04) or `ssh.service`, and is rolled back if nothing listens on it.
+- **Malware scans with `clamscan`, not `clamd`.** Scans run the command-line scanner as the site user at idle CPU/IO priority, so it holds memory only while scanning and reads only what the site could. The panel adds its own signatures (EICAR and common PHP backdoors) in `/usr/local/lib/skpanel/signatures`, so scans work before ClamAV's database has downloaded. Quarantine moves files through the site's file worker into root-only `/var/lib/skpanel/quarantine`.
+- **No sudo mode for the firewall.** Commit-confirm protects against lock-out; the general sudo window is still to come.
 - **Site logs.** Nginx logs for each site live in `/var/log/nginx/skp-<site>.*`, not in the site's home, so a symlink in a home directory can never redirect a log file root opens.
 
 ## Phase R: real-server rollout (next)

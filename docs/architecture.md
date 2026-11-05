@@ -163,6 +163,19 @@ Firing and resolving are recorded in `alert_events`, and every enabled channel i
 
 **Toolkit.** Status (version, update, plugins, themes, maintenance) from WP-CLI JSON output; updates run as jobs and end with a checksum check; one-time sign-in via `wp-content/mu-plugins/skpanel-login.php`; certificate issuance moves WordPress to https (`home`, `siteurl`, `search-replace`).
 
+## Security (Phase 6)
+
+**Agent** (`internal/agent/ops_security.go`, `ops_firewall.go`, `ops_fail2ban.go`, `ops_sshd.go`, `ops_malware.go`):
+
+- `security.install` installs `ufw`, `fail2ban` (+ `python3-systemd`) or `clamav` (+ `clamav-freshclam`) through the transient-unit apt path, then applies the panel's Fail2ban configuration.
+- `security.audit` collects facts for the score: UFW/Fail2ban/ClamAV state, `sshd -T` values and root's key count, unattended upgrades, pending (security) updates from `apt-get -s dist-upgrade`, reboot-required, listening sockets (`ss -ltunp`), world-writable files in public folders.
+- `firewall.*`: rules come from `ufw show added`; deletes use the rule's own UFW form. Enabling and removing the last rule that keeps SSH or the panel reachable snapshot `/etc/ufw/user*.rules`, `ufw.conf` and `/etc/default/ufw` and arm an undo timer (persisted in `/var/lib/skpanel/firewall-pending.json`); `firewall.confirm` cancels it.
+- `fail2ban.*`: `/etc/fail2ban/jail.d/zz-skpanel.local` plus filters `skpanel` (panel `auth.log`) and `skpanel-wordpress` (POSTs to `wp-login.php`/`xmlrpc.php` answered 200/401/403 in the JSON access logs); `fail2ban-client --test` before reload, rolled back on failure. The settings live in `/etc/skpanel/fail2ban.json`.
+- `sshd.*`: server-wide settings stored in `/etc/skpanel/sshd.json`, rendered at the top of the panel's sshd drop-in.
+- `malware.*`: `nice ionice clamscan` as the site user over its home (logs excluded), quarantine/restore/purge/delete through the file worker.
+
+**Panel** (`internal/security`): the score is a weighted list of checks (pass = full weight, warning = half, not applicable = left out), each with an optional one-click fix. Malware scans run as jobs on the `malware` target, one site after another; findings are kept per site, path and signature (`malware_findings`), so ignored files stay quiet, quarantined files that reappear reopen, and files cleaned some other way become "no longer found". New findings are announced on every alert channel. A nightly scan runs at the chosen hour once ClamAV is installed.
+
 ## Signed updates (`internal/updater`, `internal/release`)
 
 The update server is a static TUF repository (see `docs/runbooks/update-server.md`):

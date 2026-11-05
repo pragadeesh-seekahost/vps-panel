@@ -262,7 +262,7 @@ func checkUpdates(_ context.Context, e Env) Result {
 func checkFirewall(ctx context.Context, e Env) Result {
 	out, err := e.Command(ctx, "ufw", "status")
 	if err != nil || !strings.Contains(out, "Status: active") {
-		return Result{Name: "Firewall", Level: OK, Detail: "ufw inactive (managed in phase 6)"}
+		return Result{Name: "Firewall", Level: OK, Detail: "ufw inactive (turn it on in Security > Firewall)"}
 	}
 	_, port, _ := net.SplitHostPort(e.Cfg.Listen)
 	if strings.Contains(out, port+"/tcp") || strings.Contains(out, port+" ") {

@@ -539,3 +539,12 @@ func truncate(s string, n int) string {
 	}
 	return s[:n]
 }
+
+// Announce sends a one-off notice that belongs to no rule (malware found,
+// for example) to every enabled channel.
+func (e *Engine) Announce(rule, subject, severity, text string) {
+	if e == nil {
+		return
+	}
+	e.notifyAll(Message{Server: e.server, Rule: rule, Subject: subject, Severity: severity, State: "firing", Text: text, Time: e.now()})
+}

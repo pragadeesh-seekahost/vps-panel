@@ -3,8 +3,10 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/user"
+	"path/filepath"
 	"strconv"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agent"
@@ -52,9 +54,16 @@ func runAgent(args []string) error {
 	if err != nil {
 		return err
 	}
+	panelPort := 8443
+	if _, port, err := net.SplitHostPort(cfg.Listen); err == nil {
+		if n, err := strconv.Atoi(port); err == nil {
+			panelPort = n
+		}
+	}
 	agent.RegisterDefaultOps(srv, agent.Deps{
 		Services:     agent.Systemctl{},
 		Stack:        &agent.WebStack{},
+		Security:     &agent.SecurityOps{Log: log, PanelPort: panelPort, StateDir: cfg.DataDir, AuthLog: filepath.Join(cfg.LogDir, "auth.log")},
 		RootPassword: &agent.RootPassword{},
 		Update: &agent.UpdateOps{
 			PolicyFile: cfg.Update.PolicyFile, StateDir: cfg.Update.StateDir,

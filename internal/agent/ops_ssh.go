@@ -37,10 +37,27 @@ const (
 // SSHDConfig is the panel's sshd drop-in. Site users log in only with the
 // keys the panel manages, with password logins only when switched on per
 // site; SFTP users are locked into their site's home.
-func SSHDConfig() []byte {
-	return []byte(`# Managed by skpanel: SSH and SFTP access for site users. Changes here are overwritten.
-# Only users in the skp-* groups are affected; root and other accounts keep
-# the server's normal settings.
+//
+// Server-wide settings chosen in Security > SSH come first: sshd uses the
+// first value it reads, and this file is read before the rest.
+func SSHDConfig(global agentproto.SSHDSettings) []byte {
+	var g strings.Builder
+	if global.Port > 0 {
+		fmt.Fprintf(&g, "Port %d\n", global.Port)
+	}
+	if global.PermitRootLogin != "" {
+		g.WriteString("PermitRootLogin " + global.PermitRootLogin + "\n")
+	}
+	if global.PasswordAuth != "" {
+		g.WriteString("PasswordAuthentication " + global.PasswordAuth + "\n")
+		g.WriteString("KbdInteractiveAuthentication " + global.PasswordAuth + "\n")
+	}
+	head := "# Managed by skpanel. Changes here are overwritten.\n"
+	if g.Len() > 0 {
+		head += "# Server-wide settings (Security > SSH):\n" + g.String() + "\n"
+	}
+	return []byte(head + `# SSH and SFTP access for site users. Only users in the skp-* groups are
+# affected; root and other accounts keep the server-wide settings.
 Match Group ` + groupPassword + `
     PasswordAuthentication yes
     KbdInteractiveAuthentication yes
@@ -116,7 +133,7 @@ func (w *WebStack) ensureSSHBase(ctx context.Context) error {
 		return err
 	}
 	txn := &fileTxn{root: w.Root}
-	changed, err := txn.Write(sshdDropIn, SSHDConfig(), 0o644)
+	changed, err := txn.Write(sshdDropIn, SSHDConfig(w.sshdGlobal()), 0o644)
 	if err != nil || !changed {
 		return err
 	}

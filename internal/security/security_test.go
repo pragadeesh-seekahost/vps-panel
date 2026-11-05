@@ -1,0 +1,271 @@
+package security
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
+)
+
+func goodAudit() agentproto.SecurityAudit {
+	return agentproto.SecurityAudit{
+		FirewallInstalled: true, FirewallActive: true, Fail2banInstalled: true, Fail2banRunning: true,
+		ClamAVInstalled: true, ClamAVSignatures: true, AutoUpdates: true,
+		SSH: agentproto.SSHDStatus{Installed: true, Port: 22, PermitRootLogin: "prohibit-password", RootKeys: 1},
+		Listening: []agentproto.ListeningPort{
+			{Proto: "tcp", Address: "0.0.0.0", Port: 22, Public: true},
+			{Proto: "tcp", Address: "0.0.0.0", Port: 443, Public: true},
+			{Proto: "tcp", Address: "127.0.0.1", Port: 3306},
+			{Proto: "tcp", Address: "::", Port: 8443, Public: true},
+		},
+	}
+}
+
+func check(t *testing.T, cs []Check, id string) Check {
+	t.Helper()
+	i := slices.IndexFunc(cs, func(c Check) bool { return c.ID == id })
+	if i < 0 {
+		t.Fatalf("no check %q", id)
+	}
+	return cs[i]
+}
+
+func TestEvaluate(t *testing.T) {
+	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
+	site := sites.Site{Display: "shop.example", Kind: "php", PHP: "8.3", SSLState: "active", SSLExpires: now.Add(60 * 24 * time.Hour)}
+	mal := MalwareSummary{LastScan: now.Add(-24 * time.Hour)}
+
+	cs := Evaluate(goodAudit(), []sites.Site{site}, mal, 8443, now)
+	for _, c := range cs {
+		if c.Status != Pass {
+			t.Errorf("%s: %s (%s)", c.ID, c.Status, c.Detail)
+		}
+	}
+	if got := Score(cs); got != 100 {
+		t.Fatalf("score %d", got)
+	}
+
+	// A fresh, unprotected server.
+	a := agentproto.SecurityAudit{
+		SSH:            agentproto.SSHDStatus{Installed: true, Port: 22, PermitRootLogin: "yes", PasswordAuth: true},
+		PendingUpdates: 12, SecurityUpdates: 3, RebootRequired: true,
+		Listening: []agentproto.ListeningPort{
+			{Proto: "tcp", Address: "0.0.0.0", Port: 3306, Public: true, Process: "mariadbd"},
+			{Proto: "tcp", Address: "0.0.0.0", Port: 6379, Public: true, Process: "redis-server"},
+			{Proto: "udp", Address: "0.0.0.0", Port: 68, Public: true},
+		},
+		WorldWritable: []string{"/home/s_shop/public/wp-config.php"},
+	}
+	old := site
+	old.PHP = "8.1" // end of life since 31 Dec 2025
+	old.SSLExpires = now.Add(5 * 24 * time.Hour)
+	cs = Evaluate(a, []sites.Site{old}, MalwareSummary{}, 8443, now)
+	want := map[string]struct{ status, fix string }{
+		"firewall":        {Fail, "install_ufw"},
+		"fail2ban":        {Fail, "install_fail2ban"},
+		"ssh_root":        {Fail, ""}, // no key for root: no one-click fix
+		"ssh_password":    {Warn, ""},
+		"auto_updates":    {Fail, "auto_updates_on"},
+		"pending_updates": {Fail, "install_updates"},
+		"reboot":          {Warn, ""},
+		"mariadb_public":  {Fail, ""},
+		"open_ports":      {Warn, ""},
+		"certificates":    {Fail, ""},
+		"php_versions":    {Fail, ""},
+		"world_writable":  {Fail, ""},
+		"malware":         {Fail, "install_clamav"},
+	}
+	for id, w := range want {
+		c := check(t, cs, id)
+		if c.Status != w.status || c.Fix != w.fix {
+			t.Errorf("%s: got %s/%q, want %s/%q (%s)", id, c.Status, c.Fix, w.status, w.fix, c.Detail)
+		}
+	}
+	if p := check(t, cs, "open_ports"); !strings.Contains(p.Detail, "tcp/6379 (redis-server)") || strings.Contains(p.Detail, "/68") {
+		t.Errorf("open ports: %s", p.Detail)
+	}
+	if s := Score(cs); s > 20 {
+		t.Errorf("score of an unprotected server: %d", s)
+	}
+
+	// With a key, root's password login gets a one-click fix.
+	a.SSH.RootKeys = 2
+	cs = Evaluate(a, nil, MalwareSummary{}, 8443, now)
+	if c := check(t, cs, "ssh_root"); c.Fix != "ssh_root_keys" {
+		t.Errorf("ssh_root fix: %+v", c)
+	}
+	if c := check(t, cs, "certificates"); c.Status != NA {
+		t.Errorf("no sites: certificates %s", c.Status)
+	}
+	if c := check(t, cs, "malware"); c.Fix != "install_clamav" {
+		t.Errorf("malware: %+v", c)
+	}
+	// Not scanned for a week.
+	b := goodAudit()
+	cs = Evaluate(b, []sites.Site{site}, MalwareSummary{LastScan: now.Add(-10 * 24 * time.Hour)}, 8443, now)
+	if c := check(t, cs, "malware"); c.Status != Warn || c.Fix != "malware_scan" {
+		t.Errorf("stale scan: %+v", c)
+	}
+	cs = Evaluate(b, []sites.Site{site}, MalwareSummary{Open: 2, LastScan: now}, 8443, now)
+	if c := check(t, cs, "malware"); c.Status != Fail {
+		t.Errorf("open findings: %+v", c)
+	}
+}
+
+// fakeAgent answers the malware operations.
+type fakeAgent struct {
+	mu       sync.Mutex
+	findings []agentproto.MalwareFinding
+	calls    []string
+}
+
+func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, _ := json.Marshal(params)
+	f.calls = append(f.calls, op+" "+string(b))
+	set := func(v any) {
+		b, _ := json.Marshal(v)
+		_ = json.Unmarshal(b, result)
+	}
+	switch op {
+	case agentproto.OpMalwareScan:
+		set(agentproto.MalwareScanResult{Scanned: 100, Findings: f.findings, OfficialSignatures: true})
+	case agentproto.OpMalwareQuarantine:
+		set(agentproto.MalwareQuarantineResult{ID: "00112233aabbccdd"})
+	}
+	return nil
+}
+
+func newTestService(t *testing.T) (*Service, *fakeAgent, *jobs.Runner, int64) {
+	t.Helper()
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	r := jobs.NewRunner(db, log)
+	ag := &fakeAgent{}
+	res, err := db.ExecContext(ctx, `INSERT INTO sites (domain, slug, system_user, kind, php_version, state, created_at) VALUES ('shop.example', 'shopexample', 's_shopexample', 'php', '8.3', 'active', 1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	ss := sites.New(sites.Config{DB: db, Agent: ag, Jobs: r, Log: log})
+	return New(Config{DB: db, Agent: ag, Jobs: r, Sites: ss, Log: log}), ag, r, id
+}
+
+func TestScanFindingsLifecycle(t *testing.T) {
+	ctx := context.Background()
+	svc, ag, r, siteID := newTestService(t)
+	scan := func() {
+		t.Helper()
+		j, err := svc.StartScan(ctx, 0, 0, "manual")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Wait()
+		if got, _ := r.Get(ctx, j.ID); got.State != jobs.StateSucceeded {
+			t.Fatalf("scan job: %+v", got)
+		}
+	}
+	ag.findings = []agentproto.MalwareFinding{
+		{Path: "public/wp-content/uploads/x.php", Signature: "Skpanel.PHP.Backdoor.EvalPost"},
+		{Path: "public/eicar.txt", Signature: "Skpanel.Test.EICAR"},
+	}
+	scan()
+	sum, _ := svc.MalwareSummary(ctx)
+	if sum.Open != 2 || sum.LastScan.IsZero() {
+		t.Fatalf("summary %+v", sum)
+	}
+	fs, _ := svc.Findings(ctx)
+	if len(fs) != 2 || fs[0].Status != "open" {
+		t.Fatalf("findings %+v", fs)
+	}
+	byPath := func(p string) Finding {
+		fs, _ := svc.Findings(ctx)
+		for _, f := range fs {
+			if f.Path == p {
+				return f
+			}
+		}
+		t.Fatalf("no finding %s", p)
+		return Finding{}
+	}
+	x := byPath("public/wp-content/uploads/x.php")
+	eicar := byPath("public/eicar.txt")
+
+	if _, err := svc.Act(ctx, x.ID, "restore"); err == nil {
+		t.Fatal("restored a file that was never quarantined")
+	}
+	if f, err := svc.Act(ctx, x.ID, "quarantine"); err != nil || f.Status != "quarantined" || !f.Quarantined {
+		t.Fatalf("quarantine: %+v %v", f, err)
+	}
+	if f, err := svc.Act(ctx, eicar.ID, "ignore"); err != nil || f.Status != "ignored" {
+		t.Fatalf("ignore: %+v %v", f, err)
+	}
+
+	// The next scan: the quarantined file is gone from the site; the
+	// ignored one is still there and stays quiet.
+	ag.findings = ag.findings[1:]
+	scan()
+	if sum, _ := svc.MalwareSummary(ctx); sum.Open != 0 {
+		t.Fatalf("open after decisions: %+v", sum)
+	}
+	if f := byPath("public/eicar.txt"); f.Status != "ignored" {
+		t.Fatalf("ignored finding: %+v", f)
+	}
+	if f, err := svc.Act(ctx, x.ID, "restore"); err != nil || f.Status != "restored" {
+		t.Fatalf("restore: %+v %v", f, err)
+	}
+	// Restored and found again: open once more.
+	ag.findings = append(ag.findings, agentproto.MalwareFinding{Path: "public/wp-content/uploads/x.php", Signature: "Skpanel.PHP.Backdoor.EvalPost"})
+	scan()
+	if f := byPath("public/wp-content/uploads/x.php"); f.Status != "open" {
+		t.Fatalf("found again: %+v", f)
+	}
+	// Cleaned up some other way: gone.
+	ag.findings = nil
+	scan()
+	if f := byPath("public/wp-content/uploads/x.php"); f.Status != "gone" {
+		t.Fatalf("cleaned: %+v", f)
+	}
+	scans, _ := svc.Scans(ctx, 10)
+	if len(scans) != 4 || scans[0].SiteID != siteID || scans[3].Found != 2 || scans[3].Scanned != 100 || !scans[0].Official {
+		t.Fatalf("scans %+v", scans)
+	}
+	if _, err := svc.Act(ctx, 9999, "ignore"); err != ErrNotFound {
+		t.Fatalf("missing finding: %v", err)
+	}
+}
+
+func TestSchedule(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, _ := newTestService(t)
+	s, err := svc.Schedule(ctx)
+	if err != nil || !s.Enabled || s.Hour != 3 {
+		t.Fatalf("default schedule %+v %v", s, err)
+	}
+	if err := svc.SetSchedule(ctx, Schedule{Enabled: true, Hour: 24}); err == nil {
+		t.Fatal("hour 24 accepted")
+	}
+	if err := svc.SetSchedule(ctx, Schedule{Enabled: false, Hour: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := svc.Schedule(ctx); s.Enabled || s.Hour != 1 {
+		t.Fatalf("saved schedule %+v", s)
+	}
+}

@@ -37,7 +37,7 @@ func TestSSHParams(t *testing.T) {
 			t.Errorf("%s accepted", name)
 		}
 	}
-	if !strings.Contains(string(SSHDConfig()), "ChrootDirectory %h") {
+	if !strings.Contains(string(SSHDConfig(agentproto.SSHDSettings{})), "ChrootDirectory %h") {
 		t.Error("SFTP users are not chrooted")
 	}
 }

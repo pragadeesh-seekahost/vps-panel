@@ -12,6 +12,7 @@ import Monitoring from "./pages/Monitoring";
 import Alerts from "./pages/Alerts";
 import Overview from "./pages/Overview";
 import Security from "./pages/Security";
+import ServerSecurity, { securityTabs } from "./pages/security";
 import SiteDetail, { siteTabs } from "./pages/SiteDetail";
 import Sites from "./pages/Sites";
 import Updates from "./pages/Updates";
@@ -66,6 +67,11 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     title = "Website";
     subtitle = undefined;
     page = <SiteDetail key={id} id={id} tab={tab} />;
+  } else if (/^\/security(\/[a-z0-9]+)?$/.test(path) && isAdmin) {
+    const sub = path.split("/")[2] ?? "overview";
+    title = "Security";
+    subtitle = "Firewall, blocked attackers, SSH, updates and malware scans";
+    page = <ServerSecurity tab={securityTabs.some((t) => t.id === sub) ? sub : "overview"} />;
   } else if (path === "/updates" && isAdmin) {
     title = "Updates";
     subtitle = "Signed panel updates with automatic rollback";

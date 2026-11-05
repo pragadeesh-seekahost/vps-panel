@@ -1,0 +1,663 @@
+package agent
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+)
+
+// The firewall is UFW, Ubuntu's own. The panel never keeps a separate copy
+// of the rules: it reads them from UFW ("ufw show added") and changes them
+// with UFW commands, so rules added on the command line show up too.
+//
+// Two changes can cut the owner off: turning the firewall on and removing
+// a rule that keeps SSH or the panel reachable. Those are applied together
+// with a snapshot of UFW's files and undone automatically unless the panel
+// confirms them within the confirm window (commit-confirm, as on routers).
+
+const (
+	ufwBin          = "/usr/sbin/ufw"
+	fwPendingFile   = "firewall-pending.json"
+	fwSnapshotDir   = "firewall-snapshot"
+	defaultFWWindow = 60 * time.Second
+)
+
+// ufwFiles are what a snapshot saves: the rules, and whether UFW is on.
+var ufwFiles = []string{"/etc/ufw/user.rules", "/etc/ufw/user6.rules", "/etc/ufw/ufw.conf", "/etc/default/ufw"}
+
+var (
+	fwCommentRe = regexp.MustCompile(`^[A-Za-z0-9 ._:/()+-]{0,60}$`)
+	fwPortRe    = regexp.MustCompile(`^([0-9]{1,5})(?::([0-9]{1,5}))?$`)
+)
+
+type fwPending struct {
+	ID       string `json:"id"`
+	Summary  string `json:"summary"`
+	Expires  int64  `json:"expires"`
+	WasOn    bool   `json:"was_on"`
+	Snapshot string `json:"snapshot"`
+}
+
+func (s *SecurityOps) window() time.Duration {
+	if s.ConfirmWindow > 0 {
+		return s.ConfirmWindow
+	}
+	return defaultFWWindow
+}
+
+func (s *SecurityOps) ufwInstalled() bool {
+	_, err := os.Stat(s.Stack.path(ufwBin))
+	return err == nil
+}
+
+func (s *SecurityOps) ufwActive(ctx context.Context) bool {
+	out, err := s.Stack.run(ctx, "ufw", "status")
+	return err == nil && bytes.HasPrefix(bytes.TrimSpace(out), []byte("Status: active"))
+}
+
+// ufwDefaults reads the default policies from /etc/default/ufw, which
+// holds them whether or not the firewall is on.
+func (s *SecurityOps) ufwDefaults() (in, out string) {
+	in, out = "deny", "allow"
+	b, err := os.ReadFile(s.Stack.path("/etc/default/ufw"))
+	if err != nil {
+		return
+	}
+	policy := func(v string) string {
+		switch strings.Trim(strings.TrimSpace(v), `"`) {
+		case "ACCEPT":
+			return "allow"
+		case "REJECT":
+			return "reject"
+		default:
+			return "deny"
+		}
+	}
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	for sc.Scan() {
+		k, v, ok := strings.Cut(sc.Text(), "=")
+		if !ok {
+			continue
+		}
+		switch strings.TrimSpace(k) {
+		case "DEFAULT_INPUT_POLICY":
+			in = policy(v)
+		case "DEFAULT_OUTPUT_POLICY":
+			out = policy(v)
+		}
+	}
+	return
+}
+
+// ufwRules lists the rules in UFW's command form.
+func (s *SecurityOps) ufwRules(ctx context.Context) ([]string, error) {
+	out, err := s.Stack.run(ctx, "ufw", "show", "added")
+	if err != nil {
+		return nil, cmdError("reading the firewall rules", out, err)
+	}
+	var rules []string
+	sc := bufio.NewScanner(bytes.NewReader(out))
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if r, ok := strings.CutPrefix(line, "ufw "); ok {
+			rules = append(rules, r)
+		}
+	}
+	return rules, nil
+}
+
+// splitUFW splits a rule in UFW's command form into words; UFW quotes
+// comments with single quotes.
+func splitUFW(s string) []string {
+	var words []string
+	var cur strings.Builder
+	inQuote, have := false, false
+	for _, r := range s {
+		switch {
+		case r == '\'':
+			inQuote, have = !inQuote, true
+		case r == ' ' && !inQuote:
+			if have {
+				words = append(words, cur.String())
+				cur.Reset()
+				have = false
+			}
+		default:
+			cur.WriteRune(r)
+			have = true
+		}
+	}
+	if have {
+		words = append(words, cur.String())
+	}
+	return words
+}
+
+// parseUFWRule turns a rule in UFW's command form into fields. Forms the
+// panel cannot describe (routing, interfaces, outgoing port filters) are
+// shown as written and marked unsupported.
+func parseUFWRule(id string) agentproto.FirewallRule {
+	r := agentproto.FirewallRule{ID: id, Direction: "in", Proto: "any", From: "any", Supported: true}
+	w := splitUFW(id)
+	i := 0
+	next := func() string {
+		if i < len(w) {
+			i++
+			return w[i-1]
+		}
+		return ""
+	}
+	if len(w) > 0 && (w[0] == "route" || w[0] == "insert" || w[0] == "prepend") {
+		r.Supported = false
+		return r
+	}
+	switch a := next(); a {
+	case "allow", "deny", "reject", "limit":
+		r.Action = a
+	default:
+		r.Supported = false
+		return r
+	}
+	for i < len(w) {
+		switch w[i] {
+		case "in", "out":
+			r.Direction = next()
+		case "on":
+			next()
+			next()
+			r.Supported = false
+		case "log", "log-all":
+			next()
+		default:
+			goto body
+		}
+	}
+body:
+	if i < len(w) && w[i] != "from" && w[i] != "to" && w[i] != "proto" && w[i] != "comment" {
+		// Simple form: PORT[/PROTO] or an application profile.
+		v := next()
+		port, proto, hasProto := strings.Cut(v, "/")
+		if fwPortRe.MatchString(port) || strings.Contains(port, ",") {
+			r.Port = port
+			if hasProto {
+				r.Proto = proto
+			}
+		} else {
+			r.App = v
+		}
+	}
+	for i < len(w) {
+		switch next() {
+		case "from":
+			r.From = next()
+			if i < len(w) && w[i] == "port" {
+				next()
+				next()
+				r.Supported = false // source ports
+			}
+			if i < len(w) && w[i] == "app" {
+				next()
+				next()
+				r.Supported = false
+			}
+		case "to":
+			if to := next(); to != "any" {
+				r.Supported = false // a specific local address
+			}
+			if i < len(w) && w[i] == "port" {
+				next()
+				r.Port = next()
+			}
+			if i < len(w) && w[i] == "app" {
+				next()
+				r.App = next()
+			}
+		case "proto":
+			r.Proto = next()
+		case "comment":
+			r.Comment = next()
+		default:
+			r.Supported = false
+		}
+	}
+	if r.From == "0.0.0.0/0" || r.From == "::/0" {
+		r.From = "any"
+	}
+	return r
+}
+
+// openTo reports whether r lets anyone reach TCP port p.
+func openTo(r agentproto.FirewallRule, p int) bool {
+	if r.Direction != "in" || (r.Action != "allow" && r.Action != "limit") || r.From != "any" {
+		return false
+	}
+	if r.Proto != "any" && r.Proto != "tcp" {
+		return false
+	}
+	if r.App != "" {
+		return strings.EqualFold(r.App, "OpenSSH") && p == 22
+	}
+	if r.Port == "" {
+		return true
+	}
+	for _, part := range strings.Split(r.Port, ",") {
+		m := fwPortRe.FindStringSubmatch(part)
+		if m == nil {
+			continue
+		}
+		lo, _ := strconv.Atoi(m[1])
+		hi := lo
+		if m[2] != "" {
+			hi, _ = strconv.Atoi(m[2])
+		}
+		if p >= lo && p <= hi {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *SecurityOps) sshPort(ctx context.Context) int {
+	return s.Stack.SSHInfo(ctx).Port
+}
+
+// FirewallStatus reports the firewall's state and rules.
+func (s *SecurityOps) FirewallStatus(ctx context.Context) (agentproto.FirewallStatus, error) {
+	st := agentproto.FirewallStatus{Rules: []agentproto.FirewallRule{}, SSHPort: s.sshPort(ctx), PanelPort: s.PanelPort}
+	st.Installed = s.ufwInstalled()
+	if !st.Installed {
+		return st, nil
+	}
+	st.Active = s.ufwActive(ctx)
+	st.DefaultIncoming, st.DefaultOutgoing = s.ufwDefaults()
+	ids, err := s.ufwRules(ctx)
+	if err != nil {
+		return st, err
+	}
+	for _, id := range ids {
+		st.Rules = append(st.Rules, parseUFWRule(id))
+	}
+	markProtecting(st.Rules, st.SSHPort, "ssh")
+	markProtecting(st.Rules, st.PanelPort, "panel")
+	s.mu.Lock()
+	if s.pending != nil {
+		st.Pending = &agentproto.FirewallPending{ID: s.pending.ID, Summary: s.pending.Summary, Expires: s.pending.Expires}
+	}
+	s.mu.Unlock()
+	return st, nil
+}
+
+// markProtecting labels the rule that keeps port p reachable when it is the
+// only one that does; with two such rules either can go.
+func markProtecting(rules []agentproto.FirewallRule, p int, what string) {
+	if p <= 0 {
+		return
+	}
+	idx := -1
+	for i, r := range rules {
+		if openTo(r, p) {
+			if idx >= 0 {
+				return
+			}
+			idx = i
+		}
+	}
+	if idx >= 0 && rules[idx].Protects == "" {
+		rules[idx].Protects = what
+	}
+}
+
+type firewallChangeParams agentproto.FirewallChangeParams
+
+func (p firewallChangeParams) Validate() error {
+	switch p.Action {
+	case "enable", "disable":
+		if p.Rule != nil || p.RuleID != "" {
+			return errors.New("enable and disable take no rule")
+		}
+	case "add":
+		if p.Rule == nil {
+			return errors.New("add needs a rule")
+		}
+		return validRuleSpec(*p.Rule)
+	case "delete":
+		if p.RuleID == "" || len(p.RuleID) > 300 || strings.ContainsAny(p.RuleID, "\x00\n\r") {
+			return errors.New("delete needs a rule")
+		}
+	default:
+		return errors.New("action must be enable, disable, add or delete")
+	}
+	return nil
+}
+
+func validRuleSpec(r agentproto.FirewallRuleSpec) error {
+	switch r.Action {
+	case "allow", "deny", "limit":
+	default:
+		return errors.New("the rule's action must be allow, deny or limit")
+	}
+	switch r.Proto {
+	case "tcp", "udp", "any":
+	default:
+		return errors.New("the protocol must be tcp, udp or any")
+	}
+	if r.Port != "" {
+		m := fwPortRe.FindStringSubmatch(r.Port)
+		if m == nil {
+			return errors.New("the port must be a number (22) or a range (1000:2000)")
+		}
+		lo, _ := strconv.Atoi(m[1])
+		if lo < 1 || lo > 65535 {
+			return errors.New("ports go from 1 to 65535")
+		}
+		if m[2] != "" {
+			hi, _ := strconv.Atoi(m[2])
+			if hi <= lo || hi > 65535 {
+				return errors.New("a port range must go from a lower to a higher port, up to 65535")
+			}
+			if r.Proto == "any" {
+				return errors.New("a port range needs a protocol (tcp or udp)")
+			}
+		}
+	} else if r.Proto != "any" {
+		return errors.New("a protocol needs a port")
+	} else if r.From == "any" {
+		return errors.New("a rule for every port needs a source address")
+	}
+	if r.Action == "limit" && (r.Port == "" || r.Proto == "udp") {
+		return errors.New("rate limits apply to a TCP port")
+	}
+	if r.From != "any" {
+		if _, err := netip.ParsePrefix(r.From); err != nil {
+			if _, err := netip.ParseAddr(r.From); err != nil {
+				return errors.New("the source must be any, an IP address or a network such as 203.0.113.0/24")
+			}
+		}
+	}
+	if !fwCommentRe.MatchString(r.Comment) {
+		return errors.New("comments use up to 60 letters, digits, spaces and . _ : / ( ) + -")
+	}
+	return nil
+}
+
+// ufwArgs is the UFW command that adds r.
+func ufwArgs(r agentproto.FirewallRuleSpec) []string {
+	args := []string{r.Action}
+	if r.Proto != "any" {
+		args = append(args, "proto", r.Proto)
+	}
+	args = append(args, "from", r.From, "to", "any")
+	if r.Port != "" {
+		args = append(args, "port", r.Port)
+	}
+	if r.Comment != "" {
+		args = append(args, "comment", r.Comment)
+	}
+	return args
+}
+
+// FirewallChange applies one change.
+func (s *SecurityOps) FirewallChange(ctx context.Context, p agentproto.FirewallChangeParams) (agentproto.FirewallChangeResult, error) {
+	var res agentproto.FirewallChangeResult
+	if !s.ufwInstalled() {
+		return res, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "the firewall (ufw) is not installed"}
+	}
+	s.fwMu.Lock()
+	defer s.fwMu.Unlock()
+	st, err := s.FirewallStatus(ctx)
+	if err != nil {
+		return res, err
+	}
+	if st.Pending != nil && (p.Action == "enable" || p.Action == "delete") {
+		return res, &agentproto.Error{Code: agentproto.CodeConflict, Message: "confirm or wait out the previous firewall change first"}
+	}
+	switch p.Action {
+	case "enable":
+		if st.Active {
+			return res, nil
+		}
+		snap, err := s.snapshotUFW()
+		if err != nil {
+			return res, err
+		}
+		// Keep the owner's ways in before the firewall closes everything else.
+		keep := []struct {
+			port    int
+			comment string
+		}{{st.SSHPort, "skpanel: SSH"}, {st.PanelPort, "skpanel: panel"}}
+		if s.Stack.nginxInstalled() {
+			keep = append(keep, struct {
+				port    int
+				comment string
+			}{80, "skpanel: websites (HTTP)"}, struct {
+				port    int
+				comment string
+			}{443, "skpanel: websites (HTTPS)"})
+		}
+		for _, k := range keep {
+			if k.port <= 0 || slices.ContainsFunc(st.Rules, func(r agentproto.FirewallRule) bool { return openTo(r, k.port) }) {
+				continue
+			}
+			spec := agentproto.FirewallRuleSpec{Action: "allow", Port: strconv.Itoa(k.port), Proto: "tcp", From: "any", Comment: k.comment}
+			if out, err := s.Stack.run(ctx, "ufw", ufwArgs(spec)...); err != nil {
+				_ = s.restoreUFW(context.WithoutCancel(ctx), snap, false)
+				return res, cmdError("adding the rule for port "+spec.Port, out, err)
+			}
+			res.Added = append(res.Added, spec.Port+"/tcp")
+		}
+		if out, err := s.Stack.run(ctx, "ufw", "--force", "enable"); err != nil {
+			_ = s.restoreUFW(context.WithoutCancel(ctx), snap, false)
+			return res, cmdError("turning the firewall on", out, err)
+		}
+		res.Pending = s.armRevert(snap, false, "Firewall turned on")
+		return res, nil
+	case "disable":
+		if out, err := s.Stack.run(ctx, "ufw", "disable"); err != nil {
+			return res, cmdError("turning the firewall off", out, err)
+		}
+		return res, nil
+	case "add":
+		if out, err := s.Stack.run(ctx, "ufw", ufwArgs(*p.Rule)...); err != nil {
+			return res, cmdError("adding the rule", out, err)
+		}
+		return res, nil
+	case "delete":
+		idx := slices.IndexFunc(st.Rules, func(r agentproto.FirewallRule) bool { return r.ID == p.RuleID })
+		if idx < 0 {
+			return res, &agentproto.Error{Code: agentproto.CodeNotFound, Message: "that rule is no longer in the firewall"}
+		}
+		rule := st.Rules[idx]
+		risky := rule.Protects != "" && st.Active
+		if risky && !p.Force {
+			what := "SSH"
+			if rule.Protects == "panel" {
+				what = "the panel"
+			}
+			return res, &agentproto.Error{Code: agentproto.CodeConflict, Message: "this rule is what keeps " + what + " reachable; removing it could lock you out"}
+		}
+		var snap string
+		if risky {
+			if snap, err = s.snapshotUFW(); err != nil {
+				return res, err
+			}
+		}
+		words := splitUFW(p.RuleID)
+		if ci := slices.Index(words, "comment"); ci >= 0 {
+			words = words[:ci] // UFW matches rules without their comment
+		}
+		if out, err := s.Stack.run(ctx, "ufw", append([]string{"--force", "delete"}, words...)...); err != nil {
+			return res, cmdError("removing the rule", out, err)
+		}
+		if risky {
+			res.Pending = s.armRevert(snap, true, "Removed the rule "+p.RuleID)
+		}
+		return res, nil
+	}
+	return res, nil
+}
+
+// snapshotUFW copies UFW's files aside so a change can be undone.
+func (s *SecurityOps) snapshotUFW() (string, error) {
+	dir := filepath.Join(s.Stack.path(s.StateDir), fwSnapshotDir)
+	if err := os.RemoveAll(dir); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	for _, f := range ufwFiles {
+		b, err := os.ReadFile(s.Stack.path(f))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(dir, filepath.Base(f)), b, 0o600); err != nil {
+			return "", err
+		}
+	}
+	return dir, nil
+}
+
+// restoreUFW puts a snapshot back and applies it.
+func (s *SecurityOps) restoreUFW(ctx context.Context, dir string, wasOn bool) error {
+	for _, f := range ufwFiles {
+		b, err := os.ReadFile(filepath.Join(dir, filepath.Base(f)))
+		if err != nil {
+			continue
+		}
+		mode := os.FileMode(0o640)
+		if fi, err := os.Stat(s.Stack.path(f)); err == nil {
+			mode = fi.Mode().Perm()
+		}
+		if err := writeAtomic(s.Stack.path(f), b, mode); err != nil {
+			return err
+		}
+	}
+	var out []byte
+	var err error
+	if wasOn {
+		out, err = s.Stack.run(ctx, "ufw", "reload")
+	} else {
+		out, err = s.Stack.run(ctx, "ufw", "disable")
+	}
+	if err != nil {
+		return cmdError("restoring the firewall", out, err)
+	}
+	return nil
+}
+
+// armRevert schedules the undo of a change and records it on disk, so an
+// agent restart inside the window still undoes it.
+func (s *SecurityOps) armRevert(snapshot string, wasOn bool, summary string) *agentproto.FirewallPending {
+	id := make([]byte, 8)
+	_, _ = rand.Read(id)
+	p := &fwPending{ID: hex.EncodeToString(id), Summary: summary, Expires: time.Now().Add(s.window()).Unix(), WasOn: wasOn, Snapshot: snapshot}
+	if b, err := json.Marshal(p); err == nil {
+		_ = writeAtomic(filepath.Join(s.Stack.path(s.StateDir), fwPendingFile), b, 0o600)
+	}
+	s.mu.Lock()
+	s.pending = p
+	s.timer = time.AfterFunc(s.window(), func() { s.revert(p.ID) })
+	s.mu.Unlock()
+	return &agentproto.FirewallPending{ID: p.ID, Summary: p.Summary, Expires: p.Expires}
+}
+
+// revert undoes the pending change if it is still the one with id.
+func (s *SecurityOps) revert(id string) {
+	s.fwMu.Lock()
+	defer s.fwMu.Unlock()
+	s.mu.Lock()
+	p := s.pending
+	if p == nil || p.ID != id {
+		s.mu.Unlock()
+		return
+	}
+	s.pending, s.timer = nil, nil
+	s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	err := s.restoreUFW(ctx, p.Snapshot, p.WasOn)
+	if s.Log != nil {
+		s.Log.Warn("firewall change not confirmed in time; undone", "change", p.Summary, "err", err)
+	}
+	s.clearPending()
+}
+
+func (s *SecurityOps) clearPending() {
+	_ = os.Remove(filepath.Join(s.Stack.path(s.StateDir), fwPendingFile))
+}
+
+// FirewallConfirm keeps the pending change.
+func (s *SecurityOps) FirewallConfirm(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pending == nil || s.pending.ID != id {
+		return &agentproto.Error{Code: agentproto.CodeNotFound, Message: "there is no firewall change waiting for confirmation (it may have been undone already)"}
+	}
+	if s.timer != nil {
+		s.timer.Stop()
+	}
+	s.pending, s.timer = nil, nil
+	s.clearPending()
+	return nil
+}
+
+// resumePending picks up a change recorded before an agent restart: undone
+// now if its window has passed, otherwise on time.
+func (s *SecurityOps) resumePending() {
+	b, err := os.ReadFile(filepath.Join(s.Stack.path(s.StateDir), fwPendingFile))
+	if err != nil {
+		return
+	}
+	var p fwPending
+	if json.Unmarshal(b, &p) != nil || p.ID == "" {
+		s.clearPending()
+		return
+	}
+	left := time.Until(time.Unix(p.Expires, 0))
+	if left < 0 {
+		left = 0
+	}
+	s.mu.Lock()
+	s.pending = &p
+	s.timer = time.AfterFunc(left, func() { s.revert(p.ID) })
+	s.mu.Unlock()
+}
+
+type firewallConfirmParams agentproto.FirewallConfirmParams
+
+func (p firewallConfirmParams) Validate() error {
+	if len(p.ID) != 16 {
+		return errors.New("invalid change id")
+	}
+	return nil
+}
+
+func registerFirewallOps(s *Server, sec *SecurityOps) {
+	sec.resumePending()
+	s.Register(Op{Name: agentproto.OpFirewallStatus, Handle: Typed(func(ctx context.Context, _ NoParams) (agentproto.FirewallStatus, error) {
+		return sec.FirewallStatus(ctx)
+	})})
+	s.Register(Op{Name: agentproto.OpFirewallChange, Timeout: 2 * time.Minute, Handle: Typed(func(ctx context.Context, p firewallChangeParams) (agentproto.FirewallChangeResult, error) {
+		return sec.FirewallChange(ctx, agentproto.FirewallChangeParams(p))
+	})})
+	s.Register(Op{Name: agentproto.OpFirewallConfirm, Handle: Typed(func(_ context.Context, p firewallConfirmParams) (struct{}, error) {
+		return struct{}{}, sec.FirewallConfirm(p.ID)
+	})})
+}

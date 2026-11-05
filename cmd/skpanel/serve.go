@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -24,6 +26,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/tlsutil"
@@ -193,9 +196,17 @@ func runServe(args []string) error {
 		return fmt.Errorf("sites: %w", err)
 	}
 	go sitesSvc.RunRenewals(ctx)
+	secSvc := security.New(security.Config{DB: p.db, Agent: agentc, Jobs: runner, Sites: sitesSvc, Alerts: engine, Log: log.With("component", "security")})
+	go secSvc.RunSchedule(ctx)
+	panelPort := 8443
+	if _, port, err := net.SplitHostPort(cfg.Listen); err == nil {
+		if n, err := strconv.Atoi(port); err == nil {
+			panelPort = n
+		}
+	}
 
 	handler := api.New(api.Deps{
-		Sites: sitesSvc, Jobs: runner,
+		Sites: sitesSvc, Jobs: runner, Security: secSvc, PanelPort: panelPort,
 		Log: log, Agent: agentc, UI: web.Dist(), Auth: p.auth, Audit: p.audit, Metrics: msvc, Alerts: engine,
 		AuthLogPath: filepath.Join(cfg.LogDir, "auth.log"),
 	}).Handler()

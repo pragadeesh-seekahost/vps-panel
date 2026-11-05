@@ -236,6 +236,22 @@ chown "$U1:$U1" "/home/$U1/public/wp-content/uploads/2026/evil.php"
 [ "$(curl -s -o /dev/null -w '%{http_code}' --cacert "$WORK/pebble-root.pem" "https://$SITE/wp-content/uploads/2026/evil.php")" = 403 ] || fail "PHP in uploads was executed"
 rm -f "/home/$U1/public/wp-content/uploads/2026/evil.php"
 
+log "phase 6: firewall, Fail2ban, SSH settings, security score"
+"$WORK/apiclient" security --state "$STATE"
+# Failed sign-ins to the panel and to WordPress reach Fail2ban's filters.
+curl -sk -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://127.0.0.1:8443' \
+	-d '{"email":"intruder@ci.example.com","password":"wrong-password-123"}' https://127.0.0.1:8443/api/v1/auth/login || true
+fail2ban-regex /var/log/skpanel/auth.log /etc/fail2ban/filter.d/skpanel.conf | grep -Eq 'Lines: .* [1-9][0-9]* matched' ||
+	fail "Fail2ban's panel filter does not match failed sign-ins"
+curl -s -o /dev/null --cacert "$WORK/pebble-root.pem" --data 'log=cimanager&pwd=wrong-password' "https://$SITE/wp-login.php" || true
+fail2ban-regex "/var/log/nginx/skp-${U1#s_}.access.log" /etc/fail2ban/filter.d/skpanel-wordpress.conf | grep -Eq 'Lines: .* [1-9][0-9]* matched' ||
+	fail "Fail2ban's WordPress filter does not match failed logins"
+fail2ban-client set skpanel banip 198.51.100.77 >/dev/null
+"$WORK/apiclient" fail2ban-unban --state "$STATE" --ip 198.51.100.77
+
+log "phase 6: malware scans"
+"$WORK/apiclient" malware --state "$STATE" --domain "$SITE"
+
 log "signed update $V1 -> $V2"
 publish $V2 "$T2"
 expect_output "Update available: $V1 → $V2" /opt/skpanel/current/skpanel update check

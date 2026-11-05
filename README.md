@@ -4,6 +4,7 @@ A free, self-hosted control panel that ships pre-installed on every SeekaHost VP
 
 - monitoring
 - websites and one-click WordPress
+- firewall, Fail2ban, SSH hardening and malware scans
 - files, databases and cron
 - SSH/SFTP keys
 - SSL, firewall and backups
@@ -45,10 +46,17 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
   - Cron jobs: presets, live schedule preview, run now with output, last-run log.
   - SSH/SFTP: SFTP locked to the site's folder or a shell as the site user, SSH keys, optional password.
 - **One-click WordPress:** installs with its own database, verified files and hardened defaults; updates for core, plugins and themes; file integrity check; one-click wp-admin sign-in; admin password reset; maintenance mode; plugin auto-updates; automatic switch to HTTPS.
+- **Security:**
+  - Security score (0–100) with one-click fixes.
+  - Firewall (UFW): SSH and the panel always stay reachable; turning it on is undone automatically unless you confirm within 60 seconds.
+  - Fail2ban bans addresses that keep failing to log in to SSH, the panel or WordPress; unban and a never-ban list in the panel.
+  - SSH settings: root keys only, password login, port change.
+  - Automatic security updates and one-click "install updates".
+  - Malware scans with ClamAV plus the panel's own web-malware signatures: on demand and nightly, quarantine, restore, delete, ignore; recently changed PHP files.
 - **Panel users:** admins, site managers and viewers, each limited to chosen sites; temporary passwords that must be changed at first sign-in.
 - **Dark UI** built on design tokens (`#2196F3` accent, 20px containers).
 
-Every push installs the panel on real Ubuntu 22.04 and 24.04 VMs in CI and runs claim, sign-in, service control, web stack install, site isolation, certificates (against a local ACME server), databases, cron, file manager, SFTP chroot, site-scoped users, update, rollback and forced-upgrade checks (`test/integration/run.sh`).
+Every push installs the panel on real Ubuntu 22.04 and 24.04 VMs in CI and runs claim, sign-in, service control, web stack install, site isolation, certificates (against a local ACME server), databases, cron, file manager, SFTP chroot, site-scoped users, WordPress, firewall with automatic undo, Fail2ban, SSH port change, malware detection and quarantine, update, rollback and forced-upgrade checks (`test/integration/run.sh`).
 
 ## Layout
 
@@ -66,6 +74,7 @@ internal/jobs/        background jobs with persisted steps and log
 internal/fsworker/    file operations inside a site home (openat2, runs as the site user)
 internal/cron/        crontab schedule parser, next runs, descriptions
 internal/sshkeys/     SSH public key validation
+internal/security/    security score, malware scans and findings (panel side)
 internal/auth/        passwords, TOTP, recovery codes, claim, login, sessions, rate limits
 internal/audit/       hash-chained activity log
 internal/store/       SQLite state database and migrations

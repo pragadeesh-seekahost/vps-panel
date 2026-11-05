@@ -86,6 +86,15 @@ func newID() string {
 // Submit starts a job in the background. onDone, if set, runs after the
 // last step with the job's error (nil on success).
 func (r *Runner) Submit(ctx context.Context, kind, target, title string, actorID int64, steps []Step, onDone func(context.Context, error)) (Job, error) {
+	return r.SubmitTimeout(ctx, 0, kind, target, title, actorID, steps, onDone)
+}
+
+// SubmitTimeout is Submit with a time limit for the whole job other than
+// the default 30 minutes (malware scans of many sites, system updates).
+func (r *Runner) SubmitTimeout(ctx context.Context, timeout time.Duration, kind, target, title string, actorID int64, steps []Step, onDone func(context.Context, error)) (Job, error) {
+	if timeout <= 0 {
+		timeout = r.timeout
+	}
 	r.mu.Lock()
 	if _, busy := r.targets[target]; busy {
 		r.mu.Unlock()
@@ -109,18 +118,18 @@ func (r *Runner) Submit(ctx context.Context, kind, target, title string, actorID
 	r.mu.Unlock()
 
 	r.wg.Add(1)
-	go r.run(j, steps, onDone)
+	go r.run(j, steps, onDone, timeout)
 	return j, nil
 }
 
-func (r *Runner) run(j Job, steps []Step, onDone func(context.Context, error)) {
+func (r *Runner) run(j Job, steps []Step, onDone func(context.Context, error), timeout time.Duration) {
 	defer r.wg.Done()
 	defer func() {
 		r.mu.Lock()
 		delete(r.targets, j.Target)
 		r.mu.Unlock()
 	}()
-	ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	p := &Progress{r: r, id: j.ID}
 	var err error

@@ -17,6 +17,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sysinfo"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
@@ -39,6 +40,9 @@ type Deps struct {
 	Alerts      *alerts.Engine
 	Sites       *sites.Service
 	Jobs        *jobs.Runner
+	Security    *security.Service
+	// PanelPort is the panel's HTTPS port (the security score expects it open).
+	PanelPort int
 }
 
 type Server struct {
@@ -52,11 +56,13 @@ type Server struct {
 	alerts      *alerts.Engine
 	sites       *sites.Service
 	jobs        *jobs.Runner
+	security    *security.Service
+	panelPort   int
 	procRoot    string
 }
 
 func New(d Deps) *Server {
-	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, sites: d.Sites, jobs: d.Jobs, procRoot: "/"}
+	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, sites: d.Sites, jobs: d.Jobs, security: d.Security, panelPort: d.PanelPort, procRoot: "/"}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -177,6 +183,24 @@ func (s *Server) Handler() http.Handler {
 					r.Delete("/users/{id}", s.deleteUser)
 					r.Post("/users/{id}/reset-password", s.resetUserPassword)
 					r.Post("/users/{id}/reset-totp", s.resetUserTOTP)
+
+					r.Get("/security", s.securityOverview)
+					r.Post("/security/fix/{fix}", s.securityFix)
+					r.Post("/security/install/{tool}", s.securityInstall)
+					r.Post("/security/updates", s.securityUpdates)
+					r.Get("/firewall", s.firewallStatus)
+					r.Post("/firewall/change", s.firewallChange)
+					r.Post("/firewall/confirm", s.firewallConfirm)
+					r.Get("/fail2ban", s.fail2banStatus)
+					r.Put("/fail2ban", s.fail2banApply)
+					r.Post("/fail2ban/unban", s.fail2banUnban)
+					r.Get("/ssh-server", s.sshServerStatus)
+					r.Put("/ssh-server", s.sshServerApply)
+					r.Get("/malware", s.malwareStatus)
+					r.Post("/malware/scan", s.malwareScan)
+					r.Put("/malware/schedule", s.malwareSchedule)
+					r.Get("/malware/recent", s.malwareRecent)
+					r.Post("/malware/findings/{fid}/{action}", s.malwareAct)
 				})
 			})
 		})

@@ -134,6 +134,7 @@ func main() {
 	domain := fs.String("domain", "", "site domain")
 	aliases := fs.String("aliases", "", "comma-separated extra domains")
 	keyPath := fs.String("key", "/tmp/skpanel-it-key", "where to write the SSH private key")
+	ip := fs.String("ip", "", "IP address (fail2ban-unban)")
 	fs.Parse(os.Args[2:])
 
 	c := &client{st: &state{Base: *base}, path: *stateFile, http: &http.Client{
@@ -177,6 +178,12 @@ func main() {
 		err = roles(c, *domain)
 	case "wordpress":
 		err = wordpress(c, *domain)
+	case "security":
+		err = security(c)
+	case "fail2ban-unban":
+		err = fail2banUnban(c, *ip)
+	case "malware":
+		err = malware(c, *domain)
 	case "policy":
 		var info map[string]any
 		var code int
