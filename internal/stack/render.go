@@ -43,6 +43,14 @@ func ValidateSite(s agentproto.SiteSpec) error {
 	default:
 		return Invalid("www handling must be apex, www or off")
 	}
+	if s.PHPSettings != nil {
+		if s.Kind != "php" {
+			return Invalid("a static site has no PHP settings")
+		}
+		if err := ValidPHPSettings(*s.PHPSettings); err != nil {
+			return err
+		}
+	}
 	if s.ForceHTTPS && !s.TLS {
 		return Invalid("HTTPS can only be forced once the site has a certificate")
 	}
@@ -99,6 +107,42 @@ func CertHosts(s agentproto.SiteSpec) []string {
 	return slices.Concat(PrimaryHosts(s), s.Aliases)
 }
 
+// DefaultPHPSettings are what a site gets until its owner changes them.
+func DefaultPHPSettings() agentproto.PHPSettings {
+	return agentproto.PHPSettings{MemoryMB: 256, UploadMB: 128, MaxExecution: 300, MaxInputVars: 3000}
+}
+
+// EffectivePHP returns the site's PHP settings, or the defaults.
+func EffectivePHP(s agentproto.SiteSpec) agentproto.PHPSettings {
+	if s.PHPSettings != nil {
+		return *s.PHPSettings
+	}
+	return DefaultPHPSettings()
+}
+
+// Limits for PHP settings: generous enough for big WordPress sites, small
+// enough that one site cannot be told to hold the whole server.
+const (
+	MinPHPMemoryMB, MaxPHPMemoryMB   = 64, 4096
+	MinPHPUploadMB, MaxPHPUploadMB   = 2, 4096
+	MinPHPExecution, MaxPHPExecution = 10, 3600
+	MinPHPInputVars, MaxPHPInputVars = 1000, 100000
+)
+
+func ValidPHPSettings(p agentproto.PHPSettings) error {
+	switch {
+	case p.MemoryMB < MinPHPMemoryMB || p.MemoryMB > MaxPHPMemoryMB:
+		return Invalid(fmt.Sprintf("the memory limit must be between %d MB and %d MB", MinPHPMemoryMB, MaxPHPMemoryMB))
+	case p.UploadMB < MinPHPUploadMB || p.UploadMB > MaxPHPUploadMB:
+		return Invalid(fmt.Sprintf("the upload size must be between %d MB and %d MB", MinPHPUploadMB, MaxPHPUploadMB))
+	case p.MaxExecution < MinPHPExecution || p.MaxExecution > MaxPHPExecution:
+		return Invalid(fmt.Sprintf("the execution time must be between %d and %d seconds", MinPHPExecution, MaxPHPExecution))
+	case p.MaxInputVars < MinPHPInputVars || p.MaxInputVars > MaxPHPInputVars:
+		return Invalid(fmt.Sprintf("max input vars must be between %d and %d", MinPHPInputVars, MaxPHPInputVars))
+	}
+	return nil
+}
+
 // Host describes the server a config is rendered for.
 type Host struct {
 	// IPv6 is false on servers booted with IPv6 disabled, where Nginx
@@ -117,6 +161,8 @@ type vhostData struct {
 	Cert, Key string
 	ACME      string
 	LogDir    string
+	BodyMB    int // client_max_body_size
+	Timeout   int // fastcgi_read_timeout, seconds
 }
 
 var vhostTmpl = template.Must(template.New("vhost").Parse(`# Managed by skpanel for site {{.Slug}}. Changes here are overwritten.
@@ -125,7 +171,7 @@ var vhostTmpl = template.Must(template.New("vhost").Parse(`# Managed by skpanel 
     index{{if eq .Kind "php"}} index.php{{end}} index.html index.htm;
     access_log {{.LogDir}}/skp-{{.Slug}}.access.log skpanel;
     error_log {{.LogDir}}/skp-{{.Slug}}.error.log;
-    client_max_body_size 128m;
+    client_max_body_size {{.BodyMB}}m;
     # Serve a symlink only when it and its target have the same owner, so a
     # link cannot expose another site's files through Nginx.
     disable_symlinks if_not_owner from=$document_root;
@@ -148,7 +194,7 @@ var vhostTmpl = template.Must(template.New("vhost").Parse(`# Managed by skpanel 
         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
         fastcgi_param PATH_INFO $fastcgi_path_info;
         fastcgi_param HTTP_PROXY "";
-        fastcgi_read_timeout 300s;
+        fastcgi_read_timeout {{.Timeout}}s;
         fastcgi_pass unix:{{.Socket}};
     }
 {{- else}}
@@ -235,6 +281,15 @@ func RenderVhost(s agentproto.SiteSpec, h Host) ([]byte, error) {
 		Key:       KeyFile(s.Slug),
 		ACME:      ACMESnippet,
 		LogDir:    NginxLogDir,
+		BodyMB:    128,
+		Timeout:   300,
+	}
+	if s.Kind == "php" {
+		php := EffectivePHP(s)
+		// A little room over the PHP limit, so PHP (not Nginx) reports an
+		// upload that is too big, and finishes long requests itself.
+		d.BodyMB = php.UploadMB + 1
+		d.Timeout = max(60, php.MaxExecution+30)
 	}
 	var b bytes.Buffer
 	if err := vhostTmpl.Execute(&b, d); err != nil {
@@ -254,6 +309,8 @@ type poolData struct {
 	Name, User, Home, Socket string
 	MaxChildren              int
 	Disabled                 string
+	PHP                      agentproto.PHPSettings
+	Terminate                int
 }
 
 var poolTmpl = template.Must(template.New("pool").Parse(`; Managed by skpanel. Changes here are overwritten.
@@ -269,7 +326,7 @@ pm = ondemand
 pm.max_children = {{.MaxChildren}}
 pm.process_idle_timeout = 20s
 pm.max_requests = 500
-request_terminate_timeout = 300s
+request_terminate_timeout = {{.Terminate}}s
 
 chdir = /
 security.limit_extensions = .php
@@ -283,10 +340,13 @@ php_admin_value[error_log] = {{.Home}}/logs/php-error.log
 php_admin_flag[log_errors] = on
 php_admin_value[disable_functions] = {{.Disabled}}
 php_admin_flag[allow_url_include] = off
-php_value[upload_max_filesize] = 128M
-php_value[post_max_size] = 128M
-php_value[memory_limit] = 256M
-php_value[max_execution_time] = 300
+php_value[upload_max_filesize] = {{.PHP.UploadMB}}M
+php_value[post_max_size] = {{.PHP.UploadMB}}M
+php_value[memory_limit] = {{.PHP.MemoryMB}}M
+php_value[max_execution_time] = {{.PHP.MaxExecution}}
+php_value[max_input_time] = {{.PHP.MaxExecution}}
+php_value[max_input_vars] = {{.PHP.MaxInputVars}}
+php_flag[display_errors] = {{if .PHP.DisplayErrors}}on{{else}}off{{end}}
 `))
 
 // MaxChildren sizes a site's PHP worker limit from the server's memory:
@@ -297,15 +357,20 @@ func MaxChildren(memBytes uint64) int {
 }
 
 // RenderPool renders a site's PHP-FPM pool.
-func RenderPool(slug string, memBytes uint64) ([]byte, error) {
-	if err := ValidSlug(slug); err != nil {
+func RenderPool(s agentproto.SiteSpec, memBytes uint64) ([]byte, error) {
+	if err := ValidSlug(s.Slug); err != nil {
+		return nil, err
+	}
+	php := EffectivePHP(s)
+	if err := ValidPHPSettings(php); err != nil {
 		return nil, err
 	}
 	var b bytes.Buffer
 	err := poolTmpl.Execute(&b, poolData{
-		Name: PoolName(slug), User: SystemUser(slug), Home: HomeDir(slug),
-		Socket: PoolSocket(slug), MaxChildren: MaxChildren(memBytes),
+		Name: PoolName(s.Slug), User: SystemUser(s.Slug), Home: HomeDir(s.Slug),
+		Socket: PoolSocket(s.Slug), MaxChildren: MaxChildren(memBytes),
 		Disabled: strings.Join(DisabledFunctions, ","),
+		PHP:      php, Terminate: max(60, php.MaxExecution+30),
 	})
 	return b.Bytes(), err
 }

@@ -262,6 +262,17 @@ type SiteSpec struct {
 	WWW        string   `json:"www"` // apex (www redirects to apex), www (apex redirects to www), off
 	TLS        bool     `json:"tls"` // a certificate was installed with site.cert
 	ForceHTTPS bool     `json:"force_https"`
+	// PHPSettings tune a PHP site's limits; nil means the defaults.
+	PHPSettings *PHPSettings `json:"php_settings,omitempty"`
+}
+
+// PHPSettings are the PHP limits a site owner may change.
+type PHPSettings struct {
+	MemoryMB      int  `json:"memory_mb"`      // memory_limit
+	UploadMB      int  `json:"upload_mb"`      // upload_max_filesize, post_max_size and the web server's body limit
+	MaxExecution  int  `json:"max_execution"`  // max_execution_time and max_input_time, seconds
+	MaxInputVars  int  `json:"max_input_vars"` // max_input_vars
+	DisplayErrors bool `json:"display_errors"` // show PHP errors on the page (debugging only)
 }
 
 type SiteDeleteParams struct {

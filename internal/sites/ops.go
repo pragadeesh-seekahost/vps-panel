@@ -3,6 +3,7 @@ package sites
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -150,6 +151,8 @@ type UpdateRequest struct {
 	WWW        string   `json:"www"`
 	Aliases    []string `json:"aliases"`
 	ForceHTTPS bool     `json:"force_https"`
+	// PHPSettings, when set, replace the site's PHP limits.
+	PHPSettings *agentproto.PHPSettings `json:"php_settings,omitempty"`
 }
 
 // Update changes a site's settings and re-applies it. It also repairs a
@@ -175,6 +178,12 @@ func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, act
 	next.ForceHTTPS = req.ForceHTTPS
 	if site.Kind == "php" {
 		next.PHP = req.PHP
+		if req.PHPSettings != nil {
+			php := *req.PHPSettings
+			next.PHPSettings = &php
+		}
+	} else if req.PHPSettings != nil {
+		return Site{}, jobs.Job{}, Invalid("a static site has no PHP settings")
 	}
 	spec := next.spec()
 	if err := stack.ValidateSite(spec); err != nil {
@@ -187,8 +196,13 @@ func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, act
 		return Site{}, jobs.Job{}, err
 	}
 	err = svc.db.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE sites SET php_version = ?, www = ?, force_https = ? WHERE id = ?`,
-			next.PHP, next.WWW, boolInt(next.ForceHTTPS), id); err != nil {
+		phpJSON := ""
+		if next.PHPSettings != nil && *next.PHPSettings != stack.DefaultPHPSettings() {
+			b, _ := json.Marshal(next.PHPSettings)
+			phpJSON = string(b)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE sites SET php_version = ?, www = ?, force_https = ?, php_settings = ? WHERE id = ?`,
+			next.PHP, next.WWW, boolInt(next.ForceHTTPS), phpJSON, id); err != nil {
 			return err
 		}
 		return insertAliases(ctx, tx, id, aliases)

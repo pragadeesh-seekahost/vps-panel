@@ -251,6 +251,7 @@ export interface Site {
   force_https: boolean;
   ssh_mode: SSHMode;
   ssh_password: boolean;
+  php_settings?: PHPSettings;
   created_at: string;
   busy: boolean;
 }
@@ -376,6 +377,14 @@ export interface WPIntegrity {
   core: ChecksumReport;
   plugins: ChecksumReport;
   summary: string;
+}
+
+export interface PHPSettings {
+  memory_mb: number;
+  upload_mb: number;
+  max_execution: number;
+  max_input_vars: number;
+  display_errors: boolean;
 }
 
 export interface JobStarted {
@@ -831,7 +840,7 @@ export const api = {
   site: (id: number) => request<{ site: Site }>("GET", `/api/v1/sites/${id}`),
   createSite: (b: { domain: string; kind: "php" | "static"; php: string; www: WWWMode; aliases: string[] }) =>
     request<JobStarted>("POST", "/api/v1/sites", b),
-  updateSite: (id: number, b: { php: string; www: WWWMode; aliases: string[]; force_https: boolean }) =>
+  updateSite: (id: number, b: { php: string; www: WWWMode; aliases: string[]; force_https: boolean; php_settings?: PHPSettings }) =>
     request<JobStarted>("PUT", `/api/v1/sites/${id}`, b),
   deleteSite: (id: number, confirm: string) => request<JobStarted>("DELETE", `/api/v1/sites/${id}`, { confirm }),
   issueCert: (id: number) => request<JobStarted>("POST", `/api/v1/sites/${id}/ssl`),

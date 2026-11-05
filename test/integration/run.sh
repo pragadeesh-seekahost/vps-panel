@@ -238,6 +238,10 @@ chown "$U1:$U1" "/home/$U1/public/wp-content/uploads/2026/evil.php"
 [ "$(curl -s -o /dev/null -w '%{http_code}' --cacert "$WORK/pebble-root.pem" "https://$SITE/wp-content/uploads/2026/evil.php")" = 403 ] || fail "PHP in uploads was executed"
 rm -f "/home/$U1/public/wp-content/uploads/2026/evil.php"
 
+log "PHP settings per site"
+"$WORK/apiclient" php-settings --state "$STATE" --domain "$SITE"
+rm -f "/home/$U1/public/ci-ini.php"
+
 log "phase 6: firewall, Fail2ban, SSH settings, security score"
 "$WORK/apiclient" security --state "$STATE"
 # Failed sign-ins to the panel and to WordPress reach Fail2ban's filters.

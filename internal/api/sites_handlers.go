@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -189,9 +190,13 @@ func (s *Server) updateSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site, job, err := s.sites.Update(r.Context(), id, req, sessionFrom(r).User.ID)
-	s.auditAction(r, "site.update", chi.URLParam(r, "id"), map[string]string{
+	details := map[string]string{
 		"php": req.PHP, "www": req.WWW, "aliases": truncateRunes(strings.Join(req.Aliases, " "), 500), "force_https": boolString(req.ForceHTTPS),
-	}, err)
+	}
+	if p := req.PHPSettings; p != nil {
+		details["php_settings"] = fmt.Sprintf("memory %d MB, upload %d MB, time %d s, input vars %d, errors shown %t", p.MemoryMB, p.UploadMB, p.MaxExecution, p.MaxInputVars, p.DisplayErrors)
+	}
+	s.auditAction(r, "site.update", chi.URLParam(r, "id"), details, err)
 	if err != nil {
 		s.sitesError(w, err)
 		return

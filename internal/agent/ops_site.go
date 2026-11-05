@@ -159,7 +159,7 @@ func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 	// versions are removed only after Nginx has switched over.
 	var stale []string
 	if s.Kind == "php" {
-		pool, err := stack.RenderPool(s.Slug, w.memBytes())
+		pool, err := stack.RenderPool(s, w.memBytes())
 		if err != nil {
 			return fail(err)
 		}

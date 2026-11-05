@@ -6,6 +6,7 @@ package sites
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -67,7 +68,9 @@ type Site struct {
 	ForceHTTPS  bool      `json:"force_https"`
 	SSHMode     string    `json:"ssh_mode"` // none, sftp or shell
 	SSHPassword bool      `json:"ssh_password"`
-	CreatedAt   time.Time `json:"created_at"`
+	// PHPSettings are the PHP site's limits (the defaults until changed).
+	PHPSettings *agentproto.PHPSettings `json:"php_settings,omitempty"`
+	CreatedAt   time.Time               `json:"created_at"`
 	// Busy is true while a job is working on the site.
 	Busy bool `json:"busy"`
 }
@@ -76,6 +79,7 @@ func (s Site) spec() agentproto.SiteSpec {
 	return agentproto.SiteSpec{
 		Slug: s.Slug, Domain: s.Domain, Aliases: slices.Clone(s.Aliases), Kind: s.Kind, PHP: s.PHP, WWW: s.WWW,
 		TLS: s.SSLState == SSLActive || (s.SSLState == SSLError && !s.SSLExpires.IsZero()), ForceHTTPS: s.ForceHTTPS,
+		PHPSettings: s.PHPSettings,
 	}
 }
 
@@ -135,16 +139,23 @@ func display(ascii string) string {
 	return ascii
 }
 
-const siteCols = `id, domain, slug, system_user, kind, php_version, www, state, ssl_state, ssl_expires, ssl_error, ssl_hosts, force_https, ssh_mode, ssh_password, created_at`
+const siteCols = `id, domain, slug, system_user, kind, php_version, www, state, ssl_state, ssl_expires, ssl_error, ssl_hosts, force_https, ssh_mode, ssh_password, php_settings, created_at`
 
 func scanSite(sc interface{ Scan(...any) error }) (Site, error) {
 	var s Site
 	var sslExp, created int64
 	var force, sshPW int
-	var hosts string
+	var hosts, phpJSON string
 	if err := sc.Scan(&s.ID, &s.Domain, &s.Slug, &s.SystemUser, &s.Kind, &s.PHP, &s.WWW, &s.State,
-		&s.SSLState, &sslExp, &s.SSLError, &hosts, &force, &s.SSHMode, &sshPW, &created); err != nil {
+		&s.SSLState, &sslExp, &s.SSLError, &hosts, &force, &s.SSHMode, &sshPW, &phpJSON, &created); err != nil {
 		return s, err
+	}
+	if s.Kind == "php" {
+		php := stack.DefaultPHPSettings()
+		if phpJSON != "" {
+			_ = json.Unmarshal([]byte(phpJSON), &php)
+		}
+		s.PHPSettings = &php
 	}
 	s.Display = display(s.Domain)
 	s.DocRoot = stack.DocRoot(s.Slug)

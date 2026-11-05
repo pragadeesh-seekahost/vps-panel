@@ -1,0 +1,67 @@
+package main
+
+import (
+	"crypto/tls"
+	"fmt"
+	"io"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// fetchSite gets a page of a site over HTTPS (the host resolves to this
+// machine in the integration run).
+func fetchSite(host, path string) (int, string) {
+	cl := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, Proxy: nil}} //nolint:gosec // local test CA
+	resp, err := cl.Get("https://" + host + path)
+	expect(err == nil, "GET https://%s%s: %v", host, path, err)
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
+// phpSettings changes a site's PHP limits and checks PHP and Nginx use them.
+func phpSettings(c *client, domain string) error {
+	s := findSite(c, domain)
+	expect(s.ID != 0, "site %s not found", domain)
+	var cur struct {
+		Site struct {
+			PHP         string         `json:"php"`
+			WWW         string         `json:"www"`
+			Aliases     []string       `json:"aliases"`
+			ForceHTTPS  bool           `json:"force_https"`
+			PHPSettings map[string]any `json:"php_settings"`
+		} `json:"site"`
+	}
+	code, err := c.do("GET", fmt.Sprintf("/api/v1/sites/%d", s.ID), nil, &cur)
+	expect(err == nil && code == 200 && cur.Site.PHPSettings["memory_mb"] == float64(256), "site: %d %v %+v", code, err, cur)
+	update := func(settings map[string]any) int {
+		var res struct {
+			Job job `json:"job"`
+		}
+		code, err := c.do("PUT", fmt.Sprintf("/api/v1/sites/%d", s.ID), map[string]any{
+			"php": cur.Site.PHP, "www": cur.Site.WWW, "aliases": cur.Site.Aliases, "force_https": cur.Site.ForceHTTPS, "php_settings": settings,
+		}, &res)
+		if code == 202 {
+			waitJob(c, res.Job.ID, 5*time.Minute)
+		}
+		expect(err == nil, "update: %v", err)
+		return code
+	}
+	expect(update(map[string]any{"memory_mb": 32, "upload_mb": 128, "max_execution": 300, "max_input_vars": 3000, "display_errors": false}) == 422, "a 32 MB memory limit was accepted")
+	expect(update(map[string]any{"memory_mb": 512, "upload_mb": 700, "max_execution": 600, "max_input_vars": 9000, "display_errors": false}) == 202, "update refused")
+
+	pub := filepath.Join("/home", "s_"+s.Slug, "public")
+	writeAs(s.Slug, filepath.Join(pub, "ci-ini.php"), `<?php echo ini_get("memory_limit"),"|",ini_get("upload_max_filesize"),"|",ini_get("post_max_size"),"|",ini_get("max_execution_time"),"|",ini_get("max_input_vars");`)
+	code, body := fetchSite(domain, "/ci-ini.php")
+	expect(code == 200 && body == "512M|700M|700M|600|9000", "PHP sees %d %q", code, body)
+	conf := readFile(filepath.Join("/etc/nginx/skpanel/sites", s.Slug+".conf"))
+	expect(strings.Contains(conf, "client_max_body_size 701m;") && strings.Contains(conf, "fastcgi_read_timeout 630s;"), "Nginx limits not updated")
+
+	expect(update(map[string]any{"memory_mb": 256, "upload_mb": 128, "max_execution": 300, "max_input_vars": 3000, "display_errors": false}) == 202, "reset refused")
+	code, body = fetchSite(domain, "/ci-ini.php")
+	expect(code == 200 && strings.HasPrefix(body, "256M|128M"), "after reset PHP sees %q", body)
+	fmt.Println("ok: PHP settings reach PHP and Nginx; bad values refused; defaults restored")
+	return nil
+}

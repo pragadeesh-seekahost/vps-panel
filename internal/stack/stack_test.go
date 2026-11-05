@@ -117,7 +117,7 @@ func TestRenderVhost(t *testing.T) {
 }
 
 func TestRenderPool(t *testing.T) {
-	out, err := RenderPool("examplecom", 4<<30)
+	out, err := RenderPool(agentproto.SiteSpec{Slug: "examplecom", Domain: "example.com", Kind: "php", PHP: "8.3", WWW: "apex"}, 4<<30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,5 +136,43 @@ func TestCertHosts(t *testing.T) {
 	s := agentproto.SiteSpec{Domain: "example.com", WWW: "www", Aliases: []string{"a.net"}}
 	if got := strings.Join(CertHosts(s), ","); got != "www.example.com,example.com,a.net" {
 		t.Errorf("CertHosts = %s", got)
+	}
+}
+
+func TestPHPSettings(t *testing.T) {
+	s := agentproto.SiteSpec{Slug: "shop", Domain: "shop.example", Kind: "php", PHP: "8.3", WWW: "apex",
+		PHPSettings: &agentproto.PHPSettings{MemoryMB: 512, UploadMB: 1024, MaxExecution: 600, MaxInputVars: 10000, DisplayErrors: true}}
+	pool, err := RenderPool(s, 4<<30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"memory_limit] = 512M", "upload_max_filesize] = 1024M", "post_max_size] = 1024M",
+		"max_execution_time] = 600", "max_input_time] = 600", "max_input_vars] = 10000", "display_errors] = on", "request_terminate_timeout = 630s"} {
+		if !strings.Contains(string(pool), want) {
+			t.Errorf("pool lacks %q", want)
+		}
+	}
+	vhost, err := RenderVhost(s, Host{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(vhost), "client_max_body_size 1025m;") || !strings.Contains(string(vhost), "fastcgi_read_timeout 630s;") {
+		t.Errorf("vhost limits:\n%s", vhost)
+	}
+	for _, bad := range []agentproto.PHPSettings{
+		{MemoryMB: 32, UploadMB: 128, MaxExecution: 300, MaxInputVars: 3000},
+		{MemoryMB: 256, UploadMB: 9000, MaxExecution: 300, MaxInputVars: 3000},
+		{MemoryMB: 256, UploadMB: 128, MaxExecution: 5, MaxInputVars: 3000},
+		{MemoryMB: 256, UploadMB: 128, MaxExecution: 300, MaxInputVars: 10},
+	} {
+		b := bad
+		s.PHPSettings = &b
+		if ValidateSite(s) == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+	static := agentproto.SiteSpec{Slug: "st", Domain: "st.example", Kind: "static", WWW: "apex", PHPSettings: &agentproto.PHPSettings{MemoryMB: 256, UploadMB: 128, MaxExecution: 300, MaxInputVars: 3000}}
+	if ValidateSite(static) == nil {
+		t.Error("PHP settings accepted on a static site")
 	}
 }
