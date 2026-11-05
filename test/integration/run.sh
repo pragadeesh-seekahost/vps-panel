@@ -252,6 +252,10 @@ fail2ban-client set skpanel banip 198.51.100.77 >/dev/null
 log "phase 6: malware scans"
 "$WORK/apiclient" malware --state "$STATE" --domain "$SITE"
 
+log "phase 7: backups and restore"
+"$WORK/apiclient" backups --state "$STATE" --domain "$SITE"
+expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+
 log "signed update $V1 -> $V2"
 publish $V2 "$T2"
 expect_output "Update available: $V1 → $V2" /opt/skpanel/current/skpanel update check

@@ -15,6 +15,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/alerts"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/backup"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
@@ -41,6 +42,7 @@ type Deps struct {
 	Sites       *sites.Service
 	Jobs        *jobs.Runner
 	Security    *security.Service
+	Backups     *backup.Service
 	// PanelPort is the panel's HTTPS port (the security score expects it open).
 	PanelPort int
 }
@@ -57,12 +59,13 @@ type Server struct {
 	sites       *sites.Service
 	jobs        *jobs.Runner
 	security    *security.Service
+	backups     *backup.Service
 	panelPort   int
 	procRoot    string
 }
 
 func New(d Deps) *Server {
-	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, sites: d.Sites, jobs: d.Jobs, security: d.Security, panelPort: d.PanelPort, procRoot: "/"}
+	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, sites: d.Sites, jobs: d.Jobs, security: d.Security, backups: d.Backups, panelPort: d.PanelPort, procRoot: "/"}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -149,6 +152,11 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/wordpress/reset-password", s.wordpressResetPassword)
 					r.Put("/wordpress/settings", s.wordpressSettings)
 					r.Post("/wordpress/uninstall", s.wordpressUninstall)
+					r.Get("/backup-destinations", s.siteBackupDestinations)
+					r.Get("/backups", s.siteBackups)
+					r.Post("/backups", s.siteBackupNow)
+					r.Get("/backups/browse", s.siteBackupBrowse)
+					r.Post("/backups/restore", s.siteBackupRestore)
 				})
 
 				// Owners and admins: the server itself.
@@ -201,6 +209,17 @@ func (s *Server) Handler() http.Handler {
 					r.Put("/malware/schedule", s.malwareSchedule)
 					r.Get("/malware/recent", s.malwareRecent)
 					r.Post("/malware/findings/{fid}/{action}", s.malwareAct)
+					r.Get("/backups", s.backupsOverview)
+					r.Get("/backups/ssh-key", s.backupSSHKey)
+					r.Post("/backups/destinations", s.createBackupDestination)
+					r.Delete("/backups/destinations/{did}", s.deleteBackupDestination)
+					r.Post("/backups/destinations/{did}/password", s.backupDestinationPassword)
+					r.Post("/backups/destinations/{did}/check", s.checkBackupDestination)
+					r.Get("/backups/destinations/{did}/snapshots", s.backupDestinationSnapshots)
+					r.Post("/backups/plans", s.createBackupPlan)
+					r.Put("/backups/plans/{pid}", s.updateBackupPlan)
+					r.Delete("/backups/plans/{pid}", s.deleteBackupPlan)
+					r.Post("/backups/plans/{pid}/run", s.runBackupPlan)
 				})
 			})
 		})

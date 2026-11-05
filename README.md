@@ -5,6 +5,7 @@ A free, self-hosted control panel that ships pre-installed on every SeekaHost VP
 - monitoring
 - websites and one-click WordPress
 - firewall, Fail2ban, SSH hardening and malware scans
+- scheduled backups with one-click restore
 - files, databases and cron
 - SSH/SFTP keys
 - SSL, firewall and backups
@@ -53,10 +54,11 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
   - SSH settings: root keys only, password login, port change.
   - Automatic security updates and one-click "install updates".
   - Malware scans with ClamAV plus the panel's own web-malware signatures: on demand and nightly, quarantine, restore, delete, ignore; recently changed PHP files.
+- **Backups:** encrypted, deduplicated restic backups of every website (files and databases) and the panel's settings, to this server, S3-compatible storage or SFTP; daily or weekly plans with retention; restore everything, only files, only databases or chosen files, always after an automatic safety backup; weekly integrity checks and alerts on failure.
 - **Panel users:** admins, site managers and viewers, each limited to chosen sites; temporary passwords that must be changed at first sign-in.
 - **Dark UI** built on design tokens (`#2196F3` accent, 20px containers).
 
-Every push installs the panel on real Ubuntu 22.04 and 24.04 VMs in CI and runs claim, sign-in, service control, web stack install, site isolation, certificates (against a local ACME server), databases, cron, file manager, SFTP chroot, site-scoped users, WordPress, firewall with automatic undo, Fail2ban, SSH port change, malware detection and quarantine, update, rollback and forced-upgrade checks (`test/integration/run.sh`).
+Every push installs the panel on real Ubuntu 22.04 and 24.04 VMs in CI and runs claim, sign-in, service control, web stack install, site isolation, certificates (against a local ACME server), databases, cron, file manager, SFTP chroot, site-scoped users, WordPress, firewall with automatic undo, Fail2ban, SSH port change, malware detection and quarantine, backup and restore, update, rollback and forced-upgrade checks (`test/integration/run.sh`).
 
 ## Layout
 
@@ -74,6 +76,7 @@ internal/jobs/        background jobs with persisted steps and log
 internal/fsworker/    file operations inside a site home (openat2, runs as the site user)
 internal/cron/        crontab schedule parser, next runs, descriptions
 internal/sshkeys/     SSH public key validation
+internal/backup/      backup destinations, plans, runs, restores (panel side)
 internal/security/    security score, malware scans and findings (panel side)
 internal/auth/        passwords, TOTP, recovery codes, claim, login, sessions, rate limits
 internal/audit/       hash-chained activity log

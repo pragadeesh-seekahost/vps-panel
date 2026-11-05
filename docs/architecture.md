@@ -176,6 +176,14 @@ Firing and resolving are recorded in `alert_events`, and every enabled channel i
 
 **Panel** (`internal/security`): the score is a weighted list of checks (pass = full weight, warning = half, not applicable = left out), each with an optional one-click fix. Malware scans run as jobs on the `malware` target, one site after another; findings are kept per site, path and signature (`malware_findings`), so ignored files stay quiet, quarantined files that reappear reopen, and files cleaned some other way become "no longer found". New findings are announced on every alert channel. A nightly scan runs at the chosen hour once ClamAV is installed.
 
+## Backups (Phase 7)
+
+**Agent** (`internal/agent/ops_backup.go`): restic 0.18.1, downloaded on first use to `/usr/local/lib/skpanel/restic-0.18.1` and refused unless the `.bz2` matches the release's published SHA-256. Each call gets the destination (kind, location, keys, repository password) from the panel and passes secrets to restic only in its environment. Operations: `backup.init` (create, or open an existing repository and prove the password), `backup.run` (one site: its home without `tmp` plus SQL dumps staged in `/var/lib/skpanel/backup-staging/<slug>`; or the `system` paths), `backup.forget`, `backup.check`, `backup.snapshots`, `backup.ls` (one folder of the site's public folder and the dumps in a snapshot), `backup.restore`, `backup.ssh_key` (`/etc/skpanel/backup_ssh_key` for SFTP; host keys pinned on first use in `/etc/skpanel/backup_known_hosts`).
+
+**Restore** checks that the snapshot is tagged for the site, restores into `/home/s_<slug>/.skpanel-restore-<random>` (root, 0700; the home itself belongs to root), loads databases from the staged dumps (drop, create, unprivileged import), then either swaps `public` as root (whole folder, staging still sealed) or hands the staged items to the site and moves them with its file worker (chosen items). The staging folder is removed with `os.RemoveAll`, which never follows links.
+
+**Panel** (`internal/backup`): `backup_destinations` (configuration sealed with `secret.key`, keyed by row id), `backup_plans`, `backup_runs`. Plan runs are jobs on the `backup` target, one step per site and one for the panel's settings; a failing site does not stop the others and the run ends *partial*. A single site's "Back up now" and restores run on the site's job target, so its managers can follow them. The scheduler starts a plan once per day after its time (late if another backup still runs; a plan created or changed after today's time first runs at its next time) and checks each used destination weekly (`restic check --read-data-subset=5%`). Failures of scheduled runs and checks are announced on every alert channel.
+
 ## Signed updates (`internal/updater`, `internal/release`)
 
 The update server is a static TUF repository (see `docs/runbooks/update-server.md`):

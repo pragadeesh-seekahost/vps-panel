@@ -22,6 +22,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/api"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/backup"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/config"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
@@ -198,6 +199,12 @@ func runServe(args []string) error {
 	go sitesSvc.RunRenewals(ctx)
 	secSvc := security.New(security.Config{DB: p.db, Agent: agentc, Jobs: runner, Sites: sitesSvc, Alerts: engine, Log: log.With("component", "security")})
 	go secSvc.RunSchedule(ctx)
+	backupSvc := backup.New(backup.Config{DB: p.db, Box: p.box, Agent: agentc, Jobs: runner, Sites: sitesSvc, Alerts: engine,
+		Log: log.With("component", "backup"), DataDir: cfg.DataDir})
+	if err := backupSvc.Recover(ctx); err != nil {
+		return fmt.Errorf("backups: %w", err)
+	}
+	go backupSvc.RunSchedule(ctx)
 	panelPort := 8443
 	if _, port, err := net.SplitHostPort(cfg.Listen); err == nil {
 		if n, err := strconv.Atoi(port); err == nil {
@@ -206,7 +213,7 @@ func runServe(args []string) error {
 	}
 
 	handler := api.New(api.Deps{
-		Sites: sitesSvc, Jobs: runner, Security: secSvc, PanelPort: panelPort,
+		Sites: sitesSvc, Jobs: runner, Security: secSvc, Backups: backupSvc, PanelPort: panelPort,
 		Log: log, Agent: agentc, UI: web.Dist(), Auth: p.auth, Audit: p.audit, Metrics: msvc, Alerts: engine,
 		AuthLogPath: filepath.Join(cfg.LogDir, "auth.log"),
 	}).Handler()

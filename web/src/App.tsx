@@ -13,6 +13,7 @@ import Alerts from "./pages/Alerts";
 import Overview from "./pages/Overview";
 import Security from "./pages/Security";
 import ServerSecurity, { securityTabs } from "./pages/security";
+import Backups, { backupTabs } from "./pages/backups";
 import SiteDetail, { siteTabs } from "./pages/SiteDetail";
 import Sites from "./pages/Sites";
 import Updates from "./pages/Updates";
@@ -72,6 +73,11 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     title = "Security";
     subtitle = "Firewall, blocked attackers, SSH, updates and malware scans";
     page = <ServerSecurity tab={securityTabs.some((t) => t.id === sub) ? sub : "overview"} />;
+  } else if (/^\/backups(\/[a-z]+)?$/.test(path) && isAdmin) {
+    const sub = path.split("/")[2] ?? "plans";
+    title = "Backups";
+    subtitle = "Scheduled, encrypted backups of your websites and databases, and restores";
+    page = <Backups tab={backupTabs.some((t) => t.id === sub) ? sub : "plans"} />;
   } else if (path === "/updates" && isAdmin) {
     title = "Updates";
     subtitle = "Signed panel updates with automatic rollback";

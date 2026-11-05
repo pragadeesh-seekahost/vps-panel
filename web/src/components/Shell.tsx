@@ -35,7 +35,7 @@ export const navItems: NavItem[] = [
   { path: "/logs", label: "Logs", icon: FileText, adminOnly: true },
   { path: "/alerts", label: "Alerts", icon: BellRing, adminOnly: true },
   { path: "/security", label: "Security", icon: ShieldCheck, adminOnly: true },
-  { label: "Backups", icon: ArchiveRestore, phase: 7 },
+  { path: "/backups", label: "Backups", icon: ArchiveRestore, adminOnly: true },
   { path: "/users", label: "Users", icon: UsersRound, adminOnly: true },
   { path: "/activity", label: "Activity log", icon: ScrollText, adminOnly: true },
   { path: "/updates", label: "Updates", icon: RefreshCw, adminOnly: true },

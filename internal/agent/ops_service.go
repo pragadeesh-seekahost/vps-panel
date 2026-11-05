@@ -159,6 +159,7 @@ func RegisterDefaultOps(s *Server, d Deps) {
 				d.Security.Files = files
 			}
 			registerSecurityOps(s, d.Security)
+			registerBackupOps(s, &BackupOps{Stack: d.Stack, Files: files, DB: d.Stack.DB, StateDir: d.Security.StateDir})
 		}
 	}
 }

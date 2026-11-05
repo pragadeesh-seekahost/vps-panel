@@ -1,0 +1,358 @@
+package backup
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
+)
+
+type fakeAgent struct {
+	mu       sync.Mutex
+	calls    []string
+	repos    []agentproto.BackupRepo
+	failSlug map[string]bool // backup.run fails for these sites
+	failAll  bool
+}
+
+func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, _ := json.Marshal(params)
+	f.calls = append(f.calls, op+" "+string(b))
+	set := func(v any) {
+		b, _ := json.Marshal(v)
+		_ = json.Unmarshal(b, result)
+	}
+	switch op {
+	case agentproto.OpBackupInit:
+		p := params.(agentproto.BackupRepoParams)
+		f.repos = append(f.repos, p.Repo)
+		set(agentproto.BackupInitResult{Created: true})
+	case agentproto.OpBackupRun:
+		p := params.(agentproto.BackupRunParams)
+		if f.failAll || f.failSlug[p.Slug] {
+			return &agentproto.Error{Code: agentproto.CodeInternal, Message: "the backup: disk full"}
+		}
+		set(agentproto.BackupRunResult{SnapshotID: "0123456789abcdef", Files: 10, Bytes: 2048, Added: 1024})
+	case agentproto.OpBackupForget:
+		set(agentproto.BackupForgetResult{Removed: 1})
+	case agentproto.OpDBList:
+		p := params.(agentproto.DBSiteParams)
+		set(agentproto.DBListResult{Installed: true, Running: true, DBs: []agentproto.DBInfo{{Name: p.Slug + "_wp"}}})
+	case agentproto.OpBackupSnapshots:
+		set(agentproto.BackupSnapshotsResult{Snapshots: []agentproto.BackupSnapshot{
+			{ID: "aaaaaaaa11111111", Tags: []string{"skpanel", "site:shopexample"}},
+			{ID: "bbbbbbbb22222222", Tags: []string{"skpanel", "system"}},
+			{ID: "cccccccc33333333", Tags: []string{"skpanel", "site:goneexample", "pre-restore"}},
+			{ID: "dddddddd44444444", Tags: []string{"made-by-hand"}},
+		}})
+	case agentproto.OpBackupRestore:
+		set(agentproto.BackupRestoreResult{Files: 1, DBs: []string{}})
+	}
+	return nil
+}
+
+func (f *fakeAgent) count(op string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, op+" ") {
+			n++
+		}
+	}
+	return n
+}
+
+func newTest(t *testing.T) (*Service, *fakeAgent, *jobs.Runner, []sites.Site) {
+	t.Helper()
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	box, err := secretbox.LoadOrCreate(filepath.Join(dir, "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	r := jobs.NewRunner(db, log)
+	ag := &fakeAgent{failSlug: map[string]bool{}}
+	for _, s := range []string{"shop.example", "blog.example"} {
+		slug := strings.ReplaceAll(s, ".", "")
+		if _, err := db.ExecContext(ctx, `INSERT INTO sites (domain, slug, system_user, kind, php_version, state, created_at) VALUES (?, ?, ?, 'php', '8.3', 'active', 1)`, s, slug, "s_"+slug); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ss := sites.New(sites.Config{DB: db, Agent: ag, Jobs: r, Log: log})
+	list, err := ss.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(Config{DB: db, Box: box, Agent: ag, Jobs: r, Sites: ss, Log: log, DataDir: dir}), ag, r, list
+}
+
+func TestSchedule(t *testing.T) {
+	loc := time.UTC
+	mon := time.Date(2026, 11, 2, 10, 30, 0, 0, loc) // a Monday
+	daily := Plan{Enabled: true, Frequency: "daily", Hour: 3}
+	if !due(daily, "", mon) || due(daily, "2026-11-02", mon) {
+		t.Fatal("daily due")
+	}
+	if due(daily, "", time.Date(2026, 11, 2, 2, 59, 0, 0, loc)) {
+		t.Fatal("due before its hour")
+	}
+	if got := nextRun(daily, "2026-11-02", mon); !got.Equal(time.Date(2026, 11, 3, 3, 0, 0, 0, loc)) {
+		t.Fatalf("next daily: %v", got)
+	}
+	if got := nextRun(daily, "", mon); !got.Equal(mon) {
+		t.Fatalf("overdue run should be now: %v", got)
+	}
+	weekly := Plan{Enabled: true, Frequency: "weekly", Weekday: 0, Hour: 4} // Sundays
+	if due(weekly, "", mon) {
+		t.Fatal("weekly due on a Monday")
+	}
+	if got := nextRun(weekly, "", mon); !got.Equal(time.Date(2026, 11, 8, 4, 0, 0, 0, loc)) {
+		t.Fatalf("next weekly: %v", got)
+	}
+	weekly.Enabled = false
+	if due(weekly, "", time.Date(2026, 11, 8, 5, 0, 0, 0, loc)) {
+		t.Fatal("disabled plan due")
+	}
+}
+
+func TestDestinationsAndPlans(t *testing.T) {
+	ctx := context.Background()
+	svc, ag, _, list := newTest(t)
+	if _, err := svc.CreateDestination(ctx, DestinationInput{Name: "", Kind: "local", Path: "/var/backups/skpanel"}); err == nil {
+		t.Fatal("nameless destination accepted")
+	}
+	created, err := svc.CreateDestination(ctx, DestinationInput{Name: "This server", Kind: "local", Path: "/var/backups/skpanel"})
+	if err != nil || len(created.Password) != 32 || !created.Created || created.Destination.Summary != "/var/backups/skpanel (this server)" {
+		t.Fatalf("create: %+v %v", created, err)
+	}
+	if _, err := svc.CreateDestination(ctx, DestinationInput{Name: "This server", Kind: "local", Path: "/var/backups/other"}); err == nil {
+		t.Fatal("duplicate name accepted")
+	}
+	s3, err := svc.CreateDestination(ctx, DestinationInput{Name: "Offsite", Kind: "s3", Endpoint: "https://s3.eu-central-1.amazonaws.com/", Bucket: "bk1", AccessKey: "AK", SecretKey: "secretsecret", Password: "an existing password 123"})
+	if err != nil || s3.Password != "an existing password 123" || s3.Destination.Summary != "s3.eu-central-1.amazonaws.com/bk1" {
+		t.Fatalf("s3: %+v %v", s3, err)
+	}
+	if ag.repos[1].Endpoint != "s3.eu-central-1.amazonaws.com" {
+		t.Fatalf("endpoint not cleaned: %q", ag.repos[1].Endpoint)
+	}
+	// Secrets are sealed: nothing readable in the row.
+	var enc []byte
+	_ = svc.db.QueryRowContext(ctx, `SELECT config_enc FROM backup_destinations WHERE id = ?`, s3.Destination.ID).Scan(&enc)
+	if strings.Contains(string(enc), "secretsecret") || len(enc) == 0 {
+		t.Fatal("destination secrets stored in the clear")
+	}
+	if pw, err := svc.Password(ctx, created.Destination.ID); err != nil || pw != created.Password {
+		t.Fatalf("password: %q %v", pw, err)
+	}
+
+	bad := Plan{Name: "Nightly", DestinationID: created.Destination.ID, AllSites: true, Frequency: "daily", Hour: 3}
+	if _, err := svc.CreatePlan(ctx, bad); err == nil {
+		t.Fatal("plan keeping nothing accepted")
+	}
+	bad.KeepDaily, bad.Hour = 7, 24
+	if _, err := svc.CreatePlan(ctx, bad); err == nil {
+		t.Fatal("hour 24 accepted")
+	}
+	p, err := svc.CreatePlan(ctx, Plan{Name: "Nightly", DestinationID: created.Destination.ID, AllSites: true, IncludeSystem: true, Frequency: "daily", Hour: 3, KeepDaily: 7, KeepWeekly: 4, Enabled: true})
+	if err != nil || p.Destination != "This server" || p.NextRun.IsZero() {
+		t.Fatalf("plan: %+v %v", p, err)
+	}
+	if _, err := svc.CreatePlan(ctx, Plan{Name: "Some", DestinationID: created.Destination.ID, SiteIDs: []int64{999}, Frequency: "daily", KeepDaily: 1}); err == nil {
+		t.Fatal("plan with a missing site accepted")
+	}
+	sel, err := svc.CreatePlan(ctx, Plan{Name: "Shop weekly", DestinationID: s3.Destination.ID, SiteIDs: []int64{list[1].ID, list[1].ID}, Frequency: "weekly", Weekday: 6, Hour: 1, KeepWeekly: 8})
+	if err != nil || len(sel.SiteIDs) != 1 || sel.Enabled || !sel.NextRun.IsZero() {
+		t.Fatalf("selected plan: %+v %v", sel, err)
+	}
+	if err := svc.DeleteDestination(ctx, created.Destination.ID); err == nil {
+		t.Fatal("deleted a destination a plan uses")
+	}
+	if err := svc.DeletePlan(ctx, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteDestination(ctx, created.Destination.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRunsAndRetention(t *testing.T) {
+	ctx := context.Background()
+	svc, ag, r, _ := newTest(t)
+	d, _ := svc.CreateDestination(ctx, DestinationInput{Name: "Local", Kind: "local", Path: "/var/backups/skpanel"})
+	p, _ := svc.CreatePlan(ctx, Plan{Name: "Nightly", DestinationID: d.Destination.ID, AllSites: true, IncludeSystem: true, Frequency: "daily", Hour: 3, KeepDaily: 7, Enabled: true})
+
+	j, err := svc.StartPlan(ctx, 1, p.ID, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if got, _ := r.Get(ctx, j.ID); got.State != jobs.StateSucceeded || len(got.Steps) != 4 {
+		t.Fatalf("job: %+v", got)
+	}
+	runs, _ := svc.Runs(ctx, 10)
+	if len(runs) != 1 || runs[0].State != "done" || runs[0].Snapshots != 3 || runs[0].Added != 3072 || runs[0].PlanID != p.ID {
+		t.Fatalf("run: %+v", runs)
+	}
+	if ag.count(agentproto.OpBackupForget) != 3 {
+		t.Fatalf("retention calls: %d", ag.count(agentproto.OpBackupForget))
+	}
+	// Sites' databases go into their snapshots.
+	found := false
+	for _, c := range ag.calls {
+		if strings.HasPrefix(c, agentproto.OpBackupRun) && strings.Contains(c, `"dbs":["shopexample_wp"]`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("database not included: %v", ag.calls)
+	}
+	var pruned int64
+	_ = svc.db.QueryRowContext(ctx, `SELECT last_prune_at FROM backup_destinations WHERE id = ?`, d.Destination.ID).Scan(&pruned)
+	if pruned == 0 {
+		t.Fatal("first run did not prune")
+	}
+
+	// One site fails: the others are still backed up; the run is partial.
+	ag.failSlug["blogexample"] = true
+	j, _ = svc.StartPlan(ctx, 1, p.ID, "manual")
+	r.Wait()
+	got, _ := r.Get(ctx, j.ID)
+	runs, _ = svc.Runs(ctx, 10)
+	if got.State != jobs.StateFailed || runs[0].State != "partial" || runs[0].Snapshots != 2 || runs[0].Failures != 1 || !strings.Contains(runs[0].Error, "blog.example") {
+		t.Fatalf("partial: %+v %+v", got, runs[0])
+	}
+	ag.failAll = true
+	_, _ = svc.StartPlan(ctx, 1, p.ID, "manual")
+	r.Wait()
+	runs, _ = svc.Runs(ctx, 10)
+	if runs[0].State != "failed" || runs[0].Snapshots != 0 {
+		t.Fatalf("failed: %+v", runs[0])
+	}
+	plans, _ := svc.Plans(ctx)
+	if plans[0].LastRun == nil || plans[0].LastRun.State != "failed" {
+		t.Fatalf("last run on plan: %+v", plans[0].LastRun)
+	}
+}
+
+func TestSnapshotsAndRestore(t *testing.T) {
+	ctx := context.Background()
+	svc, ag, r, list := newTest(t)
+	d, _ := svc.CreateDestination(ctx, DestinationInput{Name: "Local", Kind: "local", Path: "/var/backups/skpanel"})
+	snaps, err := svc.Snapshots(ctx, d.Destination.ID, nil)
+	if err != nil || len(snaps) != 3 {
+		t.Fatalf("snapshots: %+v %v", snaps, err)
+	}
+	if snaps[0].Site != "shop.example" || snaps[0].SiteID == 0 || !snaps[1].System || !snaps[2].Deleted || !snaps[2].Safety {
+		t.Fatalf("labels: %+v", snaps)
+	}
+	shop := list[1]
+	if shop.Domain != "shop.example" {
+		shop = list[0]
+	}
+	if _, err := svc.StartRestore(ctx, 1, shop, RestoreRequest{DestinationID: d.Destination.ID, Snapshot: "aaaaaaaa"}); err == nil {
+		t.Fatal("restore of nothing accepted")
+	}
+	if _, err := svc.StartRestore(ctx, 1, shop, RestoreRequest{DestinationID: d.Destination.ID, Snapshot: "zz;rm", Files: true}); err == nil {
+		t.Fatal("bad snapshot id accepted")
+	}
+	for _, bad := range []RestoreRequest{
+		{DestinationID: d.Destination.ID, Snapshot: "aaaaaaaa", Files: true, Paths: []string{"../../etc/passwd"}},
+		{DestinationID: d.Destination.ID, Snapshot: "aaaaaaaa", Files: true, Paths: []string{"/"}},
+		{DestinationID: d.Destination.ID, Snapshot: "aaaaaaaa", DBs: []string{"blogexample_wp"}},
+		{DestinationID: d.Destination.ID, Snapshot: "aaaaaaaa", Paths: []string{"a.txt"}, DBs: []string{"shopexample_wp"}},
+	} {
+		if _, err := svc.StartRestore(ctx, 1, shop, bad); err == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+	j, err := svc.StartRestore(ctx, 1, shop, RestoreRequest{DestinationID: d.Destination.ID, Snapshot: "aaaaaaaa11111111", Files: true, DBs: []string{"shopexample_wp"}})
+	if err != nil || j.Target != "site:shopexample" {
+		t.Fatalf("restore: %+v %v", j, err)
+	}
+	r.Wait()
+	if got, _ := r.Get(ctx, j.ID); got.State != jobs.StateSucceeded || ag.count(agentproto.OpBackupRestore) != 1 {
+		t.Fatalf("restore job: %+v", got)
+	}
+	// The safety snapshot is tagged and recorded.
+	if !strings.Contains(strings.Join(ag.calls, "\n"), `"tags":["pre-restore"]`) {
+		t.Fatal("no safety backup before the restore")
+	}
+	runs, _ := svc.Runs(ctx, 5)
+	if len(runs) != 1 || runs[0].Origin != "pre_restore" || runs[0].State != "done" {
+		t.Fatalf("safety run: %+v", runs)
+	}
+
+	// If the safety backup fails, nothing is restored.
+	ag.failAll = true
+	j, _ = svc.StartRestore(ctx, 1, shop, RestoreRequest{DestinationID: d.Destination.ID, Snapshot: "aaaaaaaa11111111", Files: true})
+	r.Wait()
+	got, _ := r.Get(ctx, j.ID)
+	if got.State != jobs.StateFailed || !strings.Contains(got.Error, "nothing was restored") || ag.count(agentproto.OpBackupRestore) != 1 {
+		t.Fatalf("restore after a failed safety backup: %+v", got)
+	}
+}
+
+func TestTickStartsDuePlansOnce(t *testing.T) {
+	ctx := context.Background()
+	svc, ag, r, _ := newTest(t)
+	d, _ := svc.CreateDestination(ctx, DestinationInput{Name: "Local", Kind: "local", Path: "/var/backups/skpanel"})
+	// Created after today's 03:00: the first run is tomorrow, not now.
+	svc.now = func() time.Time { return time.Date(2026, 11, 4, 9, 0, 0, 0, time.Local) }
+	_, _ = svc.CreatePlan(ctx, Plan{Name: "Nightly", DestinationID: d.Destination.ID, AllSites: true, Frequency: "daily", Hour: 3, KeepDaily: 7, Enabled: true})
+	late, _ := svc.CreatePlan(ctx, Plan{Name: "Created late", DestinationID: d.Destination.ID, AllSites: true, Frequency: "daily", Hour: 3, KeepDaily: 7, Enabled: true})
+	if !late.NextRun.Equal(time.Date(2026, 11, 5, 3, 0, 0, 0, time.Local).UTC()) {
+		t.Fatalf("next run of a plan created after its time: %v", late.NextRun)
+	}
+	svc.tick(ctx)
+	r.Wait()
+	if ag.count(agentproto.OpBackupRun) != 0 {
+		t.Fatal("a new plan ran at once")
+	}
+	_ = svc.DeletePlan(ctx, late.ID)
+	svc.now = func() time.Time { return time.Date(2026, 11, 5, 2, 0, 0, 0, time.Local) }
+	svc.tick(ctx)
+	r.Wait()
+	if ag.count(agentproto.OpBackupRun) != 0 {
+		t.Fatal("ran before its hour")
+	}
+	svc.now = func() time.Time { return time.Date(2026, 11, 5, 3, 1, 0, 0, time.Local) }
+	svc.tick(ctx)
+	r.Wait()
+	if ag.count(agentproto.OpBackupRun) != 2 {
+		t.Fatalf("scheduled run: %d", ag.count(agentproto.OpBackupRun))
+	}
+	svc.tick(ctx) // now the weekly check is due
+	r.Wait()
+	svc.tick(ctx)
+	r.Wait()
+	if ag.count(agentproto.OpBackupRun) != 2 {
+		t.Fatal("ran twice in a day")
+	}
+	if ag.count(agentproto.OpBackupCheck) != 1 {
+		t.Fatalf("weekly check: %d", ag.count(agentproto.OpBackupCheck))
+	}
+	if !errors.Is(svc.DeletePlan(ctx, 999), ErrNotFound) {
+		t.Fatal("deleting a missing plan")
+	}
+}

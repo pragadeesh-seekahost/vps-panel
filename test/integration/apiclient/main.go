@@ -184,6 +184,8 @@ func main() {
 		err = fail2banUnban(c, *ip)
 	case "malware":
 		err = malware(c, *domain)
+	case "backups":
+		err = backups(c, *domain)
 	case "policy":
 		var info map[string]any
 		var code int
