@@ -157,3 +157,78 @@ func writeAs(slug, p, body string) {
 	out, err := exec.Command("chown", "s_"+slug+":s_"+slug, p).CombinedOutput()
 	expect(err == nil, "chown %s: %s", p, out)
 }
+
+// remoteBackups backs a site up to an S3-compatible server and over SFTP,
+// and restores a file from each. run.sh starts the S3 server (trusted by
+// the system) and creates the SFTP account.
+func remoteBackups(c *client, domain, sftpUser string) error {
+	s := findSite(c, domain)
+	expect(s.ID != 0, "site %s not found", domain)
+	pub := filepath.Join("/home", "s_"+s.Slug, "public")
+
+	// The SFTP account accepts the panel's backup key.
+	var key struct {
+		PublicKey string `json:"public_key"`
+	}
+	code, err := c.do("GET", "/api/v1/backups/ssh-key", nil, &key)
+	expect(err == nil && code == 200 && strings.HasPrefix(key.PublicKey, "ssh-ed25519 "), "backup key: %d %v", code, err)
+	home := filepath.Join("/home", sftpUser)
+	expect(os.MkdirAll(filepath.Join(home, ".ssh"), 0o700) == nil, "ssh dir")
+	expect(os.WriteFile(filepath.Join(home, ".ssh", "authorized_keys"), []byte(key.PublicKey+"\n"), 0o600) == nil, "authorized_keys")
+	out, err := exec.Command("chown", "-R", sftpUser+":"+sftpUser, filepath.Join(home, ".ssh")).CombinedOutput()
+	expect(err == nil, "chown: %s", out)
+
+	var bad map[string]any
+	code, _ = c.do("POST", "/api/v1/backups/destinations", map[string]any{"name": "Wrong user", "kind": "sftp", "host": "127.0.0.1", "port": 22, "user": "root-nobody", "path": "repo"}, &bad)
+	expect(code >= 400, "an SFTP destination without access was saved: %d", code)
+
+	dests := []map[string]any{
+		{"name": "Test S3", "kind": "s3", "endpoint": "https://localhost:9000/", "bucket": "skpanel-ci", "path": "server1", "access_key": "testkey", "secret_key": "testsecret123"},
+		{"name": "Test SFTP", "kind": "sftp", "host": "127.0.0.1", "port": 22, "user": sftpUser, "path": "repo"},
+	}
+	for i, d := range dests {
+		var created struct {
+			Destination struct {
+				ID      int64  `json:"id"`
+				Summary string `json:"summary"`
+			} `json:"destination"`
+		}
+		code, err := c.do("POST", "/api/v1/backups/destinations", d, &created)
+		expect(err == nil && code == 201, "%s: %d %v %+v", d["name"], code, err, bad)
+		dest := created.Destination.ID
+		if d["kind"] == "sftp" {
+			expect(fileExists(filepath.Join(home, "repo", "config")), "no repository on the SFTP account")
+		}
+
+		body := fmt.Sprintf("remote %d", i)
+		writeAs(s.Slug, filepath.Join(pub, "ci-remote.txt"), body)
+		var started struct {
+			Job job `json:"job"`
+		}
+		code, err = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/backups", s.ID), map[string]any{"destination_id": dest}, &started)
+		expect(err == nil && code == 202, "%s backup: %d %v", d["name"], code, err)
+		waitJob(c, started.Job.ID, 20*time.Minute)
+
+		var snaps struct {
+			Snapshots []struct {
+				ID string `json:"id"`
+			} `json:"snapshots"`
+		}
+		code, err = c.do("GET", fmt.Sprintf("/api/v1/sites/%d/backups?destination=%d", s.ID, dest), nil, &snaps)
+		expect(err == nil && code == 200 && len(snaps.Snapshots) == 1, "%s snapshots: %d %v %+v", d["name"], code, err, snaps)
+
+		writeAs(s.Slug, filepath.Join(pub, "ci-remote.txt"), "changed")
+		code, err = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/backups/restore", s.ID), map[string]any{
+			"destination_id": dest, "snapshot": snaps.Snapshots[0].ID, "files": true, "paths": []string{"ci-remote.txt"}, "dbs": []string{},
+		}, &started)
+		expect(err == nil && code == 202, "%s restore: %d %v", d["name"], code, err)
+		waitJob(c, started.Job.ID, 20*time.Minute)
+		expect(readFile(filepath.Join(pub, "ci-remote.txt")) == body, "%s: file not restored", d["name"])
+
+		code, err = c.do("POST", fmt.Sprintf("/api/v1/backups/destinations/%d/check", dest), nil, &started)
+		expect(err == nil && code == 202, "%s check: %d %v", d["name"], code, err)
+		waitJob(c, started.Job.ID, 20*time.Minute)
+		fmt.Printf("ok: backup, restore and check through %s (%s)\n", d["name"], created.Destination.Summary)
+	}
+	return nil
+}

@@ -30,9 +30,11 @@ on_exit() {
 		cat /var/lib/skpanel/update/status.json 2>/dev/null || true
 		nginx -T 2>/dev/null | tail -n 80 || true
 		tail -n 40 "$WORK/pebble.log" 2>/dev/null || true
+		tail -n 20 "$WORK/s3server.log" 2>/dev/null || true
 	fi
 	if [ -n "${HTTP_PID:-}" ]; then kill "$HTTP_PID" 2>/dev/null || true; fi
 	if [ -n "${PEBBLE_PID:-}" ]; then kill "$PEBBLE_PID" 2>/dev/null || true; fi
+	if [ -n "${S3_PID:-}" ]; then kill "$S3_PID" 2>/dev/null || true; fi
 	exit "$status"
 }
 trap on_exit EXIT
@@ -255,6 +257,19 @@ log "phase 6: malware scans"
 log "phase 7: backups and restore"
 "$WORK/apiclient" backups --state "$STATE" --domain "$SITE"
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+
+log "phase 7: offsite backups (S3-compatible server and SFTP)"
+# A throwaway S3 server with its own certificate, trusted system-wide like
+# a real provider's; and an SFTP account on this machine's sshd.
+(cd "$REPO_ROOT/test/integration/s3server" && "$GO" build -o "$WORK/s3server" .)
+"$WORK/s3server" -addr 127.0.0.1:9000 -cert-out "$WORK/s3.pem" >"$WORK/s3server.log" 2>&1 &
+S3_PID=$!
+for _ in $(seq 1 50); do [ -s "$WORK/s3.pem" ] && break; sleep 0.2; done
+[ -s "$WORK/s3.pem" ] || fail "test S3 server did not start"
+cp "$WORK/s3.pem" /usr/local/share/ca-certificates/skpanel-test-s3.crt
+update-ca-certificates >/dev/null
+id skpbackup >/dev/null 2>&1 || useradd --create-home --shell /bin/bash skpbackup
+"$WORK/apiclient" remote-backups --state "$STATE" --domain "$SITE" --sftp-user skpbackup
 
 log "signed update $V1 -> $V2"
 publish $V2 "$T2"

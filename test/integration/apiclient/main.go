@@ -135,6 +135,7 @@ func main() {
 	aliases := fs.String("aliases", "", "comma-separated extra domains")
 	keyPath := fs.String("key", "/tmp/skpanel-it-key", "where to write the SSH private key")
 	ip := fs.String("ip", "", "IP address (fail2ban-unban)")
+	sftpUser := fs.String("sftp-user", "skpbackup", "SFTP account for remote backups")
 	fs.Parse(os.Args[2:])
 
 	c := &client{st: &state{Base: *base}, path: *stateFile, http: &http.Client{
@@ -186,6 +187,8 @@ func main() {
 		err = malware(c, *domain)
 	case "backups":
 		err = backups(c, *domain)
+	case "remote-backups":
+		err = remoteBackups(c, *domain, *sftpUser)
 	case "policy":
 		var info map[string]any
 		var code int
