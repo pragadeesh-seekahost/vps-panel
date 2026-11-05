@@ -113,6 +113,7 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/sites/{id}", s.getSite)
 				r.Put("/sites/{id}", s.updateSite)
 				r.Post("/sites/{id}/ssl", s.issueCert)
+				r.Post("/sites/{id}/ssl/upload", s.uploadCert)
 				r.Get("/jobs", s.listJobs)
 				r.Get("/jobs/{id}", s.getJob)
 				r.Get("/cron/preview", s.cronPreview)

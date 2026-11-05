@@ -1,9 +1,16 @@
 package main
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -63,5 +70,63 @@ func phpSettings(c *client, domain string) error {
 	code, body = fetchSite(domain, "/ci-ini.php")
 	expect(code == 200 && strings.HasPrefix(body, "256M|128M"), "after reset PHP sees %q", body)
 	fmt.Println("ok: PHP settings reach PHP and Nginx; bad values refused; defaults restored")
+	return nil
+}
+
+// customCert uploads a self-signed certificate, checks Nginx serves it,
+// then switches the site back to Let's Encrypt (Pebble in this run).
+func customCert(c *client, domain string) error {
+	s := findSite(c, domain)
+	expect(s.ID != 0, "site %s not found", domain)
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: domain},
+		DNSNames: []string{domain, "www." + domain}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(60 * 24 * time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	expect(err == nil, "make certificate: %v", err)
+	kd, _ := x509.MarshalECPrivateKey(key)
+	certPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	keyPEM := string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kd}))
+
+	var bad map[string]any
+	code, _ := c.do("POST", fmt.Sprintf("/api/v1/sites/%d/ssl/upload", s.ID), map[string]any{"certificate": certPEM, "private_key": keyPEM, "chain": "", "allow_untrusted": false}, &bad)
+	expect(code == 422, "an untrusted certificate was accepted without the box ticked: %d", code)
+	other, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	od, _ := x509.MarshalECPrivateKey(other)
+	code, _ = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/ssl/upload", s.ID), map[string]any{"certificate": certPEM, "private_key": string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: od})), "chain": "", "allow_untrusted": true}, &bad)
+	expect(code == 422, "a key that does not match was accepted: %d", code)
+
+	var res struct {
+		Job    job      `json:"job"`
+		Covers []string `json:"covers"`
+	}
+	code, err = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/ssl/upload", s.ID), map[string]any{"certificate": certPEM, "private_key": keyPEM, "chain": "", "allow_untrusted": true}, &res)
+	expect(err == nil && code == 202 && len(res.Covers) == 2, "upload: %d %v %+v %v", code, err, res, bad)
+	waitJob(c, res.Job.ID, 5*time.Minute)
+	served := func() *x509.Certificate {
+		conn, err := tls.Dial("tcp", "127.0.0.1:443", &tls.Config{ServerName: domain, InsecureSkipVerify: true}) //nolint:gosec // reading the served certificate
+		expect(err == nil, "TLS to %s: %v", domain, err)
+		defer conn.Close()
+		return conn.ConnectionState().PeerCertificates[0]
+	}
+	expect(served().SerialNumber.Cmp(tmpl.SerialNumber) == 0, "Nginx does not serve the uploaded certificate")
+	var site struct {
+		Site struct {
+			SSLSource string `json:"ssl_source"`
+		} `json:"site"`
+	}
+	c.do("GET", fmt.Sprintf("/api/v1/sites/%d", s.ID), nil, &site)
+	expect(site.Site.SSLSource == "custom", "ssl_source = %q", site.Site.SSLSource)
+
+	// Back to Let's Encrypt.
+	code, err = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/ssl", s.ID), nil, &res)
+	expect(err == nil && code == 202, "switch back: %d %v", code, err)
+	waitJob(c, res.Job.ID, 10*time.Minute)
+	expect(strings.Contains(served().Issuer.CommonName, "Pebble"), "Let's Encrypt (Pebble) certificate not back: %s", served().Issuer.CommonName)
+	c.do("GET", fmt.Sprintf("/api/v1/sites/%d", s.ID), nil, &site)
+	expect(site.Site.SSLSource == "letsencrypt", "ssl_source after switching back = %q", site.Site.SSLSource)
+	fmt.Println("ok: own certificate checked, installed and served; switched back to Let's Encrypt")
 	return nil
 }

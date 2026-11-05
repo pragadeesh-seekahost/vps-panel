@@ -242,6 +242,10 @@ log "PHP settings per site"
 "$WORK/apiclient" php-settings --state "$STATE" --domain "$SITE"
 rm -f "/home/$U1/public/ci-ini.php"
 
+log "your own SSL certificate"
+"$WORK/apiclient" custom-cert --state "$STATE" --domain "$SITE"
+expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+
 log "phase 6: firewall, Fail2ban, SSH settings, security score"
 "$WORK/apiclient" security --state "$STATE"
 # Failed sign-ins to the panel and to WordPress reach Fail2ban's filters.

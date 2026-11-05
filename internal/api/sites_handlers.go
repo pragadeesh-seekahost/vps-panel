@@ -241,6 +241,26 @@ func (s *Server) issueCert(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
 }
 
+func (s *Server) uploadCert(w http.ResponseWriter, r *http.Request) {
+	site, ok := s.scopedSite(w, r, true)
+	if !ok {
+		return
+	}
+	var req sites.CertUpload
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	job, checked, err := s.sites.UploadCert(r.Context(), site.ID, req, sessionFrom(r).User.ID)
+	s.auditAction(r, "site.ssl_upload", site.Domain, map[string]string{
+		"issuer": checked.Issuer, "covers": strings.Join(checked.Hosts, " "), "untrusted_allowed": boolString(req.AllowUntrusted),
+	}, err)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"job": job, "covers": checked.Hosts, "missing": checked.Missing, "expires": checked.NotAfter})
+}
+
 func truncateRunes(s string, n int) string {
 	r := []rune(s)
 	if len(r) > n {

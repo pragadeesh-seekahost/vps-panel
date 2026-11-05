@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
@@ -69,30 +68,7 @@ func (svc *Service) IssueCert(ctx context.Context, id int64, actorID int64) (job
 			return err
 		}},
 		{Name: "Install the certificate and switch on HTTPS", Run: func(ctx context.Context, p *jobs.Progress) error {
-			if err := svc.agent.Call(ctx, agentproto.OpSiteCert, agentproto.SiteCertParams{Slug: site.Slug, CertPEM: certPEM, KeyPEM: keyPEM}, nil); err != nil {
-				return err
-			}
-			force := site.ForceHTTPS || first // new certificates redirect HTTP to HTTPS by default
-			if _, err := svc.db.ExecContext(ctx, `UPDATE sites SET ssl_state = 'active', ssl_expires = ?, ssl_error = '', ssl_hosts = ?, force_https = ? WHERE id = ?`,
-				notAfter.Unix(), strings.Join(hosts, " "), boolInt(force), id); err != nil {
-				return err
-			}
-			cur, err := svc.Get(ctx, id)
-			if err != nil {
-				return err
-			}
-			if err := svc.agent.Call(ctx, agentproto.OpSiteApply, cur.spec(), nil); err != nil {
-				return err
-			}
-			// WordPress keeps its own address; move it to https too.
-			if cur.Kind == "php" {
-				if err := svc.WordPressToHTTPS(ctx, cur); err != nil {
-					p.Logf("Note: WordPress could not be switched to https automatically: %v", err)
-				} else if app, _ := svc.app(ctx, id); app != nil {
-					p.Logf("WordPress now uses https://%s", stack.CanonicalHost(cur.spec()))
-				}
-			}
-			return nil
+			return svc.installCert(ctx, p, site, certPEM, keyPEM, notAfter, hosts, SourceLetsEncrypt, first)
 		}},
 	}
 	return svc.jobs.Submit(ctx, "site.ssl", site.target(), "Certificate for "+site.Display, actorID, steps, func(ctx context.Context, err error) {
@@ -126,6 +102,9 @@ func (svc *Service) RenewDue(ctx context.Context) {
 	for _, s := range list {
 		if s.SSLExpires.IsZero() || s.State != StateActive || s.SSLExpires.Sub(svc.now()) > RenewBefore {
 			continue
+		}
+		if s.SSLSource == SourceCustom {
+			continue // the owner renews their own certificate; the security score warns as it nears expiry
 		}
 		if _, err := svc.IssueCert(ctx, s.ID, 0); err != nil && !errors.Is(err, ErrBusy) {
 			svc.log.Warn("renewal not started", "site", s.Domain, "err", err)

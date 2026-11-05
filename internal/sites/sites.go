@@ -65,6 +65,7 @@ type Site struct {
 	SSLExpires  time.Time `json:"ssl_expires,omitzero"`
 	SSLError    string    `json:"ssl_error,omitempty"`
 	SSLHosts    []string  `json:"ssl_hosts"`
+	SSLSource   string    `json:"ssl_source"` // letsencrypt, custom or "" (none)
 	ForceHTTPS  bool      `json:"force_https"`
 	SSHMode     string    `json:"ssh_mode"` // none, sftp or shell
 	SSHPassword bool      `json:"ssh_password"`
@@ -139,7 +140,7 @@ func display(ascii string) string {
 	return ascii
 }
 
-const siteCols = `id, domain, slug, system_user, kind, php_version, www, state, ssl_state, ssl_expires, ssl_error, ssl_hosts, force_https, ssh_mode, ssh_password, php_settings, created_at`
+const siteCols = `id, domain, slug, system_user, kind, php_version, www, state, ssl_state, ssl_expires, ssl_error, ssl_hosts, force_https, ssh_mode, ssh_password, php_settings, ssl_source, created_at`
 
 func scanSite(sc interface{ Scan(...any) error }) (Site, error) {
 	var s Site
@@ -147,7 +148,7 @@ func scanSite(sc interface{ Scan(...any) error }) (Site, error) {
 	var force, sshPW int
 	var hosts, phpJSON string
 	if err := sc.Scan(&s.ID, &s.Domain, &s.Slug, &s.SystemUser, &s.Kind, &s.PHP, &s.WWW, &s.State,
-		&s.SSLState, &sslExp, &s.SSLError, &hosts, &force, &s.SSHMode, &sshPW, &phpJSON, &created); err != nil {
+		&s.SSLState, &sslExp, &s.SSLError, &hosts, &force, &s.SSHMode, &sshPW, &phpJSON, &s.SSLSource, &created); err != nil {
 		return s, err
 	}
 	if s.Kind == "php" {

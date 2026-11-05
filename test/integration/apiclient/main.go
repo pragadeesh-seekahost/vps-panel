@@ -185,6 +185,8 @@ func main() {
 		err = fail2banUnban(c, *ip)
 	case "malware":
 		err = malware(c, *domain)
+	case "custom-cert":
+		err = customCert(c, *domain)
 	case "php-settings":
 		err = phpSettings(c, *domain)
 	case "backups":

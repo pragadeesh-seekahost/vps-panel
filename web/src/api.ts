@@ -252,6 +252,7 @@ export interface Site {
   ssh_mode: SSHMode;
   ssh_password: boolean;
   php_settings?: PHPSettings;
+  ssl_source: "" | "letsencrypt" | "custom";
   created_at: string;
   busy: boolean;
 }
@@ -844,6 +845,8 @@ export const api = {
     request<JobStarted>("PUT", `/api/v1/sites/${id}`, b),
   deleteSite: (id: number, confirm: string) => request<JobStarted>("DELETE", `/api/v1/sites/${id}`, { confirm }),
   issueCert: (id: number) => request<JobStarted>("POST", `/api/v1/sites/${id}/ssl`),
+  uploadCert: (site: number, b: { certificate: string; private_key: string; chain: string; allow_untrusted: boolean }) =>
+    request<{ job: Job; covers: string[]; missing: string[]; expires: string }>("POST", `/api/v1/sites/${site}/ssl/upload`, b),
 
   databases: (site: number) => request<DBList>("GET", `/api/v1/sites/${site}/databases`),
   createDatabase: (site: number, name: string, user: string) =>

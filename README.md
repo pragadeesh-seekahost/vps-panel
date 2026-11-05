@@ -40,7 +40,7 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
   - Each site gets its own system user, PHP-FPM pool, folder and logs; sites cannot read each other's files.
   - Extra domains, www ↔ apex redirects, PHP version switch without downtime.
   - PHP settings per site: memory limit, upload size, execution time, input vars, error display.
-  - Free Let's Encrypt certificates with a DNS check first, HTTPS redirect and automatic renewal.
+  - Free Let's Encrypt certificates with a DNS check first, HTTPS redirect and automatic renewal, or your own certificate (checked for key, dates, names and browser trust before it is installed).
   - Every config change is tested (`nginx -t`, `php-fpm -t`) and rolled back if rejected; progress shows live.
 - **Per-site tools:**
   - File manager: upload with progress and drag and drop, code editor, zip/unzip, move, copy, permissions, folder download. Runs as the site user, locked to its folder.
