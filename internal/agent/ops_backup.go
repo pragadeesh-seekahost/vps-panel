@@ -49,6 +49,7 @@ const (
 	backupStaging = "backup-staging"
 	restorePrefix = ".skpanel-restore-"
 	stateCopy     = "backup-state.db" // written by the panel (VACUUM INTO) before a system backup
+	initTimeout   = 2 * time.Minute
 )
 
 // ResticSHA256 are the published SHA-256 sums of the release's .bz2 files
@@ -471,17 +472,29 @@ func (b *BackupOps) Init(ctx context.Context, r agentproto.BackupRepo) (agentpro
 			return agentproto.BackupInitResult{}, err
 		}
 	}
-	// An existing repository: opening it proves the password.
-	if run, err := b.restic(ctx, r, nil, "cat", "config"); err == nil {
-		return agentproto.BackupInitResult{Created: false}, nil
-	} else if strings.Contains(string(run.stderr), "wrong password") {
-		return agentproto.BackupInitResult{}, resticError("opening the existing repository", run, err)
-	}
+	// Creating comes first: on a new destination it is all that is needed,
+	// and asking a storage service about a repository that is not there
+	// can be retried by restic for minutes when the service answers oddly.
+	ctx, cancel := context.WithTimeout(ctx, initTimeout)
+	defer cancel()
 	run, err := b.restic(ctx, r, nil, "init")
-	if err != nil {
+	if err == nil {
+		return agentproto.BackupInitResult{Created: true}, nil
+	}
+	if ctx.Err() != nil {
+		return agentproto.BackupInitResult{}, &agentproto.Error{Code: agentproto.CodeTimeout, Message: "the destination did not answer within " + initTimeout.String() + "; check the address, port and credentials"}
+	}
+	if !strings.Contains(string(run.stderr), "already exists") && !strings.Contains(string(run.stderr), "already initialized") {
 		return agentproto.BackupInitResult{}, resticError("creating the repository", run, err)
 	}
-	return agentproto.BackupInitResult{Created: true}, nil
+	// An existing repository: opening it proves the password.
+	if run, err := b.restic(ctx, r, nil, "cat", "config"); err != nil {
+		if ctx.Err() != nil {
+			return agentproto.BackupInitResult{}, &agentproto.Error{Code: agentproto.CodeTimeout, Message: "the destination did not answer within " + initTimeout.String()}
+		}
+		return agentproto.BackupInitResult{}, resticError("opening the existing repository", run, err)
+	}
+	return agentproto.BackupInitResult{Created: false}, nil
 }
 
 // resticSummary is the last line of `restic backup --json`.

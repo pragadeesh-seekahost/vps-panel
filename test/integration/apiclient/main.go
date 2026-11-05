@@ -139,7 +139,7 @@ func main() {
 	fs.Parse(os.Args[2:])
 
 	c := &client{st: &state{Base: *base}, path: *stateFile, http: &http.Client{
-		Timeout:   30 * time.Second,
+		Timeout:   3 * time.Minute,                                                                     // connecting a backup destination may take a while
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, Proxy: nil}, //nolint:gosec // test against self-signed panel
 	}}
 	if raw, err := os.ReadFile(*stateFile); err == nil {
