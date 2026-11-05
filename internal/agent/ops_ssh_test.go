@@ -95,7 +95,7 @@ func TestSSHReal(t *testing.T) {
 		t.Fatal(err)
 	}
 	eff := sshdEffective(t, user)
-	for _, want := range []string{"chrootdirectory %h", "authorizedkeysfile /etc/skpanel/ssh/%u.keys", "forcecommand internal-sftp -d /public", "passwordauthentication no", "allowtcpforwarding no"} {
+	for _, want := range []string{"chrootdirectory %h", "authorizedkeysfile /etc/ssh/skpanel_keys/%u.keys", "forcecommand internal-sftp -d /public", "passwordauthentication no", "allowtcpforwarding no"} {
 		if !strings.Contains(eff, want) {
 			t.Errorf("site user missing %q", want)
 		}

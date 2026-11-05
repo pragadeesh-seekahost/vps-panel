@@ -22,8 +22,10 @@ const (
 	// (sshd uses the first value it reads for each keyword).
 	sshdDropIn = "/etc/ssh/sshd_config.d/10-skpanel.conf"
 	// sshKeyDir holds each site user's keys, root-owned and outside the
-	// chroot, so a site user can never change who may log in.
-	sshKeyDir = "/etc/skpanel/ssh"
+	// chroot, so a site user can never change who may log in. sshd reads
+	// authorized keys with the user's identity, so the directory must be
+	// traversable by everyone (unlike /etc/skpanel, which is 0750).
+	sshKeyDir = "/etc/ssh/skpanel_keys"
 
 	groupSFTP     = "skp-sftp"
 	groupShell    = "skp-shell"
@@ -104,7 +106,7 @@ func (w *WebStack) ensureSSHBase(ctx context.Context) error {
 			return cmdError("creating group "+g, out, err)
 		}
 	}
-	if err := os.MkdirAll(w.path("/etc/skpanel"), 0o755); err != nil {
+	if err := os.MkdirAll(w.path("/etc/ssh"), 0o755); err != nil {
 		return err
 	}
 	if _, err := ensureDir(w.path(sshKeyDir), w.rootUID, -1, 0o755); err != nil {
