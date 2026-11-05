@@ -388,6 +388,15 @@ export interface PHPSettings {
   display_errors: boolean;
 }
 
+export interface PMAStatus {
+  installed: boolean;
+  ready: boolean;
+  version?: string;
+  latest: string;
+  problem?: string;
+  busy: boolean;
+}
+
 export interface JobStarted {
   job: Job;
   site?: Site;
@@ -897,6 +906,9 @@ export const api = {
   wordpressSettings: (site: number, b: { maintenance?: boolean; plugin_auto_updates?: boolean; https?: boolean }) =>
     request<void>("PUT", `/api/v1/sites/${site}/wordpress/settings`, b),
   uninstallWordPress: (site: number, confirm: string) => request<JobStarted>("POST", `/api/v1/sites/${site}/wordpress/uninstall`, { confirm }),
+  phpMyAdmin: () => request<PMAStatus>("GET", "/api/v1/phpmyadmin"),
+  phpMyAdminInstall: () => request<JobStarted>("POST", "/api/v1/phpmyadmin/install"),
+  openPhpMyAdmin: (site: number, db?: string) => request<{ url: string }>("POST", `/api/v1/sites/${site}/phpmyadmin`, { db: db ?? "" }),
   databaseExportURL: (site: number, name: string) => `/api/v1/sites/${site}/databases/${encodeURIComponent(name)}/export`,
   importDatabase: (site: number, name: string, file: File, onProgress?: (f: number) => void) =>
     upload<{ bytes: number }>(`/api/v1/sites/${site}/databases/${encodeURIComponent(name)}/import`, file, onProgress),

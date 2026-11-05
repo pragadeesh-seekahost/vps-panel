@@ -123,6 +123,8 @@ type Deps struct {
 	Stack        *WebStack
 	// Security needs Stack; its Stack and Files are filled in when unset.
 	Security *SecurityOps
+	// PanelUser is the panel's system user (owner of phpMyAdmin's socket).
+	PanelUser string
 }
 
 // RegisterDefaultOps installs every operation.
@@ -151,6 +153,7 @@ func RegisterDefaultOps(s *Server, d Deps) {
 		files := &FileOps{Stack: d.Stack}
 		registerFileOps(s, files)
 		registerWPOps(s, &WPOps{Stack: d.Stack})
+		registerPMAOps(s, &PMAOps{Stack: d.Stack, DB: d.Stack.DB, PanelUser: d.PanelUser})
 		if d.Security != nil {
 			if d.Security.Stack == nil {
 				d.Security.Stack = d.Stack

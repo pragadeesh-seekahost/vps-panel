@@ -62,6 +62,7 @@ type Server struct {
 	backups     *backup.Service
 	panelPort   int
 	procRoot    string
+	pma         pmaGateway
 }
 
 func New(d Deps) *Server {
@@ -118,6 +119,7 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/jobs/{id}", s.getJob)
 				r.Get("/cron/preview", s.cronPreview)
 				r.Get("/stack", s.stackStatus) // installed PHP versions for site settings
+				r.Get("/phpmyadmin", s.phpMyAdminStatus)
 				r.Route("/sites/{id}/", func(r chi.Router) {
 					r.Use(s.withSite)
 					r.Get("/databases", s.listDatabases)
@@ -128,6 +130,7 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/database-users", s.applyDatabaseUser(true))
 					r.Put("/database-users/{name}", s.applyDatabaseUser(false))
 					r.Delete("/database-users/{name}", s.dropDatabaseUser)
+					r.Post("/phpmyadmin", s.openPhpMyAdmin)
 					r.Get("/cron", s.listCron)
 					r.Post("/cron", s.addCron)
 					r.Put("/cron/{cid}", s.updateCron)
@@ -184,6 +187,7 @@ func (s *Server) Handler() http.Handler {
 					r.Delete("/alerts/channels/{id}", s.deleteNotifier)
 					r.Post("/alerts/channels/{id}/test", s.testNotifier)
 					r.Post("/stack/install", s.stackInstall)
+					r.Post("/phpmyadmin/install", s.phpMyAdminInstall)
 					r.Post("/sites", s.createSite)
 					r.Delete("/sites/{id}", s.deleteSite)
 					r.Get("/users", s.listUsers)
@@ -232,6 +236,8 @@ func (s *Server) Handler() http.Handler {
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
 		})
 	})
+	r.HandleFunc("/pma", s.pmaHandler)
+	r.HandleFunc("/pma/*", s.pmaHandler)
 	r.Handle("/*", spaHandler(s.ui))
 	return r
 }

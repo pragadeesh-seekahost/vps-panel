@@ -188,6 +188,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	token, _ := r.Context().Value(ctxToken).(string)
+	s.pmaForget(r.Context(), sessionFrom(r).PublicID)
 	if err := s.auth.Logout(r.Context(), token, sessionFrom(r), metaFrom(r)); err != nil {
 		s.internalError(w, err)
 		return

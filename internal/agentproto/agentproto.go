@@ -133,6 +133,13 @@ const (
 	OpBackupLs        = "backup.ls"        // list a folder inside a snapshot
 	OpBackupRestore   = "backup.restore"   // restore a site's files and/or databases
 	OpBackupSSHKey    = "backup.ssh_key"   // the key for SFTP destinations (created on first use)
+
+	// phpMyAdmin, opened from the panel with a temporary database login.
+	OpPMAStatus  = "pma.status"
+	OpPMAInstall = "pma.install" // download (pinned, checksummed), configure, or repair
+	OpPMALogin   = "pma.login"   // a temporary MariaDB user for one site's databases
+	OpPMALogout  = "pma.logout"  // drop one temporary user
+	OpPMASweep   = "pma.sweep"   // drop expired temporary users
 )
 
 type PingResult struct {
@@ -336,6 +343,40 @@ type DBListResult struct {
 
 type DBImportResult struct {
 	Bytes int64 `json:"bytes"` // uncompressed SQL read
+}
+
+// PMAStatus describes the panel's phpMyAdmin.
+type PMAStatus struct {
+	Installed bool   `json:"installed"`
+	Version   string `json:"version,omitempty"` // installed release
+	Latest    string `json:"latest"`            // the release this agent installs
+	PHP       string `json:"php,omitempty"`     // PHP version of its pool
+	// Socket is the PHP-FPM socket (only the panel's user may connect),
+	// Root the directory served under /pma/.
+	Socket string `json:"socket,omitempty"`
+	Root   string `json:"root,omitempty"`
+	// Problem says why it is not usable although installed (e.g. its PHP
+	// version was removed); installing again repairs it.
+	Problem string `json:"problem,omitempty"`
+}
+
+type PMALoginParams struct {
+	Slug    string `json:"slug"`
+	Minutes int    `json:"minutes"` // lifetime, 5-720
+}
+
+type PMALoginResult struct {
+	User     string    `json:"user"`
+	Password string    `json:"password"`
+	Expires  time.Time `json:"expires"`
+}
+
+type PMALogoutParams struct {
+	User string `json:"user"`
+}
+
+type PMASweepResult struct {
+	Dropped int `json:"dropped"`
 }
 
 type CronJob struct {

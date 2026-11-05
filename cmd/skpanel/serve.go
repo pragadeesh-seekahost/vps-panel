@@ -212,11 +212,13 @@ func runServe(args []string) error {
 		}
 	}
 
-	handler := api.New(api.Deps{
+	apiSrv := api.New(api.Deps{
 		Sites: sitesSvc, Jobs: runner, Security: secSvc, Backups: backupSvc, PanelPort: panelPort,
 		Log: log, Agent: agentc, UI: web.Dist(), Auth: p.auth, Audit: p.audit, Metrics: msvc, Alerts: engine,
 		AuthLogPath: filepath.Join(cfg.LogDir, "auth.log"),
-	}).Handler()
+	})
+	go apiSrv.RunPMASweeper(ctx)
+	handler := apiSrv.Handler()
 	srv := &http.Server{
 		Addr:              cfg.Listen,
 		Handler:           handler,

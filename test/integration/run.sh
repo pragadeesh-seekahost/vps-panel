@@ -242,6 +242,13 @@ log "PHP settings per site"
 "$WORK/apiclient" php-settings --state "$STATE" --domain "$SITE"
 rm -f "/home/$U1/public/ci-ini.php"
 
+log "phpMyAdmin with one-click sign-in"
+"$WORK/apiclient" phpmyadmin --state "$STATE" --domain "$SITE"
+[ "$(stat -c '%U %a' /run/php/skpanel-pma.sock)" = "skpanel 600" ] || fail "phpMyAdmin's socket is open to other users"
+[ "$(stat -c '%U %G %a' /usr/local/lib/skpanel/phpmyadmin/pma/config.inc.php)" = "root skpanel-pma 640" ] || fail "phpMyAdmin's configuration is readable by others"
+[ ! -e /usr/local/lib/skpanel/phpmyadmin/pma/setup ] || fail "phpMyAdmin's setup wizard was left in place"
+[ -z "$(mariadb -N -e "SELECT User FROM mysql.user WHERE User LIKE 'skppma%'")" ] || fail "a phpMyAdmin login was left behind after signing out"
+
 log "your own SSL certificate"
 "$WORK/apiclient" custom-cert --state "$STATE" --domain "$SITE"
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"

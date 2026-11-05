@@ -97,16 +97,27 @@ func sameOrigin(next http.Handler) http.Handler {
 
 func hasPrefix(s, p string) bool { return len(s) >= len(p) && s[:len(p)] == p }
 
+var errNoSession = errors.New("no session cookie")
+
+// authenticate resolves the session cookie.
+func (s *Server) authenticate(r *http.Request) (auth.Session, string, error) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return auth.Session{}, "", errNoSession
+	}
+	sess, err := s.auth.Authenticate(r.Context(), c.Value)
+	return sess, c.Value, err
+}
+
 // requireSession resolves the session cookie and, for state-changing
 // requests, checks the per-session CSRF token header.
 func (s *Server) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(sessionCookie)
-		if err != nil {
+		sess, token, err := s.authenticate(r)
+		if errors.Is(err, errNoSession) {
 			writeError(w, http.StatusUnauthorized, "unauthenticated", "Please sign in.")
 			return
 		}
-		sess, err := s.auth.Authenticate(r.Context(), c.Value)
 		if errors.Is(err, auth.ErrSessionInvalid) {
 			clearSessionCookie(w)
 			writeError(w, http.StatusUnauthorized, "unauthenticated", err.Error())
@@ -124,7 +135,7 @@ func (s *Server) requireSession(next http.Handler) http.Handler {
 			}
 		}
 		ctx := context.WithValue(r.Context(), ctxSession, sess)
-		ctx = context.WithValue(ctx, ctxToken, c.Value)
+		ctx = context.WithValue(ctx, ctxToken, token)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

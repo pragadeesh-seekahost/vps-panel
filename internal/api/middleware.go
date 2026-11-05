@@ -38,7 +38,9 @@ func maxBody(n int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			editorSave := r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/files/content")
-			if !(r.Method == http.MethodPost && isUploadPath(r.URL.Path)) && !editorSave {
+			// phpMyAdmin (imports) sets its own limit.
+			pma := strings.HasPrefix(r.URL.Path, pmaPrefix)
+			if !(r.Method == http.MethodPost && isUploadPath(r.URL.Path)) && !editorSave && !pma {
 				r.Body = http.MaxBytesReader(w, r.Body, n)
 			}
 			next.ServeHTTP(w, r)

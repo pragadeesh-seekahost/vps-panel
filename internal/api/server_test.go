@@ -31,6 +31,7 @@ type fakeAgent struct {
 	err      error
 	services []agentproto.ServiceStatus
 	actions  []string
+	pma      agentproto.PMAStatus
 }
 
 func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error {
@@ -47,6 +48,14 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 		p := params.(agentproto.JournalParams)
 		f.actions = append(f.actions, "journal "+p.Unit+" "+p.Search)
 		*(result.(*agentproto.JournalResult)) = agentproto.JournalResult{Entries: []agentproto.JournalEntry{{Unit: "ssh.service", Message: "hello"}}}
+	case agentproto.OpPMAStatus:
+		*(result.(*agentproto.PMAStatus)) = f.pma
+	case agentproto.OpPMALogin:
+		p := params.(agentproto.PMALoginParams)
+		f.actions = append(f.actions, "pma.login "+p.Slug)
+		*(result.(*agentproto.PMALoginResult)) = agentproto.PMALoginResult{User: "skppma_" + p.Slug, Password: "pw", Expires: time.Now().Add(time.Duration(p.Minutes) * time.Minute)}
+	case agentproto.OpPMALogout:
+		f.actions = append(f.actions, "pma.logout "+params.(agentproto.PMALogoutParams).User)
 	case agentproto.OpServiceAction:
 		p := params.(agentproto.ServiceActionParams)
 		f.actions = append(f.actions, p.Action+" "+p.Unit)

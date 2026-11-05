@@ -189,6 +189,8 @@ func main() {
 		err = customCert(c, *domain)
 	case "php-settings":
 		err = phpSettings(c, *domain)
+	case "phpmyadmin":
+		err = phpMyAdmin(c, *domain)
 	case "backups":
 		err = backups(c, *domain)
 	case "remote-backups":

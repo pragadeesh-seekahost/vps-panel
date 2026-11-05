@@ -12,6 +12,8 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"net/http/cookiejar"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -128,5 +130,79 @@ func customCert(c *client, domain string) error {
 	c.do("GET", fmt.Sprintf("/api/v1/sites/%d", s.ID), nil, &site)
 	expect(site.Site.SSLSource == "letsencrypt", "ssl_source after switching back = %q", site.Site.SSLSource)
 	fmt.Println("ok: own certificate checked, installed and served; switched back to Let's Encrypt")
+	return nil
+}
+
+// phpMyAdmin sets up phpMyAdmin from its real release, opens it for the
+// site with one click, checks it shows the site's WordPress tables, and
+// signs out again.
+func phpMyAdmin(c *client, domain string) error {
+	s := findSite(c, domain)
+	expect(s.ID != 0, "site %s not found", domain)
+	type status struct {
+		Installed bool `json:"installed"`
+		Ready     bool `json:"ready"`
+	}
+	var st status
+	code, err := c.do("GET", "/api/v1/phpmyadmin", nil, &st)
+	expect(err == nil && code == 200 && !st.Installed, "status before setup: %d %v %+v", code, err, st)
+	var started struct {
+		Job job `json:"job"`
+	}
+	code, err = c.do("POST", "/api/v1/phpmyadmin/install", nil, &started)
+	expect(err == nil && code == 202, "setup: %d %v", code, err)
+	j := waitJob(c, started.Job.ID, 10*time.Minute)
+	expect(j.State == "succeeded", "setup job %s: %s", j.State, j.Log)
+	code, err = c.do("GET", "/api/v1/phpmyadmin", nil, &st)
+	expect(err == nil && code == 200 && st.Ready, "status after setup: %+v", st)
+
+	var dbs struct {
+		DBs []struct {
+			Name string `json:"name"`
+		} `json:"dbs"`
+	}
+	code, err = c.do("GET", fmt.Sprintf("/api/v1/sites/%d/databases", s.ID), nil, &dbs)
+	expect(err == nil && code == 200, "databases: %d %v", code, err)
+	db := "" // WordPress's (an earlier stage also made <slug>_app)
+	for _, d := range dbs.DBs {
+		if d.Name != s.Slug+"_app" {
+			db = d.Name
+		}
+	}
+	expect(db != "", "no WordPress database in %+v", dbs)
+	var opened struct {
+		URL string `json:"url"`
+	}
+	code, err = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/phpmyadmin", s.ID), map[string]string{"db": db}, &opened)
+	expect(err == nil && code == 200 && strings.HasPrefix(opened.URL, "/pma/"), "open: %d %v %+v", code, err, opened)
+
+	// A browser: the panel's session cookie plus whatever phpMyAdmin sets.
+	jar, _ := cookiejar.New(nil)
+	base, _ := url.Parse(c.st.Base)
+	jar.SetCookies(base, []*http.Cookie{{Name: "__Host-skp_session", Value: c.st.Cookie, Path: "/", Secure: true}})
+	browser := &http.Client{Jar: jar, Timeout: 60 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, Proxy: nil}} //nolint:gosec // the panel's own certificate
+	get := func(path string) (int, string, string) {
+		resp, err := browser.Get(c.st.Base + path)
+		expect(err == nil, "GET %s: %v", path, err)
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, resp.Request.URL.Path, string(b)
+	}
+	code, _, body := get(opened.URL)
+	expect(code == 200 && strings.Contains(body, "wp_options") && strings.Contains(body, db), "phpMyAdmin page: %d %.400s", code, body)
+	code, _, body = get("/pma/index.php?route=/server/databases")
+	expect(code == 200 && !strings.Contains(body, "information_schema</a>") && strings.Contains(body, db), "server databases: %d", code)
+	for _, p := range []string{"/pma/config.inc.php", "/pma/setup/index.php", "/pma/libraries/vendor_config.php", "/pma/show_config_errors.php"} {
+		code, _, _ = get(p)
+		expect(code == 404, "%s answered %d", p, code)
+	}
+	code, _, _ = get("/pma/js/messages.php?l=en")
+	expect(code == 200, "messages: %d", code)
+
+	code, _, body = get("/pma/skpanel-logout")
+	expect(code == 200 && strings.Contains(body, "Signed out"), "logout: %d", code)
+	code, path, _ := get(opened.URL)
+	expect(code == 200 && path == "/pma/skpanel-ended", "after logout: %d %s", code, path)
+	fmt.Println("ok: phpMyAdmin set up from the pinned release; one-click sign-in shows the site's tables; sign-out ends it")
 	return nil
 }

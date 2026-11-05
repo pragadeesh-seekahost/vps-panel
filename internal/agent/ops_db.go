@@ -292,6 +292,9 @@ func (d *DBOps) dropSite(ctx context.Context, slug string) error {
 	if err != nil || !cur.Running {
 		return err
 	}
+	if err := d.dropPMALogins(ctx, slug); err != nil {
+		return err
+	}
 	var b strings.Builder
 	for _, db := range cur.DBs {
 		fmt.Fprintf(&b, "DROP DATABASE IF EXISTS `%s`;\n", db.Name)
