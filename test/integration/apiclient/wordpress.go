@@ -42,7 +42,7 @@ func wordpress(c *client, domain string) error {
 	code, err := c.do("POST", base+"/install", map[string]any{"title": "CI shop", "admin_user": "cimanager", "admin_email": "owner@ci.example.com", "locale": "en_US", "replace": true}, &started)
 	expect(err == nil && code == 202 && len(started.AdminPassword) >= 20, "install: %d %v %+v", code, err, started)
 	j := waitJob(c, started.Job.ID, 10*time.Minute)
-	expect(strings.Contains(j.Log, "official checksums"), "install log lacks the checksum check:\n%s", j.Log)
+	expect(strings.Contains(j.Log, "official WordPress file") || strings.Contains(j.Log, "official checksums"), "install log lacks the checksum check:\n%s", j.Log)
 
 	var st wpStatus
 	code, err = c.do("GET", base, nil, &st)
@@ -64,11 +64,14 @@ func wordpress(c *client, domain string) error {
 	resp.Body.Close()
 
 	var integ struct {
-		CoreOK    bool `json:"core_ok"`
-		PluginsOK bool `json:"plugins_ok"`
+		Core struct {
+			OK      bool     `json:"ok"`
+			Changed []string `json:"changed"`
+		} `json:"core"`
+		Summary string `json:"summary"`
 	}
 	code, err = c.do("POST", base+"/verify", nil, &integ)
-	expect(err == nil && code == 200 && integ.CoreOK, "verify: %d %v %+v", code, err, integ)
+	expect(err == nil && code == 200 && integ.Core.OK, "verify: %d %v %+v", code, err, integ)
 
 	var pw struct{ User, Password string }
 	code, err = c.do("POST", base+"/reset-password", nil, &pw)

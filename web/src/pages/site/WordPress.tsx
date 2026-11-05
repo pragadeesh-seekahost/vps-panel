@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { ArrowUpCircle, CheckCircle2, ExternalLink, KeyRound, Lock, Package, Palette, ShieldCheck, Trash2, Wrench } from "lucide-react";
-import { api, errorMessage, Job, Site, WPIntegrity, WPItem, WPStatus } from "../../api";
+import { api, ChecksumReport, errorMessage, Job, Site, WPIntegrity, WPItem, WPStatus } from "../../api";
 import JobProgress from "../../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Modal, Secrets, Select, Tile } from "../../components/ui";
 import { navigate } from "../../router";
@@ -262,8 +262,8 @@ function Manage({ site, status, onJob }: { site: Site; status: WPStatus; onJob: 
         {!integrity && <p className="text-sm text-ink-muted">Run a check after an update or if the site behaves strangely.</p>}
         {integrity && (
           <div className="space-y-3">
-            <IntegrityRow label="WordPress core" ok={integrity.core_ok} detail={integrity.core} />
-            <IntegrityRow label="Plugins" ok={integrity.plugins_ok} detail={integrity.plugins} />
+            <IntegrityRow label="WordPress core" report={integrity.core} />
+            <IntegrityRow label="Plugins" report={integrity.plugins} />
           </div>
         )}
       </Card>
@@ -316,14 +316,43 @@ function Manage({ site, status, onJob }: { site: Site; status: WPStatus; onJob: 
   );
 }
 
-function IntegrityRow({ label, ok, detail }: { label: string; ok: boolean; detail: string }) {
+function FileList({ title, files, tone }: { title: string; files: string[]; tone: "bad" | "muted" }) {
+  if (files.length === 0) return null;
+  return (
+    <div className="mt-2">
+      <div className={`text-xs font-medium ${tone === "bad" ? "text-bad" : "text-ink-muted"}`}>
+        {title} ({files.length})
+      </div>
+      <ul className="mt-1 max-h-40 overflow-auto font-mono text-xs text-ink-muted">
+        {files.slice(0, 200).map((f) => (
+          <li key={f} className="truncate">
+            {f}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function IntegrityRow({ label, report }: { label: string; report: ChecksumReport }) {
+  const ok = report.ok;
+  const message = !ok
+    ? report.detail && report.changed.length + report.missing.length === 0
+      ? report.detail
+      : "some official files were changed or are missing; this can mean the site was hacked"
+    : report.extra.length > 0
+      ? "all official files match"
+      : "all files match the official versions";
   return (
     <div className={`rounded-control border px-4 py-3 ${ok ? "border-good/30 bg-good/5" : "border-bad/30 bg-bad/10"}`}>
       <div className="flex items-center gap-2 text-sm font-medium">
         {ok ? <CheckCircle2 size={16} className="text-good" aria-hidden /> : <ShieldCheck size={16} className="text-bad" aria-hidden />}
-        {label}: {ok ? "all files match the official versions" : "some files differ"}
+        {label}: {message}
       </div>
-      {!ok && detail && <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-ink-muted">{detail}</pre>}
+      <FileList title="Changed" files={report.changed} tone="bad" />
+      <FileList title="Missing" files={report.missing} tone="bad" />
+      <FileList title="Not on the official list (check these if you did not add them)" files={report.extra} tone="muted" />
+      {ok && report.detail && <p className="mt-2 text-xs text-ink-muted">{report.detail}</p>}
     </div>
   );
 }

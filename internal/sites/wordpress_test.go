@@ -234,3 +234,22 @@ func TestUpdateWordPressValidation(t *testing.T) {
 	}
 	r.Wait()
 }
+
+func TestParseChecksums(t *testing.T) {
+	extraOnly := parseChecksums(agentproto.WPRunResult{ExitCode: 1, Errors: "Warning: File should not exist: wp-includes/php-ai-client/src/A.php\nWarning: File should not exist: wp-includes/php-ai-client/src/B.php\nError: WordPress installation doesn't verify against checksums."})
+	if !extraOnly.OK || len(extraOnly.Extra) != 2 {
+		t.Fatalf("extra files only: %+v", extraOnly)
+	}
+	tampered := parseChecksums(agentproto.WPRunResult{ExitCode: 1, Errors: "Warning: File doesn't verify against checksum: wp-login.php\nWarning: File doesn't exist: wp-includes/version.php\nError: WordPress installation doesn't verify against checksums."})
+	if tampered.OK || len(tampered.Changed) != 1 || len(tampered.Missing) != 1 {
+		t.Fatalf("tampered: %+v", tampered)
+	}
+	broken := parseChecksums(agentproto.WPRunResult{ExitCode: 1, Errors: "Error: Couldn't get checksums from WordPress.org."})
+	if broken.OK || broken.Detail == "" {
+		t.Fatalf("no checksums: %+v", broken)
+	}
+	clean := parseChecksums(agentproto.WPRunResult{Output: "Success: WordPress installation verifies against checksums."})
+	if !clean.OK || clean.summary() != "Every WordPress file matches the official checksums" {
+		t.Fatalf("clean: %+v", clean)
+	}
+}

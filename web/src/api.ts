@@ -364,11 +364,18 @@ export interface WPStatus {
   public_files?: string[];
 }
 
+export interface ChecksumReport {
+  ok: boolean;
+  changed: string[];
+  missing: string[];
+  extra: string[];
+  detail?: string;
+}
+
 export interface WPIntegrity {
-  core_ok: boolean;
-  core: string;
-  plugins_ok: boolean;
-  plugins: string;
+  core: ChecksumReport;
+  plugins: ChecksumReport;
+  summary: string;
 }
 
 export interface JobStarted {

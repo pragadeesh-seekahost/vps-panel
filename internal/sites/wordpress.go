@@ -56,6 +56,68 @@ func (svc *Service) wp(ctx context.Context, site Site, stdin string, timeout int
 	return res.Output, nil
 }
 
+// wpRaw runs WP-CLI and returns its full result without judging the exit code.
+func (svc *Service) wpRaw(ctx context.Context, site Site, timeout int, args ...string) (agentproto.WPRunResult, error) {
+	var res agentproto.WPRunResult
+	err := svc.agent.Call(ctx, agentproto.OpWPRun, agentproto.WPRunParams{Slug: site.Slug, PHP: site.PHP, Args: args, Timeout: timeout}, &res)
+	return res, err
+}
+
+// ChecksumReport classifies WP-CLI's checksum output. Files that changed or
+// are missing mean the installation was altered; files WordPress.org's list
+// does not mention are reported separately, because new releases sometimes
+// ship files before the official list includes them.
+type ChecksumReport struct {
+	OK      bool     `json:"ok"`
+	Changed []string `json:"changed"`
+	Missing []string `json:"missing"`
+	Extra   []string `json:"extra"`
+	Detail  string   `json:"detail,omitempty"`
+}
+
+func parseChecksums(res agentproto.WPRunResult) ChecksumReport {
+	r := ChecksumReport{Changed: []string{}, Missing: []string{}, Extra: []string{}}
+	for line := range strings.SplitSeq(res.Output+"\n"+res.Errors, "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "Warning:"))
+		switch {
+		case strings.HasPrefix(line, "File doesn't verify against checksum:"):
+			r.Changed = append(r.Changed, strings.TrimSpace(strings.TrimPrefix(line, "File doesn't verify against checksum:")))
+		case strings.HasPrefix(line, "File doesn't exist:"):
+			r.Missing = append(r.Missing, strings.TrimSpace(strings.TrimPrefix(line, "File doesn't exist:")))
+		case strings.HasPrefix(line, "File should not exist:"):
+			r.Extra = append(r.Extra, strings.TrimSpace(strings.TrimPrefix(line, "File should not exist:")))
+		}
+	}
+	r.OK = len(r.Changed) == 0 && len(r.Missing) == 0
+	if res.ExitCode != 0 && r.OK && len(r.Extra) == 0 {
+		// Failed for another reason (no network, unknown version).
+		r.OK = false
+		r.Detail = strings.TrimSpace(res.Errors)
+	}
+	return r
+}
+
+// verifyCore checks WordPress core files.
+func (svc *Service) verifyCore(ctx context.Context, site Site) (ChecksumReport, error) {
+	res, err := svc.wpRaw(ctx, site, 300, "core", "verify-checksums")
+	if err != nil {
+		return ChecksumReport{}, err
+	}
+	return parseChecksums(res), nil
+}
+
+func (r ChecksumReport) summary() string {
+	switch {
+	case !r.OK && r.Detail != "":
+		return "The check could not run: " + r.Detail
+	case !r.OK:
+		return fmt.Sprintf("%d changed and %d missing WordPress files", len(r.Changed), len(r.Missing))
+	case len(r.Extra) > 0:
+		return fmt.Sprintf("Every official WordPress file matches; %d file(s) are not on WordPress.org's list", len(r.Extra))
+	}
+	return "Every WordPress file matches the official checksums"
+}
+
 // siteURL is the address WordPress should use for the site.
 func siteURL(site Site) string {
 	scheme := "http"
@@ -236,10 +298,14 @@ func (svc *Service) InstallWordPress(ctx context.Context, site Site, req WPInsta
 			return err
 		}},
 		{Name: "Check files and finish", Run: func(ctx context.Context, p *jobs.Progress) error {
-			if _, err := svc.wp(ctx, site, "", 0, "core", "verify-checksums"); err != nil {
+			rep, err := svc.verifyCore(ctx, site)
+			if err != nil {
 				return err
 			}
-			p.Logf("Every WordPress file matches the official checksums")
+			p.Logf("%s", rep.summary())
+			if !rep.OK {
+				return fmt.Errorf("the downloaded WordPress did not match its checksums: %s", rep.summary())
+			}
 			if err := svc.ensureLoginPlugin(ctx, site); err != nil {
 				return err
 			}
@@ -433,40 +499,62 @@ func (svc *Service) UpdateWordPress(ctx context.Context, site Site, req WPUpdate
 		return jobs.Job{}, Invalid("choose something to update")
 	}
 	steps = append(steps, jobs.Step{Name: "Check WordPress files", Run: func(ctx context.Context, p *jobs.Progress) error {
-		_, err := svc.wp(ctx, site, "", 300, "core", "verify-checksums")
-		if err == nil {
-			p.Logf("Every WordPress file matches the official checksums")
+		rep, err := svc.verifyCore(ctx, site)
+		if err != nil {
+			return err
 		}
-		return err
+		p.Logf("%s", rep.summary())
+		if !rep.OK {
+			return fmt.Errorf("%s; open the WordPress tab and run the security check", rep.summary())
+		}
+		return nil
 	}})
 	return svc.jobs.Submit(ctx, "wordpress.update", site.target(), "Update WordPress on "+site.Display, actorID, steps, nil)
 }
 
 type WPIntegrity struct {
-	CoreOK    bool   `json:"core_ok"`
-	Core      string `json:"core"`
-	PluginsOK bool   `json:"plugins_ok"`
-	Plugins   string `json:"plugins"`
+	Core    ChecksumReport `json:"core"`
+	Plugins ChecksumReport `json:"plugins"`
+	Summary string         `json:"summary"`
 }
 
 // VerifyWordPress compares core and plugin files with the official checksums.
 func (svc *Service) VerifyWordPress(ctx context.Context, site Site) (WPIntegrity, error) {
 	var r WPIntegrity
-	out, err := svc.wp(ctx, site, "", 300, "core", "verify-checksums")
-	r.Core, r.CoreOK = strings.TrimSpace(out), err == nil
-	var we *wpError
-	if errors.As(err, &we) {
-		r.Core = strings.TrimSpace(out + "\n" + we.msg)
-	} else if err != nil {
+	var err error
+	if r.Core, err = svc.verifyCore(ctx, site); err != nil {
 		return r, err
 	}
-	out, err = svc.wp(ctx, site, "", 600, "plugin", "verify-checksums", "--all")
-	r.Plugins, r.PluginsOK = strings.TrimSpace(out), err == nil
-	if errors.As(err, &we) {
-		r.Plugins = strings.TrimSpace(out + "\n" + we.msg)
-	} else if err != nil {
+	res, err := svc.wpRaw(ctx, site, 600, "plugin", "verify-checksums", "--all", "--format=json")
+	if err != nil {
 		return r, err
 	}
+	r.Plugins = ChecksumReport{OK: true, Changed: []string{}, Missing: []string{}, Extra: []string{}}
+	var rows []struct {
+		Plugin  string `json:"plugin_name"`
+		File    string `json:"file"`
+		Message string `json:"message"`
+	}
+	if out := strings.TrimSpace(res.Output); strings.HasPrefix(out, "[") {
+		_ = json.Unmarshal([]byte(out), &rows)
+	}
+	for _, row := range rows {
+		name := row.Plugin + "/" + row.File
+		switch {
+		case strings.Contains(row.Message, "does not match"):
+			r.Plugins.Changed = append(r.Plugins.Changed, name)
+		case strings.Contains(row.Message, "missing"):
+			r.Plugins.Missing = append(r.Plugins.Missing, name)
+		default:
+			r.Plugins.Extra = append(r.Plugins.Extra, name)
+		}
+	}
+	r.Plugins.OK = len(r.Plugins.Changed) == 0 && len(r.Plugins.Missing) == 0
+	if strings.Contains(res.Errors, "Could not retrieve the checksums") {
+		// Plugins not hosted on WordPress.org have no official checksums.
+		r.Plugins.Detail = "Some plugins are not hosted on WordPress.org, so they cannot be checked."
+	}
+	r.Summary = r.Core.summary()
 	return r, nil
 }
 
