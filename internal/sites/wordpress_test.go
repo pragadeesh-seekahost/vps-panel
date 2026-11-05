@@ -44,6 +44,8 @@ func (a *wpAgent) Call(ctx context.Context, op string, params, result any) error
 			res.ExitCode = 1
 		case cmd == "core install":
 			a.installed = true
+		case cmd == "core download":
+			a.files["wordpress-6.8.3-en_US.tar.gz"] = "archive"
 		case cmd == "core version":
 			res.Output = "6.8.3\n"
 		case cmd == "user get":
@@ -78,16 +80,51 @@ func (a *wpAgent) Call(ctx context.Context, op string, params, result any) error
 		return nil
 	case agentproto.OpFS:
 		p := params.(agentproto.FSRequest)
+		rel := func(path string) string { return strings.TrimPrefix(strings.TrimPrefix(path, "public"), "/") }
 		switch p.Op {
 		case "list":
+			dir := rel(p.Path)
+			seen := map[string]bool{}
 			entries := []agentproto.FSEntry{}
 			for name := range a.files {
-				entries = append(entries, agentproto.FSEntry{Name: name})
+				rest, ok := strings.CutPrefix(name, dir)
+				if dir != "" && (!ok || !strings.HasPrefix(rest, "/")) {
+					continue
+				}
+				rest = strings.TrimPrefix(rest, "/")
+				child, _, nested := strings.Cut(rest, "/")
+				if !seen[child] {
+					seen[child] = true
+					typ := "file"
+					if nested {
+						typ = "dir"
+					}
+					entries = append(entries, agentproto.FSEntry{Name: child, Type: typ})
+				}
 			}
 			set(agentproto.FSResponse{OK: true, Entries: entries})
 		case "delete":
 			for _, path := range p.Paths {
-				delete(a.files, strings.TrimPrefix(path, "public/"))
+				r := rel(path)
+				for name := range a.files {
+					if name == r || strings.HasPrefix(name, r+"/") {
+						delete(a.files, name)
+					}
+				}
+			}
+		case "extract":
+			to := rel(p.To)
+			for _, f := range []string{"index.php", "wp-login.php", "wp-includes/version.php"} {
+				a.files[to+"/wordpress/"+f] = "x"
+			}
+			set(agentproto.FSResponse{OK: true, Count: 3})
+		case "rename":
+			from, to := rel(p.Path), rel(p.To)
+			for name, v := range a.files {
+				if name == from || strings.HasPrefix(name, from+"/") {
+					delete(a.files, name)
+					a.files[to+strings.TrimPrefix(name, from)] = v
+				}
 			}
 		}
 		return nil
@@ -170,6 +207,14 @@ func TestInstallWordPress(t *testing.T) {
 	}
 	if _, ok := ag.files["index.html"]; ok {
 		t.Error("welcome page left in place")
+	}
+	if _, ok := ag.files["wp-includes/version.php"]; !ok {
+		t.Errorf("WordPress not unpacked into public/: %v", ag.files)
+	}
+	for name := range ag.files {
+		if strings.HasPrefix(name, ".wordpress-unpack") || strings.HasSuffix(name, ".tar.gz") {
+			t.Errorf("leftover %s", name)
+		}
 	}
 	app, _ := svc.app(ctx, site.ID)
 	if app == nil || app.AdminUser != "owner" || app.DBName != "acom_wp" || app.CronJobID == 0 {

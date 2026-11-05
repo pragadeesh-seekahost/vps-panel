@@ -272,8 +272,18 @@ func (svc *Service) InstallWordPress(ctx context.Context, site Site, req WPInsta
 			return nil
 		}},
 		{Name: "Download WordPress", Run: func(ctx context.Context, p *jobs.Progress) error {
-			out, err := svc.wp(ctx, site, "", 900, "core", "download", "--locale="+req.Locale)
+			// WP-CLI downloads and verifies the package; the panel unpacks it.
+			// PHP's tar reader cuts names longer than 100 characters, which
+			// breaks files in recent WordPress releases.
+			out, err := svc.wp(ctx, site, "", 900, "core", "download", "--locale="+req.Locale, "--no-extract")
 			p.Logf("%s", strings.TrimSpace(out))
+			if err != nil {
+				return err
+			}
+			n, err := svc.unpackWordPress(ctx, site)
+			if err == nil {
+				p.Logf("Unpacked %d files", n)
+			}
 			return err
 		}},
 		{Name: "Configure WordPress", Run: func(ctx context.Context, p *jobs.Progress) error {
@@ -351,6 +361,44 @@ func (svc *Service) InstallWordPress(ctx context.Context, site Site, req WPInsta
 		return jobs.Job{}, "", err
 	}
 	return job, adminPass, nil
+}
+
+var wpArchiveRe = regexp.MustCompile(`^wordpress-[0-9A-Za-z._-]+\.(tar\.gz|zip)$`)
+
+// unpackWordPress extracts the archive WP-CLI downloaded into public/ and
+// moves the files out of its wordpress/ folder.
+func (svc *Service) unpackWordPress(ctx context.Context, site Site) (int, error) {
+	l, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "list", Path: "public"})
+	if err != nil {
+		return 0, err
+	}
+	archive := ""
+	for _, e := range l.Entries {
+		if e.Type == "file" && wpArchiveRe.MatchString(e.Name) {
+			archive = "public/" + e.Name
+		}
+	}
+	if archive == "" {
+		return 0, fmt.Errorf("the WordPress download was not found in the public folder")
+	}
+	const tmp = "public/.wordpress-unpack"
+	defer func() {
+		_, _ = svc.FileOp(context.WithoutCancel(ctx), site, agentproto.FSRequest{Op: "delete", Paths: []string{tmp, archive}})
+	}()
+	res, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "extract", Path: archive, To: tmp})
+	if err != nil {
+		return 0, err
+	}
+	inner, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "list", Path: tmp + "/wordpress"})
+	if err != nil {
+		return 0, fmt.Errorf("the WordPress archive has an unexpected layout: %w", err)
+	}
+	for _, e := range inner.Entries {
+		if _, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "rename", Path: tmp + "/wordpress/" + e.Name, To: "public/" + e.Name}); err != nil {
+			return 0, err
+		}
+	}
+	return res.Count, nil
 }
 
 type WPItem struct {
