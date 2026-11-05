@@ -50,8 +50,9 @@ The architecture leaves room for all of these later.
 | 2. Monitoring | Done: metrics history (10 s → 1 h tiers, 2 years), live stream, logs viewer, alert rules, email/webhook/Slack/Discord/Telegram |
 | 3. Web stack, sites and SSL | Done: one-click Nginx/PHP 8.1–8.4/MariaDB install, isolated sites, domains and www handling, PHP switching, Let's Encrypt with auto-renewal; verified with real Nginx/PHP-FPM and a local ACME CA in CI |
 | 4. Files, databases, cron, SSH and users | Done: file manager with editor, MariaDB databases with import/export, cron jobs, SFTP/SSH access with keys, site-scoped panel users; verified with real MariaDB, cron and sshd, and in CI |
+| 5. WordPress | Done: one-click install (own database, verified files, unique keys, server cron, HTTPS), toolkit (updates, integrity check, one-time wp-admin sign-in, admin password reset, maintenance mode, plugin auto-updates, removal); verified on real servers in CI |
 | R. Real-server rollout | On hold until the update server exists (see below) |
-| 5–8 | As planned in §5 |
+| 6–8 | As planned in §5 |
 
 Decisions taken while building, which differ from the design below:
 
@@ -78,6 +79,10 @@ Decisions taken while building, which differ from the design below:
 - **Database imports run unprivileged.** A temporary MariaDB user limited to the target database runs the SQL through a client process with the site user's identity, `--sandbox` and `--local-infile=0`.
 - **MariaDB as root over the socket.** The agent uses Ubuntu's `unix_socket` root login; no database password is stored on disk.
 - **No trash for deletes.** Deleting files asks for confirmation instead; backups (Phase 7) cover recovery.
+- **WP-CLI pinned and verified.** WP-CLI 2.12.0 is downloaded from GitHub on first use and refused unless its SHA-512 matches the published value. It always runs as the site user with an allow-list of commands; passwords go to it on stdin (`--prompt`), never on the command line where other users could see them.
+- **WordPress hardening by default.** Random table prefix, `DISALLOW_FILE_EDIT`, automatic minor core updates, `DISABLE_WP_CRON` with a real 5-minute server cron, pretty permalinks, and Nginx refuses to run PHP under `wp-content/uploads`.
+- **One-click wp-admin sign-in.** A must-use plugin accepts a random token whose SHA-256 is stored in a WordPress option for 2 minutes; any attempt consumes it.
+- **Staging copies deferred.** Clone-to-staging and push-to-live move to a later release.
 - **Site logs.** Nginx logs for each site live in `/var/log/nginx/skp-<site>.*`, not in the site's home, so a symlink in a home directory can never redirect a log file root opens.
 
 ## Phase R: real-server rollout (next)

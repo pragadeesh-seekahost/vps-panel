@@ -28,6 +28,8 @@ func (s *Server) sitesError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "invalid", err.Error())
 	case errors.As(err, &ae):
 		s.agentError(w, err)
+	case isWPError(err):
+		writeError(w, http.StatusUnprocessableEntity, "wordpress", err.Error())
 	default:
 		s.internalError(w, err)
 	}
@@ -240,4 +242,9 @@ func truncateRunes(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
+}
+
+// isWPError reports a WP-CLI failure (its message is meant for the user).
+func isWPError(err error) bool {
+	return err != nil && strings.HasPrefix(err.Error(), "WP-CLI ")
 }

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ArrowLeft, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Boxes, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2 } from "lucide-react";
 import { api, errorMessage, Job, Site, WWWMode } from "../api";
 import JobProgress from "../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, Field, Select, Tabs, TextArea, Tile } from "../components/ui";
@@ -10,11 +10,13 @@ import { parseAliases, siteStateBadge, sslBadge, wwwOptions } from "./Sites";
 import Access from "./site/Access";
 import Cron from "./site/Cron";
 import Files from "./site/Files";
+import WordPress from "./site/WordPress";
 import Databases from "./site/Databases";
 import { useCanEdit, useIsAdmin } from "../session";
 
 export const siteTabs = [
   { id: "overview", label: "Overview", icon: <LayoutGrid size={16} aria-hidden /> },
+  { id: "wordpress", label: "WordPress", icon: <Boxes size={16} aria-hidden /> },
   { id: "files", label: "Files", icon: <FolderIcon size={16} aria-hidden /> },
   { id: "databases", label: "Databases", icon: <Database size={16} aria-hidden /> },
   { id: "cron", label: "Cron jobs", icon: <Clock size={16} aria-hidden /> },
@@ -280,6 +282,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
             </>
           )}
           {tab !== "overview" && site.state !== "active" && site.state !== "error" && <Alert tone="info">The site is still being set up.</Alert>}
+          {tab === "wordpress" && (site.state === "active" || site.state === "error") && <WordPress site={site} />}
           {tab === "files" && (site.state === "active" || site.state === "error") && <Files site={site} />}
           {tab === "databases" && (site.state === "active" || site.state === "error") && <Databases site={site} />}
           {tab === "cron" && (site.state === "active" || site.state === "error") && <Cron site={site} />}

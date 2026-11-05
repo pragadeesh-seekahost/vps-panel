@@ -44,6 +44,7 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
   - Databases: create databases and users with generated passwords, choose access, import `.sql`/`.sql.gz`, export.
   - Cron jobs: presets, live schedule preview, run now with output, last-run log.
   - SSH/SFTP: SFTP locked to the site's folder or a shell as the site user, SSH keys, optional password.
+- **One-click WordPress:** installs with its own database, verified files and hardened defaults; updates for core, plugins and themes; file integrity check; one-click wp-admin sign-in; admin password reset; maintenance mode; plugin auto-updates; automatic switch to HTTPS.
 - **Panel users:** admins, site managers and viewers, each limited to chosen sites; temporary passwords that must be changed at first sign-in.
 - **Dark UI** built on design tokens (`#2196F3` accent, 20px containers).
 

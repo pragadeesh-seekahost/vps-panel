@@ -135,6 +135,14 @@ func (s *Server) Handler() http.Handler {
 					r.Get("/files/download", s.downloadFile)
 					r.Get("/files/zip", s.downloadZip)
 					r.Post("/files/upload", s.uploadFile)
+					r.Get("/wordpress", s.wordpressStatus)
+					r.Post("/wordpress/install", s.wordpressInstall)
+					r.Post("/wordpress/update", s.wordpressUpdate)
+					r.Post("/wordpress/verify", s.wordpressVerify)
+					r.Post("/wordpress/login", s.wordpressLogin)
+					r.Post("/wordpress/reset-password", s.wordpressResetPassword)
+					r.Put("/wordpress/settings", s.wordpressSettings)
+					r.Post("/wordpress/uninstall", s.wordpressUninstall)
 				})
 
 				// Owners and admins: the server itself.

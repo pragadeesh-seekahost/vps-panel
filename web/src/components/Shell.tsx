@@ -5,7 +5,6 @@ import {
   ArchiveRestore,
   Bell,
   BellRing,
-  Boxes,
   FileText,
   Globe,
   LayoutGrid,
@@ -32,7 +31,6 @@ export interface NavItem {
 export const navItems: NavItem[] = [
   { path: "/", label: "Overview", icon: LayoutGrid, adminOnly: true },
   { path: "/sites", label: "Websites", icon: Globe },
-  { label: "One-click apps", icon: Boxes, phase: 5 },
   { path: "/monitoring", label: "Monitoring", icon: ActivityIcon, adminOnly: true },
   { path: "/logs", label: "Logs", icon: FileText, adminOnly: true },
   { path: "/alerts", label: "Alerts", icon: BellRing, adminOnly: true },

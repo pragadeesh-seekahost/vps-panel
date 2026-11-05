@@ -175,6 +175,8 @@ func main() {
 		err = sshAccess(c, *domain, *keyPath)
 	case "roles":
 		err = roles(c, *domain)
+	case "wordpress":
+		err = wordpress(c, *domain)
 	case "policy":
 		var info map[string]any
 		var code int

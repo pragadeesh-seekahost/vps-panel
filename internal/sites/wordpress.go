@@ -1,0 +1,641 @@
+package sites
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"database/sql"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
+)
+
+//go:embed wplogin.php
+var wpLoginPlugin string
+
+const wpLoginPluginPath = "public/wp-content/mu-plugins/skpanel-login.php"
+
+// wpError is a WP-CLI failure with its message.
+type wpError struct{ msg string }
+
+func (e *wpError) Error() string { return e.msg }
+
+// wp runs WP-CLI for the site and fails on a non-zero exit.
+func (svc *Service) wp(ctx context.Context, site Site, stdin string, timeout int, args ...string) (string, error) {
+	if site.Kind != "php" {
+		return "", Invalid("WordPress needs a PHP site")
+	}
+	var res agentproto.WPRunResult
+	err := svc.agent.Call(ctx, agentproto.OpWPRun, agentproto.WPRunParams{Slug: site.Slug, PHP: site.PHP, Args: args, Stdin: stdin, Timeout: timeout}, &res)
+	if err != nil {
+		return "", err
+	}
+	if res.ExitCode != 0 {
+		msg := strings.TrimSpace(res.Errors)
+		if msg == "" {
+			msg = strings.TrimSpace(res.Output)
+		}
+		msg = strings.TrimPrefix(msg, "Error: ")
+		if len(msg) > 800 {
+			msg = msg[len(msg)-800:]
+		}
+		return res.Output, &wpError{msg: fmt.Sprintf("WP-CLI %s: %s", strings.Join(args[:min(2, len(args))], " "), msg)}
+	}
+	return res.Output, nil
+}
+
+// siteURL is the address WordPress should use for the site.
+func siteURL(site Site) string {
+	scheme := "http"
+	if site.SSLState == SSLActive {
+		scheme = "https"
+	}
+	return scheme + "://" + stack.CanonicalHost(site.spec())
+}
+
+type App struct {
+	Kind        string    `json:"kind"`
+	AdminUser   string    `json:"admin_user"`
+	DBName      string    `json:"db_name"`
+	DBUser      string    `json:"db_user"`
+	CronJobID   int64     `json:"cron_job_id"`
+	InstalledAt time.Time `json:"installed_at"`
+}
+
+func (svc *Service) app(ctx context.Context, siteID int64) (*App, error) {
+	var a App
+	var at int64
+	err := svc.db.QueryRowContext(ctx, `SELECT kind, admin_user, db_name, db_user, cron_job_id, installed_at FROM apps WHERE site_id = ?`, siteID).
+		Scan(&a.Kind, &a.AdminUser, &a.DBName, &a.DBUser, &a.CronJobID, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	a.InstalledAt = time.Unix(at, 0).UTC()
+	return &a, nil
+}
+
+type WPInstallRequest struct {
+	Title      string `json:"title"`
+	AdminUser  string `json:"admin_user"`
+	AdminEmail string `json:"admin_email"`
+	Locale     string `json:"locale"`
+	// Replace removes files already in the public folder.
+	Replace bool `json:"replace"`
+}
+
+var (
+	wpUserRe   = regexp.MustCompile(`^[A-Za-z0-9._@-]{3,60}$`)
+	wpLocaleRe = regexp.MustCompile(`^[a-z]{2,3}(_[A-Z]{2})?(_[a-z]+)?$`)
+)
+
+func (r *WPInstallRequest) normalize() error {
+	r.Title = strings.TrimSpace(r.Title)
+	r.AdminUser = strings.TrimSpace(r.AdminUser)
+	r.AdminEmail = strings.TrimSpace(r.AdminEmail)
+	switch {
+	case r.Title == "" || len(r.Title) > 200 || strings.ContainsAny(r.Title, "\n\r\x00"):
+		return Invalid("enter a site title (up to 200 characters)")
+	case !wpUserRe.MatchString(r.AdminUser):
+		return Invalid("the admin username needs 3-60 letters, digits or . _ @ -")
+	case strings.EqualFold(r.AdminUser, "admin"):
+		return Invalid(`"admin" is the first name attackers try; choose another username`)
+	case !strings.Contains(r.AdminEmail, "@") || len(r.AdminEmail) > 200 || strings.ContainsAny(r.AdminEmail, " \n\r\x00"):
+		return Invalid("enter a valid email address for the admin")
+	}
+	if r.Locale == "" {
+		r.Locale = "en_US"
+	}
+	if !wpLocaleRe.MatchString(r.Locale) {
+		return Invalid("unknown language")
+	}
+	return nil
+}
+
+func randomPrefix() string {
+	b := make([]byte, 3)
+	_, _ = rand.Read(b)
+	return "wp" + hex.EncodeToString(b) + "_"
+}
+
+// InstallWordPress installs WordPress on the site as a background job and
+// returns the admin password (shown once).
+func (svc *Service) InstallWordPress(ctx context.Context, site Site, req WPInstallRequest, actorID int64) (jobs.Job, string, error) {
+	if err := req.normalize(); err != nil {
+		return jobs.Job{}, "", err
+	}
+	if site.Kind != "php" {
+		return jobs.Job{}, "", Invalid("WordPress needs a PHP site")
+	}
+	if site.State != StateActive {
+		return jobs.Job{}, "", Invalid("the site must be set up before WordPress can be installed")
+	}
+	if a, err := svc.app(ctx, site.ID); err != nil {
+		return jobs.Job{}, "", err
+	} else if a != nil {
+		return jobs.Job{}, "", Invalid("WordPress is already installed on this site")
+	}
+	dbs, err := svc.Databases(ctx, site)
+	if err != nil {
+		return jobs.Job{}, "", err
+	}
+	if !dbs.Installed || !dbs.Running {
+		return jobs.Job{}, "", Invalid("WordPress needs MariaDB. Install it on the Websites page first.")
+	}
+	listing, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "list", Path: "public"})
+	if err != nil {
+		return jobs.Job{}, "", err
+	}
+	var existing []string
+	for _, e := range listing.Entries {
+		if e.Name != "index.html" && e.Name != ".well-known" {
+			existing = append(existing, e.Name)
+		}
+	}
+	if len(existing) > 0 && !req.Replace {
+		return jobs.Job{}, "", Invalid(fmt.Sprintf("the public folder already has files (%s). Tick 'replace existing files' to remove them, or install on an empty site.", strings.Join(existing[:min(3, len(existing))], ", ")))
+	}
+
+	// A free database name: <slug>_wp, <slug>_wp2, ...
+	suffix := "wp"
+	for i := 2; slices.ContainsFunc(dbs.DBs, func(d agentproto.DBInfo) bool { return d.Name == site.Slug+"_"+suffix }) ||
+		slices.ContainsFunc(dbs.Users, func(u agentproto.DBUser) bool { return u.Name == site.Slug+"_"+suffix }); i++ {
+		suffix = "wp" + strconv.Itoa(i)
+	}
+	dbName := site.Slug + "_" + suffix
+	dbPass := GeneratePassword()
+	adminPass := GeneratePassword()
+	url := siteURL(site)
+	var cronID int64
+	dbCreated := false
+
+	steps := []jobs.Step{
+		{Name: "Prepare the site folder", Run: func(ctx context.Context, p *jobs.Progress) error {
+			paths := []string{}
+			for _, e := range listing.Entries {
+				if e.Name != ".well-known" {
+					paths = append(paths, "public/"+e.Name)
+				}
+			}
+			if len(paths) == 0 {
+				return nil
+			}
+			p.Logf("Removing %d item(s) from the public folder", len(paths))
+			_, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "delete", Paths: paths})
+			return err
+		}},
+		{Name: "Create the database", Run: func(ctx context.Context, p *jobs.Progress) error {
+			if _, err := svc.CreateDatabase(ctx, site, suffix); err != nil {
+				return err
+			}
+			dbCreated = true
+			if _, err := svc.ApplyDatabaseUser(ctx, site, dbName, dbPass, false, []string{dbName}); err != nil {
+				return err
+			}
+			p.Logf("Database %s with user %s", dbName, dbName)
+			return nil
+		}},
+		{Name: "Download WordPress", Run: func(ctx context.Context, p *jobs.Progress) error {
+			out, err := svc.wp(ctx, site, "", 900, "core", "download", "--locale="+req.Locale)
+			p.Logf("%s", strings.TrimSpace(out))
+			return err
+		}},
+		{Name: "Configure WordPress", Run: func(ctx context.Context, p *jobs.Progress) error {
+			if _, err := svc.wp(ctx, site, dbPass+"\n", 0, "config", "create", "--dbname="+dbName, "--dbuser="+dbName,
+				"--dbhost=localhost", "--dbprefix="+randomPrefix(), "--dbcharset=utf8mb4", "--skip-check", "--prompt=dbpass"); err != nil {
+				return err
+			}
+			for _, kv := range [][2]string{{"DISALLOW_FILE_EDIT", "true"}, {"DISABLE_WP_CRON", "true"}, {"WP_AUTO_UPDATE_CORE", "'minor'"}} {
+				if _, err := svc.wp(ctx, site, "", 0, "config", "set", kv[0], kv[1], "--raw", "--type=constant"); err != nil {
+					return err
+				}
+			}
+			p.Logf("Unique security keys generated; theme and plugin file editing in wp-admin is switched off")
+			return nil
+		}},
+		{Name: "Install WordPress", Run: func(ctx context.Context, p *jobs.Progress) error {
+			_, err := svc.wp(ctx, site, adminPass+"\n", 0, "core", "install", "--url="+url, "--title="+req.Title,
+				"--admin_user="+req.AdminUser, "--admin_email="+req.AdminEmail, "--skip-email", "--prompt=admin_password")
+			if err == nil {
+				p.Logf("Installed at %s for %s", url, req.AdminUser)
+			}
+			return err
+		}},
+		{Name: "Check files and finish", Run: func(ctx context.Context, p *jobs.Progress) error {
+			if _, err := svc.wp(ctx, site, "", 0, "core", "verify-checksums"); err != nil {
+				return err
+			}
+			p.Logf("Every WordPress file matches the official checksums")
+			if err := svc.ensureLoginPlugin(ctx, site); err != nil {
+				return err
+			}
+			if _, err := svc.wp(ctx, site, "", 0, "rewrite", "structure", "/%postname%/"); err != nil {
+				return err
+			}
+			id, err := svc.AddCronJob(ctx, site, CronRequest{Label: "WordPress scheduled tasks", Schedule: "*/5 * * * *", Command: "php wp-cron.php", Enabled: true})
+			if err != nil {
+				return err
+			}
+			cronID = id
+			p.Logf("WordPress scheduled tasks run every 5 minutes from the server's cron")
+			_, err = svc.db.ExecContext(ctx, `INSERT INTO apps (site_id, kind, admin_user, db_name, db_user, cron_job_id, installed_at) VALUES (?, 'wordpress', ?, ?, ?, ?, ?)`,
+				site.ID, req.AdminUser, dbName, dbName, cronID, svc.now().Unix())
+			return err
+		}},
+	}
+	job, err := svc.jobs.Submit(ctx, "wordpress.install", site.target(), "Install WordPress on "+site.Display, actorID, steps, func(ctx context.Context, err error) {
+		if err == nil {
+			return
+		}
+		// Undo a half-finished install so it can simply be tried again.
+		if cronID != 0 {
+			_ = svc.DeleteCronJob(ctx, site, cronID)
+		}
+		if l, lerr := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "list", Path: "public"}); lerr == nil {
+			var paths []string
+			for _, e := range l.Entries {
+				if e.Name != ".well-known" {
+					paths = append(paths, "public/"+e.Name)
+				}
+			}
+			if len(paths) > 0 {
+				_, _ = svc.FileOp(ctx, site, agentproto.FSRequest{Op: "delete", Paths: paths})
+			}
+		}
+		if dbCreated {
+			_ = svc.DropDatabaseUser(ctx, site, dbName)
+			_ = svc.DropDatabase(ctx, site, dbName)
+		}
+	})
+	if err != nil {
+		return jobs.Job{}, "", err
+	}
+	return job, adminPass, nil
+}
+
+type WPItem struct {
+	Name          string `json:"name"`
+	Title         string `json:"title"`
+	Status        string `json:"status"`
+	Version       string `json:"version"`
+	Update        string `json:"update"`
+	UpdateVersion string `json:"update_version"`
+	AutoUpdate    string `json:"auto_update,omitempty"`
+}
+
+type WPStatus struct {
+	Installed      bool     `json:"installed"`
+	Managed        bool     `json:"managed"` // installed by the panel
+	App            *App     `json:"app,omitempty"`
+	Version        string   `json:"version,omitempty"`
+	CoreUpdate     string   `json:"core_update,omitempty"`
+	Plugins        []WPItem `json:"plugins"`
+	Themes         []WPItem `json:"themes"`
+	Maintenance    bool     `json:"maintenance"`
+	URL            string   `json:"url,omitempty"`
+	MariaDB        bool     `json:"mariadb"`
+	PublicHasFiles []string `json:"public_files,omitempty"`
+}
+
+// WordPress reports the site's WordPress (installed by the panel or not).
+func (svc *Service) WordPress(ctx context.Context, site Site) (WPStatus, error) {
+	st := WPStatus{Plugins: []WPItem{}, Themes: []WPItem{}}
+	app, err := svc.app(ctx, site.ID)
+	if err != nil {
+		return st, err
+	}
+	st.App, st.Managed = app, app != nil
+	if site.Kind != "php" {
+		return st, nil
+	}
+	notInstalled := func() (WPStatus, error) {
+		dbs, derr := svc.Databases(ctx, site)
+		st.MariaDB = derr == nil && dbs.Installed && dbs.Running
+		if l, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "list", Path: "public"}); err == nil {
+			for _, e := range l.Entries {
+				if e.Name != "index.html" && e.Name != ".well-known" {
+					st.PublicHasFiles = append(st.PublicHasFiles, e.Name)
+				}
+			}
+		}
+		return st, nil
+	}
+	// Without wp-config.php there is no WordPress; WP-CLI is not needed to tell.
+	if _, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "stat", Path: "public/wp-config.php"}); err != nil {
+		var ae *agentproto.Error
+		if errors.As(err, &ae) && ae.Code == agentproto.CodeNotFound {
+			return notInstalled()
+		}
+		return st, err
+	}
+	if _, err := svc.wp(ctx, site, "", 60, "core", "is-installed"); err != nil {
+		var we *wpError
+		if !errors.As(err, &we) {
+			return st, err
+		}
+		return notInstalled()
+	}
+	st.Installed, st.MariaDB = true, true
+	if v, err := svc.wp(ctx, site, "", 60, "core", "version"); err == nil {
+		st.Version = strings.TrimSpace(v)
+	}
+	if out, err := svc.wp(ctx, site, "", 120, "core", "check-update", "--format=json", "--fields=version,update_type"); err == nil && strings.HasPrefix(strings.TrimSpace(out), "[") {
+		var ups []struct{ Version string }
+		if json.Unmarshal([]byte(out), &ups) == nil && len(ups) > 0 {
+			st.CoreUpdate = ups[0].Version
+		}
+	}
+	if out, err := svc.wp(ctx, site, "", 120, "plugin", "list", "--format=json", "--fields=name,title,status,version,update,update_version,auto_update"); err == nil {
+		_ = json.Unmarshal([]byte(out), &st.Plugins)
+	}
+	if out, err := svc.wp(ctx, site, "", 120, "theme", "list", "--format=json", "--fields=name,title,status,version,update,update_version"); err == nil {
+		_ = json.Unmarshal([]byte(out), &st.Themes)
+	}
+	_, merr := svc.wp(ctx, site, "", 60, "maintenance-mode", "is-active")
+	st.Maintenance = merr == nil
+	if u, err := svc.wp(ctx, site, "", 60, "option", "get", "home"); err == nil {
+		st.URL = strings.TrimSpace(u)
+	}
+	return st, nil
+}
+
+var wpSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,99}$`)
+
+type WPUpdateRequest struct {
+	Core    bool     `json:"core"`
+	Plugins []string `json:"plugins"` // names, or ["*"] for all
+	Themes  []string `json:"themes"`
+}
+
+// UpdateWordPress updates core, plugins and themes as a job.
+func (svc *Service) UpdateWordPress(ctx context.Context, site Site, req WPUpdateRequest, actorID int64) (jobs.Job, error) {
+	check := func(names []string) ([]string, error) {
+		if slices.Contains(names, "*") {
+			return []string{"--all"}, nil
+		}
+		for _, n := range names {
+			if !wpSlugRe.MatchString(n) {
+				return nil, Invalid("invalid plugin or theme name")
+			}
+		}
+		return names, nil
+	}
+	plugins, err := check(req.Plugins)
+	if err != nil {
+		return jobs.Job{}, err
+	}
+	themes, err := check(req.Themes)
+	if err != nil {
+		return jobs.Job{}, err
+	}
+	var steps []jobs.Step
+	if req.Core {
+		steps = append(steps, jobs.Step{Name: "Update WordPress", Run: func(ctx context.Context, p *jobs.Progress) error {
+			out, err := svc.wp(ctx, site, "", 900, "core", "update")
+			p.Logf("%s", strings.TrimSpace(out))
+			if err != nil {
+				return err
+			}
+			out, err = svc.wp(ctx, site, "", 600, "core", "update-db")
+			p.Logf("%s", strings.TrimSpace(out))
+			return err
+		}})
+	}
+	if len(plugins) > 0 {
+		steps = append(steps, jobs.Step{Name: "Update plugins", Run: func(ctx context.Context, p *jobs.Progress) error {
+			out, err := svc.wp(ctx, site, "", 900, append([]string{"plugin", "update"}, plugins...)...)
+			p.Logf("%s", strings.TrimSpace(out))
+			return err
+		}})
+	}
+	if len(themes) > 0 {
+		steps = append(steps, jobs.Step{Name: "Update themes", Run: func(ctx context.Context, p *jobs.Progress) error {
+			out, err := svc.wp(ctx, site, "", 900, append([]string{"theme", "update"}, themes...)...)
+			p.Logf("%s", strings.TrimSpace(out))
+			return err
+		}})
+	}
+	if len(steps) == 0 {
+		return jobs.Job{}, Invalid("choose something to update")
+	}
+	steps = append(steps, jobs.Step{Name: "Check WordPress files", Run: func(ctx context.Context, p *jobs.Progress) error {
+		_, err := svc.wp(ctx, site, "", 300, "core", "verify-checksums")
+		if err == nil {
+			p.Logf("Every WordPress file matches the official checksums")
+		}
+		return err
+	}})
+	return svc.jobs.Submit(ctx, "wordpress.update", site.target(), "Update WordPress on "+site.Display, actorID, steps, nil)
+}
+
+type WPIntegrity struct {
+	CoreOK    bool   `json:"core_ok"`
+	Core      string `json:"core"`
+	PluginsOK bool   `json:"plugins_ok"`
+	Plugins   string `json:"plugins"`
+}
+
+// VerifyWordPress compares core and plugin files with the official checksums.
+func (svc *Service) VerifyWordPress(ctx context.Context, site Site) (WPIntegrity, error) {
+	var r WPIntegrity
+	out, err := svc.wp(ctx, site, "", 300, "core", "verify-checksums")
+	r.Core, r.CoreOK = strings.TrimSpace(out), err == nil
+	var we *wpError
+	if errors.As(err, &we) {
+		r.Core = strings.TrimSpace(out + "\n" + we.msg)
+	} else if err != nil {
+		return r, err
+	}
+	out, err = svc.wp(ctx, site, "", 600, "plugin", "verify-checksums", "--all")
+	r.Plugins, r.PluginsOK = strings.TrimSpace(out), err == nil
+	if errors.As(err, &we) {
+		r.Plugins = strings.TrimSpace(out + "\n" + we.msg)
+	} else if err != nil {
+		return r, err
+	}
+	return r, nil
+}
+
+// adminID returns the panel-recorded admin's ID, or the first administrator.
+func (svc *Service) adminID(ctx context.Context, site Site) (int, error) {
+	if app, _ := svc.app(ctx, site.ID); app != nil && app.AdminUser != "" {
+		if out, err := svc.wp(ctx, site, "", 60, "user", "get", app.AdminUser, "--field=ID"); err == nil {
+			if id, err := strconv.Atoi(strings.TrimSpace(out)); err == nil {
+				return id, nil
+			}
+		}
+	}
+	out, err := svc.wp(ctx, site, "", 60, "user", "list", "--role=administrator", "--field=ID", "--orderby=ID", "--number=1")
+	if err != nil {
+		return 0, err
+	}
+	id, err := strconv.Atoi(strings.TrimSpace(out))
+	if err != nil {
+		return 0, Invalid("this WordPress has no administrator account")
+	}
+	return id, nil
+}
+
+// ensureLoginPlugin writes the one-time sign-in plugin (WordPress does not
+// create wp-content/mu-plugins by default).
+func (svc *Service) ensureLoginPlugin(ctx context.Context, site Site) error {
+	if _, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "mkdir", Path: "public/wp-content/mu-plugins"}); err != nil {
+		var ae *agentproto.Error
+		if !errors.As(err, &ae) || ae.Code != agentproto.CodeConflict {
+			return err
+		}
+	}
+	_, err := svc.UploadFile(ctx, site, wpLoginPluginPath, true, 0, strings.NewReader(wpLoginPlugin))
+	return err
+}
+
+// LoginLink creates a one-time link (valid 2 minutes) that signs in to
+// wp-admin as the site's administrator.
+func (svc *Service) LoginLink(ctx context.Context, site Site) (string, error) {
+	id, err := svc.adminID(ctx, site)
+	if err != nil {
+		return "", err
+	}
+	// The sign-in plugin may be missing on sites not installed by the panel.
+	if err := svc.ensureLoginPlugin(ctx, site); err != nil {
+		return "", err
+	}
+	tokenBytes := make([]byte, 32)
+	_, _ = rand.Read(tokenBytes)
+	token := hex.EncodeToString(tokenBytes)
+	sum := sha256.Sum256([]byte(token))
+	value, _ := json.Marshal(map[string]any{"hash": hex.EncodeToString(sum[:]), "user": id, "expires": svc.now().Add(2 * time.Minute).Unix()})
+	if _, err := svc.wp(ctx, site, "", 60, "option", "update", "skpanel_login", string(value), "--format=json", "--autoload=no"); err != nil {
+		return "", err
+	}
+	home := siteURL(site)
+	if out, err := svc.wp(ctx, site, "", 60, "option", "get", "home"); err == nil && strings.HasPrefix(strings.TrimSpace(out), "http") {
+		home = strings.TrimRight(strings.TrimSpace(out), "/")
+	}
+	return home + "/?skpanel_login=" + token, nil
+}
+
+// ResetWPPassword gives the administrator a new password (returned once).
+func (svc *Service) ResetWPPassword(ctx context.Context, site Site) (string, string, error) {
+	id, err := svc.adminID(ctx, site)
+	if err != nil {
+		return "", "", err
+	}
+	login, err := svc.wp(ctx, site, "", 60, "user", "get", strconv.Itoa(id), "--field=user_login")
+	if err != nil {
+		return "", "", err
+	}
+	pw := GeneratePassword()
+	if _, err := svc.wp(ctx, site, pw+"\n", 60, "user", "update", strconv.Itoa(id), "--prompt=user_pass", "--skip-email"); err != nil {
+		return "", "", err
+	}
+	return strings.TrimSpace(login), pw, nil
+}
+
+// SetMaintenance turns WordPress maintenance mode on or off.
+func (svc *Service) SetMaintenance(ctx context.Context, site Site, on bool) error {
+	action := "deactivate"
+	if on {
+		action = "activate"
+	}
+	_, err := svc.wp(ctx, site, "", 60, "maintenance-mode", action)
+	var we *wpError
+	if errors.As(err, &we) && (strings.Contains(we.msg, "already") || strings.Contains(we.msg, "not active")) {
+		return nil
+	}
+	return err
+}
+
+// SetPluginAutoUpdates turns automatic plugin updates on or off for all plugins.
+func (svc *Service) SetPluginAutoUpdates(ctx context.Context, site Site, on bool) error {
+	action := "disable"
+	if on {
+		action = "enable"
+	}
+	_, err := svc.wp(ctx, site, "", 120, "plugin", "auto-updates", action, "--all")
+	var we *wpError
+	if errors.As(err, &we) && strings.Contains(we.msg, "No plugins") {
+		return nil
+	}
+	return err
+}
+
+// WordPressToHTTPS switches the site's URLs to https after a certificate.
+func (svc *Service) WordPressToHTTPS(ctx context.Context, site Site) error {
+	host := stack.CanonicalHost(site.spec())
+	if _, err := svc.wp(ctx, site, "", 60, "core", "is-installed"); err != nil {
+		return nil // no WordPress here
+	}
+	for _, opt := range []string{"home", "siteurl"} {
+		if _, err := svc.wp(ctx, site, "", 60, "option", "update", opt, "https://"+host); err != nil {
+			return err
+		}
+	}
+	_, err := svc.wp(ctx, site, "", 900, "search-replace", "http://"+host, "https://"+host, "--skip-columns=guid", "--all-tables-with-prefix", "--quiet")
+	return err
+}
+
+// UninstallWordPress removes WordPress files, its database and user, and
+// its cron job.
+func (svc *Service) UninstallWordPress(ctx context.Context, site Site, confirm string, actorID int64) (jobs.Job, error) {
+	if confirm != site.Domain && confirm != site.Display {
+		return jobs.Job{}, Invalid("type the site's domain to confirm")
+	}
+	app, err := svc.app(ctx, site.ID)
+	if err != nil {
+		return jobs.Job{}, err
+	}
+	steps := []jobs.Step{{Name: "Remove WordPress", Run: func(ctx context.Context, p *jobs.Progress) error {
+		if app != nil {
+			if app.CronJobID != 0 {
+				if err := svc.DeleteCronJob(ctx, site, app.CronJobID); err != nil && !errors.Is(err, ErrNotFound) {
+					return err
+				}
+			}
+			if app.DBUser != "" {
+				if err := svc.DropDatabaseUser(ctx, site, app.DBUser); err != nil {
+					return err
+				}
+			}
+			if app.DBName != "" {
+				if err := svc.DropDatabase(ctx, site, app.DBName); err != nil {
+					return err
+				}
+				p.Logf("Database %s removed", app.DBName)
+			}
+		}
+		l, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "list", Path: "public"})
+		if err != nil {
+			return err
+		}
+		var paths []string
+		for _, e := range l.Entries {
+			if e.Name != ".well-known" {
+				paths = append(paths, "public/"+e.Name)
+			}
+		}
+		if len(paths) > 0 {
+			if _, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "delete", Paths: paths}); err != nil {
+				return err
+			}
+		}
+		p.Logf("Removed %d item(s) from the public folder", len(paths))
+		_, err = svc.db.ExecContext(ctx, `DELETE FROM apps WHERE site_id = ?`, site.ID)
+		return err
+	}}}
+	return svc.jobs.Submit(ctx, "wordpress.uninstall", site.target(), "Remove WordPress from "+site.Display, actorID, steps, nil)
+}

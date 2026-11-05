@@ -81,7 +81,18 @@ func (svc *Service) IssueCert(ctx context.Context, id int64, actorID int64) (job
 			if err != nil {
 				return err
 			}
-			return svc.agent.Call(ctx, agentproto.OpSiteApply, cur.spec(), nil)
+			if err := svc.agent.Call(ctx, agentproto.OpSiteApply, cur.spec(), nil); err != nil {
+				return err
+			}
+			// WordPress keeps its own address; move it to https too.
+			if cur.Kind == "php" {
+				if err := svc.WordPressToHTTPS(ctx, cur); err != nil {
+					p.Logf("Note: WordPress could not be switched to https automatically: %v", err)
+				} else if app, _ := svc.app(ctx, id); app != nil {
+					p.Logf("WordPress now uses https://%s", stack.CanonicalHost(cur.spec()))
+				}
+			}
+			return nil
 		}},
 	}
 	return svc.jobs.Submit(ctx, "site.ssl", site.target(), "Certificate for "+site.Display, actorID, steps, func(ctx context.Context, err error) {

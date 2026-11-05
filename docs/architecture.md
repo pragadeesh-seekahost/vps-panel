@@ -155,6 +155,14 @@ Firing and resolving are recorded in `alert_events`, and every enabled channel i
 
 **Panel users.** Roles: owner, admin, site manager, viewer. Site managers and viewers see only the sites in `user_site_scopes`; other sites answer 404 everywhere; viewers cannot change anything. Owners and admins alone reach the server pages, users and site creation/deletion. Accounts created in the panel get a temporary password that must be replaced before any other request succeeds.
 
+## WordPress (Phase 5)
+
+**WP-CLI.** Agent op `wp.run` runs the pinned WP-CLI (`/usr/local/lib/skpanel/wp-cli-2.12.0.phar`, SHA-512 checked on download) with the site's PHP version, as the site user, from its public folder, with an allow-list of commands and without `--require/--exec/--path`-style flags. Secrets travel on stdin.
+
+**Install job** (`site:<slug>` target): prepare the folder → create `<slug>_wp` database and user → `core download` → `config create` (random prefix, salts) and hardening constants → `core install` → `core verify-checksums`, sign-in plugin, permalinks, a `php wp-cron.php` cron job every 5 minutes, `apps` row. A failure removes what was created so the install can be retried.
+
+**Toolkit.** Status (version, update, plugins, themes, maintenance) from WP-CLI JSON output; updates run as jobs and end with a checksum check; one-time sign-in via `wp-content/mu-plugins/skpanel-login.php`; certificate issuance moves WordPress to https (`home`, `siteurl`, `search-replace`).
+
 ## Signed updates (`internal/updater`, `internal/release`)
 
 The update server is a static TUF repository (see `docs/runbooks/update-server.md`):

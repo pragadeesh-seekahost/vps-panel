@@ -96,6 +96,9 @@ const (
 	OpFSRead  = "fs.read"  // download stream: one file
 	OpFSZip   = "fs.zip"   // download stream: zip of paths
 	OpFSWrite = "fs.write" // upload stream: one file
+
+	// WordPress: WP-CLI runs as the site user.
+	OpWPRun = "wp.run"
 )
 
 type PingResult struct {
@@ -372,4 +375,21 @@ type FSResponse struct {
 	Entry     *FSEntry  `json:"entry,omitempty"`
 	Truncated bool      `json:"truncated,omitempty"`
 	Count     int       `json:"count,omitempty"`
+}
+
+// WPRunParams runs one allow-listed WP-CLI command in the site's public
+// folder with the site's PHP version. Stdin feeds --prompt values
+// (passwords), so secrets never appear in a process list.
+type WPRunParams struct {
+	Slug    string   `json:"slug"`
+	PHP     string   `json:"php"`
+	Args    []string `json:"args"`
+	Stdin   string   `json:"stdin,omitempty"`
+	Timeout int      `json:"timeout,omitempty"` // seconds; default 300, at most 1800
+}
+
+type WPRunResult struct {
+	Output   string `json:"output"` // stdout
+	Errors   string `json:"errors"` // stderr (tail)
+	ExitCode int    `json:"exit_code"`
 }

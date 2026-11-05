@@ -225,6 +225,17 @@ fi
 sshd -T -C user=root,host=ci,addr=127.0.0.1 | grep -q '^chrootdirectory none' || fail "panel changed root's SSH settings"
 "$WORK/apiclient" roles --state "$STATE" --domain "$SITE"
 
+log "phase 5: one-click WordPress"
+"$WORK/apiclient" wordpress --state "$STATE" --domain "$SITE"
+expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+[ -f "/usr/local/lib/skpanel/wp-cli-2.12.0.phar" ] || fail "WP-CLI not installed in its pinned location"
+[ "$(stat -c %U "/home/$U1/public/wp-config.php")" = "$U1" ] || fail "WordPress files not owned by the site user"
+install -o "$U1" -g "$U1" -d "/home/$U1/public/wp-content/uploads/2026"
+printf '<?php echo "RAN";' >"/home/$U1/public/wp-content/uploads/2026/evil.php"
+chown "$U1:$U1" "/home/$U1/public/wp-content/uploads/2026/evil.php"
+[ "$(curl -s -o /dev/null -w '%{http_code}' --cacert "$WORK/pebble-root.pem" "https://$SITE/wp-content/uploads/2026/evil.php")" = 403 ] || fail "PHP in uploads was executed"
+rm -f "/home/$U1/public/wp-content/uploads/2026/evil.php"
+
 log "signed update $V1 -> $V2"
 publish $V2 "$T2"
 expect_output "Update available: $V1 → $V2" /opt/skpanel/current/skpanel update check
@@ -269,7 +280,7 @@ if /opt/skpanel/current/skpanel update apply 2>"$WORK/tamper.err"; then fail "in
 wait_healthy $V3
 
 log "sites survive panel updates"
-expect_output "Your site is ready" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 "$WORK/apiclient" site-update --state "$STATE" --domain "$SITE" --aliases "alias.$SITE"
 
 log "safety rails"

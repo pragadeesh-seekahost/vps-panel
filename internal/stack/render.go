@@ -134,6 +134,10 @@ var vhostTmpl = template.Must(template.New("vhost").Parse(`# Managed by skpanel 
         deny all;
     }
 {{- if eq .Kind "php"}}
+    # Uploaded files never run as code (a common way WordPress sites are hacked).
+    location ~* ^/wp-content/uploads/.*\.(php|phtml|phar)$ {
+        deny all;
+    }
     location / {
         try_files $uri $uri/ /index.php?$args;
     }
