@@ -72,11 +72,15 @@ func (p wpRunParams) Validate() error {
 	if subs != nil && (len(p.Args) < 2 || !slices.Contains(subs, p.Args[1])) {
 		return fmt.Errorf("WP-CLI command %q is not allowed", strings.Join(p.Args[:min(2, len(p.Args))], " "))
 	}
+	coreInstall := len(p.Args) > 1 && p.Args[0] == "core" && p.Args[1] == "install"
 	for _, a := range p.Args {
 		if len(a) > 4096 || strings.ContainsRune(a, 0) {
 			return errors.New("invalid WP-CLI argument")
 		}
 		for _, f := range wpForbiddenFlags {
+			if f == "--url" && coreInstall {
+				continue // core install needs the site's address
+			}
 			if a == f || strings.HasPrefix(a, f+"=") {
 				return fmt.Errorf("WP-CLI flag %s is not allowed", f)
 			}

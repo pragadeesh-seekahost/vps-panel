@@ -15,6 +15,7 @@ func TestWPRunParams(t *testing.T) {
 		{Slug: "shop", PHP: "8.3", Args: []string{"plugin", "update", "--all"}},
 		{Slug: "shop", PHP: "8.3", Args: []string{"config", "create", "--dbname=shop_wp", "--prompt=dbpass"}, Stdin: "secret\n"},
 		{Slug: "shop", PHP: "8.3", Args: []string{"search-replace", "http://a.com", "https://a.com", "--skip-columns=guid"}},
+		{Slug: "shop", PHP: "8.3", Args: []string{"core", "install", "--url=https://a.com", "--title=T", "--prompt=admin_password"}},
 	}
 	for _, p := range ok {
 		if err := wpRunParams(p).Validate(); err != nil {
@@ -29,6 +30,7 @@ func TestWPRunParams(t *testing.T) {
 		{Slug: "shop", PHP: "8.3", Args: []string{"core", "version", "--path=/home/s_other/public"}},
 		{Slug: "shop", PHP: "8.3", Args: []string{"core", "version", "--exec=phpinfo();"}},
 		{Slug: "shop", PHP: "8.3", Args: []string{"plugin"}},
+		{Slug: "shop", PHP: "8.3", Args: []string{"plugin", "list", "--url=other.example"}},
 		{Slug: "shop", PHP: "7.4", Args: []string{"core", "version"}},
 		{Slug: "../x", PHP: "8.3", Args: []string{"core", "version"}},
 		{Slug: "shop", PHP: "8.3"},
