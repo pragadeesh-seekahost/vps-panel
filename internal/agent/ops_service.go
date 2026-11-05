@@ -19,7 +19,9 @@ var managedUnits = []string{
 	"mariadb",
 	"redis-server",
 	"fail2ban",
-	"ufw",
+	// Not ufw: ufw.service only loads the rules at boot and shows
+	// "inactive" while the firewall works; the firewall is managed in
+	// Security > Firewall, which reads UFW's real state.
 	"ssh",
 	"cron",
 	"clamav-daemon",
