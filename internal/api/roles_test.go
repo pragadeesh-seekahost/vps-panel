@@ -53,7 +53,8 @@ func TestSiteScopedRoles(t *testing.T) {
 	if len(list.Sites) != 1 || list.Sites[0].ID != 1 {
 		t.Fatalf("site list %+v", list)
 	}
-	for _, p := range []string{"/api/v1/sites/2", "/api/v1/sites/2/files?path=public", "/api/v1/sites/2/cron", "/api/v1/sites/2/databases"} {
+	for _, p := range []string{"/api/v1/sites/2", "/api/v1/sites/2/files?path=public", "/api/v1/sites/2/cron", "/api/v1/sites/2/databases",
+		"/api/v1/sites/2/backups?destination=1", "/api/v1/sites/2/backup-destinations", "/api/v1/sites/2/backups/browse?destination=1&snapshot=abcdef12"} {
 		if rec := dev.do("GET", p, nil); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: %d", p, rec.Code)
 		}
@@ -62,7 +63,11 @@ func TestSiteScopedRoles(t *testing.T) {
 		t.Errorf("own site cron: %d %s", rec.Code, rec.Body)
 	}
 	// The server itself stays with owners and admins.
-	for _, p := range []string{"/api/v1/system/info", "/api/v1/services", "/api/v1/users", "/api/v1/audit", "/api/v1/updates"} {
+	if rec := dev.do("POST", "/api/v1/sites/2/backups/restore", map[string]any{"destination_id": 1, "snapshot": "abcdef12", "files": true}); rec.Code != http.StatusNotFound {
+		t.Errorf("restore into another site: %d", rec.Code)
+	}
+	for _, p := range []string{"/api/v1/system/info", "/api/v1/services", "/api/v1/users", "/api/v1/audit", "/api/v1/updates",
+		"/api/v1/security", "/api/v1/firewall", "/api/v1/fail2ban", "/api/v1/ssh-server", "/api/v1/malware", "/api/v1/backups", "/api/v1/backups/ssh-key"} {
 		if rec := dev.do("GET", p, nil); rec.Code != http.StatusForbidden {
 			t.Errorf("%s: %d", p, rec.Code)
 		}
@@ -85,6 +90,15 @@ func TestSiteScopedRoles(t *testing.T) {
 	}
 	if rec := viewer.do("PUT", "/api/v1/sites/1", map[string]any{"www": "off"}); rec.Code != http.StatusForbidden {
 		t.Errorf("viewer changed site settings: %d", rec.Code)
+	}
+	if rec := viewer.do("POST", "/api/v1/sites/1/backups", map[string]any{"destination_id": 1}); rec.Code != http.StatusForbidden {
+		t.Errorf("viewer started a backup: %d", rec.Code)
+	}
+	if rec := viewer.do("POST", "/api/v1/sites/1/backups/restore", map[string]any{"destination_id": 1, "snapshot": "abcdef12", "files": true}); rec.Code != http.StatusForbidden {
+		t.Errorf("viewer restored: %d", rec.Code)
+	}
+	if rec := viewer.do("POST", "/api/v1/firewall/change", map[string]any{"action": "disable"}); rec.Code != http.StatusForbidden {
+		t.Errorf("viewer changed the firewall: %d", rec.Code)
 	}
 
 	// Removing the site from the account hides it at once.
