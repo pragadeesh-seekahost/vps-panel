@@ -367,3 +367,39 @@ func TestClaimWithRootPassword(t *testing.T) {
 		t.Fatalf("claim method not audited: %+v", entries[0])
 	}
 }
+
+func TestConfirmPassword(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, done := f.claim(t)
+	sess := done.Session
+	if !f.svc.Confirmed(sess) {
+		t.Fatal("a fresh sign-in should allow sensitive actions")
+	}
+	f.advance(ConfirmWindow + time.Second)
+	sess, _ = f.svc.Authenticate(ctx, done.SessionToken)
+	if f.svc.Confirmed(sess) {
+		t.Fatal("still confirmed after the window")
+	}
+	if _, err := f.svc.ConfirmPassword(ctx, sess, "wrong-password", meta); !errors.Is(err, ErrWrongPassword) {
+		t.Fatalf("wrong password: %v", err)
+	}
+	if _, err := f.svc.ConfirmPassword(ctx, sess, ownerPass, meta); err != nil {
+		t.Fatal(err)
+	}
+	sess, _ = f.svc.Authenticate(ctx, done.SessionToken)
+	if !f.svc.Confirmed(sess) {
+		t.Fatal("not confirmed after entering the password")
+	}
+	// Guessing through a stolen session locks the account like sign-in does.
+	var err error
+	for range 12 {
+		if _, err = f.svc.ConfirmPassword(ctx, sess, "guess-guess-guess", meta); err != nil && !errors.Is(err, ErrWrongPassword) {
+			break
+		}
+	}
+	var rl *ErrRateLimited
+	if !errors.As(err, &rl) {
+		t.Fatalf("guessing was not limited: %v", err)
+	}
+}

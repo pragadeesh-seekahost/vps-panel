@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,4 +125,35 @@ func itoa(n int64) string {
 		n /= 10
 	}
 	return string(b)
+}
+
+func TestSensitiveActionsNeedPassword(t *testing.T) {
+	e := newEnv(t, &fakeAgent{})
+	owner, _ := e.claim()
+	// The sign-in was long ago.
+	if _, err := e.db.ExecContext(context.Background(), `UPDATE sessions SET confirmed_until = 0`); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ method, path string }{
+		{"DELETE", "/api/v1/sites/1"}, {"POST", "/api/v1/users"}, {"POST", "/api/v1/firewall/change"},
+		{"POST", "/api/v1/backups/destinations/1/password"}, {"POST", "/api/v1/updates/apply"},
+	} {
+		rec := owner.do(c.method, c.path, map[string]any{})
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "confirm_required") {
+			t.Errorf("%s %s without a recent password: %d %s", c.method, c.path, rec.Code, rec.Body)
+		}
+	}
+	// Ordinary actions still work.
+	if rec := owner.do("GET", "/api/v1/sites", nil); rec.Code != http.StatusOK {
+		t.Fatalf("list sites: %d", rec.Code)
+	}
+	if rec := owner.do("POST", "/api/v1/auth/confirm", map[string]string{"password": "nope-nope-nope"}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong password: %d", rec.Code)
+	}
+	if rec := owner.do("POST", "/api/v1/auth/confirm", map[string]string{"password": password}); rec.Code != http.StatusOK {
+		t.Fatalf("confirm: %d %s", rec.Code, rec.Body)
+	}
+	if rec := owner.do("POST", "/api/v1/users", map[string]any{"email": "dev@example.com", "role": "viewer", "site_ids": []int64{}}); rec.Code == http.StatusForbidden {
+		t.Fatalf("still blocked after confirming: %s", rec.Body)
+	}
 }

@@ -761,7 +761,32 @@ export function setUnauthenticatedHandler(fn: () => void) {
   onUnauthenticated = fn;
 }
 
+/**
+ * Sensitive actions answer "confirm_required" when the password was last
+ * entered more than a few minutes ago. The app registers a handler that asks
+ * for it; the request is then sent again once.
+ */
+let confirmHandler: (() => Promise<boolean>) | null = null;
+let pendingConfirm: Promise<boolean> | null = null;
+export function setConfirmHandler(fn: (() => Promise<boolean>) | null) {
+  confirmHandler = fn;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  try {
+    return await send<T>(method, path, body);
+  } catch (e) {
+    if (!(e instanceof ApiError && e.code === "confirm_required" && confirmHandler)) throw e;
+    // Several requests may need it at once: ask only once.
+    pendingConfirm ??= confirmHandler().finally(() => {
+      pendingConfirm = null;
+    });
+    if (!(await pendingConfirm)) throw e;
+    return send<T>(method, path, body);
+  }
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
@@ -794,6 +819,7 @@ type SignedIn = { user: User; csrf_token: string; recovery_codes?: string[] };
 export const api = {
   status: () => request<{ claimed: boolean; root_password_claim: boolean }>("GET", "/api/v1/status"),
   me: () => request<Me>("GET", "/api/v1/auth/me"),
+  confirmPassword: (password: string) => send<{ confirmed_until: string }>("POST", "/api/v1/auth/confirm", { password }),
 
   claimStart: (proof: { code: string } | { root_password: string }) => request<TOTPSetup>("POST", "/api/v1/claim/start", proof),
   claimComplete: (b: { ticket: string; email: string; password: string; code: string }) =>

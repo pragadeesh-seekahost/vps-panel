@@ -1,14 +1,53 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"io/fs"
+	"mime"
 	"net/http"
 	"path"
 	"strings"
+	"sync"
+	"time"
 )
+
+// compressible lists the asset types sent gzip-compressed.
+var compressible = map[string]bool{".js": true, ".css": true, ".svg": true, ".json": true, ".map": true, ".txt": true}
+
+// gzipCache holds compressed copies of the (immutable, embedded) assets.
+type gzipCache struct{ m sync.Map }
+
+func (c *gzipCache) get(ui fs.FS, name string) ([]byte, bool) {
+	if v, ok := c.m.Load(name); ok {
+		return v.([]byte), true
+	}
+	raw, err := fs.ReadFile(ui, name)
+	if err != nil {
+		return nil, false
+	}
+	var buf bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	_, _ = zw.Write(raw)
+	if zw.Close() != nil || buf.Len() >= len(raw) {
+		return nil, false
+	}
+	c.m.Store(name, buf.Bytes())
+	return buf.Bytes(), true
+}
+
+func acceptsGzip(r *http.Request) bool {
+	for part := range strings.SplitSeq(r.Header.Get("Accept-Encoding"), ",") {
+		enc, q, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if strings.EqualFold(strings.TrimSpace(enc), "gzip") && strings.ReplaceAll(q, " ", "") != "q=0" {
+			return true
+		}
+	}
+	return false
+}
 
 const uiNotBuilt = `<!doctype html><meta charset="utf-8"><title>skpanel</title>
 <p>The web UI has not been built. Run <code>make web</code> and rebuild the binary.</p>`
@@ -23,6 +62,7 @@ func newNonce() string {
 
 func spaHandler(ui fs.FS) http.Handler {
 	files := http.FileServerFS(ui)
+	var gz gzipCache
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -35,6 +75,16 @@ func spaHandler(ui fs.FS) http.Handler {
 				if strings.HasPrefix(name, "assets/") {
 					// Vite fingerprints everything under assets/.
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+					ext := path.Ext(name)
+					if compressible[ext] {
+						w.Header().Add("Vary", "Accept-Encoding")
+						if body, ok := gz.get(ui, name); ok && acceptsGzip(r) {
+							w.Header().Set("Content-Encoding", "gzip")
+							w.Header().Set("Content-Type", mime.TypeByExtension(ext))
+							http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
+							return
+						}
+					}
 				}
 				files.ServeHTTP(w, r)
 				return

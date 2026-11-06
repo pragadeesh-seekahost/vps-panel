@@ -164,3 +164,32 @@ func requireRole(roles ...string) func(http.Handler) http.Handler {
 		})
 	}
 }
+
+// requireConfirmed guards sensitive actions: the password must have been
+// entered (or the user signed in) within auth.ConfirmWindow. The UI asks
+// for the password and repeats the request.
+func (s *Server) requireConfirmed(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.auth.Confirmed(sessionFrom(r)) {
+			writeError(w, http.StatusForbidden, "confirm_required", "Enter your password to continue.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// confirmPassword unlocks sensitive actions for a few minutes.
+func (s *Server) confirmPassword(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Password string `json:"password"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	until, err := s.auth.ConfirmPassword(r.Context(), sessionFrom(r), req.Password, metaFrom(r))
+	if err != nil {
+		s.authError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"confirmed_until": until})
+}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -529,5 +530,31 @@ func TestAlertEndpoints(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(actions, ","), "alert.channel_add") || !strings.Contains(strings.Join(actions, ","), "alert.rule_update") {
 		t.Fatalf("alert changes not audited: %v", actions)
+	}
+}
+
+func TestAssetsGzip(t *testing.T) {
+	e := newEnv(t, &fakeAgent{})
+	big := strings.Repeat("console.log('hello world');\n", 200)
+	e.h = spaHandler(fstest.MapFS{"index.html": {Data: []byte("x")}, "assets/a.js": {Data: []byte(big)}})
+	req := httptest.NewRequest("GET", "/assets/a.js", nil)
+	req.Header.Set("Accept-Encoding", "br, gzip")
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	if rec.Header().Get("Content-Encoding") != "gzip" || rec.Body.Len() >= len(big) || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatalf("gzip: %v %d", rec.Header(), rec.Body.Len())
+	}
+	zr, err := gzip.NewReader(rec.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := io.ReadAll(zr); string(b) != big {
+		t.Fatal("content changed")
+	}
+	req = httptest.NewRequest("GET", "/assets/a.js", nil)
+	rec = httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	if rec.Header().Get("Content-Encoding") != "" || rec.Body.String() != big {
+		t.Fatalf("plain: %v", rec.Header())
 	}
 }

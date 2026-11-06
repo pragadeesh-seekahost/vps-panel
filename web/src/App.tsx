@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, ApiError, errorMessage, Me, setCsrfToken, setUnauthenticatedHandler } from "./api";
+import ConfirmPassword from "./components/ConfirmPassword";
 import Shell from "./components/Shell";
 import { Alert, AuthLayout, Button } from "./components/ui";
 import Activity from "./pages/Activity";
@@ -100,6 +101,7 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
       <Shell me={me} onSignOut={onSignOut} title={title} subtitle={subtitle} banner={banner}>
         {page}
       </Shell>
+      <ConfirmPassword />
     </MeContext.Provider>
   );
 }

@@ -25,7 +25,10 @@ import (
 const (
 	SessionIdle     = 30 * time.Minute
 	SessionAbsolute = 12 * time.Hour
-	touchEvery      = time.Minute
+	// ConfirmWindow is how long a password entry (or the sign-in itself)
+	// unlocks sensitive actions.
+	ConfirmWindow = 10 * time.Minute
+	touchEvery    = time.Minute
 
 	claimTokenTTL    = 7 * 24 * time.Hour
 	claimTicketTTL   = 30 * time.Minute
@@ -66,6 +69,8 @@ type Session struct {
 	CreatedAt time.Time `json:"created_at"`
 	LastSeen  time.Time `json:"last_seen"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// ConfirmedUntil: sensitive actions are allowed until then.
+	ConfirmedUntil time.Time `json:"-"`
 }
 
 // Meta describes the request an action came from.
@@ -576,10 +581,12 @@ func (s *Service) createSession(ctx context.Context, u User, m Meta) (string, Se
 		CreatedAt: now.UTC().Truncate(time.Second),
 		LastSeen:  now.UTC().Truncate(time.Second),
 		ExpiresAt: now.Add(SessionAbsolute).UTC().Truncate(time.Second),
+		// Signing in has just proved the password.
+		ConfirmedUntil: now.Add(ConfirmWindow).UTC().Truncate(time.Second),
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (token_hash, public_id, user_id, csrf_token, ip, user_agent, created_at, last_seen_at, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		hashToken(token), sess.PublicID, u.ID, sess.CSRFToken, sess.IP, sess.UserAgent, now.Unix(), now.Unix(), sess.ExpiresAt.Unix())
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (token_hash, public_id, user_id, csrf_token, ip, user_agent, created_at, last_seen_at, expires_at, confirmed_until)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		hashToken(token), sess.PublicID, u.ID, sess.CSRFToken, sess.IP, sess.UserAgent, now.Unix(), now.Unix(), sess.ExpiresAt.Unix(), sess.ConfirmedUntil.Unix())
 	return token, sess, err
 }
 
@@ -590,12 +597,12 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 	}
 	h := hashToken(token)
 	var sess Session
-	var created, lastSeen, expires int64
+	var created, lastSeen, expires, confirmed int64
 	var totp, mustChange int
-	err := s.db.QueryRowContext(ctx, `SELECT s.public_id, s.csrf_token, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at,
+	err := s.db.QueryRowContext(ctx, `SELECT s.public_id, s.csrf_token, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.confirmed_until,
 			u.id, u.email, u.role, u.totp_enabled, u.must_change_password
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, h).Scan(
-		&sess.PublicID, &sess.CSRFToken, &sess.IP, &sess.UserAgent, &created, &lastSeen, &expires,
+		&sess.PublicID, &sess.CSRFToken, &sess.IP, &sess.UserAgent, &created, &lastSeen, &expires, &confirmed,
 		&sess.User.ID, &sess.User.Email, &sess.User.Role, &totp, &mustChange)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrSessionInvalid
@@ -617,7 +624,54 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 	sess.User.TOTPEnabled = totp == 1
 	sess.User.MustChangePassword = mustChange == 1
 	sess.CreatedAt, sess.LastSeen, sess.ExpiresAt = time.Unix(created, 0).UTC(), time.Unix(lastSeen, 0).UTC(), time.Unix(expires, 0).UTC()
+	sess.ConfirmedUntil = time.Unix(confirmed, 0).UTC()
 	return sess, nil
+}
+
+// Confirmed reports whether the session may take sensitive actions now.
+func (s *Service) Confirmed(sess Session) bool { return s.now().Before(sess.ConfirmedUntil) }
+
+// checkPassword verifies the signed-in user's password for a sensitive
+// step. Wrong guesses count like failed sign-ins (rate limit, lockout), so
+// a stolen session cannot be used to guess the password.
+func (s *Service) checkPassword(ctx context.Context, sess Session, password, reason string, m Meta) (userRow, error) {
+	if ok, wait := s.loginLimit.Allow("login:" + limiterKey(m.IP)); !ok {
+		return userRow{}, &ErrRateLimited{wait}
+	}
+	u, err := s.userByID(ctx, sess.User.ID)
+	if err != nil {
+		return userRow{}, err
+	}
+	if wait := time.Unix(u.lockedUntil, 0).Sub(s.now()); wait > 0 {
+		s.authLog.Failure(m.IP, u.Email, "locked")
+		return userRow{}, &ErrRateLimited{wait}
+	}
+	ok, err := VerifyPassword(password, u.passwordHash)
+	if err != nil {
+		return userRow{}, err
+	}
+	if !ok {
+		s.loginFailed(ctx, u.ID, u.Email, reason, m)
+		return userRow{}, ErrWrongPassword
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE users SET failed_logins = 0, locked_until = 0 WHERE id = ?`, u.ID); err != nil {
+		return userRow{}, err
+	}
+	return u, nil
+}
+
+// ConfirmPassword unlocks sensitive actions for ConfirmWindow.
+func (s *Service) ConfirmPassword(ctx context.Context, sess Session, password string, m Meta) (time.Time, error) {
+	u, err := s.checkPassword(ctx, sess, password, "bad_password_confirm", m)
+	if err != nil {
+		return time.Time{}, err
+	}
+	until := s.now().Add(ConfirmWindow).UTC().Truncate(time.Second)
+	if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET confirmed_until = ? WHERE public_id = ? AND user_id = ?`, until.Unix(), sess.PublicID, u.ID); err != nil {
+		return time.Time{}, err
+	}
+	s.audit.MustRecord(ctx, audit.Entry{ActorID: u.ID, Actor: u.Email, IP: m.IP, UserAgent: m.UserAgent, Action: "auth.password_confirm", Result: audit.ResultOK})
+	return until, nil
 }
 
 func (s *Service) Logout(ctx context.Context, token string, sess Session, m Meta) error {
@@ -668,15 +722,9 @@ func (s *Service) RevokeSession(ctx context.Context, actor Session, publicID str
 // ChangePassword verifies the current password, sets the new one and signs
 // out every other session.
 func (s *Service) ChangePassword(ctx context.Context, sess Session, current, next string, m Meta) error {
-	u, err := s.userByID(ctx, sess.User.ID)
+	u, err := s.checkPassword(ctx, sess, current, "bad_password_change", m)
 	if err != nil {
 		return err
-	}
-	if ok, err := VerifyPassword(current, u.passwordHash); err != nil {
-		return err
-	} else if !ok {
-		s.authLog.Failure(m.IP, u.Email, "bad_password_change")
-		return ErrWrongPassword
 	}
 	if err := CheckPasswordPolicy(next, u.Email); err != nil {
 		return err
@@ -701,15 +749,9 @@ func (s *Service) ChangePassword(ctx context.Context, sess Session, current, nex
 
 // RegenerateRecoveryCodes replaces all recovery codes after re-checking the password.
 func (s *Service) RegenerateRecoveryCodes(ctx context.Context, sess Session, password string, m Meta) ([]string, error) {
-	u, err := s.userByID(ctx, sess.User.ID)
+	u, err := s.checkPassword(ctx, sess, password, "bad_password_confirm", m)
 	if err != nil {
 		return nil, err
-	}
-	if ok, err := VerifyPassword(password, u.passwordHash); err != nil {
-		return nil, err
-	} else if !ok {
-		s.authLog.Failure(m.IP, u.Email, "bad_password_confirm")
-		return nil, ErrWrongPassword
 	}
 	codes := make([]string, recoveryCodeN)
 	for i := range codes {

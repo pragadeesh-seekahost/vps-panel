@@ -54,7 +54,19 @@ func (c *client) save() error {
 	return os.WriteFile(c.path, b, 0o600)
 }
 
+// do sends one API request. Sensitive actions need the password entered
+// within the last few minutes; the owner's client confirms it and retries.
 func (c *client) do(method, path string, body any, out any) (int, error) {
+	code, raw, err := c.send(method, path, body, out)
+	if code == http.StatusForbidden && bytes.Contains(raw, []byte(`"confirm_required"`)) {
+		if cc, _, cerr := c.send("POST", "/api/v1/auth/confirm", map[string]string{"password": password}, nil); cerr == nil && cc == http.StatusOK {
+			code, _, err = c.send(method, path, body, out)
+		}
+	}
+	return code, err
+}
+
+func (c *client) send(method, path string, body any, out any) (int, []byte, error) {
 	var rd io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -73,7 +85,7 @@ func (c *client) do(method, path string, body any, out any) (int, error) {
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
 	for _, ck := range resp.Cookies() {
@@ -90,13 +102,13 @@ func (c *client) do(method, path string, body any, out any) (int, error) {
 	}
 	if out != nil && len(raw) > 0 {
 		if err := json.Unmarshal(raw, out); err != nil {
-			return resp.StatusCode, fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, raw)
+			return resp.StatusCode, raw, fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, raw)
 		}
 	}
 	if resp.StatusCode >= 300 && out == nil {
-		return resp.StatusCode, fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, raw)
+		return resp.StatusCode, raw, fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, raw)
 	}
-	return resp.StatusCode, nil
+	return resp.StatusCode, raw, nil
 }
 
 // nextCode returns a TOTP code for a step not used before (replay protection).
