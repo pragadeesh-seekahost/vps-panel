@@ -286,6 +286,19 @@ update-ca-certificates >/dev/null
 id skpbackup >/dev/null 2>&1 || useradd --create-home --shell /bin/bash skpbackup
 "$WORK/apiclient" remote-backups --state "$STATE" --domain "$SITE" --sftp-user skpbackup
 
+log "load: 30 more websites at once, panel speed and memory"
+"$WORK/apiclient" load --state "$STATE"
+MEM=$(systemctl show skpanel.service -p MemoryCurrent --value)
+case "$MEM" in
+'' | *[!0-9]*) echo "panel memory: not reported ($MEM)" ;;
+*)
+	echo "panel memory with all of the above done: $((MEM / 1048576)) MB"
+	[ "$MEM" -lt $((200 * 1048576)) ] || fail "the panel uses $((MEM / 1048576)) MB of memory"
+	;;
+esac
+[ "$(ls /etc/php/*/fpm/pool.d/ | grep -c '^skp-load')" = 0 ] || fail "PHP pools of deleted sites were left behind"
+id s_load00citestexample 2>/dev/null && fail "system user of a deleted site was left behind"
+
 log "signed update $V1 -> $V2"
 publish $V2 "$T2"
 expect_output "Update available: $V1 → $V2" /opt/skpanel/current/skpanel update check

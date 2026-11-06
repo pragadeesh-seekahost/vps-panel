@@ -203,6 +203,8 @@ func main() {
 		err = phpSettings(c, *domain)
 	case "phpmyadmin":
 		err = phpMyAdmin(c, *domain)
+	case "load":
+		err = loadTest(c, 30)
 	case "backups":
 		err = backups(c, *domain)
 	case "remote-backups":
