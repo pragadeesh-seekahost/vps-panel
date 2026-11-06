@@ -1040,7 +1040,13 @@ func (svc *Service) tick(ctx context.Context) {
 		return
 	}
 	for _, d := range dests {
-		if d.Plans > 0 && now.Sub(d.LastCheckAt) > checkEvery {
+		// A new destination holds nothing worth checking yet: its first
+		// check comes a week after it was added, not at the first tick.
+		since := d.LastCheckAt
+		if d.CreatedAt.After(since) {
+			since = d.CreatedAt
+		}
+		if d.Plans > 0 && now.Sub(since) > checkEvery {
 			// Record the attempt first so a failing destination is not retried every minute.
 			_, _ = svc.db.ExecContext(ctx, `UPDATE backup_destinations SET last_check_at = ? WHERE id = ?`, now.Unix(), d.ID)
 			_, _ = svc.StartCheck(ctx, 0, d.ID, "schedule")

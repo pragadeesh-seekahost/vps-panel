@@ -316,9 +316,9 @@ func TestSnapshotsAndRestore(t *testing.T) {
 func TestTickStartsDuePlansOnce(t *testing.T) {
 	ctx := context.Background()
 	svc, ag, r, _ := newTest(t)
-	d, _ := svc.CreateDestination(ctx, DestinationInput{Name: "Local", Kind: "local", Path: "/var/backups/skpanel"})
 	// Created after today's 03:00: the first run is tomorrow, not now.
 	svc.now = func() time.Time { return time.Date(2026, 11, 4, 9, 0, 0, 0, time.Local) }
+	d, _ := svc.CreateDestination(ctx, DestinationInput{Name: "Local", Kind: "local", Path: "/var/backups/skpanel"})
 	_, _ = svc.CreatePlan(ctx, Plan{Name: "Nightly", DestinationID: d.Destination.ID, AllSites: true, Frequency: "daily", Hour: 3, KeepDaily: 7, Enabled: true})
 	late, _ := svc.CreatePlan(ctx, Plan{Name: "Created late", DestinationID: d.Destination.ID, AllSites: true, Frequency: "daily", Hour: 3, KeepDaily: 7, Enabled: true})
 	if !late.NextRun.Equal(time.Date(2026, 11, 5, 3, 0, 0, 0, time.Local).UTC()) {
@@ -342,13 +342,21 @@ func TestTickStartsDuePlansOnce(t *testing.T) {
 	if ag.count(agentproto.OpBackupRun) != 2 {
 		t.Fatalf("scheduled run: %d", ag.count(agentproto.OpBackupRun))
 	}
-	svc.tick(ctx) // now the weekly check is due
-	r.Wait()
 	svc.tick(ctx)
 	r.Wait()
 	if ag.count(agentproto.OpBackupRun) != 2 {
 		t.Fatal("ran twice in a day")
 	}
+	// A destination added yesterday is not checked yet...
+	if ag.count(agentproto.OpBackupCheck) != 0 {
+		t.Fatalf("a new destination was checked at once: %d", ag.count(agentproto.OpBackupCheck))
+	}
+	// ...but a week after it was added, it is (once).
+	svc.now = func() time.Time { return time.Date(2026, 11, 11, 10, 0, 0, 0, time.Local) }
+	svc.tick(ctx)
+	r.Wait()
+	svc.tick(ctx)
+	r.Wait()
 	if ag.count(agentproto.OpBackupCheck) != 1 {
 		t.Fatalf("weekly check: %d", ag.count(agentproto.OpBackupCheck))
 	}
