@@ -20,6 +20,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { api, Me } from "../api";
 import { navigate, usePath } from "../router";
+import { HelpDock, useHelp } from "../help/Help";
 
 export interface NavItem {
   path?: string;
@@ -140,7 +141,7 @@ function AlertBell() {
     >
       <Bell size={18} aria-hidden />
       {active.length > 0 && (
-        <span className={`absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-pill px-1 text-[11px] font-semibold text-white ${critical ? "bg-bad" : "bg-warn"}`}>
+        <span className={`absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-pill px-1 text-xs font-semibold text-white ${critical ? "bg-bad" : "bg-warn"}`}>
           {active.length}
         </span>
       )}
@@ -167,6 +168,7 @@ export default function Shell({
   const isAdmin = me.user.role === "owner" || me.user.role === "admin";
   const items = navItems.filter((n) => !n.adminOnly || isAdmin);
   const settingsCurrent = path === "/settings/security";
+  const help = useHelp();
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -181,10 +183,11 @@ export default function Shell({
         </nav>
         <RailButton item={{ path: "/settings/security", label: "Account security", icon: SlidersHorizontal }} current={settingsCurrent} />
       </aside>
-      <div className="min-w-0 flex-1">
+      {/* With an article open on a wide screen, the page makes room for it so both stay usable. */}
+      <div className={`min-w-0 flex-1 ${help.article ? "lg:pr-[440px]" : ""}`}>
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-4 px-4 pb-6 pt-6 md:px-8">
           <div className="min-w-0">
-            <h1 className="text-[22px] font-semibold tracking-tight text-ink">{title}</h1>
+            <h1 className="text-xl font-semibold text-ink">{title}</h1>
             {subtitle && <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2">
@@ -192,11 +195,12 @@ export default function Shell({
           <AccountMenu me={me} onSignOut={onSignOut} />
           </div>
         </div>
-        <main className="mx-auto max-w-[1400px] px-4 pb-10 md:px-8">
+        <main className="mx-auto max-w-[1400px] px-4 pb-28 md:px-8">
           {banner && <div className="mb-6">{banner}</div>}
           {children}
         </main>
       </div>
+      <HelpDock />
     </div>
   );
 }

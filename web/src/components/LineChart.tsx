@@ -117,13 +117,13 @@ export default function LineChart({
         {ticks.map((v) => (
           <g key={v}>
             <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} stroke="rgb(var(--line))" strokeDasharray={v === 0 ? undefined : "2 4"} />
-            <text x={PAD.left - 8} y={y(v) + 4} textAnchor="end" fontSize="11" fill="rgb(var(--ink-faint))">
+            <text x={PAD.left - 8} y={y(v) + 4} textAnchor="end" fontSize="13" fill="rgb(var(--ink-faint))">
               {format(v)}
             </text>
           </g>
         ))}
         {timeTicks.map((t, i) => (
-          <text key={t} x={x(t)} y={H - 6} textAnchor={i === 0 ? "start" : i === 4 ? "end" : "middle"} fontSize="11" fill="rgb(var(--ink-faint))">
+          <text key={t} x={x(t)} y={H - 6} textAnchor={i === 0 ? "start" : i === 4 ? "end" : "middle"} fontSize="13" fill="rgb(var(--ink-faint))">
             {timeLabel(t, span)}
           </text>
         ))}

@@ -53,7 +53,7 @@ export default function Activity() {
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
       <div className="overflow-x-auto rounded-control border border-line">
         <table className="w-full text-left text-sm">
-          <thead className="bg-surface-sunken text-xs uppercase tracking-[0.1em] text-ink-faint">
+          <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
             <tr>
               <th className="px-4 py-3 font-medium">When</th>
               <th className="px-4 py-3 font-medium">What</th>

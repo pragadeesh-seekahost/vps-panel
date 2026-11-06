@@ -35,7 +35,7 @@ function ActiveAlerts() {
       </ul>
       {recent.length > 0 && (
         <div className="mt-5">
-          <div className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-ink-faint">Recently resolved</div>
+          <div className="mb-2 text-xs font-medium text-ink-faint">Recently resolved</div>
           <ul className="space-y-1 text-sm">
             {recent.map((e) => (
               <li key={e.id} className="flex flex-wrap justify-between gap-2 text-ink-muted">

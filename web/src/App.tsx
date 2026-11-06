@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, ApiError, errorMessage, Me, setCsrfToken, setUnauthenticatedHandler } from "./api";
 import ConfirmPassword from "./components/ConfirmPassword";
+import { HelpProvider } from "./help/Help";
 import Shell from "./components/Shell";
 import { Alert, AuthLayout, Button } from "./components/ui";
 import Activity from "./pages/Activity";
@@ -29,7 +30,7 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const isAdmin = me.user.role === "owner" || me.user.role === "admin";
 
   let title = "Overview";
-  let subtitle: string | undefined = "Server health, services and account security at a glance";
+  let subtitle: string | undefined = "Server health, services and what needs your attention";
   let page = <Overview me={me} />;
   if (!isAdmin && path === "/") {
     title = "Your sites";
@@ -103,9 +104,11 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
 
   return (
     <MeContext.Provider value={me}>
-      <Shell me={me} onSignOut={onSignOut} title={title} subtitle={subtitle} banner={banner}>
-        {page}
-      </Shell>
+      <HelpProvider>
+        <Shell me={me} onSignOut={onSignOut} title={title} subtitle={subtitle} banner={banner}>
+          {page}
+        </Shell>
+      </HelpProvider>
       <ConfirmPassword />
     </MeContext.Provider>
   );

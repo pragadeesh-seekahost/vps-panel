@@ -6,6 +6,18 @@ const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
+    // One family, five sizes: caption, body, title, heading, display.
+    // xs/sm/lg/xl/3xl are the only names; base and 2xl alias body and heading.
+    fontSize: {
+      xs: ["13px", { lineHeight: "18px" }],
+      sm: ["15px", { lineHeight: "22px" }],
+      base: ["15px", { lineHeight: "22px" }],
+      lg: ["17px", { lineHeight: "24px" }],
+      xl: ["22px", { lineHeight: "28px", letterSpacing: "-0.01em" }],
+      "2xl": ["22px", { lineHeight: "28px", letterSpacing: "-0.01em" }],
+      "3xl": ["30px", { lineHeight: "36px", letterSpacing: "-0.02em" }],
+    },
+    fontWeight: { normal: "400", medium: "500", semibold: "600" },
     extend: {
       colors: {
         canvas: token("canvas"),
@@ -23,12 +35,13 @@ export default {
         pill: "9999px",
       },
       fontFamily: {
-        sans: ['"Inter Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ['"DM Sans Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       boxShadow: {
-        card: "0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.6)",
-        glow: "0 0 0 1px rgb(var(--accent) / 0.4), 0 8px 24px -8px rgb(var(--accent) / 0.45)",
+        // Flat surfaces: structure comes from the slate steps and borders.
+        card: "0 1px 0 0 rgb(255 255 255 / 0.025) inset",
+        glow: "0 1px 0 0 rgb(255 255 255 / 0.14) inset",
       },
     },
   },

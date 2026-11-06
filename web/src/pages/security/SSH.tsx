@@ -52,19 +52,19 @@ export default function SSHServer() {
     <div className="space-y-6">
       <div className="grid gap-4 md:grid-cols-4">
         <Tile>
-          <div className="text-xs uppercase tracking-[0.12em] text-ink-faint">Port</div>
+          <div className="text-xs text-ink-faint">Port</div>
           <div className="mt-1 text-lg font-semibold tabular-nums">{st.port}</div>
         </Tile>
         <Tile>
-          <div className="text-xs uppercase tracking-[0.12em] text-ink-faint">Root login</div>
+          <div className="text-xs text-ink-faint">Root login</div>
           <div className="mt-1 text-sm font-medium">{rootLabels[st.permit_root_login] ?? st.permit_root_login}</div>
         </Tile>
         <Tile>
-          <div className="text-xs uppercase tracking-[0.12em] text-ink-faint">Password login</div>
+          <div className="text-xs text-ink-faint">Password login</div>
           <div className="mt-1 text-sm font-medium">{st.password_auth ? "Allowed" : "Keys only"}</div>
         </Tile>
         <Tile>
-          <div className="text-xs uppercase tracking-[0.12em] text-ink-faint">Keys for root</div>
+          <div className="text-xs text-ink-faint">Keys for root</div>
           <div className="mt-1 text-lg font-semibold tabular-nums">{st.root_keys}</div>
         </Tile>
       </div>

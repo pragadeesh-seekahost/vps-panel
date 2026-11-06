@@ -1,0 +1,374 @@
+import type { Article } from "../types";
+
+export const websites: Article[] = [
+  {
+    id: "web-stack",
+    title: "Set up the web server (Nginx, PHP and MariaDB)",
+    category: "Websites",
+    admin: true,
+    summary:
+      "Install the software your websites run on before adding the first site.",
+    keywords: [
+      "install",
+      "nginx",
+      "php",
+      "mariadb",
+      "mysql",
+      "web server",
+      "stack",
+      "software",
+      "php version install",
+    ],
+    body: [
+      {
+        p: "Websites need three pieces of software: **Nginx** (the web server that answers visitors), **PHP** (runs WordPress, Laravel and other PHP apps) and **MariaDB** (stores databases). The panel installs and configures them for you.",
+      },
+      {
+        steps: [
+          "Open [Websites](/sites). If nothing is installed yet you will see **Set up the web server**.",
+          "Choose **Install web server**. Tick **Install MariaDB** if your sites need databases (WordPress does).",
+          "Wait a few minutes while the panel installs everything. You can watch the progress.",
+          "To add more PHP versions later, use the PHP buttons in the **Web stack** card.",
+        ],
+      },
+      {
+        tip: "You can install several PHP versions side by side; each website chooses its own.",
+      },
+    ],
+    related: ["add-website", "php-version"],
+  },
+  {
+    id: "add-website",
+    title: "Add a website",
+    category: "Websites",
+    admin: true,
+    summary:
+      "Create a site for your domain; it is ready to receive files or WordPress in seconds.",
+    keywords: [
+      "new site",
+      "create site",
+      "add site",
+      "domain",
+      "website",
+      "host",
+      "new website",
+      "add domain",
+    ],
+    body: [
+      {
+        steps: [
+          "Open [Websites](/sites) and choose **Add site**.",
+          "Type the **Domain**, for example `example.com` (without `http://` or `www`).",
+          "Pick the **Site type**: **PHP** for WordPress, Laravel or any PHP app, or **Static HTML** for plain HTML files.",
+          "Pick the **PHP version** (the newest is usually right).",
+          "Choose the **www address**: whether visitors land on `example.com` or `www.example.com` (the other redirects), or only `example.com`.",
+          "Add **Extra domains** if other names should show the same site, one per line.",
+          'Choose **Add site**. In a few seconds the site shows a "Your site is ready" page.',
+        ],
+      },
+      {
+        p: "Next, point your domain at the server so visitors can reach it, then turn on HTTPS.",
+      },
+      {
+        tip: "Each website gets its own system user (named after the site), its own files folder and its own PHP, so websites cannot touch each other.",
+      },
+    ],
+    related: ["point-domain", "https-free", "wp-install", "files-upload"],
+  },
+  {
+    id: "point-domain",
+    title: "Point your domain to this server (DNS)",
+    category: "Websites",
+    summary:
+      "Create an A record at your domain company so the domain opens your site here.",
+    keywords: [
+      "dns",
+      "a record",
+      "aaaa",
+      "nameserver",
+      "domain not working",
+      "point domain",
+      "ip address",
+      "propagation",
+      "godaddy",
+      "namecheap",
+      "cloudflare",
+    ],
+    body: [
+      {
+        p: "A domain name works like a phone book entry: DNS tells browsers which server's address to go to. You set it where you bought the domain (GoDaddy, Namecheap, Cloudflare and so on), not in this panel.",
+      },
+      {
+        steps: [
+          "Find your server's IP address: it is the address in your SeekaHost client area, and the numbers you type to open this panel (for example `51.79.225.130`).",
+          "Sign in to the company where you bought the domain and open its **DNS** settings.",
+          "Add (or change) an **A record**: name `@` (meaning the domain itself), value your server's IP address.",
+          "Add another **A record** with name `www` and the same IP address.",
+          "If your server has an IPv6 address, add **AAAA records** for `@` and `www` with that address too.",
+          "Save, then wait. Most changes work within minutes; some take a few hours.",
+        ],
+      },
+      {
+        p: 'When the domain opens the "Your site is ready" page (or your own site), DNS is working and you can turn on HTTPS.',
+      },
+      {
+        warn: "Remove any old A or AAAA records for the same names that point elsewhere, or some visitors will reach the old server.",
+      },
+      {
+        tip: 'Using Cloudflare? Set the records to "DNS only" (grey cloud) until HTTPS is working here, then you can turn the proxy on.',
+      },
+    ],
+    related: ["https-free", "site-not-loading"],
+  },
+  {
+    id: "www-and-extra-domains",
+    title: "www address and extra domains",
+    category: "Websites",
+    summary:
+      "Choose between example.com and www.example.com, and show the same site on other names.",
+    keywords: [
+      "www",
+      "redirect",
+      "alias",
+      "aliases",
+      "extra domain",
+      "parked domain",
+      "second domain",
+      "apex",
+      "subdomain",
+    ],
+    body: [
+      { p: "Open the website and find the **Settings** card." },
+      {
+        list: [
+          "**www address**: pick where visitors end up. The other address redirects there, so search engines see one site. Choose **Only example.com** if you never want `www`.",
+          "**Extra domains**: other names that show the same site, one per line, for example an old domain or a country domain.",
+        ],
+      },
+      {
+        p: "Save, then make sure each new name has DNS records pointing here.",
+      },
+      {
+        warn: "New names are only covered by HTTPS once their certificate includes them. After their DNS points here, renew the certificate from the **HTTPS** card.",
+      },
+    ],
+    related: ["point-domain", "https-free"],
+  },
+  {
+    id: "https-free",
+    title: "Turn on HTTPS (free SSL certificate)",
+    category: "Websites",
+    summary:
+      "Get a free Let's Encrypt certificate so your site shows the padlock; it renews by itself.",
+    keywords: [
+      "ssl",
+      "https",
+      "certificate",
+      "lets encrypt",
+      "let's encrypt",
+      "padlock",
+      "secure",
+      "tls",
+      "not secure",
+    ],
+    body: [
+      {
+        p: "HTTPS encrypts the connection between visitors and your site and shows the padlock in the browser. The panel gets free certificates from Let's Encrypt and renews them automatically before they expire.",
+      },
+      {
+        steps: [
+          "Make sure the domain (and `www`, if you use it) already opens your site here. See [Point your domain to this server](#point-domain).",
+          "Open the website and, in the **HTTPS** card, choose **Get free certificate**.",
+          "Wait about a minute. The card then shows the certificate and its expiry date.",
+          "Tick **Always use HTTPS** so visitors typing `http://` are moved to the secure address.",
+        ],
+      },
+      {
+        p: "If you use WordPress, also choose **Switch WordPress to HTTPS** on the WordPress tab so its links use `https://`.",
+      },
+      {
+        warn: "If getting the certificate fails, the most common reason is DNS that does not point here yet, or a firewall closing port 80. See [Getting an HTTPS certificate fails](#ssl-fails).",
+      },
+    ],
+    related: ["https-own-cert", "ssl-fails", "wp-switch-https"],
+  },
+  {
+    id: "https-own-cert",
+    title: "Use your own SSL certificate",
+    category: "Websites",
+    summary:
+      "Install a certificate you bought elsewhere, and renew it yourself before it expires.",
+    keywords: [
+      "custom ssl",
+      "upload certificate",
+      "own certificate",
+      "paid ssl",
+      "ev",
+      "ov",
+      "comodo",
+      "sectigo",
+      "digicert",
+      "ca bundle",
+      "private key",
+      "crt",
+      "pem",
+    ],
+    body: [
+      {
+        p: 'If you bought a certificate (for example an organisation-validated one), the company that sold it sends you files: the certificate, sometimes intermediate certificates (a "CA bundle"), and you kept the private key when you created the request.',
+      },
+      {
+        steps: [
+          "Open the website and, in the **HTTPS** card, choose **Upload your own**.",
+          "Paste or choose the files: **Certificate** (starts with `-----BEGIN CERTIFICATE-----`), **Private key** (starts with `-----BEGIN PRIVATE KEY-----` or `RSA`/`EC PRIVATE KEY`) and, if you have it, the **Intermediate certificates (CA bundle)**.",
+          "Choose **Check and install**. The panel checks that the key matches, that the certificate covers the domain and has not expired, and that browsers trust it.",
+        ],
+      },
+      {
+        list: [
+          "The panel warns if some of the site's names are not covered by the certificate.",
+          "A self-signed or private certificate is refused unless you tick that it is self-signed; browsers will then show a warning.",
+          "Your own certificate is **not** renewed automatically. Before it expires, buy the renewal and use **Upload renewed certificate**. The panel warns you on the Overview page when it is close.",
+          "**Switch to Let's Encrypt** goes back to free, automatic certificates at any time.",
+        ],
+      },
+      { tip: "The private key never leaves your server." },
+    ],
+    related: ["https-free", "ssl-fails"],
+  },
+  {
+    id: "php-version",
+    title: "Change a website's PHP version",
+    category: "Websites",
+    summary: "Move a site to a newer (or older) PHP without downtime.",
+    keywords: [
+      "php version",
+      "upgrade php",
+      "php 8.3",
+      "php 8.2",
+      "php 8.1",
+      "php 8.4",
+      "change php",
+      "end of life",
+    ],
+    body: [
+      {
+        steps: [
+          "Open the website and find **PHP version** in the **Settings** card.",
+          "Pick the version and save. The switch takes effect without downtime.",
+          "Open your site and check it still works. If not, switch back.",
+        ],
+      },
+      {
+        p: "Only installed versions are listed. Owners and admins can install more from the **Web stack** card on the [Websites](/sites) page.",
+      },
+      {
+        warn: "Old PHP versions stop getting security fixes. The security score warns when a site uses one. Before upgrading WordPress or another app, update its plugins first; very old plugins may not support new PHP.",
+      },
+    ],
+    related: ["php-settings", "web-stack"],
+  },
+  {
+    id: "php-settings",
+    title: "PHP settings: memory, upload size, time limit",
+    category: "Websites",
+    summary:
+      "Raise a site's memory or upload limit, give long tasks more time, or show errors while fixing a problem.",
+    keywords: [
+      "php settings",
+      "memory limit",
+      "upload limit",
+      "upload_max_filesize",
+      "post_max_size",
+      "max execution time",
+      "max input vars",
+      "display errors",
+      "php.ini",
+      "timeout",
+    ],
+    body: [
+      {
+        p: "Open the website and find the **PHP settings** card. Each website has its own settings.",
+      },
+      {
+        list: [
+          "**Memory limit**: how much memory one page load may use. WordPress needs 256 MB or more; big shops or page builders may need 512 MB.",
+          "**Max upload size**: the largest file a visitor or admin can upload, for example a theme, plugin or video.",
+          "**Max execution time**: how long one request may run before it is stopped. Raise it for slow imports or backups run from inside an app.",
+          "**Max input vars**: how many form fields one page may send. Raise it if long WordPress menus or big forms do not save.",
+          "**Show PHP errors on the page**: shows errors to visitors. Turn it on only while fixing a problem, then off again.",
+        ],
+      },
+      {
+        p: "Choose **Save PHP settings**. The web server's own upload limit and timeouts follow these values, so you do not need to change anything else.",
+      },
+      {
+        tip: "Higher limits are not faster. Raise a limit only when something needs it.",
+      },
+    ],
+    related: ["upload-too-large", "php-version"],
+  },
+  {
+    id: "delete-website",
+    title: "Delete a website",
+    category: "Websites",
+    admin: true,
+    summary:
+      "Remove a site with all its files, databases, users and certificate.",
+    keywords: [
+      "delete site",
+      "remove site",
+      "remove website",
+      "close site",
+      "delete domain",
+    ],
+    body: [
+      {
+        warn: "Deleting a website removes its files, databases, database users, cron jobs, SSH keys and certificate. It cannot be undone. Make a backup first if you might need anything.",
+      },
+      {
+        steps: [
+          "Open the website and choose **Delete site…** at the bottom of the page.",
+          "Type the domain to confirm. The panel may ask for your password.",
+          "The site is removed in the background; it disappears from the list when done.",
+        ],
+      },
+      {
+        tip: "Backups of the site are not deleted. You can still restore files or databases from them later.",
+      },
+    ],
+    related: ["backup-now", "restore-website"],
+  },
+  {
+    id: "site-change-failed",
+    title: '"The last change did not complete"',
+    category: "Websites",
+    summary:
+      "What it means when a website shows an error state, and how to fix it.",
+    keywords: [
+      "error",
+      "failed",
+      "did not complete",
+      "try again",
+      "site error",
+      "change failed",
+      "stuck",
+    ],
+    body: [
+      {
+        p: "Every change to a website (creating it, changing PHP, renewing HTTPS) runs as a background job. If one fails, the website page shows **The last change did not complete** with the reason, and the site keeps its previous working configuration.",
+      },
+      {
+        steps: [
+          "Read the message: it usually says what went wrong (for example a domain that does not point here, or a PHP version that is not installed).",
+          "Fix the cause, then choose **Try again**.",
+          "Open **Recent changes** on the website page to see the details of each job.",
+        ],
+      },
+      {
+        tip: "If you cannot tell what is wrong, download a support file from the Overview page and send it to SeekaHost support.",
+      },
+    ],
+    related: ["support-file", "ssl-fails"],
+  },
+];

@@ -32,15 +32,15 @@ function Summary({ info }: { info: UpdateInfo }) {
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Tile>
-          <div className="text-xs uppercase tracking-[0.12em] text-ink-faint">Running</div>
+          <div className="text-xs text-ink-faint">Running</div>
           <div className="mt-2 text-2xl font-semibold tabular-nums">{info.version}</div>
         </Tile>
         <Tile>
-          <div className="text-xs uppercase tracking-[0.12em] text-ink-faint">Latest on {st.channel || info.policy.channel}</div>
+          <div className="text-xs text-ink-faint">Latest on {st.channel || info.policy.channel}</div>
           <div className="mt-2 text-2xl font-semibold tabular-nums">{st.latest ?? "–"}</div>
         </Tile>
         <Tile>
-          <div className="text-xs uppercase tracking-[0.12em] text-ink-faint">State</div>
+          <div className="text-xs text-ink-faint">State</div>
           <div className="mt-2.5">
             <Badge tone={state.tone}>{state.text}</Badge>
           </div>

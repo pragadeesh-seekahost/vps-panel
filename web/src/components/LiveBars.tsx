@@ -13,8 +13,9 @@ export default function LiveBars({ samples, label, slots = 24 }: { samples: Samp
   const top = 28;
   const bottom = 26;
   const left = 48;
+  const right = 4;
   const plotH = h - top - bottom;
-  const slotW = (w - left) / slots;
+  const slotW = (w - left - right) / slots;
   const barW = Math.min(34, slotW * 0.62);
   const padded: (Sample | null)[] = [...Array(Math.max(0, slots - samples.length)).fill(null), ...samples];
   const last = samples[samples.length - 1];
@@ -35,8 +36,8 @@ export default function LiveBars({ samples, label, slots = 24 }: { samples: Samp
         const y = top + plotH - (v / yMax) * plotH;
         return (
           <g key={v}>
-            <line x1={left} x2={w} y1={y} y2={y} stroke="rgb(var(--line))" strokeDasharray={v === 0 ? undefined : "2 4"} />
-            <text x={left - 8} y={y + 4} textAnchor="end" fontSize="11" fill="rgb(var(--ink-faint))">
+            <line x1={left} x2={w - right} y1={y} y2={y} stroke="rgb(var(--line))" strokeDasharray={v === 0 ? undefined : "2 4"} />
+            <text x={left - 8} y={y + 4} textAnchor="end" fontSize="13" fill="rgb(var(--ink-faint))">
               {Number.isInteger(v) ? v : v.toFixed(1)}%
             </text>
           </g>
@@ -53,21 +54,28 @@ export default function LiveBars({ samples, label, slots = 24 }: { samples: Samp
           <g key={s.t}>
             <rect x={x} y={top + plotH - bh} width={barW} height={bh} rx={8} fill={isLast ? "rgb(var(--accent))" : "url(#hatch)"} />
             {!isLast && <rect x={x + barW * 0.25} y={top + plotH - bh + 6} width={barW * 0.5} height={3} rx={1.5} fill="rgb(var(--accent) / 0.8)" />}
-            {isLast && (
-              <>
-                <rect x={x + barW / 2 - 24} y={top + plotH - bh - 26} width={48} height={20} rx={10} fill="rgb(var(--accent) / 0.18)" stroke="rgb(var(--accent) / 0.5)" />
-                <text x={x + barW / 2} y={top + plotH - bh - 12} textAnchor="middle" fontSize="11" fontWeight="600" fill="rgb(144 202 249)">
-                  {Math.round(s.value)}%
-                </text>
-              </>
-            )}
+            {isLast && (() => {
+              // Keep the reading's pill inside the chart, even for the
+              // right-most bar or a bar that reaches the top.
+              const pillW = 52;
+              const cx = Math.min(Math.max(x + barW / 2, left + pillW / 2), w - pillW / 2 - 1);
+              const py = Math.max(1, top + plotH - bh - 28);
+              return (
+                <>
+                  <rect x={cx - pillW / 2} y={py} width={pillW} height={22} rx={11} fill="rgb(var(--accent) / 0.18)" stroke="rgb(var(--accent) / 0.5)" />
+                  <text x={cx} y={py + 16} textAnchor="middle" fontSize="13" fontWeight="600" fill="rgb(var(--ink))">
+                    {Math.round(s.value)}%
+                  </text>
+                </>
+              );
+            })()}
           </g>
         );
       })}
-      <text x={left} y={h - 6} fontSize="11" fill="rgb(var(--ink-faint))">
+      <text x={left} y={h - 6} fontSize="13" fill="rgb(var(--ink-faint))">
         {samples.length > 1 ? `${Math.round((samples[samples.length - 1]!.t - samples[0]!.t) / 1000 / 60)} min ago` : ""}
       </text>
-      <text x={w} y={h - 6} textAnchor="end" fontSize="11" fill="rgb(var(--ink-faint))">
+      <text x={w} y={h - 6} textAnchor="end" fontSize="13" fill="rgb(var(--ink-faint))">
         now
       </text>
     </svg>

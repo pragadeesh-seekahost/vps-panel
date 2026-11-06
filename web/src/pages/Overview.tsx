@@ -7,8 +7,9 @@ import {
   HardDrive,
   LifeBuoy,
   MemoryStick,
+  CheckCircle2,
+  ChevronRight,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { api, errorMessage, Me, ServiceStatus } from "../api";
 import LiveBars from "../components/LiveBars";
@@ -96,57 +97,217 @@ function ServiceActions({
   );
 }
 
-function SecurityInsight({ me, isAdmin }: { me: Me; isAdmin: boolean }) {
+type Attention = {
+  tone: "bad" | "warn";
+  text: string;
+  detail?: string;
+  to: string;
+};
+
+/**
+ * NeedsAttention gathers everything on the server that wants an action,
+ * worst first, each linking to where it is fixed.
+ */
+function NeedsAttention({ me }: { me: Me }) {
+  const [showAll, setShowAll] = useState(false);
+  const alerts = useQuery({
+    queryKey: ["alerts"],
+    queryFn: api.alerts,
+    refetchInterval: 30_000,
+  });
+  const sec = useQuery({
+    queryKey: ["security"],
+    queryFn: api.security,
+    staleTime: 5 * 60_000,
+  });
+  const bk = useQuery({
+    queryKey: ["backups"],
+    queryFn: api.backups,
+    staleTime: 60_000,
+  });
+  const sites = useQuery({
+    queryKey: ["sites"],
+    queryFn: api.sites,
+    staleTime: 60_000,
+  });
+  const upd = useQuery({
+    queryKey: ["updates"],
+    queryFn: api.updates,
+    staleTime: 5 * 60_000,
+  });
   const verify = useQuery({
     queryKey: ["audit-verify"],
     queryFn: api.auditVerify,
-    enabled: isAdmin,
+    staleTime: 5 * 60_000,
   });
-  const facts = [
-    me.user.totp_enabled ? "Two-step login is on" : "Two-step login is off",
-    `${me.recovery_codes_left} of 10 recovery codes left`,
-    isAdmin && verify.data
-      ? verify.data.ok
-        ? `Activity log intact (${verify.data.entries} ${verify.data.entries === 1 ? "entry" : "entries"})`
-        : `Activity log tampered at entry #${verify.data.broken_at}`
-      : null,
-  ].filter(Boolean) as string[];
-  const healthy =
-    me.user.totp_enabled &&
-    me.recovery_codes_left > 3 &&
-    (!verify.data || verify.data.ok);
+
+  const items: Attention[] = [];
+  for (const a of alerts.data?.active ?? []) {
+    items.push({
+      tone: a.severity === "critical" ? "bad" : "warn",
+      text: a.rule,
+      detail: a.message || a.subject,
+      to: "/alerts",
+    });
+  }
+  for (const site of sites.data?.sites ?? []) {
+    if (site.state === "error")
+      items.push({
+        tone: "bad",
+        text: `${site.display_domain} has a problem`,
+        detail: "Open the website to see what failed and try again.",
+        to: `/sites/${site.id}`,
+      });
+    if (site.ssl_state === "error")
+      items.push({
+        tone: "bad",
+        text: `HTTPS failed for ${site.display_domain}`,
+        detail: site.ssl_error,
+        to: `/sites/${site.id}`,
+      });
+    else if (site.ssl_expires && site.ssl_state === "active") {
+      const days = Math.floor(
+        (new Date(site.ssl_expires).getTime() - Date.now()) / 86_400_000,
+      );
+      if (days < 14)
+        items.push({
+          tone: days < 3 ? "bad" : "warn",
+          text: `Certificate for ${site.display_domain} expires ${days <= 0 ? "today" : `in ${days} day${days === 1 ? "" : "s"}`}`,
+          to: `/sites/${site.id}`,
+        });
+    }
+  }
+  if (bk.data) {
+    const plans = bk.data.plans.filter((p) => p.enabled).length;
+    const last = bk.data.runs.find((r) => r.origin !== "pre_restore");
+    if (bk.data.destinations.length === 0 || plans === 0)
+      items.push({
+        tone: "warn",
+        text: "No scheduled backups",
+        detail:
+          "Set up a backup plan so a mistake or a failed disk cannot cost you your websites.",
+        to: "/backups",
+      });
+    else if (last && (last.state === "failed" || last.state === "partial"))
+      items.push({
+        tone: "bad",
+        text:
+          last.state === "failed"
+            ? "The last backup failed"
+            : "The last backup partly failed",
+        detail: last.title,
+        to: "/backups",
+      });
+  }
+  for (const c of (sec.data?.checks ?? [])
+    .filter((c) => c.status === "fail")
+    .slice(0, 4)) {
+    // The check's title states the goal ("Firewall is on"); its detail says what is wrong.
+    items.push({ tone: "bad", text: c.detail || c.title, to: "/security" });
+  }
+  if (upd.data?.status.available)
+    items.push({
+      tone: upd.data.status.forced ? "bad" : "warn",
+      text: `Panel update ${upd.data.status.latest ?? ""} is ready`,
+      to: "/updates",
+    });
+  if (!me.user.totp_enabled)
+    items.push({
+      tone: "bad",
+      text: "Two-step login is off",
+      to: "/settings/security",
+    });
+  else if (me.recovery_codes_left <= 2)
+    items.push({
+      tone: "warn",
+      text: `Only ${me.recovery_codes_left} recovery code${me.recovery_codes_left === 1 ? "" : "s"} left`,
+      detail:
+        "Create new ones so you can still sign in if you lose your phone.",
+      to: "/settings/security",
+    });
+  if (verify.data && !verify.data.ok)
+    items.push({
+      tone: "bad",
+      text: "The activity log was changed",
+      detail: `Entry #${verify.data.broken_at} does not match the record.`,
+      to: "/activity",
+    });
+  items.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "bad" ? -1 : 1));
+
+  const loading = [alerts, sec, bk, sites, upd].some((q) => q.isLoading);
   return (
-    <section className="relative overflow-hidden rounded-card bg-gradient-to-br from-accent to-accent-strong p-6 text-accent-ink shadow-glow">
-      <div
-        className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10"
-        aria-hidden
-      />
-      <Sparkles
-        className="absolute right-6 top-6 opacity-80"
-        size={26}
-        aria-hidden
-      />
-      <span className="inline-flex items-center gap-1.5 rounded-pill bg-black/25 px-3 py-1 text-xs font-medium">
-        <ShieldCheck size={14} aria-hidden /> Account security
-      </span>
-      <p className="mt-5 text-[22px] font-semibold leading-snug tracking-tight">
-        {healthy
-          ? "Your panel is locked down with two-step login and a verified activity log."
-          : "Your account needs attention to stay protected."}
-      </p>
-      <ul className="mt-4 space-y-1 text-sm text-white/85">
-        {facts.map((f) => (
-          <li key={f}>· {f}</li>
-        ))}
-      </ul>
-      <button
-        type="button"
-        onClick={() => navigate("/settings/security")}
-        className="mt-5 rounded-control bg-black/25 px-4 py-2 text-sm font-medium hover:bg-black/35"
-      >
-        Review security
-      </button>
-    </section>
+    <Card
+      title="Needs attention"
+      description={
+        loading
+          ? "Checking the server…"
+          : items.length === 0
+            ? "Everything is in order"
+            : `${items.length} thing${items.length === 1 ? "" : "s"} to look at`
+      }
+      padded={false}
+    >
+      <div className="px-5 pb-5 pt-3">
+        {!loading && items.length === 0 ? (
+          <div className="flex items-start gap-3 rounded-control border border-line bg-surface-sunken p-4">
+            <CheckCircle2
+              size={20}
+              className="mt-0.5 shrink-0 text-good"
+              aria-hidden
+            />
+            <p className="text-sm text-ink-muted">
+              No alerts, security problems, failed backups or expiring
+              certificates. Two-step login is on and the activity log checks
+              out.
+            </p>
+          </div>
+        ) : (
+          <>
+            <ul className="space-y-2">
+              {(showAll ? items : items.slice(0, 4)).map((it, i) => (
+                <li key={i}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(it.to)}
+                    className="flex w-full items-start gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3 text-left hover:border-line-strong"
+                  >
+                    <span
+                      className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${it.tone === "bad" ? "bg-bad" : "bg-warn"}`}
+                      aria-hidden
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 block text-sm font-medium text-ink">
+                        {it.text}
+                      </span>
+                      {it.detail && (
+                        <span className="mt-0.5 block truncate text-xs text-ink-muted">
+                          {it.detail}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronRight
+                      size={16}
+                      className="mt-[3px] shrink-0 text-ink-faint"
+                      aria-hidden
+                    />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {items.length > 4 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-3"
+                onClick={() => setShowAll(!showAll)}
+              >
+                {showAll ? "Show fewer" : `Show all ${items.length}`}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -279,7 +440,7 @@ export default function Overview({ me }: { me: Me }) {
             label={series === "memory" ? "Memory in use" : "CPU usage"}
           />
         </Card>
-        <SecurityInsight me={me} isAdmin={isAdmin} />
+        <NeedsAttention me={me} />
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
@@ -468,14 +629,23 @@ function SupportCard() {
     }
   };
   return (
-    <Card title="Need help?" description="Send SeekaHost support a file that shows what is going on with this server">
+    <Card
+      title="Need help?"
+      description="Send SeekaHost support a file that shows what is going on with this server"
+    >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="max-w-xl text-sm text-ink-muted">
-          The support file holds health checks, service states, versions and recent logs. Passwords, keys and tokens are removed, and your website
+          The support file holds health checks, service states, versions and
+          recent logs. Passwords, keys and tokens are removed, and your website
           files, databases and backups are never included.
         </p>
-        <Button variant="secondary" disabled={busy} onClick={() => void download()}>
-          <LifeBuoy size={16} aria-hidden /> {busy ? "Collecting… (up to a minute)" : "Download support file"}
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={() => void download()}
+        >
+          <LifeBuoy size={16} aria-hidden />{" "}
+          {busy ? "Collecting… (up to a minute)" : "Download support file"}
         </Button>
       </div>
       {error && (

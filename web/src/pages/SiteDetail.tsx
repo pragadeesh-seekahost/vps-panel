@@ -355,7 +355,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate text-xl font-semibold tracking-tight">{site.display_domain}</h2>
+              <h2 className="truncate text-xl font-semibold">{site.display_domain}</h2>
               {siteStateBadge(site)}
               {sslBadge(site)}
             </div>

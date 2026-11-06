@@ -108,7 +108,7 @@ export default function SiteBackups({ site }: { site: Site }) {
         {snaps.data && snaps.data.snapshots.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-sm">
-              <thead className="bg-surface-sunken text-xs uppercase tracking-[0.1em] text-ink-faint">
+              <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
                 <tr>
                   <th className="px-5 py-3 font-medium">Taken</th>
                   <th className="px-5 py-3 font-medium">Files</th>

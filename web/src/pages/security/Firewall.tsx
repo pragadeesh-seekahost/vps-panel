@@ -189,7 +189,7 @@ export default function Firewall() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="bg-surface-sunken text-xs uppercase tracking-[0.1em] text-ink-faint">
+              <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
                 <tr>
                   <th className="px-5 py-3 font-medium">Action</th>
                   <th className="px-5 py-3 font-medium">Port</th>

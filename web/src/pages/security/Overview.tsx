@@ -37,11 +37,11 @@ function ScoreRing({ score }: { score: number }) {
         transform="rotate(-90 64 64)"
         style={{ transition: "stroke-dasharray 600ms ease" }}
       />
-      <text x="64" y="62" textAnchor="middle" className="fill-ink" style={{ fontSize: 34, fontWeight: 600 }}>
+      <text x="64" y="62" textAnchor="middle" className="fill-ink" style={{ fontSize: 30, fontWeight: 600 }}>
         {score}
       </text>
-      <text x="64" y="84" textAnchor="middle" className="fill-ink-faint" style={{ fontSize: 11, letterSpacing: "0.12em" }}>
-        OF 100
+      <text x="64" y="84" textAnchor="middle" className="fill-ink-faint" style={{ fontSize: 13 }}>
+        out of 100
       </text>
     </svg>
   );
@@ -129,21 +129,21 @@ export default function SecurityOverview() {
           <Tile className="flex items-center gap-3">
             <Flame size={20} className={audit.firewall_active ? "text-good" : "text-bad"} aria-hidden />
             <div>
-              <div className="text-xs uppercase tracking-[0.12em] text-ink-faint">Firewall</div>
+              <div className="text-xs text-ink-faint">Firewall</div>
               <div className="text-sm font-medium">{audit.firewall_active ? "On" : audit.firewall_installed ? "Off" : "Not installed"}</div>
             </div>
           </Tile>
           <Tile className="flex items-center gap-3">
             <ShieldCheck size={20} className={audit.fail2ban_running ? "text-good" : "text-bad"} aria-hidden />
             <div>
-              <div className="text-xs uppercase tracking-[0.12em] text-ink-faint">Fail2ban</div>
+              <div className="text-xs text-ink-faint">Fail2ban</div>
               <div className="text-sm font-medium">{audit.fail2ban_running ? "Blocking attackers" : audit.fail2ban_installed ? "Stopped" : "Not installed"}</div>
             </div>
           </Tile>
           <Tile className="flex items-center gap-3">
             <Lock size={20} className={audit.security_updates === 0 ? "text-good" : "text-warn"} aria-hidden />
             <div>
-              <div className="text-xs uppercase tracking-[0.12em] text-ink-faint">Updates</div>
+              <div className="text-xs text-ink-faint">Updates</div>
               <div className="text-sm font-medium">
                 {audit.pending_updates === 0 ? "Up to date" : `${audit.pending_updates} waiting (${audit.security_updates} security)`}
               </div>
@@ -152,7 +152,7 @@ export default function SecurityOverview() {
           <Tile className="flex items-center gap-3">
             <Bug size={20} className={malware.open > 0 ? "text-bad" : audit.clamav_installed ? "text-good" : "text-ink-faint"} aria-hidden />
             <div>
-              <div className="text-xs uppercase tracking-[0.12em] text-ink-faint">Malware</div>
+              <div className="text-xs text-ink-faint">Malware</div>
               <div className="text-sm font-medium">
                 {!audit.clamav_installed
                   ? "Scanner not installed"

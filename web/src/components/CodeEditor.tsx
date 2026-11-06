@@ -68,7 +68,7 @@ const theme = EditorView.theme(
     ".cm-activeLineGutter": { backgroundColor: "transparent", color: "rgb(var(--ink-muted))" },
     ".cm-searchMatch": { backgroundColor: "rgb(33 150 243 / 0.25)", outline: "1px solid rgb(33 150 243 / 0.5)" },
     ".cm-panels": { backgroundColor: "rgb(var(--surface-raised))", color: "rgb(var(--ink))", borderColor: "rgb(var(--line))" },
-    ".cm-panel input, .cm-panel button": { fontSize: "12px" },
+    ".cm-panel input, .cm-panel button": { fontSize: "13px" },
     ".cm-tooltip": { backgroundColor: "rgb(var(--surface-raised))", border: "1px solid rgb(var(--line))" },
     ".cm-foldPlaceholder": { backgroundColor: "rgb(var(--surface-raised))", border: "none", color: "rgb(var(--ink-muted))" },
   },

@@ -40,11 +40,11 @@ function JailCard({ jail, serviceRunning, onUnban, busy }: { jail: Fail2banJail;
         <div className="grid grid-cols-2 gap-2 text-center">
           <div className="rounded-control border border-line bg-surface px-2 py-2">
             <div className="text-lg font-semibold tabular-nums">{jail.currently_banned}</div>
-            <div className="text-[11px] uppercase tracking-[0.1em] text-ink-faint">banned now</div>
+            <div className="text-xs text-ink-faint">banned now</div>
           </div>
           <div className="rounded-control border border-line bg-surface px-2 py-2">
             <div className="text-lg font-semibold tabular-nums">{jail.total_failed}</div>
-            <div className="text-[11px] uppercase tracking-[0.1em] text-ink-faint">failures seen</div>
+            <div className="text-xs text-ink-faint">failures seen</div>
           </div>
         </div>
       )}
