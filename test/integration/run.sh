@@ -296,7 +296,9 @@ case "$MEM" in
 	[ "$MEM" -lt $((200 * 1048576)) ] || fail "the panel uses $((MEM / 1048576)) MB of memory"
 	;;
 esac
-[ "$(ls /etc/php/*/fpm/pool.d/ | grep -c '^skp-load')" = 0 ] || fail "PHP pools of deleted sites were left behind"
+for pool in /etc/php/*/fpm/pool.d/skp-load*; do
+	[ ! -e "$pool" ] || fail "PHP pool of a deleted site left behind: $pool"
+done
 id s_load00citestexample 2>/dev/null && fail "system user of a deleted site was left behind"
 
 log "signed update $V1 -> $V2"
