@@ -8,6 +8,7 @@ import Activity from "./pages/Activity";
 import Claim from "./pages/Claim";
 import EnrollTOTP from "./pages/EnrollTOTP";
 import Login from "./pages/Login";
+import Help from "./pages/Help";
 import Logs from "./pages/Logs";
 import Monitoring from "./pages/Monitoring";
 import Alerts from "./pages/Alerts";
@@ -79,6 +80,10 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     title = "Backups";
     subtitle = "Scheduled, encrypted backups of your websites and databases, and restores";
     page = <Backups tab={backupTabs.some((t) => t.id === sub) ? sub : "plans"} />;
+  } else if (path === "/help") {
+    title = "Help";
+    subtitle = "Short guides for everyday tasks";
+    page = <Help />;
   } else if (path === "/updates" && isAdmin) {
     title = "Updates";
     subtitle = "Signed panel updates with automatic rollback";

@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   UsersRound,
+  LifeBuoy,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api, Me } from "../api";
@@ -39,6 +40,7 @@ export const navItems: NavItem[] = [
   { path: "/users", label: "Users", icon: UsersRound, adminOnly: true },
   { path: "/activity", label: "Activity log", icon: ScrollText, adminOnly: true },
   { path: "/updates", label: "Updates", icon: RefreshCw, adminOnly: true },
+  { path: "/help", label: "Help", icon: LifeBuoy },
 ];
 
 function RailButton({ item, current }: { item: NavItem; current: boolean }) {
