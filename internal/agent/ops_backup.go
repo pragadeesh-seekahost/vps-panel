@@ -415,6 +415,22 @@ type resticRun struct {
 	code   int
 }
 
+// lockArgs chooses how a command deals with repository locks. A check
+// or prune holds an exclusive lock for minutes: listing does not need a
+// lock at all, and writing commands wait for it instead of failing.
+func lockArgs(args []string) []string {
+	if len(args) == 0 {
+		return nil
+	}
+	switch args[0] {
+	case "snapshots", "ls", "cat":
+		return []string{"--no-lock"}
+	case "backup", "restore", "forget", "prune", "check":
+		return []string{"--retry-lock", "10m"}
+	}
+	return nil
+}
+
 // restic runs one restic command against r.
 func (b *BackupOps) restic(ctx context.Context, r agentproto.BackupRepo, stdout io.Writer, args ...string) (resticRun, error) {
 	bin, err := b.ensureRestic(ctx)
@@ -424,7 +440,8 @@ func (b *BackupOps) restic(ctx context.Context, r agentproto.BackupRepo, stdout 
 	repo, opts, env := b.repoArgs(r)
 	cache := b.Stack.path(resticCache)
 	_ = os.MkdirAll(cache, 0o700)
-	full := append(append([]string{"--repo", repo, "--cache-dir", cache}, opts...), args...)
+	full := append(append([]string{"--repo", repo, "--cache-dir", cache}, opts...), lockArgs(args)...)
+	full = append(full, args...)
 	var out bytes.Buffer
 	if stdout == nil {
 		stdout = &out
