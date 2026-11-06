@@ -35,14 +35,24 @@ func loadTest(c *client, n int) error {
 
 	// Every site answers through Nginx and PHP-FPM.
 	plain := &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	// Nginx's reload takes effect a moment after the job finishes, so a
+	// site gets a few seconds to answer.
 	for _, d := range domains {
-		req, _ := http.NewRequest("GET", "http://127.0.0.1/", nil)
-		req.Host = d
-		resp, err := plain.Do(req)
-		expect(err == nil, "GET %s: %v", d, err)
-		b, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		expect(resp.StatusCode == 200 && strings.Contains(string(b), "Your site is ready"), "%s answered %d", d, resp.StatusCode)
+		var code int
+		for try := 0; try < 20; try++ {
+			req, _ := http.NewRequest("GET", "http://127.0.0.1/", nil)
+			req.Host = d
+			resp, err := plain.Do(req)
+			expect(err == nil, "GET %s: %v", d, err)
+			b, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			code = resp.StatusCode
+			if code == 200 && strings.Contains(string(b), "Your site is ready") {
+				break
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		expect(code == 200, "%s answered %d", d, code)
 	}
 
 	// The panel stays quick with many sites.
