@@ -66,6 +66,7 @@ func runAgent(args []string) error {
 		Security:     &agent.SecurityOps{Log: log, PanelPort: panelPort, StateDir: cfg.DataDir, AuthLog: filepath.Join(cfg.LogDir, "auth.log")},
 		RootPassword: &agent.RootPassword{},
 		PanelUser:    cfg.PanelUser,
+		Support:      &agent.SupportOps{Cfg: cfg, ConfigPath: f.config},
 		Update: &agent.UpdateOps{
 			PolicyFile: cfg.Update.PolicyFile, StateDir: cfg.Update.StateDir,
 			Self: self, ConfigPath: f.config,

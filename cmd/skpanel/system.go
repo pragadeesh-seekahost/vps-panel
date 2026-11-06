@@ -10,9 +10,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/config"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/doctor"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/support"
 )
 
 func runDoctor(args []string) error {
@@ -38,6 +40,41 @@ func runDoctor(args []string) error {
 	if doctor.Worst(results) == doctor.Fail {
 		return errors.New("some checks failed")
 	}
+	return nil
+}
+
+// runSupportBundle writes a support bundle (secrets removed) to a file.
+func runSupportBundle(args []string) error {
+	f := newFlags("support-bundle")
+	out := f.String("out", "", "where to write the bundle (default /root/skpanel-support-<date>.tar.gz)")
+	cfg, err := f.load(args)
+	if err != nil {
+		return err
+	}
+	if os.Geteuid() != 0 && !f.dev {
+		return errors.New("run as root (it reads system logs)")
+	}
+	path := *out
+	if path == "" {
+		dir := "/root"
+		if f.dev {
+			dir = os.TempDir()
+		}
+		path = filepath.Join(dir, "skpanel-support-"+time.Now().UTC().Format("20060102-150405")+".tar.gz")
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := support.Write(context.Background(), support.DefaultEnv(cfg, f.config), file); err != nil {
+		file.Close()
+		os.Remove(path)
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	fmt.Printf("Support bundle written to %s\nPasswords, keys and tokens were removed. Send this file to SeekaHost support.\n", path)
 	return nil
 }
 

@@ -174,6 +174,7 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/services/{unit}/{action}", s.serviceAction)
 					r.Get("/audit", s.listAudit)
 					r.Get("/audit/verify", s.verifyAudit)
+					r.With(s.requireConfirmed).Get("/support-bundle", s.supportBundle)
 					r.Get("/updates", s.updateInfo)
 					r.Post("/updates/check", s.updateAction(agentproto.OpUpdateCheck, "update.check", nil))
 					r.With(s.requireConfirmed).Post("/updates/apply", s.updateAction(agentproto.OpUpdateApply, "update.apply", nil))

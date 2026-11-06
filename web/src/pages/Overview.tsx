@@ -5,6 +5,7 @@ import {
   Clock3,
   Cpu,
   HardDrive,
+  LifeBuoy,
   MemoryStick,
   ShieldCheck,
   Sparkles,
@@ -359,6 +360,7 @@ export default function Overview({ me }: { me: Me }) {
           </Card>
         </div>
       </div>
+      {isAdmin && <SupportCard />}
     </div>
   );
 }
@@ -446,6 +448,41 @@ function ProtectionCard() {
           </Badge>
         </button>
       </div>
+    </Card>
+  );
+}
+
+/** SupportCard downloads a support file for SeekaHost support. */
+function SupportCard() {
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    setError(undefined);
+    setBusy(true);
+    try {
+      await api.supportBundle();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title="Need help?" description="Send SeekaHost support a file that shows what is going on with this server">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="max-w-xl text-sm text-ink-muted">
+          The support file holds health checks, service states, versions and recent logs. Passwords, keys and tokens are removed, and your website
+          files, databases and backups are never included.
+        </p>
+        <Button variant="secondary" disabled={busy} onClick={() => void download()}>
+          <LifeBuoy size={16} aria-hidden /> {busy ? "Collecting… (up to a minute)" : "Download support file"}
+        </Button>
+      </div>
+      {error && (
+        <div className="mt-3">
+          <Alert>{error}</Alert>
+        </div>
+      )}
     </Card>
   );
 }

@@ -140,6 +140,9 @@ const (
 	OpPMALogin   = "pma.login"   // a temporary MariaDB user for one site's databases
 	OpPMALogout  = "pma.logout"  // drop one temporary user
 	OpPMASweep   = "pma.sweep"   // drop expired temporary users
+
+	// Support bundle for SeekaHost support (secrets removed).
+	OpSupportBundle = "support.bundle"
 )
 
 type PingResult struct {

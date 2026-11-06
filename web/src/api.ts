@@ -772,9 +772,9 @@ export function setConfirmHandler(fn: (() => Promise<boolean>) | null) {
   confirmHandler = fn;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function withConfirm<T>(fn: () => Promise<T>): Promise<T> {
   try {
-    return await send<T>(method, path, body);
+    return await fn();
   } catch (e) {
     if (!(e instanceof ApiError && e.code === "confirm_required" && confirmHandler)) throw e;
     // Several requests may need it at once: ask only once.
@@ -782,8 +782,39 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       pendingConfirm = null;
     });
     if (!(await pendingConfirm)) throw e;
-    return send<T>(method, path, body);
+    return fn();
   }
+}
+
+function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return withConfirm(() => send<T>(method, path, body));
+}
+
+/** saveDownload fetches a file (asking for the password if needed) and saves it. */
+async function saveDownload(path: string, fallbackName: string): Promise<void> {
+  const res = await withConfirm(async () => {
+    const r = await fetch(path, { credentials: "same-origin" });
+    if (!r.ok) {
+      let err: { code?: string; message?: string } | undefined;
+      try {
+        err = ((await r.json()) as { error?: { code?: string; message?: string } }).error;
+      } catch {
+        // not JSON
+      }
+      if (r.status === 401 && err?.code === "unauthenticated") onUnauthenticated();
+      throw new ApiError(r.status, err?.code ?? "http_error", err?.message ?? `Download failed (${r.status})`);
+    }
+    return r;
+  });
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -819,6 +850,7 @@ type SignedIn = { user: User; csrf_token: string; recovery_codes?: string[] };
 export const api = {
   status: () => request<{ claimed: boolean; root_password_claim: boolean }>("GET", "/api/v1/status"),
   me: () => request<Me>("GET", "/api/v1/auth/me"),
+  supportBundle: () => saveDownload("/api/v1/support-bundle", "skpanel-support.tar.gz"),
   confirmPassword: (password: string) => send<{ confirmed_until: string }>("POST", "/api/v1/auth/confirm", { password }),
 
   claimStart: (proof: { code: string } | { root_password: string }) => request<TOTPSetup>("POST", "/api/v1/claim/start", proof),

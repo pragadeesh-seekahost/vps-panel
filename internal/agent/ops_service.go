@@ -125,6 +125,8 @@ type Deps struct {
 	Security *SecurityOps
 	// PanelUser is the panel's system user (owner of phpMyAdmin's socket).
 	PanelUser string
+	// Support builds support bundles.
+	Support *SupportOps
 }
 
 // RegisterDefaultOps installs every operation.
@@ -142,6 +144,9 @@ func RegisterDefaultOps(s *Server, d Deps) {
 		d.Journal = &Journal{}
 	}
 	registerLogOps(s, d.Journal)
+	if d.Support != nil {
+		registerSupportOps(s, d.Support)
+	}
 	if d.Stack != nil {
 		registerStackOps(s, d.Stack)
 		if d.Stack.DB == nil {

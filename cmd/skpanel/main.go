@@ -34,6 +34,7 @@ commands:
                                signed panel updates (root)
   db backup --out FILE         consistent copy of the panel database
   doctor [--json]              check that this server's panel is healthy
+  support-bundle [--out FILE]  collect diagnostics for SeekaHost support, secrets removed (root)
   firstboot                    first-boot setup on a server built from the image (root)
   image-prep --yes             wipe machine-specific data before capturing an OS image (root)
   version                      print version information
@@ -60,6 +61,8 @@ func main() {
 		err = runUpdate(args)
 	case "db":
 		err = runDB(args)
+	case "support-bundle":
+		err = runSupportBundle(args)
 	case "doctor":
 		err = runDoctor(args)
 	case "firstboot":

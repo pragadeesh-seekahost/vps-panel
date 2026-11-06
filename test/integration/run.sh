@@ -341,4 +341,13 @@ NEWPW=$(/opt/skpanel/current/skpanel admin reset-password | sed -n 's/^New passw
 /opt/skpanel/current/skpanel doctor
 /opt/skpanel/current/skpanel update status >/dev/null
 
+log "support bundle: diagnostics with secrets removed"
+/opt/skpanel/current/skpanel support-bundle --out "$WORK/support.tar.gz" >/dev/null
+mkdir -p "$WORK/support" && tar -xzf "$WORK/support.tar.gz" -C "$WORK/support"
+for f in README.txt doctor.json system/services.txt logs/panel.txt config/config.toml; do
+	[ -s "$WORK/support/skpanel-support/$f" ] || fail "support bundle lacks $f"
+done
+grep -q '"name"' "$WORK/support/skpanel-support/doctor.json" || fail "support bundle has no health checks"
+! grep -rqF -e "integration-test-owner-pass-42" -e "$ROOT_PASSWORD" -e "$NEWPW" -e "PRIVATE KEY-----" "$WORK/support" || fail "a secret reached the support bundle"
+
 log "all integration checks passed on $(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release)"
