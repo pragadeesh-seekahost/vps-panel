@@ -249,6 +249,9 @@ log "phpMyAdmin with one-click sign-in"
 [ ! -e /usr/local/lib/skpanel/phpmyadmin/pma/setup ] || fail "phpMyAdmin's setup wizard was left in place"
 [ -z "$(mariadb -N -e "SELECT User FROM mysql.user WHERE User LIKE 'skppma%'")" ] || fail "a phpMyAdmin login was left behind after signing out"
 
+log "terminals in the browser (website and root)"
+"$WORK/apiclient" terminal --state "$STATE" --domain "$SITE"
+
 log "your own SSL certificate"
 "$WORK/apiclient" custom-cert --state "$STATE" --domain "$SITE"
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"

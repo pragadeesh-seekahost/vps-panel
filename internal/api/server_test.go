@@ -79,6 +79,7 @@ type env struct {
 	audit   *audit.Log
 	agent   *fakeAgent
 	metrics *metrics.Service
+	server  *Server
 }
 
 func newEnv(t *testing.T, agent *fakeAgent) *env {
@@ -107,7 +108,7 @@ func newEnv(t *testing.T, agent *fakeAgent) *env {
 	sitesSvc := sites.New(sites.Config{DB: db, Agent: agent, Jobs: runner, Log: log})
 	s := New(Deps{Log: log, Agent: agent, UI: testUI, Auth: svc, Audit: al, Metrics: msvc, AuthLogPath: filepath.Join(dir, "auth.log"), Alerts: engine, Sites: sitesSvc, Jobs: runner})
 	s.procRoot = "../sysinfo/testdata/root"
-	return &env{db: db, t: t, h: s.Handler(), svc: svc, audit: al, agent: agent, metrics: msvc}
+	return &env{db: db, t: t, h: s.Handler(), svc: svc, audit: al, agent: agent, metrics: msvc, server: s}
 }
 
 // client is a minimal browser: it keeps the session cookie and CSRF token.

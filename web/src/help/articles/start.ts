@@ -73,6 +73,7 @@ export const start: Article[] = [
           "**Backups**: plans, destinations and restores.",
           "**Users**: who can sign in and what they can reach.",
           "**Activity log**: every sign-in and change, with who made it.",
+          "**Terminal**: a root command line for the whole server.",
           "**Updates**: the panel's own version and update settings.",
           "**Help**: all the guides.",
         ],

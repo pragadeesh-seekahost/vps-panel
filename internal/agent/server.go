@@ -149,6 +149,9 @@ func (s *Server) handle(ctx context.Context, conn *net.UnixConn) {
 	case op.Download != nil:
 		s.download(opCtx, conn, log, op, req.Params, start)
 		return
+	case op.Interactive != nil:
+		s.interactive(opCtx, conn, dec, log, op, req.Params, start)
+		return
 	default:
 		result, err = op.Handle(opCtx, req.Params)
 	}
@@ -226,6 +229,40 @@ func (s *Server) download(ctx context.Context, conn *net.UnixConn, log *slog.Log
 		return
 	}
 	s.write(conn, log, result, ae)
+}
+
+// interactive runs a two-way session. Once the handler opens it, the
+// connection belongs to the session until either side closes it.
+func (s *Server) interactive(ctx context.Context, conn *net.UnixConn, dec *json.Decoder, log *slog.Logger, op Op, params json.RawMessage, start time.Time) {
+	opened := false
+	open := func() (io.ReadWriter, error) {
+		if opened {
+			return nil, errors.New("session already open")
+		}
+		opened = true
+		_ = conn.SetWriteDeadline(time.Time{})
+		if err := json.NewEncoder(conn).Encode(agentproto.Response{OK: true}); err != nil {
+			return nil, err
+		}
+		return struct {
+			io.Reader
+			io.Writer
+		}{agentproto.AfterJSON(dec, conn), conn}, nil
+	}
+	err := op.Interactive(ctx, params, open)
+	dur := time.Since(start)
+	if !opened {
+		if err == nil {
+			err = errors.New("session was not opened")
+		}
+		s.write(conn, log, nil, s.opError(ctx, log, err, dur))
+		return
+	}
+	if err != nil {
+		log.Warn("session ended with an error", "err", err, "duration", dur)
+		return
+	}
+	log.Info("session ended", "duration", dur)
 }
 
 func (s *Server) write(conn net.Conn, log *slog.Logger, result any, opErr *agentproto.Error) {

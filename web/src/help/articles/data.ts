@@ -298,6 +298,48 @@ export const data: Article[] = [
     related: ["cron-create", "cron-schedule"],
   },
   {
+    id: "terminal-website",
+    title: "Use the terminal in the browser (a website)",
+    category: "SSH & SFTP",
+    summary:
+      "Type commands as the website's own user, without SSH keys or extra programs.",
+    keywords: [
+      "terminal",
+      "command line",
+      "shell",
+      "console",
+      "bash",
+      "web terminal",
+      "wp-cli",
+      "composer",
+      "git",
+      "run command",
+      "cmd",
+    ],
+    body: [
+      {
+        steps: [
+          "Open the website and go to the **Terminal** tab. It connects straight away.",
+          "Type commands and press Enter. For example `wp plugin list`, `git pull`, `composer install` or `php -v`.",
+          "Type `exit` when you are done, or just leave the page.",
+        ],
+      },
+      {
+        list: [
+          "It runs as the website's own user and starts in its home folder; the website's files are in `public` (`cd public`).",
+          "It cannot see or change other websites or the server's system files.",
+          "`wp` (WP-CLI) is ready to use for WordPress sites, for example `cd public && wp plugin update --all`.",
+          "It closes by itself after 30 minutes without typing. Choose **Reconnect** to start a new one.",
+          "Site managers can use it for their websites; viewers cannot.",
+        ],
+      },
+      {
+        tip: "To copy, select text and right-click → Copy. To paste, press Ctrl+V or right-click → Paste. Opening and closing the terminal is recorded in the activity log.",
+      },
+    ],
+    related: ["terminal-root", "login-access", "cron-create"],
+  },
+  {
     id: "sftp-connect",
     title: "Connect with SFTP (FileZilla or WinSCP)",
     category: "SSH & SFTP",

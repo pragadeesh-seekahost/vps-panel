@@ -32,6 +32,8 @@ type Op struct {
 	Handle   Handler
 	Upload   UploadHandler
 	Download DownloadHandler
+	// Interactive ops keep the connection for a two-way session (terminals).
+	Interactive InteractiveHandler
 }
 
 // Params is implemented by every operation's parameter struct. Validate must
@@ -97,6 +99,22 @@ func TypedDownload[P Params, R any](fn func(context.Context, P, io.Writer) (R, e
 			return nil, err
 		}
 		return fn(ctx, p, w)
+	}
+}
+
+// InteractiveHandler validates its parameters, prepares the session and
+// calls open, which answers OK and returns the connection for the session.
+// An error returned before open is called is sent to the caller as usual.
+type InteractiveHandler func(ctx context.Context, raw json.RawMessage, open func() (io.ReadWriter, error)) error
+
+// TypedInteractive is Typed for interactive operations.
+func TypedInteractive[P Params](fn func(context.Context, P, func() (io.ReadWriter, error)) error) InteractiveHandler {
+	return func(ctx context.Context, raw json.RawMessage, open func() (io.ReadWriter, error)) error {
+		p, err := decodeParams[P](raw)
+		if err != nil {
+			return err
+		}
+		return fn(ctx, p, open)
 	}
 }
 

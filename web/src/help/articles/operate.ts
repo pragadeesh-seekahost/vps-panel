@@ -440,6 +440,45 @@ export const operate: Article[] = [
     related: ["cli-commands"],
   },
   {
+    id: "terminal-root",
+    title: "The server terminal (root)",
+    category: "Panel",
+    admin: true,
+    summary: "A root command line for the whole server, in the browser.",
+    keywords: [
+      "root terminal",
+      "server terminal",
+      "terminal",
+      "root",
+      "command line",
+      "shell",
+      "console",
+      "ssh in browser",
+      "apt",
+    ],
+    body: [
+      {
+        steps: [
+          "Open **Terminal** in the left-hand menu.",
+          "Choose **Open root terminal** and enter your password when asked.",
+          "Type commands as root, for example `apt update`, `df -h` or `systemctl status nginx`.",
+          "Type `exit` to close it.",
+        ],
+      },
+      {
+        warn: "Root can change or delete anything on the server, including every website. For work on one website, use that website's **Terminal** tab instead: it cannot touch the others.",
+      },
+      {
+        list: [
+          "Only owners and admins can open it, and only after entering their password.",
+          "Every session is recorded in the activity log, with how long it lasted.",
+          "It closes after 30 minutes without typing.",
+        ],
+      },
+    ],
+    related: ["terminal-website", "cli-commands"],
+  },
+  {
     id: "cli-commands",
     title: "Commands for root (SSH or VNC console)",
     category: "Panel",

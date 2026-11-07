@@ -63,10 +63,11 @@ type Server struct {
 	panelPort   int
 	procRoot    string
 	pma         pmaGateway
+	terms       chan struct{} // open terminals
 }
 
 func New(d Deps) *Server {
-	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, sites: d.Sites, jobs: d.Jobs, security: d.Security, backups: d.Backups, panelPort: d.PanelPort, procRoot: "/"}
+	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, sites: d.Sites, jobs: d.Jobs, security: d.Security, backups: d.Backups, panelPort: d.PanelPort, procRoot: "/", terms: make(chan struct{}, maxTerminal)}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -132,6 +133,7 @@ func (s *Server) Handler() http.Handler {
 					r.Put("/database-users/{name}", s.applyDatabaseUser(false))
 					r.Delete("/database-users/{name}", s.dropDatabaseUser)
 					r.Post("/phpmyadmin", s.openPhpMyAdmin)
+					r.Get("/terminal", s.terminalSite)
 					r.Get("/cron", s.listCron)
 					r.Post("/cron", s.addCron)
 					r.Put("/cron/{cid}", s.updateCron)
@@ -175,6 +177,8 @@ func (s *Server) Handler() http.Handler {
 					r.Get("/audit", s.listAudit)
 					r.Get("/audit/verify", s.verifyAudit)
 					r.With(s.requireConfirmed).Get("/support-bundle", s.supportBundle)
+					r.With(s.requireConfirmed).Post("/terminal/ready", s.terminalReady)
+					r.With(s.requireConfirmed).Get("/terminal", s.terminalRoot)
 					r.Get("/updates", s.updateInfo)
 					r.Post("/updates/check", s.updateAction(agentproto.OpUpdateCheck, "update.check", nil))
 					r.With(s.requireConfirmed).Post("/updates/apply", s.updateAction(agentproto.OpUpdateApply, "update.apply", nil))

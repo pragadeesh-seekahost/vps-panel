@@ -221,3 +221,63 @@ func (c *Client) Download(ctx context.Context, op string, params any, w io.Write
 	}
 	return readResponse(ctx, rest, result, nil)
 }
+
+// Session is a two-way connection to an interactive op (a terminal).
+type Session struct {
+	io.Reader
+	conn *conn
+	done context.CancelFunc
+}
+
+func (s *Session) Write(p []byte) (int, error) { return s.conn.Write(p) }
+
+// Close ends the session; the agent then stops what it started.
+func (s *Session) Close() error {
+	s.conn.close()
+	s.done()
+	return nil
+}
+
+// Interactive opens an interactive op. The session lasts until it is closed
+// or ctx ends; errors before the session starts are returned as usual.
+func (c *Client) Interactive(ctx context.Context, op string, params any) (io.ReadWriteCloser, error) {
+	req, err := encodeRequest(op, params)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	var d net.Dialer
+	dialCtx, dialCancel := context.WithTimeout(ctx, 30*time.Second)
+	defer dialCancel()
+	nc, err := d.DialContext(dialCtx, "unix", c.socket)
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("connect to agent: %w", err)
+	}
+	stop := context.AfterFunc(ctx, func() { _ = nc.SetDeadline(time.Now()) })
+	cn := &conn{Conn: nc, stop: stop}
+	_ = nc.SetDeadline(time.Now().Add(30 * time.Second))
+	if err := json.NewEncoder(cn).Encode(req); err != nil {
+		cn.close()
+		cancel()
+		return nil, fmt.Errorf("send to agent: %w", err)
+	}
+	br := bufio.NewReaderSize(cn, 32<<10)
+	dec := json.NewDecoder(br)
+	var hdr agentproto.Response
+	if err := dec.Decode(&hdr); err != nil {
+		cn.close()
+		cancel()
+		return nil, fmt.Errorf("read from agent: %w", err)
+	}
+	if !hdr.OK {
+		cn.close()
+		cancel()
+		if hdr.Error == nil {
+			return nil, &agentproto.Error{Code: agentproto.CodeInternal, Message: "agent returned failure without error"}
+		}
+		return nil, hdr.Error
+	}
+	_ = nc.SetDeadline(time.Time{})
+	return &Session{Reader: agentproto.AfterJSON(dec, br), conn: cn, done: cancel}, nil
+}

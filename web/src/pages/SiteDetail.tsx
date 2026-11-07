@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChangeEvent, useState } from "react";
-import { ArchiveRestore, ArrowLeft, Boxes, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
+import { ArchiveRestore, SquareTerminal, ArrowLeft, Boxes, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
 import { api, errorMessage, Job, PHPSettings, Site, WWWMode } from "../api";
 import JobProgress from "../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, Field, Modal, Select, Tabs, TextArea, Tile } from "../components/ui";
@@ -13,6 +13,7 @@ import Cron from "./site/Cron";
 import Files from "./site/Files";
 import WordPress from "./site/WordPress";
 import Databases from "./site/Databases";
+import TerminalTab from "./site/TerminalTab";
 import { useCanEdit, useIsAdmin } from "../session";
 
 export const siteTabs = [
@@ -22,6 +23,7 @@ export const siteTabs = [
   { id: "databases", label: "Databases", icon: <Database size={16} aria-hidden /> },
   { id: "cron", label: "Cron jobs", icon: <Clock size={16} aria-hidden /> },
   { id: "access", label: "SSH & SFTP", icon: <KeyRound size={16} aria-hidden /> },
+  { id: "terminal", label: "Terminal", icon: <SquareTerminal size={16} aria-hidden /> },
   { id: "backups", label: "Backups", icon: <ArchiveRestore size={16} aria-hidden /> },
 ];
 
@@ -422,6 +424,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
           {tab === "databases" && (site.state === "active" || site.state === "error") && <Databases site={site} />}
           {tab === "cron" && (site.state === "active" || site.state === "error") && <Cron site={site} />}
           {tab === "access" && (site.state === "active" || site.state === "error") && <Access site={site} />}
+          {tab === "terminal" && (site.state === "active" || site.state === "error") && <TerminalTab site={site} />}
           {tab === "backups" && (site.state === "active" || site.state === "error") && <SiteBackups site={site} />}
         </>
       )}

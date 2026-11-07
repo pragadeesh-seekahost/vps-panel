@@ -850,6 +850,7 @@ type SignedIn = { user: User; csrf_token: string; recovery_codes?: string[] };
 export const api = {
   status: () => request<{ claimed: boolean; root_password_claim: boolean }>("GET", "/api/v1/status"),
   me: () => request<Me>("GET", "/api/v1/auth/me"),
+  terminalReady: () => request<void>("POST", "/api/v1/terminal/ready"),
   supportBundle: () => saveDownload("/api/v1/support-bundle", "skpanel-support.tar.gz"),
   confirmPassword: (password: string) => send<{ confirmed_until: string }>("POST", "/api/v1/auth/confirm", { password }),
 

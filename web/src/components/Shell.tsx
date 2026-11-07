@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   UsersRound,
   LifeBuoy,
+  SquareTerminal,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api, Me } from "../api";
@@ -40,6 +41,7 @@ export const navItems: NavItem[] = [
   { path: "/backups", label: "Backups", icon: ArchiveRestore, adminOnly: true },
   { path: "/users", label: "Users", icon: UsersRound, adminOnly: true },
   { path: "/activity", label: "Activity log", icon: ScrollText, adminOnly: true },
+  { path: "/terminal", label: "Terminal", icon: SquareTerminal, adminOnly: true },
   { path: "/updates", label: "Updates", icon: RefreshCw, adminOnly: true },
   { path: "/help", label: "Help", icon: LifeBuoy },
 ];
