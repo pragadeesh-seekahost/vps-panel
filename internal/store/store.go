@@ -90,18 +90,60 @@ func (db *DB) migrate(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		err = db.Tx(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, string(body)); err != nil {
-				return fmt.Errorf("%s: %w", m.name, err)
-			}
-			_, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, m.version, time.Now().Unix())
-			return err
-		})
+		if strings.HasPrefix(string(body), "-- foreign_keys: off") {
+			err = db.migrateWithoutFKs(ctx, m.version, m.name, string(body))
+		} else {
+			err = db.Tx(ctx, func(tx *sql.Tx) error {
+				if _, err := tx.ExecContext(ctx, string(body)); err != nil {
+					return fmt.Errorf("%s: %w", m.name, err)
+				}
+				_, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, m.version, time.Now().Unix())
+				return err
+			})
+		}
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// migrateWithoutFKs runs a migration that rebuilds a table, the way SQLite
+// documents it: foreign keys off (on one connection, outside a
+// transaction), the change in a transaction, a foreign key check that must
+// come back empty before the commit, and foreign keys back on. Without
+// this, dropping the old table would cascade-delete its children.
+func (db *DB) migrateWithoutFKs(ctx context.Context, version int, name, body string) error {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		return err
+	}
+	defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA foreign_keys = ON`) }()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, body); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	rows, err := tx.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		return err
+	}
+	broken := rows.Next()
+	rows.Close()
+	if broken {
+		return fmt.Errorf("%s: the migration would break links between tables; nothing was changed", name)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, version, time.Now().Unix()); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // SchemaVersion returns the highest applied migration.

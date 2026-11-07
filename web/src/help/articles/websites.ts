@@ -59,7 +59,7 @@ export const websites: Article[] = [
         steps: [
           "Open [Websites](/sites) and choose **Add site**.",
           "Type the **Domain**, for example `example.com` (without `http://` or `www`).",
-          "Pick the **Site type**: **PHP** for WordPress, Laravel or any PHP app, or **Static HTML** for plain HTML files.",
+          "Pick the **Site type**: **PHP** for WordPress, Laravel or any PHP app, **Static HTML** for plain HTML files, or **Node.js app** / **Python app** for your own program ([see how](#app-create)).",
           "Pick the **PHP version** (the newest is usually right).",
           "Choose the **www address**: whether visitors land on `example.com` or `www.example.com` (the other redirects), or only `example.com`.",
           "Add **Extra domains** if other names should show the same site, one per line.",

@@ -459,7 +459,7 @@ export const operate: Article[] = [
     body: [
       {
         steps: [
-          "Open **Terminal** in the left-hand menu.",
+          "Click the terminal icon at the top right of any page, to the left of the bell.",
           "Choose **Open root terminal** and enter your password when asked.",
           "Type commands as root, for example `apt update`, `df -h` or `systemctl status nginx`.",
           "Type `exit` to close it.",

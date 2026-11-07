@@ -1,0 +1,155 @@
+package agent
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
+)
+
+// fakeNode builds a stand-in Node.js release archive and pins its checksum
+// for the test.
+func fakeNode(t *testing.T, major string) []byte {
+	t.Helper()
+	if _, err := exec.LookPath("xz"); err != nil {
+		t.Skip("needs tar and xz")
+	}
+	rel := stack.NodeReleases[major]
+	src := filepath.Join(t.TempDir(), "node-v"+rel.Version+"-linux-x")
+	mustWrite(t, filepath.Join(src, "bin", "node"), "#!/bin/sh\necho v"+rel.Version+"\n")
+	out := filepath.Join(t.TempDir(), "node.tar.xz")
+	if b, err := exec.Command("tar", "-cJf", out, "-C", filepath.Dir(src), filepath.Base(src)).CombinedOutput(); err != nil {
+		t.Fatalf("tar: %v %s", err, b)
+	}
+	data, _ := os.ReadFile(out)
+	sum := sha256.Sum256(data)
+	old := rel.SHA256[runtime.GOARCH]
+	rel.SHA256[runtime.GOARCH] = hex.EncodeToString(sum[:])
+	t.Cleanup(func() { rel.SHA256[runtime.GOARCH] = old })
+	return data
+}
+
+func TestNodeApp(t *testing.T) {
+	w, sys := newTestStack(t)
+	fake := w.Run
+	w.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if name == "tar" {
+			return exec.CommandContext(ctx, name, args...).CombinedOutput()
+		}
+		return fake(ctx, name, args...)
+	}
+	archive := fakeNode(t, "22")
+	var urls []string
+	w.FetchURL = func(_ context.Context, url string) ([]byte, error) {
+		urls = append(urls, url)
+		return archive, nil
+	}
+	ctx := context.Background()
+	spec := agentproto.SiteSpec{Slug: "api", Domain: "api.example.com", Kind: "node", WWW: "off",
+		App: &agentproto.AppSpec{Version: "22", Command: "npm start", Port: 20003, MemoryMB: 512, Env: map[string]string{"SECRET": "s3cret"}}}
+	if err := w.Apply(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	if len(urls) != 1 || !strings.Contains(urls[0], "/v22.23.4/node-v22.23.4-linux-") {
+		t.Fatalf("downloads %v", urls)
+	}
+	if !exists(w, stack.NodeDir("22")+"/bin/node") {
+		t.Fatal("Node.js not unpacked")
+	}
+	for _, f := range []string{stack.AppDir("api") + "/server.js", stack.AppDir("api") + "/package.json", stack.AppUnitFile("api"), stack.AppStartFile("api")} {
+		if !exists(w, f) {
+			t.Errorf("missing %s", f)
+		}
+	}
+	if fi, err := os.Stat(w.path(stack.AppEnvFile("api"))); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("env file: %v %v", fi, err)
+	}
+	if fi, err := os.Stat(w.path(stack.AppStartFile("api"))); err != nil || fi.Mode().Perm() != 0o640 {
+		t.Fatalf("start script must be readable by the site's group only: %v %v", fi, err)
+	}
+	if fi, err := os.Stat(w.path(stack.AppConfDir)); err != nil || fi.Mode().Perm() != 0o711 {
+		t.Fatalf("apps folder: %v %v", fi, err)
+	}
+	if !sys.ran("systemctl daemon-reload") || !sys.ran("systemctl enable --now skp-app-api.service") {
+		t.Fatalf("not started: %v", sys.cmds)
+	}
+	vhost, _ := os.ReadFile(w.path(stack.VhostFile("api")))
+	if !strings.Contains(string(vhost), "proxy_pass http://127.0.0.1:20003;") {
+		t.Fatalf("vhost:\n%s", vhost)
+	}
+
+	// Changed settings restart a running app; a second apply downloads nothing.
+	sys.out["systemctl is-enabled"] = "enabled\n"
+	spec.App.Env["SECRET"] = "new"
+	sys.cmds = nil
+	if err := w.Apply(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	if len(urls) != 1 || !sys.ran("systemctl restart skp-app-api.service") {
+		t.Fatalf("restart: %v %v", urls, sys.cmds)
+	}
+	// Unchanged: no restart, just make sure it runs.
+	sys.cmds = nil
+	if err := w.Apply(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	if sys.ran("systemctl restart") || !sys.ran("systemctl start skp-app-api.service") {
+		t.Fatalf("unchanged apply: %v", sys.cmds)
+	}
+	// Stopped by the owner: stays stopped when settings change.
+	sys.out["systemctl is-enabled"] = "disabled\n"
+	spec.App.MemoryMB = 768
+	sys.cmds = nil
+	if err := w.Apply(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	if sys.ran("systemctl restart") || sys.ran("systemctl start") || sys.ran("systemctl enable") {
+		t.Fatalf("a stopped app was started: %v", sys.cmds)
+	}
+
+	if err := w.AppControl(ctx, "api", "stop"); err != nil || !sys.ran("systemctl disable --now skp-app-api.service") {
+		t.Fatalf("stop: %v %v", err, sys.cmds)
+	}
+	if err := w.AppControl(ctx, "nope", "start"); err == nil {
+		t.Fatal("controlled a site without an app")
+	}
+	// Deleting the site removes the service.
+	if err := w.Delete(ctx, "api"); err != nil {
+		t.Fatal(err)
+	}
+	if exists(w, stack.AppUnitFile("api")) || exists(w, stack.AppEnvFile("api")) {
+		t.Fatal("app service left behind")
+	}
+}
+
+func TestNodeChecksum(t *testing.T) {
+	w, _ := newTestStack(t)
+	_ = fakeNode(t, "20")
+	w.FetchURL = func(context.Context, string) ([]byte, error) { return []byte("not node"), nil }
+	err := w.ensureNode(context.Background(), "20")
+	if err == nil || !strings.Contains(err.Error(), "checksum") {
+		t.Fatalf("tampered download: %v", err)
+	}
+	if exists(w, stack.NodeDir("20")) {
+		t.Fatal("tampered Node.js installed")
+	}
+}
+
+func TestAppParams(t *testing.T) {
+	for _, p := range []appParams{{Slug: "a", Action: "kill"}, {Slug: "../x"}, {Slug: "a", Kind: "node", Version: "16"}, {Slug: "a", Lines: 5000}, {Slug: "a", Kind: "ruby"}} {
+		if p.Validate() == nil {
+			t.Errorf("%+v accepted", p)
+		}
+	}
+	if (appParams{Slug: "a", Kind: "node", Version: "24", Action: "restart"}).Validate() != nil {
+		t.Error("good params refused")
+	}
+}

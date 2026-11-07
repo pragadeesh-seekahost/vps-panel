@@ -116,6 +116,11 @@ func (w *WebStack) ensureHome(slug string, uid, gid int) error {
 // transaction and checked with php-fpm -t and nginx -t before anything is
 // reloaded; if a check fails every file is put back.
 func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
+	if stack.IsAppKind(s.Kind) && s.App != nil {
+		if err := w.ensureRuntime(ctx, s); err != nil {
+			return err
+		}
+	}
 	w.cfgMu.Lock()
 	defer w.cfgMu.Unlock()
 	if !w.nginxInstalled() {
@@ -142,6 +147,12 @@ func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 	}
 	if err := w.ensureHome(s.Slug, uid, gid); err != nil {
 		return err
+	}
+	if stack.IsAppKind(s.Kind) {
+		// The app runs before Nginx forwards to it.
+		if err := w.applyApp(ctx, s, uid, gid); err != nil {
+			return err
+		}
 	}
 
 	txn := &fileTxn{root: w.Root}
@@ -258,6 +269,7 @@ func (w *WebStack) Delete(ctx context.Context, slug string) error {
 			return err
 		}
 	}
+	w.removeApp(ctx, slug)
 	if userErr == nil {
 		// Remove its cron jobs and stop anything still running as the user
 		// (cron jobs, SSH sessions).
@@ -386,8 +398,9 @@ func (w *WebStack) challengePath(token string) string {
 
 func registerSiteOps(s *Server, w *WebStack) {
 	s.Register(Op{
-		Name:    agentproto.OpSiteApply,
-		Timeout: 2 * time.Minute,
+		Name: agentproto.OpSiteApply,
+		// An app site may first download Node.js or install Python.
+		Timeout: 15 * time.Minute,
 		Handle: Typed(func(ctx context.Context, p siteSpecParams) (struct{}, error) {
 			return struct{}{}, w.Apply(ctx, agentproto.SiteSpec(p))
 		}),

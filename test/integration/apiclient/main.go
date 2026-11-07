@@ -205,6 +205,8 @@ func main() {
 		err = phpMyAdmin(c, *domain)
 	case "load":
 		err = loadTest(c, 30)
+	case "apps":
+		err = apps(c)
 	case "terminal":
 		err = terminals(c, *domain)
 	case "backups":

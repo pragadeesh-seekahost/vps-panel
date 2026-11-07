@@ -41,7 +41,6 @@ export const navItems: NavItem[] = [
   { path: "/backups", label: "Backups", icon: ArchiveRestore, adminOnly: true },
   { path: "/users", label: "Users", icon: UsersRound, adminOnly: true },
   { path: "/activity", label: "Activity log", icon: ScrollText, adminOnly: true },
-  { path: "/terminal", label: "Terminal", icon: SquareTerminal, adminOnly: true },
   { path: "/updates", label: "Updates", icon: RefreshCw, adminOnly: true },
   { path: "/help", label: "Help", icon: LifeBuoy },
 ];
@@ -128,6 +127,22 @@ function AccountMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   );
 }
 
+/** TerminalButton opens the root terminal (owners and admins). */
+function TerminalButton({ current }: { current: boolean }) {
+  return (
+    <button
+      type="button"
+      className={`flex h-10 w-10 items-center justify-center rounded-control border bg-surface hover:text-ink ${current ? "border-accent/60 text-accent" : "border-line text-ink-muted"}`}
+      aria-label="Server terminal"
+      title="Server terminal (root)"
+      aria-current={current ? "page" : undefined}
+      onClick={() => navigate("/terminal")}
+    >
+      <SquareTerminal size={18} aria-hidden />
+    </button>
+  );
+}
+
 function AlertBell() {
   const q = useQuery({ queryKey: ["alerts"], queryFn: api.alerts, refetchInterval: 30_000 });
   const active = q.data?.active ?? [];
@@ -193,6 +208,7 @@ export default function Shell({
             {subtitle && <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2">
+          {isAdmin && <TerminalButton current={path === "/terminal"} />}
           {isAdmin && <AlertBell />}
           <AccountMenu me={me} onSignOut={onSignOut} />
           </div>

@@ -1,0 +1,231 @@
+package stack
+
+import (
+	"bytes"
+	"fmt"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"text/template"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+)
+
+// Node.js and Python apps. An app site runs its own program as the site's
+// user under systemd; Nginx forwards the site's domains to it on a local
+// port, passed to the app as PORT.
+
+// NodeRelease is a pinned Node.js LTS release with the SHA-256 of its
+// official Linux tarballs (from nodejs.org/dist/vX/SHASUMS256.txt).
+type NodeRelease struct {
+	Version string
+	SHA256  map[string]string // by Go architecture
+}
+
+// NodeReleases are the Node.js versions apps can use, by major version.
+var NodeReleases = map[string]NodeRelease{
+	"20": {Version: "20.20.2", SHA256: map[string]string{
+		"amd64": "df770b2a6f130ed8627c9782c988fda9669fa23898329a61a871e32f965e007d",
+		"arm64": "73093db209e4e9e09dd7d15a47aeaab1b74833830df03efa5f942a1122c5fa71",
+	}},
+	"22": {Version: "22.23.4", SHA256: map[string]string{
+		"amd64": "1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce",
+		"arm64": "6287aa46b6c375d816e63ae66d024fbbfd70404825aabdfdf898a970871d2f4b",
+	}},
+	"24": {Version: "24.22.2", SHA256: map[string]string{
+		"amd64": "48cc0e21e048790e54c0cf5749c2725005313d652651c40b7a21feb9697aaf75",
+		"arm64": "eb187837a2230d4047161ac0be008584e16b46f726e9c9490ee35dc6b17d9ba8",
+	}},
+}
+
+// DefaultNode is the Node.js major version new apps use.
+const DefaultNode = "22"
+
+// NodeMajors lists the supported Node.js majors, oldest first.
+func NodeMajors() []string {
+	m := make([]string, 0, len(NodeReleases))
+	for k := range NodeReleases {
+		m = append(m, k)
+	}
+	sort.Strings(m)
+	return m
+}
+
+// NodeArch is Node.js's name for a Go architecture.
+func NodeArch(goarch string) string {
+	if goarch == "amd64" {
+		return "x64"
+	}
+	return goarch
+}
+
+// NodeDir is where a pinned Node.js release is unpacked.
+func NodeDir(major string) string {
+	return "/usr/local/lib/skpanel/node-v" + NodeReleases[major].Version
+}
+
+const (
+	appUnitDir = "/etc/systemd/system"
+	AppConfDir = "/etc/skpanel-apps"
+	// Ports for apps: AppPortBase + the site's id.
+	AppPortBase = 20000
+	appPortMax  = 64999
+)
+
+func AppDir(slug string) string       { return HomeDir(slug) + "/app" }
+func AppUnit(slug string) string      { return "skp-app-" + slug }
+func AppUnitFile(slug string) string  { return appUnitDir + "/" + AppUnit(slug) + ".service" }
+func AppEnvFile(slug string) string   { return AppConfDir + "/" + slug + ".env" }
+func AppStartFile(slug string) string { return AppConfDir + "/" + slug + ".start" }
+func AppVenv(slug string) string      { return AppDir(slug) + "/.venv" }
+func IsAppKind(kind string) bool      { return kind == "node" || kind == "python" }
+func AppPort(siteID int64) int        { return AppPortBase + int(siteID) }
+func DefaultAppCommand(kind string) string {
+	if kind == "python" {
+		return "python app.py"
+	}
+	return "npm start"
+}
+
+var (
+	envKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+	// Set by the panel; an app cannot override them.
+	reservedEnv = []string{"PORT", "HOST", "HOME", "USER", "LOGNAME", "PATH", "SHELL", "VIRTUAL_ENV"}
+)
+
+const (
+	maxEnvVars    = 60
+	maxEnvValue   = 4096
+	maxAppCommand = 500
+)
+
+// DefaultAppMemoryMB is an app's memory limit unless changed.
+const DefaultAppMemoryMB = 512
+
+// ValidApp checks an app's settings for a site of the given kind.
+func ValidApp(kind string, a agentproto.AppSpec) error {
+	switch kind {
+	case "node":
+		if _, ok := NodeReleases[a.Version]; !ok {
+			return Invalid(fmt.Sprintf("choose Node.js %s", strings.Join(NodeMajors(), ", ")))
+		}
+	case "python":
+		if a.Version != "" {
+			return Invalid("Python apps use the server's Python 3")
+		}
+	default:
+		return Invalid("only Node.js and Python sites run an app")
+	}
+	cmd := strings.TrimSpace(a.Command)
+	if cmd == "" || len(a.Command) > maxAppCommand || strings.ContainsAny(a.Command, "\n\r\x00") {
+		return Invalid(fmt.Sprintf("enter the start command on one line (up to %d characters)", maxAppCommand))
+	}
+	if a.Port < AppPortBase || a.Port > appPortMax {
+		return Invalid("the app's port is out of range")
+	}
+	if a.MemoryMB < 128 || a.MemoryMB > 16384 {
+		return Invalid("the memory limit must be 128 MB to 16 GB")
+	}
+	if len(a.Env) > maxEnvVars {
+		return Invalid(fmt.Sprintf("an app can have at most %d environment variables", maxEnvVars))
+	}
+	for k, v := range a.Env {
+		if !envKeyRe.MatchString(k) {
+			return Invalid(fmt.Sprintf("%q is not a valid variable name: use letters, digits and _, not starting with a digit", k))
+		}
+		if slices.Contains(reservedEnv, strings.ToUpper(k)) {
+			return Invalid(fmt.Sprintf("%s is set by the panel and cannot be changed", k))
+		}
+		if len(v) > maxEnvValue || strings.ContainsAny(v, "\n\r\x00") {
+			return Invalid(fmt.Sprintf("the value of %s must be one line of up to %d characters", k, maxEnvValue))
+		}
+	}
+	return nil
+}
+
+// RenderAppEnv renders the app's environment file for systemd
+// (EnvironmentFile: one KEY="value" per line; no variable expansion).
+func RenderAppEnv(a agentproto.AppSpec) []byte {
+	keys := make([]string, 0, len(a.Env))
+	for k := range a.Env {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	b.WriteString("# Managed by skpanel: the app's environment variables. Changes here are overwritten.\n")
+	for _, k := range keys {
+		v := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(a.Env[k])
+		fmt.Fprintf(&b, "%s=\"%s\"\n", k, v)
+	}
+	return []byte(b.String())
+}
+
+// RenderAppStart renders the script systemd runs: the start command in the
+// app's folder.
+func RenderAppStart(s agentproto.SiteSpec) []byte {
+	return []byte("#!/bin/bash\n# Managed by skpanel: the start command for " + s.Domain + ". Change it in the panel.\ncd " +
+		AppDir(s.Slug) + " || exit 1\n" + strings.TrimSpace(s.App.Command) + "\n")
+}
+
+var appUnitTmpl = template.Must(template.New("unit").Parse(`# Managed by skpanel: the app for {{.Domain}}. Changes here are overwritten.
+[Unit]
+Description=App for {{.Domain}} (skpanel)
+After=network.target mariadb.service
+
+[Service]
+Type=simple
+User={{.User}}
+Group={{.User}}
+WorkingDirectory={{.Dir}}
+Environment=PORT={{.Port}} HOST=127.0.0.1 HOME={{.Home}} USER={{.User}} PATH={{.Path}}
+{{- range .Extra}}
+Environment={{.}}
+{{- end}}
+EnvironmentFile=-{{.EnvFile}}
+ExecStart=/bin/bash {{.Start}}
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+MemoryMax={{.MemoryMB}}M
+TasksMax=512
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SyslogIdentifier={{.Unit}}
+
+[Install]
+WantedBy=multi-user.target
+`))
+
+// RenderAppUnit renders the app's systemd service.
+func RenderAppUnit(s agentproto.SiteSpec) ([]byte, error) {
+	if err := ValidateSite(s); err != nil {
+		return nil, err
+	}
+	if !IsAppKind(s.Kind) {
+		return nil, Invalid("not an app site")
+	}
+	path := "/usr/local/bin:/usr/bin:/bin"
+	var extra []string
+	if s.Kind == "node" {
+		path = NodeDir(s.App.Version) + "/bin:" + path
+		extra = append(extra, "NODE_ENV=production")
+	} else {
+		path = AppVenv(s.Slug) + "/bin:" + path
+		extra = append(extra, "VIRTUAL_ENV="+AppVenv(s.Slug), "PYTHONUNBUFFERED=1")
+	}
+	var b bytes.Buffer
+	err := appUnitTmpl.Execute(&b, map[string]any{
+		"Domain": s.Domain, "User": SystemUser(s.Slug), "Dir": AppDir(s.Slug), "Home": HomeDir(s.Slug),
+		"Port": strconv.Itoa(s.App.Port), "Path": path, "Extra": extra, "EnvFile": AppEnvFile(s.Slug),
+		"Start": AppStartFile(s.Slug), "MemoryMB": s.App.MemoryMB, "Unit": AppUnit(s.Slug),
+	})
+	return b.Bytes(), err
+}

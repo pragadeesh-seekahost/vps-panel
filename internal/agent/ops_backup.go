@@ -824,7 +824,8 @@ func (b *BackupOps) Restore(ctx context.Context, p agentproto.BackupRestoreParam
 	pubInSnap := path.Join(homeRel, "public")
 	if p.Files {
 		if len(p.Paths) == 0 {
-			includes = append(includes, b.Stack.path(pubInSnap))
+			// A Node.js or Python site's code lives in app/.
+			includes = append(includes, b.Stack.path(pubInSnap), b.Stack.path(path.Join(homeRel, "app")))
 		}
 		for _, x := range p.Paths {
 			c, _ := relInPublic(x)
@@ -884,6 +885,26 @@ func (b *BackupOps) Restore(ctx context.Context, p agentproto.BackupRestoreParam
 			return res, err
 		}
 		res.Files = 1
+		// An app's code is swapped the same way, then the app restarted.
+		stagedApp := filepath.Join(stagedRoot, homeRel, "app")
+		if _, err := os.Lstat(stagedApp); err == nil {
+			if err := lchownTree(stagedApp, uid, gid); err != nil {
+				return res, err
+			}
+			app := filepath.Join(home, "app")
+			oldApp := filepath.Join(stage, "previous-app")
+			if err := os.Rename(app, oldApp); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return res, err
+			}
+			if err := os.Rename(stagedApp, app); err != nil {
+				_ = os.Rename(oldApp, app)
+				return res, err
+			}
+			res.Files++
+			if _, err := os.Stat(b.Stack.path(stack.AppUnitFile(p.Slug))); err == nil {
+				_, _ = b.Stack.run(ctx, "systemctl", "try-restart", stack.AppUnit(p.Slug)+".service")
+			}
+		}
 		return res, nil
 	}
 
@@ -935,6 +956,10 @@ func cleanStaleRestores(home string) {
 		pub := filepath.Join(home, "public")
 		if _, err := os.Lstat(pub); errors.Is(err, os.ErrNotExist) {
 			_ = os.Rename(filepath.Join(dir, "previous-public"), pub)
+		}
+		app := filepath.Join(home, "app")
+		if _, err := os.Lstat(app); errors.Is(err, os.ErrNotExist) {
+			_ = os.Rename(filepath.Join(dir, "previous-app"), app)
 		}
 		_ = os.RemoveAll(dir)
 	}

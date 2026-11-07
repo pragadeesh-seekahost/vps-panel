@@ -31,12 +31,22 @@ func ValidateSite(s agentproto.SiteSpec) error {
 		if err := ValidPHP(s.PHP); err != nil {
 			return err
 		}
-	case "static":
+	case "static", "node", "python":
 		if s.PHP != "" {
-			return Invalid("a static site has no PHP version")
+			return Invalid("only PHP sites have a PHP version")
 		}
 	default:
-		return Invalid("site type must be php or static")
+		return Invalid("site type must be php, static, node or python")
+	}
+	if IsAppKind(s.Kind) {
+		if s.App == nil {
+			return Invalid("an app site needs its app settings")
+		}
+		if err := ValidApp(s.Kind, *s.App); err != nil {
+			return err
+		}
+	} else if s.App != nil {
+		return Invalid("only Node.js and Python sites run an app")
 	}
 	switch s.WWW {
 	case "apex", "www", "off":
@@ -45,7 +55,7 @@ func ValidateSite(s agentproto.SiteSpec) error {
 	}
 	if s.PHPSettings != nil {
 		if s.Kind != "php" {
-			return Invalid("a static site has no PHP settings")
+			return Invalid("only PHP sites have PHP settings")
 		}
 		if err := ValidPHPSettings(*s.PHPSettings); err != nil {
 			return err
@@ -196,6 +206,20 @@ var vhostTmpl = template.Must(template.New("vhost").Parse(`# Managed by skpanel 
         fastcgi_param HTTP_PROXY "";
         fastcgi_read_timeout {{.Timeout}}s;
         fastcgi_pass unix:{{.Socket}};
+    }
+{{- else if .App}}
+    # The app answers every request; Nginx adds HTTPS and forwards.
+    location / {
+        proxy_pass http://127.0.0.1:{{.App.Port}};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $skp_connection_upgrade;
+        proxy_read_timeout {{.Timeout}}s;
+        proxy_send_timeout {{.Timeout}}s;
     }
 {{- else}}
     location / {
@@ -384,6 +408,11 @@ log_format skpanel escape=json '{"t":"$time_iso8601","ip":"$remote_addr","host":
     '"rt":$request_time,"ref":"$http_referer","ua":"$http_user_agent"}';
 server_tokens off;
 server_names_hash_bucket_size 128;
+# WebSocket support for Node.js and Python apps.
+map $http_upgrade $skp_connection_upgrade {
+    default upgrade;
+    ''      close;
+}
 include ` + DefaultSite + `;
 include ` + SitesDir + `/*.conf;
 `)

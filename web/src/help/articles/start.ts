@@ -73,13 +73,12 @@ export const start: Article[] = [
           "**Backups**: plans, destinations and restores.",
           "**Users**: who can sign in and what they can reach.",
           "**Activity log**: every sign-in and change, with who made it.",
-          "**Terminal**: a root command line for the whole server.",
-          "**Updates**: the panel's own version and update settings.",
+            "**Updates**: the panel's own version and update settings.",
           "**Help**: all the guides.",
         ],
       },
       {
-        p: "The icon at the bottom of the menu opens **Account security** (your password, two-step login and signed-in devices). Your initials in the top-right corner open the account menu, where you sign out.",
+        p: "The icon at the bottom of the menu opens **Account security** (your password, two-step login and signed-in devices). At the top right, the terminal icon opens a root command line for the server (owners and admins) and the bell shows active alerts. Your initials in the top-right corner open the account menu, where you sign out.",
       },
       {
         tip: "Site managers and viewers only see the menu items that apply to them.",

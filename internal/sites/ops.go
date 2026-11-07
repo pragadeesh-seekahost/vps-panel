@@ -17,8 +17,10 @@ import (
 const MaxSites = 500
 
 type CreateRequest struct {
-	Domain  string   `json:"domain"`
-	Kind    string   `json:"kind"` // php or static
+	Domain string `json:"domain"`
+	Kind   string `json:"kind"` // php, static, node or python
+	// Node is the Node.js major version of a Node.js app.
+	Node    string   `json:"node,omitempty"`
 	PHP     string   `json:"php"`
 	WWW     string   `json:"www"` // apex, www or off
 	Aliases []string `json:"aliases"`
@@ -36,7 +38,7 @@ func (svc *Service) Create(ctx context.Context, req CreateRequest, actorID int64
 	if strings.HasPrefix(domain, "www.") && req.WWW != "off" {
 		domain = strings.TrimPrefix(domain, "www.")
 	}
-	if req.Kind == "static" {
+	if req.Kind != "php" {
 		req.PHP = ""
 	}
 	aliases, err := svc.normalizeAliases(req.Aliases, domain)
@@ -55,6 +57,17 @@ func (svc *Service) Create(ctx context.Context, req CreateRequest, actorID int64
 		return Site{}, jobs.Job{}, err
 	}
 	spec := agentproto.SiteSpec{Slug: slug, Domain: domain, Aliases: aliases, Kind: req.Kind, PHP: req.PHP, WWW: req.WWW}
+	if stack.IsAppKind(req.Kind) {
+		version := ""
+		if req.Kind == "node" {
+			version = req.Node
+			if version == "" {
+				version = stack.DefaultNode
+			}
+		}
+		// The port follows from the site's id once it is stored.
+		spec.App = &agentproto.AppSpec{Version: version, Command: stack.DefaultAppCommand(req.Kind), Port: stack.AppPortBase, MemoryMB: stack.DefaultAppMemoryMB}
+	}
 	if err := stack.ValidateSite(spec); err != nil {
 		return Site{}, jobs.Job{}, Invalid(err.Error())
 	}
@@ -74,6 +87,13 @@ func (svc *Service) Create(ctx context.Context, req CreateRequest, actorID int64
 		}
 		if id, err = res.LastInsertId(); err != nil {
 			return err
+		}
+		if spec.App != nil {
+			app := *spec.App
+			app.Port = stack.AppPort(id)
+			if _, err := tx.ExecContext(ctx, `UPDATE sites SET app = ? WHERE id = ?`, appJSON(app), id); err != nil {
+				return err
+			}
 		}
 		return insertAliases(ctx, tx, id, aliases)
 	})
@@ -121,11 +141,18 @@ func (svc *Service) freeSlug(ctx context.Context, base string) (string, error) {
 func (svc *Service) applyJob(ctx context.Context, site Site, kind, title string, actorID int64) (jobs.Job, error) {
 	spec := site.spec()
 	steps := []jobs.Step{{
-		Name: "Set up the site user, files, PHP and Nginx",
+		Name: "Set up the site user, files, PHP or app, and Nginx",
 		Run: func(ctx context.Context, p *jobs.Progress) error {
 			p.Logf("System user %s, files in %s", site.SystemUser, site.DocRoot)
 			if spec.Kind == "php" {
 				p.Logf("PHP %s pool %s", spec.PHP, stack.PoolName(spec.Slug))
+			}
+			if spec.App != nil {
+				runtime := "Python 3"
+				if spec.Kind == "node" {
+					runtime = "Node.js " + stack.NodeReleases[spec.App.Version].Version
+				}
+				p.Logf("%s app in %s, on port %d, started with: %s", runtime, stack.AppDir(spec.Slug), spec.App.Port, spec.App.Command)
 			}
 			p.Logf("Serving %s", strings.Join(stack.CertHosts(spec), ", "))
 			return svc.agent.Call(ctx, agentproto.OpSiteApply, spec, nil)
@@ -183,7 +210,7 @@ func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, act
 			next.PHPSettings = &php
 		}
 	} else if req.PHPSettings != nil {
-		return Site{}, jobs.Job{}, Invalid("a static site has no PHP settings")
+		return Site{}, jobs.Job{}, Invalid("only PHP sites have PHP settings")
 	}
 	spec := next.spec()
 	if err := stack.ValidateSite(spec); err != nil {

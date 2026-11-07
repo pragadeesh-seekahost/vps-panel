@@ -18,6 +18,7 @@ import (
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
@@ -71,9 +72,23 @@ type Site struct {
 	SSHPassword bool      `json:"ssh_password"`
 	// PHPSettings are the PHP site's limits (the defaults until changed).
 	PHPSettings *agentproto.PHPSettings `json:"php_settings,omitempty"`
-	CreatedAt   time.Time               `json:"created_at"`
+	// App is a Node.js or Python site's app (without its variables' values).
+	App       *AppInfo  `json:"app,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 	// Busy is true while a job is working on the site.
 	Busy bool `json:"busy"`
+
+	appEnvSealed []byte
+	appEnv       map[string]string // opened by the service
+}
+
+// AppInfo is an app's settings as stored (the variables' names only).
+type AppInfo struct {
+	Version  string   `json:"version,omitempty"`
+	Command  string   `json:"command"`
+	Port     int      `json:"port"`
+	MemoryMB int      `json:"memory_mb"`
+	EnvNames []string `json:"env_names"`
 }
 
 func (s Site) spec() agentproto.SiteSpec {
@@ -81,7 +96,15 @@ func (s Site) spec() agentproto.SiteSpec {
 		Slug: s.Slug, Domain: s.Domain, Aliases: slices.Clone(s.Aliases), Kind: s.Kind, PHP: s.PHP, WWW: s.WWW,
 		TLS: s.SSLState == SSLActive || (s.SSLState == SSLError && !s.SSLExpires.IsZero()), ForceHTTPS: s.ForceHTTPS,
 		PHPSettings: s.PHPSettings,
+		App:         s.appSpec(),
 	}
+}
+
+func (s Site) appSpec() *agentproto.AppSpec {
+	if s.App == nil {
+		return nil
+	}
+	return &agentproto.AppSpec{Version: s.App.Version, Command: s.App.Command, Port: s.App.Port, MemoryMB: s.App.MemoryMB, Env: s.appEnv}
 }
 
 func (s Site) target() string { return "site:" + s.Slug }
@@ -92,6 +115,8 @@ type Config struct {
 	Jobs  *jobs.Runner
 	Log   *slog.Logger
 	ACME  *ACME // nil disables certificates
+	// Box seals apps' environment variables.
+	Box *secretbox.Box
 }
 
 type Service struct {
@@ -100,11 +125,12 @@ type Service struct {
 	jobs  *jobs.Runner
 	log   *slog.Logger
 	acme  *ACME
+	box   *secretbox.Box
 	now   func() time.Time
 }
 
 func New(c Config) *Service {
-	return &Service{db: c.DB, agent: c.Agent, jobs: c.Jobs, log: c.Log, acme: c.ACME, now: time.Now}
+	return &Service{db: c.DB, agent: c.Agent, jobs: c.Jobs, log: c.Log, acme: c.ACME, box: c.Box, now: time.Now}
 }
 
 // NormalizeDomain turns what a person typed into the ASCII host name the
@@ -140,16 +166,26 @@ func display(ascii string) string {
 	return ascii
 }
 
-const siteCols = `id, domain, slug, system_user, kind, php_version, www, state, ssl_state, ssl_expires, ssl_error, ssl_hosts, force_https, ssh_mode, ssh_password, php_settings, ssl_source, created_at`
+const siteCols = `id, domain, slug, system_user, kind, php_version, www, state, ssl_state, ssl_expires, ssl_error, ssl_hosts, force_https, ssh_mode, ssh_password, php_settings, ssl_source, app, app_env, created_at`
 
 func scanSite(sc interface{ Scan(...any) error }) (Site, error) {
 	var s Site
 	var sslExp, created int64
 	var force, sshPW int
-	var hosts, phpJSON string
+	var hosts, phpJSON, appJSON string
 	if err := sc.Scan(&s.ID, &s.Domain, &s.Slug, &s.SystemUser, &s.Kind, &s.PHP, &s.WWW, &s.State,
-		&s.SSLState, &sslExp, &s.SSLError, &hosts, &force, &s.SSHMode, &sshPW, &phpJSON, &s.SSLSource, &created); err != nil {
+		&s.SSLState, &sslExp, &s.SSLError, &hosts, &force, &s.SSHMode, &sshPW, &phpJSON, &s.SSLSource, &appJSON, &s.appEnvSealed, &created); err != nil {
 		return s, err
+	}
+	if stack.IsAppKind(s.Kind) {
+		app := AppInfo{EnvNames: []string{}}
+		if appJSON != "" {
+			_ = json.Unmarshal([]byte(appJSON), &app)
+		}
+		if app.EnvNames == nil {
+			app.EnvNames = []string{}
+		}
+		s.App = &app
 	}
 	if s.Kind == "php" {
 		php := stack.DefaultPHPSettings()
@@ -216,6 +252,9 @@ func (svc *Service) List(ctx context.Context) ([]Site, error) {
 		if a := al[out[i].ID]; a != nil {
 			out[i].Aliases = a
 		}
+		if err := svc.openAppEnv(&out[i]); err != nil {
+			return nil, err
+		}
 		out[i].Busy = svc.jobs.Busy(out[i].target())
 	}
 	if out == nil {
@@ -246,6 +285,9 @@ func (svc *Service) Get(ctx context.Context, id int64) (Site, error) {
 		s.Aliases = append(s.Aliases, n)
 	}
 	s.Busy = svc.jobs.Busy(s.target())
+	if err := svc.openAppEnv(&s); err != nil {
+		return s, err
+	}
 	return s, rows.Err()
 }
 

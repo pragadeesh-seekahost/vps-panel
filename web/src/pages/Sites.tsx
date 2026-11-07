@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { ChevronRight, Globe, Lock, LockOpen, Plus, Server } from "lucide-react";
-import { api, errorMessage, Site, StackStatus, WWWMode } from "../api";
+import { api, errorMessage, Site, SiteKind, StackStatus, WWWMode } from "../api";
+import { siteKindLabel } from "./SiteDetail";
 import JobProgress from "../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Segmented, Select, TextArea, Tile } from "../components/ui";
 import { navigate } from "../router";
@@ -158,17 +159,18 @@ export function parseAliases(text: string): string[] {
     .filter(Boolean);
 }
 
-function AddSite({ stack, onClose }: { stack: StackStatus; onClose: () => void }) {
+function AddSite({ stack, nodeVersions, defaultNode, onClose }: { stack: StackStatus; nodeVersions: string[]; defaultNode: string; onClose: () => void }) {
   const qc = useQueryClient();
   const installed = stack.php.filter((p) => p.installed);
   const [domain, setDomain] = useState("");
-  const [kind, setKind] = useState<"php" | "static">(installed.length ? "php" : "static");
+  const [kind, setKind] = useState<SiteKind>(installed.length ? "php" : "static");
+  const [node, setNode] = useState(defaultNode);
   const [php, setPHP] = useState(installed.find((p) => p.native)?.version ?? installed[installed.length - 1]?.version ?? "");
   const [www, setWWW] = useState<WWWMode>("apex");
   const [aliases, setAliases] = useState("");
   const [started, setStarted] = useState<{ job: string; site: number }>();
   const create = useMutation({
-    mutationFn: () => api.createSite({ domain, kind, php: kind === "php" ? php : "", www, aliases: parseAliases(aliases) }),
+    mutationFn: () => api.createSite({ domain, kind, php: kind === "php" ? php : "", node: kind === "node" ? node : undefined, www, aliases: parseAliases(aliases) }),
     onSuccess: (r) => {
       setStarted({ job: r.job.id, site: r.site!.id });
       void qc.invalidateQueries({ queryKey: ["sites"] });
@@ -214,9 +216,28 @@ function AddSite({ stack, onClose }: { stack: StackStatus; onClose: () => void }
             options={[
               { value: "php", label: "PHP (WordPress, Laravel…)" },
               { value: "static", label: "Static HTML" },
+              { value: "node", label: "Node.js app" },
+              { value: "python", label: "Python app" },
             ]}
           />
         </div>
+        {kind === "node" && (
+          <div className="max-w-xs">
+            <Select
+              label="Node.js version"
+              value={node}
+              onChange={setNode}
+              options={nodeVersions.map((v) => ({ value: v, label: `Node.js ${v} LTS` }))}
+              hint="Downloaded from nodejs.org and checked the first time it is used."
+            />
+          </div>
+        )}
+        {(kind === "node" || kind === "python") && (
+          <p className="max-w-2xl text-sm text-ink-muted">
+            The site starts with a small starter app in its <code className="font-mono text-xs">app</code> folder. Upload your own code there, then set
+            the start command and install its dependencies on the site's App tab.
+          </p>
+        )}
         {kind === "php" && (
           <div className="max-w-xs">
             <Select
@@ -265,7 +286,7 @@ export default function Sites() {
   const list = sitesQ.data?.sites ?? [];
   return (
     <div className="space-y-6">
-      {adding && <AddSite stack={stack} onClose={() => setAdding(false)} />}
+      {adding && <AddSite stack={stack} nodeVersions={stackQ.data.node_versions} defaultNode={stackQ.data.default_node} onClose={() => setAdding(false)} />}
       <Card
         title="Sites"
         description={list.length ? `${list.length} site${list.length === 1 ? "" : "s"} on this server` : undefined}
@@ -305,7 +326,7 @@ export default function Sites() {
                   <div className="min-w-0">
                     <div className="truncate text-sm font-medium">{s.display_domain}</div>
                     <div className="truncate text-xs text-ink-muted">
-                      {s.kind === "php" ? `PHP ${s.php}` : "Static"}
+                      {siteKindLabel(s)}
                       {s.aliases.length > 0 && ` · +${s.aliases.length} domain${s.aliases.length === 1 ? "" : "s"}`}
                     </div>
                   </div>

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChangeEvent, useState } from "react";
-import { ArchiveRestore, SquareTerminal, ArrowLeft, Boxes, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
+import { ArchiveRestore, Cpu, SquareTerminal, ArrowLeft, Boxes, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
 import { api, errorMessage, Job, PHPSettings, Site, WWWMode } from "../api";
 import JobProgress from "../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, Field, Modal, Select, Tabs, TextArea, Tile } from "../components/ui";
@@ -14,10 +14,12 @@ import Files from "./site/Files";
 import WordPress from "./site/WordPress";
 import Databases from "./site/Databases";
 import TerminalTab from "./site/TerminalTab";
+import AppTab from "./site/App";
 import { useCanEdit, useIsAdmin } from "../session";
 
 export const siteTabs = [
   { id: "overview", label: "Overview", icon: <LayoutGrid size={16} aria-hidden /> },
+  { id: "app", label: "App", icon: <Cpu size={16} aria-hidden /> },
   { id: "wordpress", label: "WordPress", icon: <Boxes size={16} aria-hidden /> },
   { id: "files", label: "Files", icon: <FolderIcon size={16} aria-hidden /> },
   { id: "databases", label: "Databases", icon: <Database size={16} aria-hidden /> },
@@ -26,6 +28,13 @@ export const siteTabs = [
   { id: "terminal", label: "Terminal", icon: <SquareTerminal size={16} aria-hidden /> },
   { id: "backups", label: "Backups", icon: <ArchiveRestore size={16} aria-hidden /> },
 ];
+
+export function siteKindLabel(s: Site): string {
+  if (s.kind === "php") return `PHP ${s.php}`;
+  if (s.kind === "node") return `Node.js ${s.app?.version ?? ""} app`;
+  if (s.kind === "python") return "Python app";
+  return "Static site";
+}
 
 function canonical(s: Site): string {
   return s.www === "www" ? `www.${s.display_domain}` : s.display_domain;
@@ -362,7 +371,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
               {sslBadge(site)}
             </div>
             <div className="mt-1 text-sm text-ink-muted">
-              {site.kind === "php" ? `PHP ${site.php}` : "Static site"} · created {formatDateTime(site.created_at)}
+              {siteKindLabel(site)} · created {formatDateTime(site.created_at)}
             </div>
           </div>
           <a
@@ -377,9 +386,9 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
         <div className="mt-5 grid gap-3 md:grid-cols-2">
           <Tile>
             <div className="flex items-center gap-2 text-xs text-ink-muted">
-              <FolderOpen size={14} aria-hidden /> Files folder
+              <FolderOpen size={14} aria-hidden /> {site.app ? "App folder" : "Files folder"}
             </div>
-            <div className="mt-1 break-all font-mono text-sm">{site.doc_root}</div>
+            <div className="mt-1 break-all font-mono text-sm">{site.app ? site.doc_root.replace(/\/public$/, "/app") : site.doc_root}</div>
           </Tile>
           <Tile>
             <div className="text-xs text-ink-muted">System user</div>
@@ -408,7 +417,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
 
       {site.state !== "deleting" && (
         <>
-          <Tabs label="Site sections" tabs={siteTabs} current={tab} onSelect={(t) => navigate(t === "overview" ? `/sites/${site.id}` : `/sites/${site.id}/${t}`)} />
+          <Tabs label="Site sections" tabs={siteTabs.filter((t) => (t.id !== "app" || site.app) && (t.id !== "wordpress" || site.kind === "php"))} current={tab} onSelect={(t) => navigate(t === "overview" ? `/sites/${site.id}` : `/sites/${site.id}/${t}`)} />
           {tab === "overview" && (
             <>
               <HTTPS site={site} onJob={setJobId} readOnly={!canEdit} />
@@ -419,7 +428,8 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
             </>
           )}
           {tab !== "overview" && site.state !== "active" && site.state !== "error" && <Alert tone="info">The site is still being set up.</Alert>}
-          {tab === "wordpress" && (site.state === "active" || site.state === "error") && <WordPress site={site} />}
+          {tab === "app" && site.app && (site.state === "active" || site.state === "error") && <AppTab site={site} onJob={setJobId} />}
+          {tab === "wordpress" && site.kind === "php" && (site.state === "active" || site.state === "error") && <WordPress site={site} />}
           {tab === "files" && (site.state === "active" || site.state === "error") && <Files site={site} />}
           {tab === "databases" && (site.state === "active" || site.state === "error") && <Databases site={site} />}
           {tab === "cron" && (site.state === "active" || site.state === "error") && <Cron site={site} />}

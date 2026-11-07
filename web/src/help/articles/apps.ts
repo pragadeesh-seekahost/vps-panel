@@ -1,0 +1,145 @@
+import type { Article } from "../types";
+
+export const apps: Article[] = [
+  {
+    id: "app-create",
+    title: "Run a Node.js or Python app",
+    category: "Websites",
+    admin: true,
+    summary: "Add a website that runs your own Node.js or Python program, kept running by the server.",
+    keywords: [
+      "node",
+      "nodejs",
+      "node.js",
+      "express",
+      "next.js",
+      "python",
+      "flask",
+      "django",
+      "fastapi",
+      "gunicorn",
+      "uvicorn",
+      "app",
+      "npm",
+      "javascript",
+    ],
+    body: [
+      {
+        p: "A **Node.js app** or **Python app** website runs your own program instead of PHP. The server starts it, restarts it if it crashes, and sends your domain's visitors to it. HTTPS works the same as for any other site.",
+      },
+      {
+        steps: [
+          "Open [Websites](/sites) and choose **Add site**.",
+          "Enter the domain and choose **Node.js app** or **Python app** as the site type. For Node.js, pick the version (22 is a safe choice).",
+          "Choose **Create**. The panel installs Node.js or Python if needed and starts a small example app, so the domain shows a page straight away.",
+          "Upload your own code into the **app** folder with [Files](#files-upload) or [SFTP](#sftp-connect), replacing the example.",
+          "On the **App** tab, set the **Start command** (for example `npm start` or `gunicorn -b 127.0.0.1:$PORT app:app`), then **Install dependencies**.",
+        ],
+      },
+      {
+        warn: "Your app must listen on the port in the `PORT` variable, on 127.0.0.1. The panel shows the port on the App tab. If the app listens somewhere else, visitors see a 502 error.",
+      },
+      {
+        tip: "Python apps get their own virtual environment in `app/.venv`; packages you install there do not affect other sites.",
+      },
+    ],
+    related: ["app-manage", "app-env", "app-deps", "app-troubleshoot"],
+  },
+  {
+    id: "app-manage",
+    title: "Start, stop or restart an app",
+    category: "Websites",
+    summary: "See whether your app is running, how much memory it uses, and control it.",
+    keywords: ["start app", "stop app", "restart app", "crashed", "running", "memory limit", "node restart", "python restart"],
+    body: [
+      {
+        p: "Open the website and go to the **App** tab. The top card shows if the app is **Running**, **Starting**, **Crashed** or **Stopped**, how long it has been running and how much memory it uses.",
+      },
+      {
+        list: [
+          "**Restart** stops the app and starts it again, for example after you uploaded new code.",
+          "**Stop** stops the app and keeps it stopped, even after the server restarts. Visitors see a 502 error until you start it.",
+          "**Start** starts a stopped app.",
+        ],
+      },
+      {
+        p: "Under **Settings** you can change the Node.js version, the memory limit and the start command. **Save and restart** applies them.",
+      },
+      {
+        tip: "If the app uses more memory than its limit, the server restarts it. Raise the limit if this happens often.",
+      },
+    ],
+    related: ["app-troubleshoot", "app-env"],
+  },
+  {
+    id: "app-env",
+    title: "Set environment variables for an app",
+    category: "Websites",
+    summary: "Give your app settings such as database passwords and API keys without putting them in your code.",
+    keywords: ["environment variables", "env", ".env", "api key", "secret", "config", "process.env", "os.environ"],
+    body: [
+      {
+        p: "Environment variables are named settings your app reads while it runs, such as `DATABASE_PASSWORD`. In Node.js you read them with `process.env.NAME`, in Python with `os.environ[\"NAME\"]`.",
+      },
+      {
+        steps: [
+          "Open the website, go to the **App** tab and find **Environment variables**.",
+          "Choose **Add variable**, enter the name (letters, digits and _) and the value.",
+          "Choose **Save and restart**. The app restarts and can read the new values.",
+        ],
+      },
+      {
+        tip: "The values are stored encrypted, and only people who may change the website can see them. `PORT`, `HOST` and `HOME` are set by the panel and cannot be changed.",
+      },
+    ],
+    related: ["app-manage", "db-create"],
+  },
+  {
+    id: "app-deps",
+    title: "Install an app's packages (npm or pip)",
+    category: "Websites",
+    summary: "Install the packages listed in package.json or requirements.txt.",
+    keywords: ["npm install", "pip install", "package.json", "requirements.txt", "node_modules", "dependencies", "packages", "modules"],
+    body: [
+      {
+        p: "Your app usually needs packages: Node.js apps list them in `package.json`, Python apps in `requirements.txt`. Both files belong in the **app** folder.",
+      },
+      {
+        steps: [
+          "Open the website and go to the **App** tab.",
+          "Under **Dependencies**, choose **Install dependencies**.",
+          "Wait for it to finish. The output of npm or pip is shown under **Details**, and the app restarts with the new packages.",
+        ],
+      },
+      {
+        p: "Do this again whenever you change `package.json` or `requirements.txt`. If the install fails, the output says why, often a misspelled package name or a version that does not exist.",
+      },
+      {
+        tip: "You can also run `npm` or `pip` yourself in the website's [Terminal](#terminal-website). For Python, the virtual environment is in `app/.venv`.",
+      },
+    ],
+    related: ["app-create", "app-troubleshoot"],
+  },
+  {
+    id: "app-troubleshoot",
+    title: "My Node.js or Python app shows an error or 502",
+    category: "Troubleshooting",
+    summary: "Find out why an app has crashed or does not answer.",
+    keywords: ["502", "bad gateway", "app crashed", "app not working", "cannot find module", "module not found", "command not found", "log"],
+    body: [
+      {
+        p: "A **502 Bad Gateway** page means the app is not running, or not listening on its port. The **Log** card on the **App** tab shows what the app printed, including errors.",
+      },
+      {
+        list: [
+          "**Cannot find module** or **ModuleNotFoundError**: the packages are not installed. Choose **Install dependencies**.",
+          "**command not found** (for example `gunicorn`): the program is not in `requirements.txt` or `package.json`. Add it and install dependencies again.",
+          "**EADDRINUSE** or nothing happens: the app listens on the wrong port. Use the `PORT` variable, for example `app.listen(process.env.PORT)`.",
+          "**Stopped**: someone stopped the app. Choose **Start**.",
+          "It keeps restarting with no error: the memory limit may be too small. Raise it under **Settings**.",
+        ],
+      },
+    ],
+    related: ["app-deps", "app-manage"],
+  },
+];

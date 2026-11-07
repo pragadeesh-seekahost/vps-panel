@@ -252,6 +252,9 @@ log "phpMyAdmin with one-click sign-in"
 log "terminals in the browser (website and root)"
 "$WORK/apiclient" terminal --state "$STATE" --domain "$SITE"
 
+log "Node.js and Python apps"
+"$WORK/apiclient" apps --state "$STATE"
+
 log "your own SSL certificate"
 "$WORK/apiclient" custom-cert --state "$STATE" --domain "$SITE"
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"

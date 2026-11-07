@@ -1,3 +1,4 @@
+import { apps } from "./apps";
 import { data } from "./data";
 import { files } from "./files";
 import { operate } from "./operate";
@@ -11,6 +12,7 @@ import type { Article } from "../types";
 export const allArticles: Article[] = [
   ...start,
   ...websites,
+  ...apps,
   ...wordpress,
   ...files,
   ...data,

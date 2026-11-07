@@ -187,7 +187,7 @@ func runServe(args []string) error {
 		return err
 	}
 	sitesSvc := sites.New(sites.Config{
-		DB: p.db, Agent: agentc, Jobs: runner, Log: log.With("component", "sites"),
+		DB: p.db, Agent: agentc, Jobs: runner, Log: log.With("component", "sites"), Box: p.box,
 		ACME: sites.NewACME(sites.ACMEConfig{
 			DirectoryURL: cfg.ACME.DirectoryURL, AccountKeyFile: filepath.Join(cfg.DataDir, "acme-account.key"),
 			HTTPClient: acmeHTTP, SkipPreflight: cfg.ACME.SkipPreflight,

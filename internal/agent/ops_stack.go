@@ -29,6 +29,8 @@ type WebStack struct {
 	Run func(ctx context.Context, name string, args ...string) ([]byte, error)
 	// LookupUser returns a system user's uid and gid; tests replace it.
 	LookupUser func(name string) (uid, gid int, err error)
+	// FetchURL downloads a file (Node.js); tests replace it.
+	FetchURL func(ctx context.Context, url string) ([]byte, error)
 	// MemBytes is the server's RAM, used to size PHP and MariaDB.
 	MemBytes uint64
 	// DB manages the sites' databases (removed with the site).
@@ -390,4 +392,5 @@ func registerStackOps(s *Server, w *WebStack) {
 		}),
 	})
 	registerSiteOps(s, w)
+	registerAppOps(s, w)
 }

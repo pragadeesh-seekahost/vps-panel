@@ -14,6 +14,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
 // sitesError maps site and job errors onto responses.
@@ -47,7 +48,7 @@ func (s *Server) stackStatus(w http.ResponseWriter, r *http.Request) {
 		s.agentError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"stack": st, "busy": s.jobs.Busy("stack")})
+	writeJSON(w, http.StatusOK, map[string]any{"stack": st, "busy": s.jobs.Busy("stack"), "node_versions": stack.NodeMajors(), "default_node": stack.DefaultNode})
 }
 
 func (s *Server) stackInstall(w http.ResponseWriter, r *http.Request) {

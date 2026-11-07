@@ -176,3 +176,62 @@ func TestPHPSettings(t *testing.T) {
 		t.Error("PHP settings accepted on a static site")
 	}
 }
+
+func TestApps(t *testing.T) {
+	node := agentproto.SiteSpec{Slug: "api", Domain: "api.example.com", Kind: "node", WWW: "off", TLS: true, ForceHTTPS: true,
+		App: &agentproto.AppSpec{Version: "22", Command: "npm start", Port: 20007, MemoryMB: 512, Env: map[string]string{"DB_PASS": `a"b\c`, "NODE_OPTIONS": "--max-old-space-size=400"}}}
+	v, err := RenderVhost(node, Host{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "vhost-node-tls.conf", v)
+	unit, err := RenderAppUnit(node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "app-node.service", unit)
+	if env := string(RenderAppEnv(*node.App)); !strings.Contains(env, `DB_PASS="a\"b\\c"`) || !strings.Contains(env, `NODE_OPTIONS="--max-old-space-size=400"`) {
+		t.Fatalf("env file:\n%s", env)
+	}
+	if s := string(RenderAppStart(node)); !strings.Contains(s, "cd /home/s_api/app || exit 1\nnpm start\n") {
+		t.Fatalf("start script:\n%s", s)
+	}
+
+	py := agentproto.SiteSpec{Slug: "flask", Domain: "flask.example.com", Kind: "python", WWW: "off",
+		App: &agentproto.AppSpec{Command: "gunicorn -b 127.0.0.1:$PORT app:app", Port: 20008, MemoryMB: 256}}
+	unit, err = RenderAppUnit(py)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(unit), "PATH=/home/s_flask/app/.venv/bin:") || !strings.Contains(string(unit), "VIRTUAL_ENV=/home/s_flask/app/.venv") {
+		t.Fatalf("python unit:\n%s", unit)
+	}
+
+	bad := map[string]agentproto.SiteSpec{}
+	mut := func(name string, f func(s *agentproto.SiteSpec)) {
+		s := node
+		a := *node.App
+		s.App = &a
+		f(&s)
+		bad[name] = s
+	}
+	mut("no app", func(s *agentproto.SiteSpec) { s.App = nil })
+	mut("node 18", func(s *agentproto.SiteSpec) { s.App.Version = "18" })
+	mut("two lines", func(s *agentproto.SiteSpec) { s.App.Command = "npm start\nrm -rf /" })
+	mut("empty command", func(s *agentproto.SiteSpec) { s.App.Command = "  " })
+	mut("port", func(s *agentproto.SiteSpec) { s.App.Port = 80 })
+	mut("memory", func(s *agentproto.SiteSpec) { s.App.MemoryMB = 64 })
+	mut("reserved env", func(s *agentproto.SiteSpec) { s.App.Env = map[string]string{"PORT": "1"} })
+	mut("bad env name", func(s *agentproto.SiteSpec) { s.App.Env = map[string]string{"1X": "1"} })
+	mut("env newline", func(s *agentproto.SiteSpec) { s.App.Env = map[string]string{"X": "a\nb"} })
+	mut("php version", func(s *agentproto.SiteSpec) { s.PHP = "8.3" })
+	for name, s := range bad {
+		if ValidateSite(s) == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	static := agentproto.SiteSpec{Slug: "s", Domain: "s.example.com", Kind: "static", WWW: "off", App: node.App}
+	if ValidateSite(static) == nil {
+		t.Error("a static site with an app accepted")
+	}
+}

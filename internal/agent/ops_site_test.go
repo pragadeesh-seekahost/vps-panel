@@ -29,6 +29,7 @@ type fakeSystem struct {
 	cmds  []string
 	users map[string]bool
 	fail  map[string]string // command prefix -> output of the failure
+	out   map[string]string // command prefix -> output of a success
 }
 
 func (f *fakeSystem) run(_ context.Context, name string, args ...string) ([]byte, error) {
@@ -39,6 +40,11 @@ func (f *fakeSystem) run(_ context.Context, name string, args ...string) ([]byte
 	for prefix, out := range f.fail {
 		if strings.HasPrefix(line, prefix) {
 			return []byte(out), errors.New("exit status 1")
+		}
+	}
+	for prefix, o := range f.out {
+		if strings.HasPrefix(line, prefix) {
+			return []byte(o), nil
 		}
 	}
 	switch name {
@@ -59,7 +65,7 @@ func (f *fakeSystem) ran(prefix string) bool {
 func newTestStack(t *testing.T) (*WebStack, *fakeSystem) {
 	t.Helper()
 	root := t.TempDir()
-	fs := &fakeSystem{users: map[string]bool{}, fail: map[string]string{}}
+	fs := &fakeSystem{users: map[string]bool{}, fail: map[string]string{}, out: map[string]string{}}
 	uid, gid := os.Getuid(), os.Getgid()
 	w := &WebStack{
 		Root: root, Run: fs.run, MemBytes: 4 << 30, rootUID: uid, socketWait: time.Millisecond,

@@ -141,6 +141,12 @@ const (
 	OpPMALogout  = "pma.logout"  // drop one temporary user
 	OpPMASweep   = "pma.sweep"   // drop expired temporary users
 
+	// Node.js and Python apps.
+	OpAppControl = "app.control" // start, stop or restart the app
+	OpAppStatus  = "app.status"
+	OpAppDeps    = "app.deps" // npm install / pip install as the site's user
+	OpAppLog     = "app.log"
+
 	// Support bundle for SeekaHost support (secrets removed).
 	OpSupportBundle = "support.bundle"
 )
@@ -259,6 +265,8 @@ type StackInstallParams struct {
 // CommandOutput carries the tail of a command's output for the job log.
 type CommandOutput struct {
 	Output string `json:"output"`
+	// Failed says the command ran but did not succeed; Output says why.
+	Failed bool `json:"failed,omitempty"`
 }
 
 // SiteSpec is the full desired state of one site. site.apply makes the
@@ -274,6 +282,44 @@ type SiteSpec struct {
 	ForceHTTPS bool     `json:"force_https"`
 	// PHPSettings tune a PHP site's limits; nil means the defaults.
 	PHPSettings *PHPSettings `json:"php_settings,omitempty"`
+	// App runs a Node.js or Python app (kind node or python).
+	App *AppSpec `json:"app,omitempty"`
+}
+
+// AppSpec is a Node.js or Python app: its program runs as the site's user
+// under systemd and Nginx forwards the site to it on Port.
+type AppSpec struct {
+	Version  string            `json:"version,omitempty"` // Node.js major (20, 22, 24); "" for Python
+	Command  string            `json:"command"`           // start command, run in the app folder
+	Port     int               `json:"port"`
+	MemoryMB int               `json:"memory_mb"`
+	Env      map[string]string `json:"env,omitempty"`
+}
+
+type AppParams struct {
+	Slug   string `json:"slug"`
+	Kind   string `json:"kind,omitempty"`   // app.deps: node or python
+	Action string `json:"action,omitempty"` // app.control: start, stop or restart
+	Lines  int    `json:"lines,omitempty"`  // app.log
+	// Version is the Node.js major for app.deps.
+	Version string `json:"version,omitempty"`
+}
+
+// AppStatus is the app's service state.
+type AppStatus struct {
+	Exists bool   `json:"exists"`
+	Active string `json:"active"` // active, inactive, failed, activating…
+	// Enabled is false once the app was stopped in the panel: it then
+	// stays stopped, also after a reboot.
+	Enabled     bool      `json:"enabled"`
+	Sub         string    `json:"sub"`
+	Since       time.Time `json:"since,omitzero"`
+	MemoryBytes int64     `json:"memory_bytes"`
+	Restarts    int       `json:"restarts"`
+}
+
+type AppLogResult struct {
+	Lines []string `json:"lines"`
 }
 
 // PHPSettings are the PHP limits a site owner may change.
