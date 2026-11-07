@@ -32,8 +32,16 @@ func terminals(c *client, domain string) error {
 			expect(false, "open %s: %d %v", path, code, err)
 		}
 		defer ws.CloseNow()
-		expect(ws.Write(ctx, websocket.MessageBinary, []byte(input+"\nexit\n")) == nil, "type into %s", path)
+		// Type once the shell shows its prompt, as a person would: input
+		// sent before the shell starts (systemd-run --pty is still
+		// setting up the root session) can be discarded.
 		var out strings.Builder
+		for !strings.Contains(out.String(), "$ ") && !strings.Contains(out.String(), "# ") {
+			typ, b, err := ws.Read(ctx)
+			expect(err == nil && typ == websocket.MessageBinary, "%s: no prompt: %v\n%s", path, err, out.String())
+			out.Write(b)
+		}
+		expect(ws.Write(ctx, websocket.MessageBinary, []byte(input+"\nexit\n")) == nil, "type into %s", path)
 		for {
 			typ, b, err := ws.Read(ctx)
 			expect(err == nil, "%s ended before the shell did: %v\n%s", path, err, out.String())
