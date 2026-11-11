@@ -162,19 +162,21 @@ func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 		}
 		return err
 	}
-	if _, err := w.writeBase(txn); err != nil {
+	nginxChanged, err := w.writeBase(txn)
+	if err != nil {
 		return fail(err)
 	}
 
 	// The new PHP pool goes live before Nginx points at it; pools for other
 	// versions are removed only after Nginx has switched over.
 	var stale []string
+	poolChanged := false
 	if s.Kind == "php" {
 		pool, err := stack.RenderPool(s, w.host(), w.memBytes())
 		if err != nil {
 			return fail(err)
 		}
-		if _, err := txn.Write(w.OS.PHP.PoolFile(s.PHP, stack.PoolName(s.Slug)), pool, 0o644); err != nil {
+		if poolChanged, err = txn.Write(w.OS.PHP.PoolFile(s.PHP, stack.PoolName(s.Slug)), pool, 0o644); err != nil {
 			return fail(err)
 		}
 		if out, err := w.run(ctx, w.OS.PHP.FPMBinary(s.PHP), "-t"); err != nil {
@@ -189,20 +191,33 @@ func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 			stale = append(stale, v)
 		}
 	}
-	if _, err := txn.Write(stack.VhostFile(s.Slug), vhost, 0o644); err != nil {
+	vhostChanged, err := txn.Write(stack.VhostFile(s.Slug), vhost, 0o644)
+	if err != nil {
 		return fail(err)
 	}
+	nginxChanged = nginxChanged || vhostChanged || len(stale) > 0
 	if err := w.nginxTest(ctx); err != nil {
 		return fail(err)
 	}
 
+	// Services reload only for a change; otherwise they are only started if
+	// stopped, so repairing many sites does not reload them over and over.
 	if s.Kind == "php" {
-		if err := w.reload(ctx, w.OS.PHP.FPMUnit(s.PHP)); err != nil {
-			return fail(err)
+		unit := w.OS.PHP.FPMUnit(s.PHP)
+		if poolChanged {
+			if err := w.reload(ctx, unit); err != nil {
+				return fail(err)
+			}
+		} else if err := w.ensureRunning(ctx, unit); err != nil {
+			return err
 		}
 		w.waitFor(ctx, w.OS.PHP.Socket(stack.PoolName(s.Slug)), w.socketWait)
 	}
-	if err := w.reload(ctx, w.OS.Services.WebServer); err != nil {
+	if nginxChanged {
+		if err := w.reload(ctx, w.OS.Services.WebServer); err != nil {
+			return err
+		}
+	} else if err := w.ensureRunning(ctx, w.OS.Services.WebServer); err != nil {
 		return err
 	}
 	for _, v := range stale {
@@ -397,6 +412,9 @@ func (w *WebStack) challengePath(token string) string {
 }
 
 func registerSiteOps(s *Server, w *WebStack) {
+	s.Register(Op{Name: agentproto.OpSiteCheck, Handle: Typed(func(ctx context.Context, p siteSpecParams) (agentproto.SiteCheck, error) {
+		return w.Check(ctx, agentproto.SiteSpec(p))
+	})})
 	s.Register(Op{
 		Name: agentproto.OpSiteApply,
 		// An app site may first download Node.js or install Python.

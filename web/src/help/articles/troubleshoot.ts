@@ -308,4 +308,38 @@ export const troubleshoot: Article[] = [
     ],
     related: ["alert-channels", "point-domain"],
   },
+  {
+    id: "repair",
+    title: "Repair a website or the whole server",
+    category: "Troubleshooting",
+    summary: "Put a site's configuration back when it was changed by hand, partly deleted, or written by an older panel.",
+    keywords: ["repair", "fix", "broken", "configuration", "changed outside the panel", "drift", "reset config", "try again", "needs repair"],
+    body: [
+      {
+        p: "The panel keeps every website's settings in its own database and writes the server's configuration from them: the web server, PHP or the app, cron jobs and SSH access. **Repair** writes them again and reloads only what changed.",
+      },
+      {
+        h: "One website",
+      },
+      {
+        steps: [
+          "Open the website. The **Configuration** card on its Overview says **In order** or **Needs repair** and lists what is different.",
+          "Choose **Repair**. The progress shows each step.",
+        ],
+      },
+      {
+        h: "Everything",
+      },
+      {
+        p: "On [Websites](/sites), owners and admins find **Repair everything**: it puts back the shared web server settings, MariaDB's memory settings, SSH, Fail2ban and phpMyAdmin, then every website. A website that cannot be repaired does not stop the others; the result names it.",
+      },
+      {
+        tip: "After every panel update, the panel repairs everything by itself once, so improvements reach websites that already exist. The result is on the Websites page.",
+      },
+      {
+        warn: "Edits made by hand to files the panel manages are replaced; such files say so at the top. Your website's own files and databases are never touched. If HTTPS is on but the certificate files are gone, issue or upload the certificate again: a repair cannot recreate it.",
+      },
+    ],
+    related: ["add-website"],
+  },
 ];

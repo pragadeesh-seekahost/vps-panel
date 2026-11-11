@@ -62,6 +62,18 @@ func TestNodeApp(t *testing.T) {
 	if len(urls) != 1 || !strings.Contains(urls[0], "/v22.23.4/node-v22.23.4-linux-") {
 		t.Fatalf("downloads %v", urls)
 	}
+	if p := problems(t, w, spec); len(p) != 0 {
+		t.Fatalf("check right after the apply: %v", p)
+	}
+	if err := os.Chmod(w.path(stack.AppEnvFile("api")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if p := problems(t, w, spec); p[stack.AppEnvFile("api")] != agentproto.ProblemPermissions {
+		t.Fatalf("a readable env file is not reported: %v", p)
+	}
+	if err := os.Chmod(w.path(stack.AppEnvFile("api")), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if !exists(w, stack.NodeDir("22")+"/bin/node") {
 		t.Fatal("Node.js not unpacked")
 	}
@@ -112,7 +124,7 @@ func TestNodeApp(t *testing.T) {
 	if err := w.Apply(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
-	if sys.ran("systemctl restart") || sys.ran("systemctl start") || sys.ran("systemctl enable") {
+	if sys.ran("systemctl restart skp-app") || sys.ran("systemctl start skp-app") || sys.ran("systemctl enable") {
 		t.Fatalf("a stopped app was started: %v", sys.cmds)
 	}
 

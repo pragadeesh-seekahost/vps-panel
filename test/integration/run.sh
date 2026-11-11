@@ -278,6 +278,10 @@ fail2ban-client set skpanel banip 198.51.100.77 >/dev/null
 log "phase 6: malware scans"
 "$WORK/apiclient" malware --state "$STATE" --domain "$SITE"
 
+log "repair: configuration changed outside the panel is found and put back"
+"$WORK/apiclient" repair --state "$STATE" --domain "$SITE"
+expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+
 log "phase 7: backups and restore"
 "$WORK/apiclient" backups --state "$STATE" --domain "$SITE"
 "$WORK/apiclient" apps-backup --state "$STATE"
@@ -319,6 +323,7 @@ wait_healthy $V2
 [ "$(current)" = $V2 ] || fail "current is $(current) after update"
 ls /var/lib/skpanel/update/backups/state-$V1-*.db >/dev/null || fail "no pre-update database backup"
 "$WORK/apiclient" check --state "$STATE" --want-version $V2
+"$WORK/apiclient" repair-after-update --state "$STATE" --want-version $V2
 
 log "broken release $VBAD must roll back by itself"
 publish $VBAD "$TBAD"
@@ -340,6 +345,7 @@ publish $V3 "$T3" --revoke $V2
 grep -q "Required update" "$WORK/auto.log" || fail "forced update not detected"
 wait_healthy $V3
 "$WORK/apiclient" check --state "$STATE" --want-version $V3
+"$WORK/apiclient" repair-after-update --state "$STATE" --want-version $V3
 
 log "a release whose binary is not the signed version is refused"
 publish 1.0.4 "$T3"

@@ -41,7 +41,7 @@ service or command of a distribution.
 - Contract tests run every feature's rendering against every profile, so a
   new OS proves itself before it ships.
 
-## Phase 2: desired state and repair
+## Phase 2: desired state and repair — done
 
 - Every site, app, cron table, SSH setting, phpMyAdmin and the base Nginx
   configuration is rendered from the database (it already is). A

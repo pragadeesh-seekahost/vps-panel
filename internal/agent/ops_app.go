@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -252,7 +251,7 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 			}
 		}
 	}
-	unit, err := stack.RenderAppUnit(s, w.host())
+	files, err := w.appFiles(s)
 	if err != nil {
 		return err
 	}
@@ -269,16 +268,11 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 	unitExisted := statErr == nil
 	txn := &fileTxn{root: w.Root}
 	changed := false
-	for _, f := range []struct {
-		path string
-		data []byte
-		mode fs.FileMode
-	}{
-		{stack.AppEnvFile(s.Slug), stack.RenderAppEnv(*s.App), 0o600},
-		{stack.AppStartFile(s.Slug), stack.RenderAppStart(s), 0o640},
-		{stack.AppUnitFile(s.Slug), unit, 0o644},
-	} {
-		c, err := txn.Write(f.path, f.data, f.mode)
+	for _, f := range files {
+		if !f.restarts {
+			continue
+		}
+		c, err := txn.Write(f.Path, f.Data, f.Mode)
 		if err != nil {
 			_ = txn.Rollback()
 			return err
@@ -305,11 +299,13 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 		}
 	}
 	// Shells of the website (SSH, browser terminal) use the app's runtime.
-	if err := writeAtomic(w.path(stack.AppProfileHook), []byte(stack.AppProfileHookScript), 0o644); err != nil {
-		return err
-	}
-	if err := writeAtomic(w.path(stack.AppShellFile(s.Slug)), stack.RenderAppShellEnv(s), 0o644); err != nil {
-		return err
+	for _, f := range files {
+		if f.restarts {
+			continue
+		}
+		if err := writeAtomic(w.path(f.Path), f.Data, f.Mode); err != nil {
+			return err
+		}
 	}
 	unitName := stack.AppUnit(s.Slug) + ".service"
 	switch {
@@ -328,6 +324,22 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 		_, _ = w.systemctl(ctx, "start", unitName)
 	}
 	return nil
+}
+
+// appFiles are the files an app's settings produce. Those that restart
+// the app when they change are what systemd reads to run it.
+func (w *WebStack) appFiles(s agentproto.SiteSpec) ([]desiredFile, error) {
+	unit, err := stack.RenderAppUnit(s, w.host())
+	if err != nil {
+		return nil, err
+	}
+	return []desiredFile{
+		{Path: stack.AppEnvFile(s.Slug), Data: stack.RenderAppEnv(*s.App), Mode: 0o600, restarts: true},
+		{Path: stack.AppStartFile(s.Slug), Data: stack.RenderAppStart(s), Mode: 0o640, restarts: true},
+		{Path: stack.AppUnitFile(s.Slug), Data: unit, Mode: 0o644, restarts: true},
+		{Path: stack.AppProfileHook, Data: []byte(stack.AppProfileHookScript), Mode: 0o644},
+		{Path: stack.AppShellFile(s.Slug), Data: stack.RenderAppShellEnv(s), Mode: 0o644},
+	}, nil
 }
 
 // removeApp stops and removes an app's service and settings.

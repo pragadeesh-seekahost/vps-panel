@@ -238,6 +238,7 @@ func registerSecurityOps(s *Server, sec *SecurityOps) {
 	s.Register(Op{Name: agentproto.OpSecurityUpdates, Timeout: time.Hour, Handle: Typed(func(ctx context.Context, p securityUpdatesParams) (agentproto.CommandOutput, error) {
 		return sec.Updates(ctx, p.Action)
 	})})
+	registerRepairOps(s, sec)
 	registerFirewallOps(s, sec)
 	registerFail2banOps(s, sec)
 	registerSSHDOps(s, sec)

@@ -278,25 +278,41 @@ func (w *WebStack) writeBase(txn *fileTxn) (bool, error) {
 // configureNginx writes the base configuration, checks it and reloads.
 // The caller holds cfgMu.
 func (w *WebStack) configureNginx(ctx context.Context) error {
+	_, err := w.repairNginx(ctx)
+	return err
+}
+
+// repairNginx puts the panel's shared Nginx files back, reloading only if
+// one changed and otherwise making sure Nginx runs. It reports a change.
+// The caller holds cfgMu.
+func (w *WebStack) repairNginx(ctx context.Context) (bool, error) {
 	txn := &fileTxn{root: w.Root}
 	changed, err := w.writeBase(txn)
 	if err != nil {
 		_ = txn.Rollback()
-		return err
+		return false, err
 	}
 	if err := w.nginxTest(ctx); err != nil {
 		_ = txn.Rollback()
-		return err
+		return false, err
 	}
 	if changed {
-		return w.reload(ctx, w.OS.Services.WebServer)
+		return true, w.reload(ctx, w.OS.Services.WebServer)
 	}
-	return nil
+	return false, w.ensureRunning(ctx, w.OS.Services.WebServer)
 }
 
 func (w *WebStack) nginxTest(ctx context.Context) error {
 	if out, err := w.run(ctx, w.OS.Web.Binary, "-t", "-q"); err != nil {
 		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "Nginx rejected the configuration: " + tail(out, 1500, err)}
+	}
+	return nil
+}
+
+// ensureRunning starts a service that is stopped; a running one is left alone.
+func (w *WebStack) ensureRunning(ctx context.Context, unit string) error {
+	if out, err := w.run(ctx, "systemctl", "start", unit+".service"); err != nil {
+		return cmdError("starting "+unit, out, err)
 	}
 	return nil
 }
@@ -310,6 +326,13 @@ func (w *WebStack) reload(ctx context.Context, unit string) error {
 }
 
 func (w *WebStack) configureMariaDB(ctx context.Context) error {
+	_, err := w.tuneMariaDB(ctx)
+	return err
+}
+
+// tuneMariaDB writes the memory settings, restarting MariaDB only when they
+// changed (and taking them back out if it will not start). It reports a change.
+func (w *WebStack) tuneMariaDB(ctx context.Context) (bool, error) {
 	pool := w.memBytes() / 4 >> 20 // a quarter of RAM, in MB
 	pool = max(128, pool)
 	conf := fmt.Sprintf(`# Managed by skpanel: sized for this server's memory.
@@ -321,18 +344,18 @@ max_connections = 150
 	txn := &fileTxn{root: w.Root}
 	changed, err := txn.Write(w.OS.Database.TuningFile, []byte(conf), 0o644)
 	if err != nil || !changed {
-		return err
+		return false, err
 	}
 	unit := w.OS.Services.Database + ".service"
 	if out, err := w.run(ctx, "systemctl", "restart", unit); err != nil {
 		journal, _ := w.run(ctx, "journalctl", "-u", unit, "-n", "15", "--no-pager", "-o", "cat")
 		_ = txn.Rollback()
 		if _, rerr := w.run(ctx, "systemctl", "restart", unit); rerr == nil {
-			return &agentproto.Error{Code: agentproto.CodeInternal, Message: "MariaDB did not start with the tuned settings, so they were removed and MariaDB runs with its defaults: " + tail(journal, 1200, err)}
+			return false, &agentproto.Error{Code: agentproto.CodeInternal, Message: "MariaDB did not start with the tuned settings, so they were removed and MariaDB runs with its defaults: " + tail(journal, 1200, err)}
 		}
-		return cmdError("starting MariaDB", append(append(out, '\n'), journal...), err)
+		return false, cmdError("starting MariaDB", append(append(out, '\n'), journal...), err)
 	}
-	return nil
+	return true, nil
 }
 
 func registerStackOps(s *Server, w *WebStack) {

@@ -197,6 +197,22 @@ func runServe(args []string) error {
 		return fmt.Errorf("sites: %w", err)
 	}
 	go sitesSvc.RunRenewals(ctx)
+	// After an update, put every site's configuration in line with what
+	// this version writes. The agent may still be starting: try for a while.
+	go func() {
+		for range 40 {
+			err := sitesSvc.RepairAfterUpdate(ctx, version.Version)
+			if err == nil {
+				return
+			}
+			log.Warn("repair after update: waiting for the agent", "err", err)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(15 * time.Second):
+			}
+		}
+	}()
 	secSvc := security.New(security.Config{DB: p.db, Agent: agentc, Jobs: runner, Sites: sitesSvc, Alerts: engine, Log: log.With("component", "security")})
 	go secSvc.RunSchedule(ctx)
 	backupSvc := backup.New(backup.Config{DB: p.db, Box: p.box, Agent: agentc, Jobs: runner, Sites: sitesSvc, Alerts: engine,

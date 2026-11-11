@@ -228,6 +228,14 @@ func (r *Runner) List(ctx context.Context, limit int) ([]Job, error) {
 	return r.query(ctx, `ORDER BY created_at DESC LIMIT ?`, limit)
 }
 
+// ListKind returns the newest jobs of one kind.
+func (r *Runner) ListKind(ctx context.Context, kind string, limit int) ([]Job, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	return r.query(ctx, `WHERE kind = ? ORDER BY created_at DESC LIMIT ?`, kind, limit)
+}
+
 func (r *Runner) query(ctx context.Context, where string, args ...any) ([]Job, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, kind, target, title, state, steps, step, log, error, created_at, finished_at FROM jobs `+where, args...)
 	if err != nil {

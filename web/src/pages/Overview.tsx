@@ -141,6 +141,13 @@ function NeedsAttention({ me }: { me: Me }) {
     staleTime: 5 * 60_000,
   });
   const info = useQuery({ queryKey: ["system-info"], queryFn: api.systemInfo });
+  const admin = me.user.role === "owner" || me.user.role === "admin";
+  const repair = useQuery({
+    queryKey: ["repair-status"],
+    queryFn: api.repairStatus,
+    staleTime: 5 * 60_000,
+    enabled: admin,
+  });
 
   const items: Attention[] = [];
   if (info.data?.platform_error)
@@ -240,9 +247,31 @@ function NeedsAttention({ me }: { me: Me }) {
       detail: `Entry #${verify.data.broken_at} does not match the record.`,
       to: "/activity",
     });
+  if (repair.data) {
+    const drifted = repair.data.sites;
+    const first = drifted[0];
+    if (first)
+      items.push({
+        tone: "bad",
+        text:
+          drifted.length === 1
+            ? `${first.domain}'s configuration differs from its settings`
+            : `${drifted.length} websites' configuration differs from their settings`,
+        detail: first.problems[0]?.text,
+        to: drifted.length === 1 ? `/sites/${first.id}` : "/sites",
+      });
+    const last = repair.data.last;
+    if (last && last.state === "failed" && drifted.length === 0)
+      items.push({
+        tone: "warn",
+        text: "The last repair of the server could not fix everything",
+        detail: last.error,
+        to: "/sites",
+      });
+  }
   items.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "bad" ? -1 : 1));
 
-  const loading = [alerts, sec, bk, sites, upd].some((q) => q.isLoading);
+  const loading = [alerts, sec, bk, sites, upd, ...(admin ? [repair] : [])].some((q) => q.isLoading);
   return (
     <Card
       title="Needs attention"

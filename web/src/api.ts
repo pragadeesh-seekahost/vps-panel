@@ -444,6 +444,23 @@ export interface JobStarted {
   site?: Site;
 }
 
+/** One way a site's files on the server differ from its settings. */
+export interface ConfigProblem {
+  path: string;
+  problem: "missing" | "changed" | "permissions" | "left_over" | "no_user" | "no_cert";
+  /** The difference in plain words. */
+  text: string;
+}
+
+export interface RepairStatus {
+  /** Sites whose files differ from their settings. */
+  sites: { id: number; domain: string; problems: ConfigProblem[] }[];
+  /** A repair of everything is running. */
+  busy: boolean;
+  /** The latest repair of everything (also run after each panel update). */
+  last: Job | null;
+}
+
 // ---- Server security (phase 6)
 
 export type CheckStatus = "pass" | "warn" | "fail" | "na";
@@ -953,6 +970,10 @@ export const api = {
   job: (id: string) => request<{ job: Job }>("GET", `/api/v1/jobs/${encodeURIComponent(id)}`),
   stack: () => request<{ stack: StackStatus; busy: boolean; node_versions: string[]; default_node: string }>("GET", "/api/v1/stack"),
   installStack: (b: { nginx: boolean; mariadb: boolean; php: string[] }) => request<JobStarted>("POST", "/api/v1/stack/install", b),
+  siteCheck: (site: number) => request<{ problems: ConfigProblem[] }>("GET", `/api/v1/sites/${site}/check`),
+  repairSite: (site: number) => request<JobStarted>("POST", `/api/v1/sites/${site}/repair`),
+  repairStatus: () => request<RepairStatus>("GET", "/api/v1/repair"),
+  repairAll: () => request<JobStarted>("POST", "/api/v1/repair"),
   sites: () => request<{ sites: Site[] }>("GET", "/api/v1/sites"),
   site: (id: number) => request<{ site: Site }>("GET", `/api/v1/sites/${id}`),
   createSite: (b: { domain: string; kind: SiteKind; php: string; node?: string; www: WWWMode; aliases: string[] }) =>

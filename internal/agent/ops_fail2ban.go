@@ -185,8 +185,15 @@ func (s *SecurityOps) ensureLog(path string) {
 
 // Fail2banApply writes the configuration and (re)starts Fail2ban.
 func (s *SecurityOps) Fail2banApply(ctx context.Context, st agentproto.Fail2banSettings) error {
+	_, err := s.applyFail2ban(ctx, st)
+	return err
+}
+
+// applyFail2ban writes the jails, reloading Fail2ban only when they changed
+// and otherwise making sure it runs. It reports a change.
+func (s *SecurityOps) applyFail2ban(ctx context.Context, st agentproto.Fail2banSettings) (bool, error) {
 	if !s.f2bInstalled() {
-		return &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "Fail2ban is not installed"}
+		return false, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "Fail2ban is not installed"}
 	}
 	authLog := s.authLog()
 	s.ensureLog(authLog)
@@ -195,6 +202,7 @@ func (s *SecurityOps) Fail2banApply(ctx context.Context, st agentproto.Fail2banS
 	_, err := os.Stat(s.Stack.path(authLog))
 	env := JailEnv{SSHPort: s.sshPort(ctx), PanelPort: s.PanelPort, PanelLog: authLog, HavePanelLog: err == nil, HaveSiteLogs: len(logs) > 0}
 	txn := &fileTxn{root: s.Stack.Root}
+	changed := false
 	for _, f := range []struct {
 		path string
 		data []byte
@@ -203,29 +211,35 @@ func (s *SecurityOps) Fail2banApply(ctx context.Context, st agentproto.Fail2banS
 		{f2bWPFilter, []byte(Fail2banWordPressFilter)},
 		{f2bJailFile, RenderJails(st, env)},
 	} {
-		if _, err := txn.Write(f.path, f.data, 0o644); err != nil {
+		c, err := txn.Write(f.path, f.data, 0o644)
+		if err != nil {
 			_ = txn.Rollback()
-			return err
+			return false, err
 		}
+		changed = changed || c
 	}
 	if out, err := s.Stack.run(ctx, "fail2ban-client", "--test"); err != nil {
 		_ = txn.Rollback()
-		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "Fail2ban rejected the configuration, so nothing was changed: " + tail(out, 800, err)}
+		return false, &agentproto.Error{Code: agentproto.CodeInternal, Message: "Fail2ban rejected the configuration, so nothing was changed: " + tail(out, 800, err)}
 	}
 	b, _ := json.Marshal(st)
 	if err := writeAtomic(s.Stack.path(f2bSettings), b, 0o640); err != nil {
-		return err
+		return false, err
 	}
-	if _, err := s.Stack.run(ctx, "systemctl", "is-active", "--quiet", s.Stack.OS.Services.Fail2ban+".service"); err == nil {
-		if out, err := s.Stack.run(ctx, "fail2ban-client", "reload"); err != nil {
-			return cmdError("reloading Fail2ban", out, err)
+	unit := s.Stack.OS.Services.Fail2ban + ".service"
+	if _, err := s.Stack.run(ctx, "systemctl", "is-active", "--quiet", unit); err == nil {
+		if !changed {
+			return false, nil
 		}
-		return nil
+		if out, err := s.Stack.run(ctx, "fail2ban-client", "reload"); err != nil {
+			return true, cmdError("reloading Fail2ban", out, err)
+		}
+		return true, nil
 	}
-	if out, err := s.Stack.run(ctx, "systemctl", "enable", "--now", s.Stack.OS.Services.Fail2ban+".service"); err != nil {
-		return cmdError("starting Fail2ban", out, err)
+	if out, err := s.Stack.run(ctx, "systemctl", "enable", "--now", unit); err != nil {
+		return changed, cmdError("starting Fail2ban", out, err)
 	}
-	return nil
+	return true, nil
 }
 
 // refreshFail2ban re-renders the jails (after the SSH port changed or the

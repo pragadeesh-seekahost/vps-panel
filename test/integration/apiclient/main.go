@@ -211,6 +211,10 @@ func main() {
 		err = appsBackup(c)
 	case "apps-final":
 		err = appsFinal(c)
+	case "repair":
+		err = repair(c, *domain)
+	case "repair-after-update":
+		err = repairAfterUpdate(c, *wantVersion)
 	case "upgrade-check":
 		err = upgradeCheck(c, *domain)
 	case "terminal":

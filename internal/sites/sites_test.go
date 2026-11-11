@@ -23,6 +23,8 @@ type fakeAgent struct {
 	challenge map[string]string
 	fail      map[string]error
 	stack     agentproto.StackStatus
+	// checks answer site.check in order; then no problems.
+	checks [][]agentproto.ConfigProblem
 }
 
 func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error {
@@ -38,6 +40,14 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 		return json.Unmarshal(b, result)
 	case agentproto.OpSiteApply:
 		f.specs = append(f.specs, params.(agentproto.SiteSpec))
+	case agentproto.OpSiteCheck:
+		res := agentproto.SiteCheck{Problems: []agentproto.ConfigProblem{}}
+		if len(f.checks) > 0 {
+			res.Problems, f.checks = f.checks[0], f.checks[1:]
+		}
+		*result.(*agentproto.SiteCheck) = res
+	case agentproto.OpServerRepair:
+		*result.(*agentproto.ServerRepairResult) = agentproto.ServerRepairResult{Items: []agentproto.RepairItem{{Name: "Web server (Nginx) shared settings", Result: agentproto.RepairRepaired}}}
 	case agentproto.OpACMEPut:
 		p := params.(agentproto.ACMEPutParams)
 		f.challenge[p.Token] = p.KeyAuth

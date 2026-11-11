@@ -1,0 +1,56 @@
+package agent
+
+import (
+	"context"
+	"os"
+	"time"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
+)
+
+// RepairServer puts back the server-wide configuration the panel manages:
+// the shared Nginx files, MariaDB's memory settings, the SSH drop-in and
+// Fail2ban's jails. Each is rewritten from the panel's settings, checked,
+// and its service reloaded only when something changed. A part that is not
+// installed (or not managed by the panel yet) is skipped.
+func (s *SecurityOps) RepairServer(ctx context.Context) agentproto.ServerRepairResult {
+	w := s.Stack
+	res := agentproto.ServerRepairResult{Items: []agentproto.RepairItem{}}
+	add := func(name string, changed bool, err error) {
+		it := agentproto.RepairItem{Name: name, Result: agentproto.RepairOK}
+		switch {
+		case err != nil:
+			it.Result, it.Detail = agentproto.RepairFailed, err.Error()
+		case changed:
+			it.Result = agentproto.RepairRepaired
+		}
+		res.Items = append(res.Items, it)
+	}
+	if w.nginxInstalled() {
+		w.cfgMu.Lock()
+		changed, err := w.repairNginx(ctx)
+		w.cfgMu.Unlock()
+		add("Web server (Nginx) shared settings", changed, err)
+	}
+	db := w.OS.MainPackage(platform.CompMariaDB)
+	if w.packages(ctx, db)[db].Installed {
+		changed, err := w.tuneMariaDB(ctx)
+		add("Database (MariaDB) memory settings", changed, err)
+	}
+	if _, err := os.Stat(w.path(w.sshdDropIn())); err == nil {
+		changed, err := w.repairSSHBase(ctx)
+		add("SSH and SFTP settings", changed, err)
+	}
+	if _, err := os.Stat(w.path(f2bJailFile)); err == nil && s.f2bInstalled() {
+		changed, err := s.applyFail2ban(ctx, s.fail2banSettings())
+		add("Fail2ban jails", changed, err)
+	}
+	return res
+}
+
+func registerRepairOps(s *Server, sec *SecurityOps) {
+	s.Register(Op{Name: agentproto.OpServerRepair, Timeout: 10 * time.Minute, Handle: Typed(func(ctx context.Context, _ NoParams) (agentproto.ServerRepairResult, error) {
+		return sec.RepairServer(ctx), nil
+	})})
+}

@@ -116,34 +116,40 @@ func (w *WebStack) sshdInstalled() bool {
 // configuration and reloads sshd. A config sshd rejects is never left in
 // place: SSH is how the owner reaches the server.
 func (w *WebStack) ensureSSHBase(ctx context.Context) error {
+	_, err := w.repairSSHBase(ctx)
+	return err
+}
+
+// repairSSHBase is ensureSSHBase reporting whether the drop-in changed.
+func (w *WebStack) repairSSHBase(ctx context.Context) (bool, error) {
 	if !w.sshdInstalled() {
-		return &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "the SSH server (openssh-server) is not installed"}
+		return false, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "the SSH server (openssh-server) is not installed"}
 	}
 	for _, g := range []string{groupSFTP, groupShell, groupPassword} {
 		if out, err := w.run(ctx, "groupadd", "--force", "--system", g); err != nil {
-			return cmdError("creating group "+g, out, err)
+			return false, cmdError("creating group "+g, out, err)
 		}
 	}
-	if err := os.MkdirAll(w.path("/etc/ssh"), 0o755); err != nil {
-		return err
+	if err := os.MkdirAll(w.path(w.OS.SSH.DropInDir), 0o755); err != nil {
+		return false, err
 	}
 	if _, err := ensureDir(w.path(sshKeyDir), w.rootUID, -1, 0o755); err != nil {
-		return err
+		return false, err
 	}
 	if err := w.ensureSSHDRuntimeDir(); err != nil {
-		return err
+		return false, err
 	}
 	txn := &fileTxn{root: w.Root}
 	changed, err := txn.Write(w.sshdDropIn(), SSHDConfig(w.sshdGlobal()), 0o644)
 	if err != nil || !changed {
-		return err
+		return false, err
 	}
 	if out, err := w.run(ctx, w.OS.SSH.Daemon, "-t"); err != nil {
 		_ = txn.Rollback()
-		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "the SSH server rejected the configuration, so nothing was changed: " + tail(out, 800, err)}
+		return false, &agentproto.Error{Code: agentproto.CodeInternal, Message: "the SSH server rejected the configuration, so nothing was changed: " + tail(out, 800, err)}
 	}
 	w.reloadSSH(ctx)
-	return nil
+	return true, nil
 }
 
 // sshdDropIn is the panel's sshd configuration file.

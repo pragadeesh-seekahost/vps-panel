@@ -72,6 +72,8 @@ const (
 	OpStackStatus  = "stack.status"
 	OpStackInstall = "stack.install"
 	OpSiteApply    = "site.apply"
+	OpSiteCheck    = "site.check" // compare the site's files with its settings
+	OpServerRepair = "server.repair"
 	OpSiteDelete   = "site.delete"
 	OpSiteCert     = "site.cert"
 	OpACMEPut      = "acme.put"
@@ -256,6 +258,48 @@ type PHPStatus struct {
 	Package   string `json:"package,omitempty"` // the package's version
 	Native    bool   `json:"native"`            // shipped by the distribution itself (no extra repository)
 }
+
+// ServerRepairResult reports each server-wide part a repair went over.
+type ServerRepairResult struct {
+	Items []RepairItem `json:"items"`
+}
+
+// RepairItem is one part of a repair and how it went.
+type RepairItem struct {
+	Name   string `json:"name"`
+	Result string `json:"result"` // RepairOK, RepairRepaired, RepairFailed
+	Detail string `json:"detail,omitempty"`
+}
+
+const (
+	RepairOK       = "ok"       // already right
+	RepairRepaired = "repaired" // was different and has been put back
+	RepairFailed   = "failed"   // could not be put right; Detail says why
+)
+
+// SiteCheck lists how a site's configuration on the server differs from
+// what its settings produce.
+type SiteCheck struct {
+	Problems []ConfigProblem `json:"problems"`
+}
+
+// ConfigProblem is one difference: a file (or user, or folder) and what is
+// wrong with it.
+type ConfigProblem struct {
+	Path    string `json:"path"`
+	Problem string `json:"problem"`
+}
+
+// Kinds of ConfigProblem. A repair fixes all of them but ProblemNoCert,
+// which needs the certificate issued or uploaded again.
+const (
+	ProblemMissing     = "missing"     // the file or folder is not there
+	ProblemChanged     = "changed"     // its content differs (edited by hand, or written by an older panel)
+	ProblemPermissions = "permissions" // right content, wrong mode
+	ProblemLeftOver    = "left_over"   // a file the settings no longer produce
+	ProblemNoUser      = "no_user"     // the site's system user is missing
+	ProblemNoCert      = "no_cert"     // HTTPS is on but the certificate files are gone
+)
 
 type StackStatus struct {
 	Codename string `json:"codename"` // jammy, noble, ...
