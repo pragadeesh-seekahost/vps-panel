@@ -28,6 +28,8 @@ type CreateRequest struct {
 
 // Create records a new site and starts the job that builds it.
 func (svc *Service) Create(ctx context.Context, req CreateRequest, actorID int64) (Site, jobs.Job, error) {
+	svc.changeMu.Lock()
+	defer svc.changeMu.Unlock()
 	domain, err := NormalizeDomain(req.Domain)
 	if err != nil {
 		return Site{}, jobs.Job{}, err
@@ -101,11 +103,17 @@ func (svc *Service) Create(ctx context.Context, req CreateRequest, actorID int64
 		return Site{}, jobs.Job{}, err
 	}
 	site, err := svc.Get(ctx, id)
-	if err != nil {
-		return Site{}, jobs.Job{}, err
+	if err == nil {
+		var job jobs.Job
+		if job, err = svc.applyJob(ctx, site, "site.create", "Create "+site.Display, actorID); err == nil {
+			return site, job, nil
+		}
 	}
-	job, err := svc.applyJob(ctx, site, "site.create", "Create "+site.Display, actorID)
-	return site, job, err
+	// Nothing was set up on the server: the site must not stay "creating".
+	if _, derr := svc.db.ExecContext(context.WithoutCancel(ctx), `DELETE FROM sites WHERE id = ?`, id); derr != nil {
+		svc.log.Error("removing a site whose creation did not start", "site", domain, "err", derr)
+	}
+	return Site{}, jobs.Job{}, err
 }
 
 func insertAliases(ctx context.Context, tx *sql.Tx, id int64, aliases []string) error {
@@ -138,7 +146,8 @@ func (svc *Service) freeSlug(ctx context.Context, base string) (string, error) {
 }
 
 // applyJob runs site.apply for the site's current spec and records the outcome.
-func (svc *Service) applyJob(ctx context.Context, site Site, kind, title string, actorID int64) (jobs.Job, error) {
+// extra steps run after a successful apply.
+func (svc *Service) applyJob(ctx context.Context, site Site, kind, title string, actorID int64, extra ...jobs.Step) (jobs.Job, error) {
 	spec := site.spec()
 	steps := []jobs.Step{{
 		Name: "Set up the site user, files, PHP or app, and Nginx",
@@ -158,6 +167,7 @@ func (svc *Service) applyJob(ctx context.Context, site Site, kind, title string,
 			return svc.agent.Call(ctx, agentproto.OpSiteApply, spec, nil)
 		},
 	}}
+	steps = append(steps, extra...)
 	return svc.jobs.Submit(ctx, kind, site.target(), title, actorID, steps, func(ctx context.Context, err error) {
 		state := StateActive
 		if err != nil {
@@ -185,6 +195,8 @@ type UpdateRequest struct {
 // Update changes a site's settings and re-applies it. It also repairs a
 // site whose last change failed.
 func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, actorID int64) (Site, jobs.Job, error) {
+	svc.changeMu.Lock()
+	defer svc.changeMu.Unlock()
 	site, err := svc.Get(ctx, id)
 	if err != nil {
 		return Site{}, jobs.Job{}, err
@@ -222,23 +234,41 @@ func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, act
 	if err := svc.checkStack(ctx, spec); err != nil {
 		return Site{}, jobs.Job{}, err
 	}
-	err = svc.db.Tx(ctx, func(tx *sql.Tx) error {
+	if err := svc.saveSettings(ctx, next); err != nil {
+		return Site{}, jobs.Job{}, err
+	}
+	// New names the Let's Encrypt certificate does not cover get it extended
+	// in the same job, so visitors never meet a certificate warning.
+	var extra []jobs.Step
+	if missing := uncovered(next); len(missing) > 0 {
+		extra = append(extra, svc.extendCertStep(next))
+	}
+	job, err := svc.applyJob(ctx, next, "site.update", "Update "+site.Display, actorID, extra...)
+	if err != nil {
+		// Another change to the site started in between: keep what the
+		// server has, so the panel never shows settings nobody applied.
+		if rerr := svc.saveSettings(context.WithoutCancel(ctx), site); rerr != nil {
+			svc.log.Error("restoring site settings", "site", site.Domain, "err", rerr)
+		}
+		return Site{}, jobs.Job{}, err
+	}
+	return next, job, nil
+}
+
+// saveSettings stores a site's changeable settings and aliases.
+func (svc *Service) saveSettings(ctx context.Context, s Site) error {
+	return svc.db.Tx(ctx, func(tx *sql.Tx) error {
 		phpJSON := ""
-		if next.PHPSettings != nil && *next.PHPSettings != stack.DefaultPHPSettings() {
-			b, _ := json.Marshal(next.PHPSettings)
+		if s.PHPSettings != nil && *s.PHPSettings != stack.DefaultPHPSettings() {
+			b, _ := json.Marshal(s.PHPSettings)
 			phpJSON = string(b)
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE sites SET php_version = ?, www = ?, force_https = ?, php_settings = ? WHERE id = ?`,
-			next.PHP, next.WWW, boolInt(next.ForceHTTPS), phpJSON, id); err != nil {
+			s.PHP, s.WWW, boolInt(s.ForceHTTPS), phpJSON, s.ID); err != nil {
 			return err
 		}
-		return insertAliases(ctx, tx, id, aliases)
+		return insertAliases(ctx, tx, s.ID, s.Aliases)
 	})
-	if err != nil {
-		return Site{}, jobs.Job{}, err
-	}
-	job, err := svc.applyJob(ctx, next, "site.update", "Update "+site.Display, actorID)
-	return next, job, err
 }
 
 func boolInt(b bool) int {
@@ -250,6 +280,8 @@ func boolInt(b bool) int {
 
 // Delete removes a site and all its files. confirm must equal the domain.
 func (svc *Service) Delete(ctx context.Context, id int64, confirm string, actorID int64) (jobs.Job, error) {
+	svc.changeMu.Lock()
+	defer svc.changeMu.Unlock()
 	site, err := svc.Get(ctx, id)
 	if err != nil {
 		return jobs.Job{}, err

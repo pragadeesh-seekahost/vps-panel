@@ -118,6 +118,8 @@ func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, ac
 	if err != nil {
 		return site, jobs.Job{}, err
 	}
+	svc.changeMu.Lock()
+	defer svc.changeMu.Unlock()
 	if svc.jobs.Busy(site.target()) {
 		return site, jobs.Job{}, ErrBusy
 	}
@@ -125,11 +127,17 @@ func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, ac
 		return site, jobs.Job{}, err
 	}
 	next, err = svc.Get(ctx, site.ID)
-	if err != nil {
-		return site, jobs.Job{}, err
+	if err == nil {
+		var job jobs.Job
+		if job, err = svc.applyJob(ctx, next, "site.app", "Update the app of "+next.Display, actorID); err == nil {
+			return next, job, nil
+		}
 	}
-	job, err := svc.applyJob(ctx, next, "site.app", "Update the app of "+next.Display, actorID)
-	return next, job, err
+	// The change did not start: keep the settings the server runs with.
+	if _, rerr := svc.db.ExecContext(context.WithoutCancel(ctx), `UPDATE sites SET app = ?, app_env = ? WHERE id = ?`, appJSON(*site.spec().App), site.appEnvSealed, site.ID); rerr != nil {
+		svc.log.Error("restoring app settings", "site", site.Domain, "err", rerr)
+	}
+	return site, jobs.Job{}, err
 }
 
 func appOnly(site Site) error {

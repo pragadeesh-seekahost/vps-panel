@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/net/idna"
@@ -127,6 +128,12 @@ type Service struct {
 	acme  *ACME
 	box   *secretbox.Box
 	now   func() time.Time
+
+	// changeMu makes "check the names are free, save, start the job" one
+	// step for creating, changing and deleting sites: two requests at once
+	// can neither claim the same host name nor save settings that a job
+	// started in between never applies.
+	changeMu sync.Mutex
 }
 
 func New(c Config) *Service {

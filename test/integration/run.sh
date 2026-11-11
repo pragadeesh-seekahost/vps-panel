@@ -150,7 +150,7 @@ systemctl is-active --quiet mariadb || fail "MariaDB not running"
 log "sites: create, isolation, aliases, delete"
 SITE=shop.ci-test.example
 OTHER=blog.ci-test.example
-grep -q "$SITE" /etc/hosts || echo "127.0.0.1 $SITE www.$SITE alias.$SITE $OTHER" >>/etc/hosts
+grep -q "$SITE" /etc/hosts || echo "127.0.0.1 $SITE www.$SITE alias.$SITE new.$SITE $OTHER" >>/etc/hosts
 "$WORK/apiclient" site-create --state "$STATE" --domain "$SITE" --aliases "alias.$SITE"
 "$WORK/apiclient" site-create --state "$STATE" --domain "$OTHER"
 U1=s_shopcitestexample
@@ -200,6 +200,9 @@ curl -fsk https://localhost:15000/roots/0 >"$WORK/pebble-root.pem"
 expect_output "Your site is ready" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 [ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://$SITE/y")" = "301 https://$SITE/y" ] || fail "HTTP does not redirect to HTTPS"
 [ "$(stat -c %U:%a /etc/ssl/skpanel/shopcitestexample/privkey.pem)" = "root:600" ] || fail "certificate key permissions"
+# A name added later gets the certificate extended in the same change.
+"$WORK/apiclient" site-update --state "$STATE" --domain "$SITE" --aliases "alias.$SITE new.$SITE"
+expect_output "Your site is ready" curl -fsS --cacert "$WORK/pebble-root.pem" "https://new.$SITE/"
 
 log "phase 4: databases, cron, files, SSH/SFTP and site-scoped users"
 "$WORK/apiclient" databases --state "$STATE" --domain "$SITE"

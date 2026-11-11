@@ -128,7 +128,8 @@ function Settings({ site, onJob }: { site: Site; onJob: (id: string) => void }) 
           )}
         </div>
         <TextArea label="Extra domains" value={aliases} onChange={setAliases} placeholder="shop.example.net" hint="Other names that show this same site, one per line." rows={3} />
-        {site.ssl_state === "active" && dirty && www !== site.www && <Alert tone="info">After changing domains, renew the certificate so it covers the new names.</Alert>}
+        {site.ssl_state === "active" && dirty && site.ssl_source !== "custom" && <Alert tone="info">New names get the certificate extended to them when you save, once they point to this server.</Alert>}
+        {site.ssl_state === "active" && dirty && site.ssl_source === "custom" && <Alert tone="info">Your own certificate is not changed: upload one that covers any new names.</Alert>}
         {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
         <div className="flex gap-2">
           <Button disabled={!dirty || site.busy || save.isPending} onClick={() => save.mutate()}>

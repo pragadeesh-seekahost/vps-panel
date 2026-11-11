@@ -7,9 +7,11 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
@@ -287,5 +289,81 @@ func TestIssueCertRequiresACME(t *testing.T) {
 	r.Wait()
 	if _, err := svc.IssueCert(context.Background(), site.ID, 1); err == nil {
 		t.Error("issued without ACME configured")
+	}
+}
+
+// A site whose setup job cannot start is not left behind as "creating".
+func TestCreateThatCannotStartLeavesNothing(t *testing.T) {
+	svc, _, r := newService(t)
+	ctx := context.Background()
+	release := make(chan struct{})
+	if _, err := r.Submit(ctx, "test", "site:examplecom", "Hold the slot", 0, []jobs.Step{{Name: "wait", Run: func(context.Context, *jobs.Progress) error {
+		<-release
+		return nil
+	}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.Create(ctx, CreateRequest{Domain: "example.com", Kind: "static", WWW: "apex"}, 1); !errors.Is(err, jobs.ErrBusy) {
+		t.Fatalf("create while the slot is held: %v", err)
+	}
+	close(release)
+	r.Wait()
+	list, _ := svc.List(ctx)
+	if len(list) != 0 {
+		t.Fatalf("a site was left behind: %+v", list)
+	}
+	// And the name is free for the next try.
+	if _, _, err := svc.Create(ctx, CreateRequest{Domain: "example.com", Kind: "static", WWW: "apex"}, 1); err != nil {
+		t.Fatalf("second try: %v", err)
+	}
+	r.Wait()
+}
+
+// Adding a name to a site with a Let's Encrypt certificate extends the
+// certificate in the same job; a site with its own certificate is left to
+// its owner.
+func TestUpdateExtendsCertificate(t *testing.T) {
+	svc, _, r := newService(t)
+	ctx := context.Background()
+	site, _, err := svc.Create(ctx, CreateRequest{Domain: "example.com", Kind: "static", WWW: "apex"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	setCert := func(source string) {
+		if _, err := svc.db.ExecContext(ctx, `UPDATE sites SET ssl_state = 'active', ssl_expires = ?, ssl_hosts = 'example.com www.example.com', ssl_source = ? WHERE id = ?`,
+			svc.now().Add(60*24*time.Hour).Unix(), source, site.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setCert(SourceLetsEncrypt)
+	cur, _ := svc.Get(ctx, site.ID)
+	if len(uncovered(cur)) != 0 {
+		t.Fatalf("names uncovered before any change: %v", uncovered(cur))
+	}
+	_, job, err := svc.Update(ctx, site.ID, UpdateRequest{WWW: "apex", Aliases: []string{"shop.example.net"}, ForceHTTPS: true}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if !slices.Contains(job.Steps, "Extend the certificate to the new names") {
+		t.Fatalf("no certificate step: %v", job.Steps)
+	}
+	cur, _ = svc.Get(ctx, site.ID)
+	if got := uncovered(cur); len(got) != 1 || got[0] != "shop.example.net" {
+		t.Fatalf("uncovered: %v", got)
+	}
+	// An update that adds nothing new has no certificate step.
+	_, job, _ = svc.Update(ctx, site.ID, UpdateRequest{WWW: "apex", Aliases: []string{}, ForceHTTPS: true}, 1)
+	r.Wait()
+	if slices.Contains(job.Steps, "Extend the certificate to the new names") {
+		t.Fatalf("certificate step without new names: %v", job.Steps)
+	}
+	// Your own certificate is never replaced.
+	setCert(SourceCustom)
+	_, job, _ = svc.Update(ctx, site.ID, UpdateRequest{WWW: "apex", Aliases: []string{"shop.example.net"}, ForceHTTPS: true}, 1)
+	r.Wait()
+	if slices.Contains(job.Steps, "Extend the certificate to the new names") {
+		t.Fatalf("a custom certificate would be replaced: %v", job.Steps)
 	}
 }
