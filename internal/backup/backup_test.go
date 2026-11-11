@@ -364,3 +364,29 @@ func TestTickStartsDuePlansOnce(t *testing.T) {
 		t.Fatal("deleting a missing plan")
 	}
 }
+
+// A scheduled backup that cannot start (its websites were deleted) is a
+// failed run on the Backups page, not only a log line.
+func TestScheduledRunThatCannotStartIsRecorded(t *testing.T) {
+	ctx := context.Background()
+	svc, ag, r, list := newTest(t)
+	svc.now = func() time.Time { return time.Date(2026, 11, 4, 1, 0, 0, 0, time.Local) }
+	d, _ := svc.CreateDestination(ctx, DestinationInput{Name: "Local", Kind: "local", Path: "/var/backups/skpanel"})
+	p, err := svc.CreatePlan(ctx, Plan{Name: "Shop only", DestinationID: d.Destination.ID, SiteIDs: []int64{list[1].ID}, Frequency: "daily", Hour: 3, KeepDaily: 7, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.db.ExecContext(ctx, `DELETE FROM sites WHERE id = ?`, list[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	svc.now = func() time.Time { return time.Date(2026, 11, 4, 3, 5, 0, 0, time.Local) }
+	svc.tick(ctx)
+	r.Wait()
+	if ag.count(agentproto.OpBackupRun) != 0 {
+		t.Fatal("backed up a deleted site")
+	}
+	runs, err := svc.Runs(ctx, 10)
+	if err != nil || len(runs) != 1 || runs[0].State != "failed" || !strings.Contains(runs[0].Error, "websites were deleted") || runs[0].Title != "Back up: "+p.Name {
+		t.Fatalf("runs: %+v %v", runs, err)
+	}
+}

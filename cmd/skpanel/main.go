@@ -34,6 +34,7 @@ commands:
   update check|apply|auto|rollback|status
                                signed panel updates (root)
   db backup --out FILE         consistent copy of the panel database
+  db busy                      list the jobs the panel is running (the updater waits for them)
   doctor [--json]              check that this server's panel is healthy
   platform                     show which supported system this is (exit 1 if none)
   support-bundle [--out FILE]  collect diagnostics for SeekaHost support, secrets removed (root)

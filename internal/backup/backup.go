@@ -652,7 +652,7 @@ func (svc *Service) StartPlan(ctx context.Context, actorID, planID int64, origin
 		return jobs.Job{}, err
 	}
 	if len(ts) == 0 {
-		return jobs.Job{}, Invalid("this plan has nothing to back up")
+		return jobs.Job{}, Invalid("this plan has nothing to back up: its websites were deleted. Edit the plan or switch it off")
 	}
 	keep := &retention{p.KeepDaily, p.KeepWeekly, p.KeepMonthly}
 	return svc.startRun(ctx, actorID, p.ID, p.DestinationID, JobTarget, "Back up: "+p.Name, origin, ts, keep)
@@ -1037,6 +1037,10 @@ func (svc *Service) tick(ctx context.Context) {
 			if svc.log != nil {
 				svc.log.Warn("scheduled backup not started", "plan", p.Name, "err", err)
 			}
+			// Recorded as a failed run, so the Backups page and the
+			// Overview show it, not only the alert.
+			svc.execLogged(ctx, `INSERT INTO backup_runs (plan_id, destination_id, destination_name, title, origin, state, error, started_at, finished_at)
+				VALUES (?, ?, ?, ?, 'schedule', 'failed', ?, ?, ?)`, p.ID, p.DestinationID, p.Destination, "Back up: "+p.Name, err.Error(), now.Unix(), now.Unix())
 			svc.alerts.Announce("Backup failed", p.Destination, "critical", "The scheduled backup "+p.Name+" could not start: "+err.Error())
 		}
 		return // one at a time

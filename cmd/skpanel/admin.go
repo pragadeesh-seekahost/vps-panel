@@ -10,9 +10,11 @@ import (
 	"os/user"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/config"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 )
 
 // The admin commands are for the server's owner at the root shell (SSH or
@@ -143,8 +145,11 @@ func runAdmin(args []string) error {
 // runDB implements `skpanel db backup --out FILE`: a consistent copy of the
 // live database (VACUUM INTO), taken as the panel user.
 func runDB(args []string) error {
+	if len(args) > 0 && args[0] == "busy" {
+		return runDBBusy(args[1:])
+	}
 	if len(args) == 0 || args[0] != "backup" {
-		return errors.New("usage: skpanel db backup --out FILE")
+		return errors.New("usage: skpanel db backup --out FILE | skpanel db busy")
 	}
 	f := newFlags("db backup")
 	out := f.String("out", "", "destination file (must not exist)")
@@ -158,6 +163,30 @@ func runDB(args []string) error {
 	}
 	if _, err := p.db.ExecContext(context.Background(), "VACUUM INTO ?", *out); err != nil {
 		return fmt.Errorf("backup: %w", err)
+	}
+	return nil
+}
+
+// busyWindow bounds how old a running job may be and still hold an update
+// back: a row left "running" by a panel that crashed and never came back
+// must not block the update that may fix it.
+const busyWindow = 12 * time.Hour
+
+// runDBBusy prints the title of every job the panel is running, one per
+// line (nothing when idle). The updater asks before restarting the panel.
+func runDBBusy(args []string) error {
+	f := newFlags("db busy")
+	p, err := openForAdmin(f, args)
+	if err != nil {
+		return err
+	}
+	defer p.db.Close()
+	running, err := jobs.Running(context.Background(), p.db, time.Now().Add(-busyWindow))
+	if err != nil {
+		return err
+	}
+	for _, j := range running {
+		fmt.Println(j.Title)
 	}
 	return nil
 }

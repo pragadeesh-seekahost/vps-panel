@@ -1,7 +1,9 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
@@ -20,6 +22,23 @@ func (s *Server) updateInfo(w http.ResponseWriter, r *http.Request) {
 func (s *Server) updateAction(op, action string, params any) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sess := sessionFrom(r)
+		if op == agentproto.OpUpdateApply && s.jobs != nil {
+			// Installing restarts the panel, which would cut a running
+			// backup, restore or install off half-way.
+			running, err := s.jobs.RunningNow(r.Context())
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "internal", "could not check the running tasks")
+				return
+			}
+			if len(running) > 0 {
+				titles := make([]string, len(running))
+				for i, j := range running {
+					titles[i] = j.Title
+				}
+				writeError(w, http.StatusConflict, "busy", fmt.Sprintf("Wait for the running tasks to finish first; the update restarts the panel. Running: %s.", strings.Join(titles, "; ")))
+				return
+			}
+		}
 		var info agentproto.UpdateInfo
 		err := s.agent.Call(r.Context(), op, params, &info)
 		entry := audit.Entry{ActorID: sess.User.ID, Actor: sess.User.Email, IP: clientIP(r), UserAgent: r.UserAgent(), Action: action, Result: audit.ResultOK}

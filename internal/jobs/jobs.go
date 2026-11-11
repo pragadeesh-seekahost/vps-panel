@@ -228,6 +228,18 @@ func (r *Runner) List(ctx context.Context, limit int) ([]Job, error) {
 	return r.query(ctx, `ORDER BY created_at DESC LIMIT ?`, limit)
 }
 
+// Running returns the jobs that are still running and started after since.
+// It reads the database, so another process (the updater) can ask too.
+func Running(ctx context.Context, db *store.DB, since time.Time) ([]Job, error) {
+	r := &Runner{db: db}
+	return r.query(ctx, `WHERE state = 'running' AND created_at >= ? ORDER BY created_at`, since.Unix())
+}
+
+// RunningNow returns this panel's running jobs.
+func (r *Runner) RunningNow(ctx context.Context) ([]Job, error) {
+	return r.query(ctx, `WHERE state = 'running' ORDER BY created_at`)
+}
+
 // ListKind returns the newest jobs of one kind.
 func (r *Runner) ListKind(ctx context.Context, kind string, limit int) ([]Job, error) {
 	if limit <= 0 || limit > 200 {

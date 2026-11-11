@@ -107,7 +107,7 @@ func runUpdate(args []string) error {
 	case "apply":
 		return reportApply(u.Apply(ctx))
 	case "auto":
-		return autoUpdate(ctx, u, policy)
+		return autoUpdate(ctx, u, policy, panelBusy(f.config))
 	case "rollback":
 		v, err := u.Rollback(ctx)
 		if err != nil {
@@ -133,8 +133,10 @@ func reportApply(res updater.CheckResult, err error) error {
 
 // autoUpdate applies the owner's policy: forced updates always install;
 // otherwise only when auto-update is on, no version is pinned and the time
-// is inside the update window.
-func autoUpdate(ctx context.Context, u *updater.Updater, p updater.Policy) error {
+// is inside the update window. Either way it waits while the panel runs a
+// job (a backup, a restore, a WordPress install): installing restarts the
+// panel and would cut the job off half-way. The timer asks again hourly.
+func autoUpdate(ctx context.Context, u updateChecker, p updater.Policy, busy func(context.Context) ([]string, error)) error {
 	res, err := u.Check(ctx)
 	if err != nil {
 		return err
@@ -155,7 +157,51 @@ func autoUpdate(ctx context.Context, u *updater.Updater, p updater.Policy) error
 		fmt.Printf("%s is available; waiting for the update window %s.\n", res.Latest, p.Window)
 		return nil
 	}
+	running, err := busy(ctx)
+	if err != nil {
+		// The panel's database can't be read: nothing it runs can be cut
+		// off, and the update may be what repairs it.
+		fmt.Printf("Could not check the panel's running tasks (%v); installing anyway.\n", err)
+	} else if len(running) > 0 {
+		fmt.Printf("%s is available; waiting for %d running task(s) to finish: %s.\n", res.Latest, len(running), strings.Join(running, "; "))
+		return nil
+	}
 	return reportApply(u.Apply(ctx))
+}
+
+// updateChecker is the part of the updater autoUpdate uses.
+type updateChecker interface {
+	Check(context.Context) (updater.CheckResult, error)
+	Apply(context.Context) (updater.CheckResult, error)
+}
+
+// panelBusy lists the jobs the panel is running, read as the panel user by
+// `skpanel db busy`.
+func panelBusy(configPath string) func(context.Context) ([]string, error) {
+	return func(ctx context.Context) ([]string, error) {
+		self, err := os.Executable()
+		if err != nil {
+			return nil, err
+		}
+		args := []string{"db", "busy"}
+		if configPath != "" {
+			args = append(args, "--config", configPath)
+		}
+		var stderr bytes.Buffer
+		cmd := exec.CommandContext(ctx, self, args...)
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+		}
+		var titles []string
+		for _, l := range strings.Split(string(out), "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				titles = append(titles, l)
+			}
+		}
+		return titles, nil
+	}
 }
 
 // systemdServices restarts the panel's units, installing the unit files that

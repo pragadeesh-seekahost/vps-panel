@@ -407,6 +407,26 @@ func TestUpdateEndpoints(t *testing.T) {
 	}
 }
 
+func TestUpdateWaitsForRunningJobs(t *testing.T) {
+	e := newEnv(t, &fakeAgent{})
+	owner, _ := e.claim()
+	release := make(chan struct{})
+	_, err := e.server.jobs.Submit(context.Background(), "backup.run", "backup:1", "Back up: nightly", 0,
+		[]jobs.Step{{Name: "wait", Run: func(context.Context, *jobs.Progress) error { <-release; return nil }}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := owner.do("POST", "/api/v1/updates/apply", nil)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Back up: nightly") {
+		t.Fatalf("apply during a backup: %d %s", rec.Code, rec.Body)
+	}
+	close(release)
+	e.server.jobs.Wait()
+	if rec := owner.do("POST", "/api/v1/updates/apply", nil); rec.Code != 200 {
+		t.Fatalf("apply when idle: %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestMetricsHistory(t *testing.T) {
 	e := newEnv(t, &fakeAgent{})
 	owner, _ := e.claim()
