@@ -80,6 +80,7 @@ func AppUnitFile(slug string) string  { return appUnitDir + "/" + AppUnit(slug) 
 func AppEnvFile(slug string) string   { return AppConfDir + "/" + slug + ".env" }
 func AppStartFile(slug string) string { return AppConfDir + "/" + slug + ".start" }
 func AppVenv(slug string) string      { return AppDir(slug) + "/.venv" }
+func AppShellFile(slug string) string { return HomeDir(slug) + "/.skpanel-app-env" }
 func IsAppKind(kind string) bool      { return kind == "node" || kind == "python" }
 func AppPort(siteID int64) int        { return AppPortBase + int(siteID) }
 func DefaultAppCommand(kind string) string {
@@ -169,6 +170,34 @@ func RenderAppStart(s agentproto.SiteSpec) []byte {
 		AppDir(s.Slug) + " || exit 1\n" + strings.TrimSpace(s.App.Command) + "\n")
 }
 
+// AppProfileHook makes login shells (SSH and the browser terminal) load a
+// website's app environment, so node, npm, python and pip are the app's.
+const AppProfileHook = "/etc/profile.d/skpanel-app.sh"
+
+// AppProfileHookScript is the content of AppProfileHook.
+const AppProfileHookScript = `# Managed by skpanel: loads a website's Node.js or Python environment.
+if [ -n "$HOME" ] && [ -r "$HOME/.skpanel-app-env" ] && [ "$(id -u)" -ne 0 ]; then
+	. "$HOME/.skpanel-app-env"
+fi
+`
+
+// RenderAppShellEnv renders the shell settings for a website's own shells:
+// the app's Node.js or virtual environment first on PATH, and package
+// caches in the site's writable tmp folder (its home belongs to root).
+func RenderAppShellEnv(s agentproto.SiteSpec) []byte {
+	home := HomeDir(s.Slug)
+	var b strings.Builder
+	b.WriteString("# Managed by skpanel: the app's environment for your shells. Changes here are overwritten.\n")
+	if s.Kind == "node" {
+		fmt.Fprintf(&b, "export PATH=\"%s/bin:$PATH\"\n", NodeDir(s.App.Version))
+		fmt.Fprintf(&b, "export npm_config_cache=\"%s/tmp/.npm\"\nexport npm_config_update_notifier=false\n", home)
+	} else {
+		fmt.Fprintf(&b, "export VIRTUAL_ENV=\"%s\"\nexport PATH=\"$VIRTUAL_ENV/bin:$PATH\"\n", AppVenv(s.Slug))
+		fmt.Fprintf(&b, "export PIP_CACHE_DIR=\"%s/tmp/.pip-cache\"\n", home)
+	}
+	return []byte(b.String())
+}
+
 var appUnitTmpl = template.Must(template.New("unit").Parse(`# Managed by skpanel: the app for {{.Domain}}. Changes here are overwritten.
 [Unit]
 Description=App for {{.Domain}} (skpanel)
@@ -189,6 +218,7 @@ Restart=always
 RestartSec=3
 TimeoutStopSec=20
 MemoryMax={{.MemoryMB}}M
+MemorySwapMax=0
 TasksMax=512
 NoNewPrivileges=yes
 PrivateTmp=yes

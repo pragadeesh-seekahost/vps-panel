@@ -253,7 +253,10 @@ log "terminals in the browser (website and root)"
 "$WORK/apiclient" terminal --state "$STATE" --domain "$SITE"
 
 log "Node.js and Python apps"
+grep -q "node.ci-test.example" /etc/hosts || echo "127.0.0.1 node.ci-test.example py.ci-test.example" >>/etc/hosts
 "$WORK/apiclient" apps --state "$STATE"
+expect_output "proto=https" curl -fsS --cacert "$WORK/pebble-root.pem" "https://node.ci-test.example/"
+[ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://node.ci-test.example/x")" = "301 https://node.ci-test.example/x" ] || fail "the app site does not redirect to HTTPS"
 
 log "your own SSL certificate"
 "$WORK/apiclient" custom-cert --state "$STATE" --domain "$SITE"
@@ -277,6 +280,7 @@ log "phase 6: malware scans"
 
 log "phase 7: backups and restore"
 "$WORK/apiclient" backups --state "$STATE" --domain "$SITE"
+"$WORK/apiclient" apps-backup --state "$STATE"
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 
 log "phase 7: offsite backups (S3-compatible server and SFTP)"
@@ -353,6 +357,7 @@ wait_healthy $V3
 log "sites survive panel updates"
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 "$WORK/apiclient" site-update --state "$STATE" --domain "$SITE" --aliases "alias.$SITE"
+"$WORK/apiclient" apps-final --state "$STATE"
 
 log "safety rails"
 if /opt/skpanel/current/skpanel image-prep --yes 2>"$WORK/prep.err"; then fail "image-prep wiped a claimed server"; fi

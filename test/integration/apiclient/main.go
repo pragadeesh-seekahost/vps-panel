@@ -207,6 +207,12 @@ func main() {
 		err = loadTest(c, 30)
 	case "apps":
 		err = apps(c)
+	case "apps-backup":
+		err = appsBackup(c)
+	case "apps-final":
+		err = appsFinal(c)
+	case "upgrade-check":
+		err = upgradeCheck(c, *domain)
 	case "terminal":
 		err = terminals(c, *domain)
 	case "backups":

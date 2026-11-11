@@ -276,6 +276,13 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 			return cmdError("reloading systemd", out, err)
 		}
 	}
+	// Shells of the website (SSH, browser terminal) use the app's runtime.
+	if err := writeAtomic(w.path(stack.AppProfileHook), []byte(stack.AppProfileHookScript), 0o644); err != nil {
+		return err
+	}
+	if err := writeAtomic(w.path(stack.AppShellFile(s.Slug)), stack.RenderAppShellEnv(s), 0o644); err != nil {
+		return err
+	}
 	unitName := stack.AppUnit(s.Slug) + ".service"
 	switch {
 	case !unitExisted:
@@ -305,6 +312,7 @@ func (w *WebStack) removeApp(ctx context.Context, slug string) {
 	_ = os.Remove(unit)
 	_ = os.Remove(w.path(stack.AppEnvFile(slug)))
 	_ = os.Remove(w.path(stack.AppStartFile(slug)))
+	_ = os.Remove(w.path(stack.AppShellFile(slug)))
 	_, _ = w.systemctl(ctx, "daemon-reload")
 }
 

@@ -16,6 +16,7 @@ Restart=always
 RestartSec=3
 TimeoutStopSec=20
 MemoryMax=512M
+MemorySwapMax=0
 TasksMax=512
 NoNewPrivileges=yes
 PrivateTmp=yes

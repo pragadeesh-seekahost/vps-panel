@@ -78,11 +78,41 @@ jobs:
           sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
             test/integration/run.sh
 
+  # Installs the previous release, adds a website with a database, cron job
+  # and site user, then upgrades with install.sh as customers do.
+  upgrade:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist/
+      - name: Warm the Go build cache as the runner user
+        run: go build ./cmd/... ./test/...
+      - name: Upgrade from 0.9.14
+        run: |
+          sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
+            test/integration/upgrade.sh 0.9.14 39f44f1d44f095babc0147eb09aa847ddd3b7c94
+
   shell:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck packaging/install.sh packaging/motd/90-skpanel test/integration/run.sh scripts/install-on-vps.sh
+      - run: shellcheck packaging/install.sh packaging/motd/90-skpanel test/integration/run.sh test/integration/upgrade.sh scripts/install-on-vps.sh
 
   image-template:
     runs-on: ubuntu-24.04
