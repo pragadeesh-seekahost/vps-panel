@@ -298,3 +298,28 @@ func TestParseChecksums(t *testing.T) {
 		t.Fatalf("clean: %+v", clean)
 	}
 }
+
+func TestParsePluginCheck(t *testing.T) {
+	type row struct {
+		Plugin  string `json:"plugin_name"`
+		Message string `json:"message"`
+	}
+	cases := []struct {
+		out  string
+		rows int
+		ok   bool
+	}{
+		{"", 0, true},
+		{"Success: Verified 2 of 2 plugins.\n", 0, true}, // what WP-CLI prints when all match
+		{"[{\"plugin_name\":\"akismet\",\"file\":\"a.php\",\"message\":\"Checksum does not match\"}]\nWarning: Could not retrieve the checksums for version 1.0 of plugin custom, skipping.\n", 1, true},
+		{"PHP Fatal error: something broke\n", 0, false},
+		{"[{\"plugin_name\":", 0, false},
+	}
+	for _, c := range cases {
+		var rows []row
+		err := parsePluginCheck(c.out, &rows)
+		if (err == nil) != c.ok || len(rows) != c.rows {
+			t.Errorf("%q: %d rows, %v", c.out, len(rows), err)
+		}
+	}
+}

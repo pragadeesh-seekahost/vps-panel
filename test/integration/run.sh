@@ -289,7 +289,9 @@ PHPLOG=/home/s_$SLUG/logs/php-error.log
 head -c 25M /dev/zero >"$PHPLOG"
 chown "s_$SLUG:s_$SLUG" "$PHPLOG"
 logrotate -s "$WORK/logrotate.state" /etc/logrotate.d/skpanel-site-$SLUG || fail "rotating the site's logs failed"
-[ -f "$PHPLOG.1.gz" ] && [ ! -s "$PHPLOG" ] || fail "the 25 MB PHP error log was not rotated: $(ls -la /home/s_$SLUG/logs)"
+if [ ! -f "$PHPLOG.1.gz" ] || [ -s "$PHPLOG" ]; then
+	fail "the 25 MB PHP error log was not rotated: $(ls -la /home/s_$SLUG/logs)"
+fi
 [ "$(stat -c %U "$PHPLOG.1.gz")" = "s_$SLUG" ] || fail "the rotated log is not the site user's"
 
 log "a nearly full disk: jobs refuse with the reason; websites keep working"

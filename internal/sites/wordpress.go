@@ -638,12 +638,8 @@ func (svc *Service) VerifyWordPress(ctx context.Context, site Site) (WPIntegrity
 		File    string `json:"file"`
 		Message string `json:"message"`
 	}
-	// No output means every plugin matched; anything that is not the JSON
-	// list is a result that cannot be trusted either way.
-	if out := strings.TrimSpace(res.Output); out != "" {
-		if err := json.Unmarshal([]byte(out), &rows); err != nil {
-			return r, fmt.Errorf("could not read the result of the plugin check: %s", truncate(out, 300))
-		}
+	if err := parsePluginCheck(res.Output, &rows); err != nil {
+		return r, err
 	}
 	for _, row := range rows {
 		name := row.Plugin + "/" + row.File
@@ -841,4 +837,26 @@ func truncate(s string, n int) string {
 		return s[:n] + "…"
 	}
 	return s
+}
+
+// parsePluginCheck reads `wp plugin verify-checksums --format=json`: a JSON
+// list of differences and WP-CLI's own "Success:" or "Warning:" lines
+// ("Success: Verified 2 of 2 plugins."). Any other output is a result that
+// cannot be trusted either way, so it is an error, never "all verified".
+func parsePluginCheck[T any](out string, rows *[]T) error {
+	for line := range strings.SplitSeq(out, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "", strings.HasPrefix(line, "Success:"), strings.HasPrefix(line, "Warning:"):
+		case strings.HasPrefix(line, "["):
+			var part []T
+			if err := json.Unmarshal([]byte(line), &part); err != nil {
+				return fmt.Errorf("could not read the result of the plugin check: %s", truncate(line, 300))
+			}
+			*rows = append(*rows, part...)
+		default:
+			return fmt.Errorf("could not read the result of the plugin check: %s", truncate(line, 300))
+		}
+	}
+	return nil
 }
