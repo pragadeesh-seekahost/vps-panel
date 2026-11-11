@@ -233,6 +233,8 @@ func main() {
 		err = terminals(c, *domain)
 	case "backups":
 		err = backups(c, *domain)
+	case "crash":
+		err = crash(c, *domain)
 	case "remote-backups":
 		err = remoteBackups(c, *domain, *sftpUser)
 	case "policy":

@@ -269,3 +269,18 @@ func TestSchedule(t *testing.T) {
 		t.Fatalf("saved schedule %+v", s)
 	}
 }
+
+func TestRecoverMarksCutOffScansFailed(t *testing.T) {
+	svc, _, _, id := newTestService(t)
+	ctx := context.Background()
+	if _, err := svc.db.ExecContext(ctx, `INSERT INTO malware_scans (site_id, site_domain, origin, state, started_at) VALUES (?, 'shop.example', 'manual', 'running', 1)`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var state, msg string
+	if err := svc.db.QueryRowContext(ctx, `SELECT state, error FROM malware_scans`).Scan(&state, &msg); err != nil || state != "failed" || !strings.Contains(msg, "restarted") {
+		t.Fatalf("scan after restart: %q %q %v", state, msg, err)
+	}
+}

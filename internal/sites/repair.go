@@ -258,3 +258,56 @@ func (svc *Service) markRepaired(ctx context.Context, panelVersion string) {
 		svc.log.Error("recording the repair", "err", err)
 	}
 }
+
+// RepairInterrupted repairs the sites whose change a panel restart cut off
+// (a crash, kill -9, power loss). The agent writes each file whole, but a
+// change spans several files and a reload: cut short, the vhost may be new
+// while the PHP pool is old and nothing reloaded. Repair writes everything
+// the panel's settings say and finishes an interrupted creation too.
+//
+// A deletion that was cut off is not repaired (that would bring back a site
+// its owner removed); the site stays in error and can be deleted again.
+// An error means the agent could not be asked yet; the caller tries again.
+func (svc *Service) RepairInterrupted(ctx context.Context, cut []jobs.Job) error {
+	slugs := map[string]bool{}
+	deleting := map[string]bool{}
+	for _, j := range cut {
+		slug, ok := strings.CutPrefix(j.Target, "site:")
+		if !ok {
+			continue
+		}
+		if j.Kind == "site.delete" {
+			deleting[slug] = true
+		}
+		slugs[slug] = true
+	}
+	if len(slugs) == 0 {
+		return nil
+	}
+	if _, err := svc.Stack(ctx); err != nil {
+		var ae *agentproto.Error
+		if errors.As(err, &ae) && ae.Code == agentproto.CodeUnsupported {
+			return nil
+		}
+		return err
+	}
+	list, err := svc.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, s := range list {
+		if !slugs[s.Slug] {
+			continue
+		}
+		if deleting[s.Slug] {
+			svc.log.Warn("deletion cut off by a restart; delete the site again", "site", s.Domain)
+			continue
+		}
+		if _, err := svc.RepairSite(ctx, s.ID, 0); err != nil && !errors.Is(err, ErrBusy) {
+			svc.log.Warn("repair after an interrupted change not started", "site", s.Domain, "err", err)
+			continue
+		}
+		svc.log.Info("repairing a site whose change a restart cut off", "site", s.Domain)
+	}
+	return nil
+}

@@ -329,6 +329,10 @@ update-ca-certificates >/dev/null
 id skpbackup >/dev/null 2>&1 || useradd --create-home --shell /bin/bash skpbackup
 "$WORK/apiclient" remote-backups --state "$STATE" --domain "$SITE" --sftp-user skpbackup
 
+log "crashes and two changes at once: kill -9 the panel and the agent mid-job"
+"$WORK/apiclient" crash --state "$STATE" --domain "$SITE"
+expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+
 log "load: 30 more websites at once, panel speed and memory"
 "$WORK/apiclient" load --state "$STATE"
 MEM=$(systemctl show skpanel.service -p MemoryCurrent --value)

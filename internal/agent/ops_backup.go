@@ -423,11 +423,27 @@ func lockArgs(args []string) []string {
 	return nil
 }
 
+// exclusive reports whether a restic command needs the repository to
+// itself.
+func exclusive(args []string) bool {
+	return len(args) > 0 && (args[0] == "prune" || args[0] == "check" || (args[0] == "forget" && slices.Contains(args, "--prune")))
+}
+
 // restic runs one restic command against r.
 func (b *BackupOps) restic(ctx context.Context, r agentproto.BackupRepo, stdout io.Writer, args ...string) (resticRun, error) {
 	bin, err := b.ensureRestic(ctx)
 	if err != nil {
 		return resticRun{}, err
+	}
+	if exclusive(args) {
+		// A backup cut off by a crash, a kill or a power loss leaves its
+		// lock behind, and every prune and check after it would wait and
+		// then fail ("repository is already locked") until someone ran
+		// `restic unlock` by hand. Plain unlock removes only stale locks
+		// (a process of this server that no longer runs, or older than 30
+		// minutes); a running backup keeps its lock. If unlocking fails, the
+		// command that follows reports the lock itself.
+		_, _ = b.restic(ctx, r, nil, "unlock")
 	}
 	repo, opts, env := b.repoArgs(r)
 	cache := b.Stack.path(resticCache)
@@ -1043,6 +1059,11 @@ func (b *BackupOps) SSHKey(ctx context.Context) (agentproto.BackupSSHKeyResult, 
 }
 
 func registerBackupOps(s *Server, b *BackupOps) {
+	// Database dumps of backups a crash or restart cut off (copies of
+	// customer data) are removed; no backup runs before the agent starts.
+	if b.Stack != nil && b.StateDir != "" {
+		_ = os.RemoveAll(filepath.Join(b.Stack.path(b.StateDir), backupStaging))
+	}
 	long := 6 * time.Hour
 	s.Register(Op{Name: agentproto.OpBackupInit, Timeout: 10 * time.Minute, Handle: Typed(func(ctx context.Context, p backupRepoParams) (agentproto.BackupInitResult, error) {
 		return b.Init(ctx, p.Repo)

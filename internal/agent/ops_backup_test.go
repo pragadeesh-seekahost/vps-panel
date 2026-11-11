@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
@@ -232,5 +233,61 @@ func expectFile(t *testing.T, p, want string) {
 	b, err := os.ReadFile(p)
 	if err != nil || string(b) != want {
 		t.Fatalf("%s: %q %v (want %q)", p, b, err, want)
+	}
+}
+
+// TestPruneAfterCrashedBackup: a backup killed half-way (crash, kill -9,
+// power loss) leaves its lock in the repository; prune and check must
+// still work afterwards, without anyone running `restic unlock`.
+func TestPruneAfterCrashedBackup(t *testing.T) {
+	bin, err := exec.LookPath("restic")
+	if err != nil {
+		t.Skip("restic is not installed")
+	}
+	ws, fsys := newTestStack(t)
+	fsys.users["s_shop"] = true
+	mustWrite(t, filepath.Join(ws.Root, "home/s_shop/public/index.php"), "v1")
+	b := &BackupOps{Stack: ws, Files: &FileOps{Stack: ws, Spawn: inProcess}, DB: &DBOps{Stack: ws}, StateDir: "/var/lib/skpanel", Restic: bin}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	repo := agentproto.BackupRepo{Kind: "local", Path: "/var/backups/skpanel", Password: "correct horse battery staple"}
+	if _, err := b.Init(ctx, repo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Run(ctx, agentproto.BackupRunParams{Repo: repo, Slug: "shop"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// A backup holds the lock (its input never ends) and is killed.
+	dir := ws.path(repo.Path)
+	pr, pw, _ := os.Pipe()
+	cmd := exec.Command(bin, "--repo", dir, "backup", "--stdin")
+	cmd.Env = append(os.Environ(), "RESTIC_PASSWORD="+repo.Password)
+	cmd.Stdin = pr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if locks, _ := os.ReadDir(filepath.Join(dir, "locks")); len(locks) > 0 {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatal("the backup never took its lock")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
+	pw.Close()
+	pr.Close()
+	if locks, _ := os.ReadDir(filepath.Join(dir, "locks")); len(locks) == 0 {
+		t.Fatal("no stale lock to test with")
+	}
+
+	if _, err := b.Forget(ctx, agentproto.BackupForgetParams{Repo: repo, Tag: "site:shop", KeepLast: 1, Prune: true}); err != nil {
+		t.Fatalf("prune after a crashed backup: %v", err)
+	}
+	if _, err := b.Check(ctx, agentproto.BackupCheckParams{Repo: repo}); err != nil {
+		t.Fatalf("check after a crashed backup: %v", err)
 	}
 }

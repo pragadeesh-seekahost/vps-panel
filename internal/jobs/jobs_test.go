@@ -84,8 +84,8 @@ func TestRecoverMarksInterrupted(t *testing.T) {
 	r := newRunner(t)
 	ctx := context.Background()
 	r.db.Exec(`INSERT INTO jobs (id, kind, target, title, state, steps, created_at) VALUES ('old', 'x', 'y', 'z', 'running', '[]', 1)`)
-	if err := r.Recover(ctx); err != nil {
-		t.Fatal(err)
+	if cut, err := r.Recover(ctx); err != nil || len(cut) != 1 || cut[0].ID != "old" {
+		t.Fatalf("recover: %v %+v", err, cut)
 	}
 	j, _ := r.Get(ctx, "old")
 	if j.State != StateInterrupted {

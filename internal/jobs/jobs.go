@@ -70,11 +70,21 @@ func NewRunner(db *store.DB, log *slog.Logger) *Runner {
 	return &Runner{db: db, log: log, now: time.Now, targets: map[string]string{}, timeout: 30 * time.Minute}
 }
 
-// Recover marks jobs left running by a previous process as interrupted.
-func (r *Runner) Recover(ctx context.Context) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE jobs SET state = 'interrupted', error = 'The panel restarted while this was running.', finished_at = ?
-		WHERE state = 'running'`, r.now().Unix())
-	return err
+// Recover marks jobs left running by a previous process as interrupted and
+// returns them, so their owners can put what they were changing in order.
+func (r *Runner) Recover(ctx context.Context) ([]Job, error) {
+	cut, err := r.query(ctx, `WHERE state = 'running'`)
+	if err != nil {
+		return nil, err
+	}
+	if len(cut) == 0 {
+		return nil, nil
+	}
+	if _, err := r.db.ExecContext(ctx, `UPDATE jobs SET state = 'interrupted', error = 'The panel restarted while this was running.', finished_at = ?
+		WHERE state = 'running'`, r.now().Unix()); err != nil {
+		return nil, err
+	}
+	return cut, nil
 }
 
 func newID() string {

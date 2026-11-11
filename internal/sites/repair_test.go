@@ -3,6 +3,7 @@ package sites
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -135,5 +136,52 @@ func TestRepairAllAndAfterUpdate(t *testing.T) {
 	// Development builds never repair by themselves.
 	if err := svc.RepairAfterUpdate(ctx, "0.0.0-dev"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRepairInterrupted(t *testing.T) {
+	svc, ag, r := newService(t)
+	ctx := context.Background()
+	shop, _, _ := svc.Create(ctx, CreateRequest{Domain: "shop.example", Kind: "php", PHP: "8.3", WWW: "apex"}, 1)
+	gone, _, _ := svc.Create(ctx, CreateRequest{Domain: "gone.example", Kind: "php", PHP: "8.3", WWW: "apex"}, 1)
+	r.Wait()
+	// A crash cut off a change to shop and the deletion of gone; the panel
+	// starts again.
+	for _, q := range []string{
+		`INSERT INTO jobs (id, kind, target, title, state, steps, created_at) VALUES ('a', 'site.update', 'site:` + shop.Slug + `', 'x', 'running', '[]', 1)`,
+		`INSERT INTO jobs (id, kind, target, title, state, steps, created_at) VALUES ('b', 'site.delete', 'site:` + gone.Slug + `', 'x', 'running', '[]', 1)`,
+		`UPDATE sites SET state = 'deleting' WHERE id = ` + strconv.FormatInt(gone.ID, 10),
+	} {
+		if _, err := svc.db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cut, err := r.Recover(ctx)
+	if err != nil || len(cut) != 2 {
+		t.Fatalf("recover: %v %d", err, len(cut))
+	}
+	if err := svc.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before := calls(ag, agentproto.OpSiteApply)
+	if err := svc.RepairInterrupted(ctx, cut); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if n := calls(ag, agentproto.OpSiteApply) - before; n != 1 {
+		t.Fatalf("site applies after the restart: %d, want 1 (shop only)", n)
+	}
+	ag.mu.Lock()
+	last := ag.specs[len(ag.specs)-1].Slug
+	ag.mu.Unlock()
+	if last != shop.Slug {
+		t.Fatalf("repaired %s, want %s", last, shop.Slug)
+	}
+	if s, _ := svc.Get(ctx, shop.ID); s.State != StateActive {
+		t.Fatalf("shop after repair: %s", s.State)
+	}
+	// The cut-off deletion is not undone: gone waits in error to be deleted again.
+	if s, _ := svc.Get(ctx, gone.ID); s.State != StateError {
+		t.Fatalf("gone after restart: %s", s.State)
 	}
 }

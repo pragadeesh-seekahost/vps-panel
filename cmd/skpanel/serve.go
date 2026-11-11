@@ -179,7 +179,8 @@ func runServe(args []string) error {
 	go engine.Run(ctx)
 
 	runner := jobs.NewRunner(p.db, log.With("component", "jobs"))
-	if err := runner.Recover(ctx); err != nil {
+	cut, err := runner.Recover(ctx)
+	if err != nil {
 		return fmt.Errorf("jobs: %w", err)
 	}
 	acmeHTTP, err := acmeHTTPClient(cfg.ACME.CAFile)
@@ -197,6 +198,22 @@ func runServe(args []string) error {
 		return fmt.Errorf("sites: %w", err)
 	}
 	go sitesSvc.RunRenewals(ctx)
+	// Sites whose change the restart cut off are repaired once the agent
+	// answers (it may be starting too, after a crash or a reboot).
+	go func() {
+		for range 40 {
+			err := sitesSvc.RepairInterrupted(ctx, cut)
+			if err == nil {
+				return
+			}
+			log.Warn("repair of interrupted changes: waiting for the agent", "err", err)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(15 * time.Second):
+			}
+		}
+	}()
 	// After an update, put every site's configuration in line with what
 	// this version writes. The agent may still be starting: try for a while.
 	go func() {
@@ -214,6 +231,9 @@ func runServe(args []string) error {
 		}
 	}()
 	secSvc := security.New(security.Config{DB: p.db, Agent: agentc, Jobs: runner, Sites: sitesSvc, Alerts: engine, Log: log.With("component", "security")})
+	if err := secSvc.Recover(ctx); err != nil {
+		return fmt.Errorf("security: %w", err)
+	}
 	go secSvc.RunSchedule(ctx)
 	backupSvc := backup.New(backup.Config{DB: p.db, Box: p.box, Agent: agentc, Jobs: runner, Sites: sitesSvc, Alerts: engine,
 		Log: log.With("component", "backup"), DataDir: cfg.DataDir})
