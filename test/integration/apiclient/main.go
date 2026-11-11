@@ -56,8 +56,16 @@ func (c *client) save() error {
 
 // do sends one API request. Sensitive actions need the password entered
 // within the last few minutes; the owner's client confirms it and retries.
+//
+// "Busy" means another job holds the site or server (the panel renews
+// certificates 2 minutes after it starts, for example); like a person, the
+// client waits for it and tries again. Other conflicts are answers.
 func (c *client) do(method, path string, body any, out any) (int, error) {
 	code, raw, err := c.send(method, path, body, out)
+	for wait := 0; code == http.StatusConflict && bytes.Contains(raw, []byte(`"code":"busy"`)) && wait < 60; wait++ {
+		time.Sleep(2 * time.Second)
+		code, raw, err = c.send(method, path, body, out)
+	}
 	if code == http.StatusForbidden && bytes.Contains(raw, []byte(`"confirm_required"`)) {
 		if cc, _, cerr := c.send("POST", "/api/v1/auth/confirm", map[string]string{"password": password}, nil); cerr == nil && cc == http.StatusOK {
 			code, _, err = c.send(method, path, body, out)
