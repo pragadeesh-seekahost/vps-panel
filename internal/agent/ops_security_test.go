@@ -481,6 +481,7 @@ func TestSSHPortChangeWaitsForFirewallChange(t *testing.T) {
 	ctx := context.Background()
 	sec, f := newFirewallTest(t)
 	sec.ConfirmWindow = time.Hour
+	sec.Stack.rootUID = os.Getuid() // CI runs tests as a normal user
 	_ = os.MkdirAll(filepath.Join(sec.Stack.Root, filepath.Dir(testOS.SSH.Daemon)), 0o755)
 	_ = os.WriteFile(filepath.Join(sec.Stack.Root, testOS.SSH.Daemon), nil, 0o755)
 	_ = os.MkdirAll(filepath.Join(sec.Stack.Root, "root/.ssh"), 0o700)
