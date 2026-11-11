@@ -37,6 +37,10 @@ type DBOps struct {
 
 	sandboxOnce sync.Once
 	sandbox     bool
+	// imports is held (shared) by each import and (exclusive) by the sweep
+	// of what interrupted imports left, so the sweep never removes a
+	// running import's user.
+	imports sync.RWMutex
 }
 
 var (
@@ -372,6 +376,8 @@ func randomHex(n int) string {
 // that can touch only this database runs it, through a client process that
 // runs as the site's system user with local files and shell commands off.
 func (d *DBOps) Import(ctx context.Context, slug, name string, r io.Reader) (agentproto.DBImportResult, error) {
+	d.imports.RLock()
+	defer d.imports.RUnlock()
 	if err := d.exists(ctx, slug, name); err != nil {
 		return agentproto.DBImportResult{}, err
 	}
@@ -392,7 +398,7 @@ func (d *DBOps) Import(ctx context.Context, slug, name string, r io.Reader) (age
 	}
 	counter := &countingReader{r: sqlIn}
 
-	tmpUser := "skpimp_" + randomHex(6)
+	tmpUser := importUserPrefix + randomHex(6)
 	tmpPass := randomHex(16)
 	if _, err := d.sql(ctx, fmt.Sprintf("CREATE USER '%s'@'localhost' IDENTIFIED BY '%s';\nGRANT ALL PRIVILEGES ON `%s`.* TO '%s'@'localhost';\n",
 		tmpUser, tmpPass, grantName(name), tmpUser)); err != nil {
@@ -438,12 +444,64 @@ func (d *DBOps) Import(ctx context.Context, slug, name string, r io.Reader) (age
 		if ctx.Err() != nil {
 			return res, ctx.Err()
 		}
-		return res, mariadbError(stderr, err)
+		err = mariadbError(stderr, err)
+		var ae *agentproto.Error
+		if errors.As(err, &ae) {
+			// SQL dumps are not one transaction: what ran before the error
+			// stays, and the owner must know before they retry.
+			ae.Message += ". The import stopped there; what came before it is in the database. To start over, import into an empty database or restore a backup"
+		}
+		return res, err
 	}
 	return res, nil
 }
 
+// importUserPrefix names the temporary MariaDB users imports run as.
+const importUserPrefix = "skpimp_"
+
+// sweepImports removes what imports cut off by an agent crash or restart
+// left behind: temporary MariaDB users with rights on a site's database,
+// and their credential files. It runs when the agent starts, before any
+// import can.
+func (d *DBOps) sweepImports(ctx context.Context) {
+	if d.Stack == nil || d.Stack.OS == nil || !d.installed() {
+		return
+	}
+	d.imports.Lock()
+	defer d.imports.Unlock()
+	files, _ := filepath.Glob(d.Stack.path(filepath.Join(stack.HomeDir("*"), "tmp", ".skpanel-import-*.cnf")))
+	for _, f := range files {
+		_ = os.Remove(f)
+	}
+	var rows [][]string
+	var err error
+	// MariaDB may still be starting after a reboot.
+	for range 12 {
+		if rows, err = d.sql(ctx, fmt.Sprintf("SELECT User FROM mysql.user WHERE User LIKE '%s%%';", strings.ReplaceAll(importUserPrefix, "_", `\_`))); err == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(10 * time.Second):
+		}
+	}
+	if err != nil {
+		return
+	}
+	var b strings.Builder
+	for _, r := range rows {
+		if len(r) > 0 && strings.HasPrefix(r[0], importUserPrefix) {
+			fmt.Fprintf(&b, "DROP USER IF EXISTS '%s'@'localhost';\n", r[0])
+		}
+	}
+	if b.Len() > 0 {
+		_, _ = d.sql(ctx, b.String())
+	}
+}
+
 func registerDBOps(s *Server, d *DBOps) {
+	go d.sweepImports(context.Background())
 	s.Register(Op{Name: agentproto.OpDBList, Handle: Typed(func(ctx context.Context, p dbSiteParams) (agentproto.DBListResult, error) {
 		return d.List(ctx, p.Slug)
 	})})

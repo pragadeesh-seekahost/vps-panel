@@ -64,13 +64,45 @@ func (svc *Service) CreateDatabase(ctx context.Context, site Site, suffix string
 	return name, svc.agent.Call(ctx, agentproto.OpDBCreate, agentproto.DBNameParams{Slug: site.Slug, Name: name}, nil)
 }
 
+// DropDatabase deletes a database the site's WordPress does not use.
 func (svc *Service) DropDatabase(ctx context.Context, site Site, name string) error {
+	if err := svc.notWordPressDB(ctx, site, name, ""); err != nil {
+		return err
+	}
+	return svc.dropDatabase(ctx, site, name)
+}
+
+func (svc *Service) dropDatabase(ctx context.Context, site Site, name string) error {
 	return svc.agent.Call(ctx, agentproto.OpDBDrop, agentproto.DBNameParams{Slug: site.Slug, Name: name}, nil)
+}
+
+// notWordPressDB refuses to change what the site's WordPress connects with:
+// its database (db) or its user (user). wp-config.php holds them, so the
+// site would go down; removing WordPress removes both.
+func (svc *Service) notWordPressDB(ctx context.Context, site Site, db, user string) error {
+	app, err := svc.app(ctx, site.ID)
+	if err != nil || app == nil {
+		return err
+	}
+	switch {
+	case db != "" && db == app.DBName:
+		return Invalid("WordPress on this site uses " + db + "; deleting it would take the site down. To remove both, remove WordPress (WordPress tab)")
+	case user != "" && user == app.DBUser:
+		return Invalid("WordPress on this site signs in to MariaDB as " + user + " (the password is in wp-config.php); changing or deleting this user would take the site down")
+	}
+	return nil
 }
 
 // ApplyDatabaseUser creates or updates a database user. generate makes a new
 // password, which is returned (the only time it can be seen).
 func (svc *Service) ApplyDatabaseUser(ctx context.Context, site Site, name, password string, generate bool, dbs []string) (string, error) {
+	if err := svc.notWordPressDB(ctx, site, "", name); err != nil {
+		return "", err
+	}
+	return svc.applyDatabaseUser(ctx, site, name, password, generate, dbs)
+}
+
+func (svc *Service) applyDatabaseUser(ctx context.Context, site Site, name, password string, generate bool, dbs []string) (string, error) {
 	if generate {
 		password = GeneratePassword()
 	}
@@ -87,7 +119,15 @@ func (svc *Service) ApplyDatabaseUser(ctx context.Context, site Site, name, pass
 	return "", nil
 }
 
+// DropDatabaseUser deletes a database user the site's WordPress does not use.
 func (svc *Service) DropDatabaseUser(ctx context.Context, site Site, name string) error {
+	if err := svc.notWordPressDB(ctx, site, "", name); err != nil {
+		return err
+	}
+	return svc.dropDatabaseUser(ctx, site, name)
+}
+
+func (svc *Service) dropDatabaseUser(ctx context.Context, site Site, name string) error {
 	return svc.agent.Call(ctx, agentproto.OpDBUserDrop, agentproto.DBNameParams{Slug: site.Slug, Name: name}, nil)
 }
 

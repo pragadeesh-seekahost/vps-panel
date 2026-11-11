@@ -352,3 +352,17 @@ func TestWalkFallback(t *testing.T) {
 	t.Run("extract", TestExtractIsContained)
 	t.Run("zip", TestZipAndCompress)
 }
+
+func TestExtractStopsBeforeTheDiskFills(t *testing.T) {
+	w, _, _ := setup(t)
+	data := zipOf(t, map[string]string{"a.txt": "a", "b.txt": "b"}, nil)
+	w.Write("public/up.zip", bytes.NewReader(data), false, 0)
+	w.FreeBytes = func() (uint64, error) { return 200 << 20, nil }
+	if _, err := w.Extract("public/up.zip", "public/out", false); code(err) != "no_space" {
+		t.Fatalf("extract on a nearly full disk: %v", err)
+	}
+	w.FreeBytes = func() (uint64, error) { return 5 << 30, nil }
+	if _, err := w.Extract("public/up.zip", "public/out", true); err != nil {
+		t.Fatalf("extract with room: %v", err)
+	}
+}

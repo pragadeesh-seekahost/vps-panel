@@ -266,7 +266,7 @@ func (svc *Service) InstallWordPress(ctx context.Context, site Site, req WPInsta
 				return err
 			}
 			dbCreated = true
-			if _, err := svc.ApplyDatabaseUser(ctx, site, dbName, dbPass, false, []string{dbName}); err != nil {
+			if _, err := svc.applyDatabaseUser(ctx, site, dbName, dbPass, false, []string{dbName}); err != nil {
 				return err
 			}
 			p.Logf("Database %s with user %s", dbName, dbName)
@@ -354,8 +354,8 @@ func (svc *Service) InstallWordPress(ctx context.Context, site Site, req WPInsta
 			}
 		}
 		if dbCreated {
-			_ = svc.DropDatabaseUser(ctx, site, dbName)
-			_ = svc.DropDatabase(ctx, site, dbName)
+			_ = svc.dropDatabaseUser(ctx, site, dbName)
+			_ = svc.dropDatabase(ctx, site, dbName)
 		}
 	})
 	if err != nil {
@@ -798,12 +798,12 @@ func (svc *Service) UninstallWordPress(ctx context.Context, site Site, confirm s
 				}
 			}
 			if app.DBUser != "" {
-				if err := svc.DropDatabaseUser(ctx, site, app.DBUser); err != nil {
+				if err := svc.dropDatabaseUser(ctx, site, app.DBUser); err != nil {
 					return err
 				}
 			}
 			if app.DBName != "" {
-				if err := svc.DropDatabase(ctx, site, app.DBName); err != nil {
+				if err := svc.dropDatabase(ctx, site, app.DBName); err != nil {
 					return err
 				}
 				p.Logf("Database %s removed", app.DBName)

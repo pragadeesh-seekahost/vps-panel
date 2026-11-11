@@ -120,6 +120,8 @@ func fsError(res agentproto.FSResponse) error {
 		code = agentproto.CodeConflict
 	case "too_large":
 		code = agentproto.CodeTooLarge
+	case "no_space":
+		code = agentproto.CodeNoSpace
 	case "invalid":
 		code = agentproto.CodeInvalidParams
 	case "denied":

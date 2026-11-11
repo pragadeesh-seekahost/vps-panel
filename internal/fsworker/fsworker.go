@@ -66,6 +66,19 @@ func fail(code, format string, args ...any) *Error {
 // Worker serves requests for one root directory.
 type Worker struct {
 	root int // O_PATH descriptor of the site home
+	// FreeBytes reports the space free to the site user; tests set it.
+	FreeBytes func() (uint64, error)
+}
+
+func (w *Worker) freeBytes() (uint64, error) {
+	if w.FreeBytes != nil {
+		return w.FreeBytes()
+	}
+	var st unix.Statfs_t
+	if err := unix.Fstatfs(w.root, &st); err != nil {
+		return 0, err
+	}
+	return st.Bavail * uint64(st.Bsize), nil
 }
 
 // Open prepares a worker for root (which must be a directory).
@@ -571,6 +584,30 @@ func (w *Worker) copyTree(from, to string, b *archiveBudget) error {
 type archiveBudget struct {
 	files int
 	bytes int64
+	// checked is bytes at the last free-space check.
+	checked int64
+	free    func() (uint64, error)
+}
+
+// ArchiveReserve stays free while an archive is unpacked: a full disk
+// stops the websites and databases too.
+const ArchiveReserve uint64 = 1 << 30
+
+// archiveCheckEvery is how much is unpacked between free-space checks.
+const archiveCheckEvery = 32 << 20
+
+// space fails once the disk is down to ArchiveReserve. Unpacking stops
+// there; what was unpacked so far stays, as the message says.
+func (b *archiveBudget) space() error {
+	if b.free == nil || b.bytes-b.checked < archiveCheckEvery && b.checked != 0 {
+		return nil
+	}
+	b.checked = max(b.bytes, 1)
+	free, err := b.free()
+	if err != nil || free >= ArchiveReserve {
+		return nil
+	}
+	return fail("no_space", "the disk is almost full (%d MB free), so unpacking stopped; the files unpacked so far are in the folder. Free up space and extract again", free>>20)
 }
 
 func (b *archiveBudget) add(n int64) error {
@@ -582,7 +619,7 @@ func (b *archiveBudget) add(n int64) error {
 	if b.bytes > MaxArchiveBytes {
 		return fail("too_large", "more than %d GB", MaxArchiveBytes>>30)
 	}
-	return nil
+	return b.space()
 }
 
 // limitedReader fails instead of silently stopping at the limit, so an
@@ -597,6 +634,9 @@ func (l *limitedReader) Read(p []byte) (int, error) {
 	l.b.bytes += int64(n)
 	if l.b.bytes > MaxArchiveBytes {
 		return n, fail("too_large", "the archive expands to more than %d GB", MaxArchiveBytes>>30)
+	}
+	if serr := l.b.space(); serr != nil {
+		return n, serr
 	}
 	return n, err
 }
@@ -617,7 +657,7 @@ func (w *Worker) Extract(archive, to string, overwrite bool) (Response, error) {
 			return Response{}, err
 		}
 	}
-	b := &archiveBudget{}
+	b := &archiveBudget{free: w.freeBytes}
 	put := func(name string, isDir bool, r io.Reader) error {
 		rel, err := clean(name)
 		if err != nil || rel == "." {
