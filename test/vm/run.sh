@@ -128,8 +128,10 @@ client vm-verify || fail "after freeing the disk"
 
 log "3. a process eats all the memory"
 PIDS=$(vm 'systemctl show -p MainPID --value skpanel skpanel-agent | tr "\n" " "')
-vm 'python3 -c "a = []
-while True: a.append(bytearray(64 << 20))"' && fail "the memory eater was not stopped" || true
+if vm 'python3 -c "a = []
+while True: a.append(bytearray(64 << 20))"'; then
+	fail "the memory eater was not stopped"
+fi
 vm 'journalctl -k --no-pager | grep -i "killed process" | tail -n 3'
 [ "$(vm 'systemctl show -p MainPID --value skpanel skpanel-agent | tr "\n" " "')" = "$PIDS" ] ||
 	fail "the out-of-memory killer took the panel or the agent"

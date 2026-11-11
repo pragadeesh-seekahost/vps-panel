@@ -15,7 +15,9 @@ import (
 // firewall and Fail2ban on); vm-verify checks all of it works after a real
 // reboot, a full disk or the out-of-memory killer.
 
-const vmCronStamp = "/home/s_%s/cron-stamp"
+// In the site's tmp folder: the home folder itself belongs to root (the
+// SFTP jail needs that), so the site user cannot write there.
+const vmCronStamp = "/home/s_%s/tmp/cron-stamp"
 
 func vmSetup(c *client, domain string) error {
 	expect(stackInstall(c) == nil, "stack install")
