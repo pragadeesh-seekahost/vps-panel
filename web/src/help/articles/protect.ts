@@ -451,7 +451,7 @@ export const protect: Article[] = [
   },
   {
     id: "system-updates",
-    title: "Server updates (Ubuntu security fixes)",
+    title: "Server updates (security fixes for the system)",
     category: "Security",
     admin: true,
     summary:
@@ -468,7 +468,7 @@ export const protect: Article[] = [
     ],
     body: [
       {
-        p: "Ubuntu regularly releases fixes for security problems. The security score shows how many are waiting.",
+        p: "Your server's operating system (for example Ubuntu) regularly releases fixes for security problems. The security score shows how many are waiting.",
       },
       {
         list: [
@@ -478,7 +478,7 @@ export const protect: Article[] = [
         ],
       },
       {
-        tip: "These are updates for Ubuntu. The panel's own updates are on the [Updates](/updates) page.",
+        tip: "These are updates for the operating system. The panel's own updates are on the [Updates](/updates) page.",
       },
     ],
     related: ["security-score", "panel-updates"],

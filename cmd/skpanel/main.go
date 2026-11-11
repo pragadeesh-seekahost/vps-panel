@@ -8,6 +8,7 @@
 //	skpanel admin disable-2fa           turn off two-step login so it can be set up again
 //	skpanel update ...                  check for, install and roll back signed updates (root)
 //	skpanel db backup --out FILE        consistent copy of the panel database
+//	skpanel platform                    which supported system this is (the installer asks)
 //	skpanel version                     print build information
 package main
 
@@ -34,6 +35,7 @@ commands:
                                signed panel updates (root)
   db backup --out FILE         consistent copy of the panel database
   doctor [--json]              check that this server's panel is healthy
+  platform                     show which supported system this is (exit 1 if none)
   support-bundle [--out FILE]  collect diagnostics for SeekaHost support, secrets removed (root)
   firstboot                    first-boot setup on a server built from the image (root)
   image-prep --yes             wipe machine-specific data before capturing an OS image (root)
@@ -71,6 +73,8 @@ func main() {
 		err = runImagePrep(args)
 	case "fs-worker": // internal: started by the agent as a site user
 		err = runFSWorker(args)
+	case "platform":
+		err = runPlatform()
 	case "version", "--version", "-v":
 		fmt.Printf("skpanel %s (commit %s, built %s)\n", version.Version, version.Commit, version.Date)
 	case "help", "--help", "-h":

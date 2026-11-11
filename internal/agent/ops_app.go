@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -108,19 +109,24 @@ func (w *WebStack) ensureNode(ctx context.Context, major string) error {
 func (w *WebStack) ensurePython(ctx context.Context) error {
 	pythonMu.Lock()
 	defer pythonMu.Unlock()
-	pk := w.packages(ctx, "python3", "python3-venv", "python3-pip")
-	if pk["python3"].Installed && pk["python3-venv"].Installed && pk["python3-pip"].Installed {
+	want := w.OS.Packages(platform.CompPythonApps)
+	pk := w.packages(ctx, want...)
+	missing := false
+	for _, name := range want {
+		missing = missing || !pk[name].Installed
+	}
+	if !missing {
 		return nil
 	}
 	w.aptMu.Lock()
 	defer w.aptMu.Unlock()
-	if out, err := w.apt(ctx, "update"); err != nil {
-		return cmdError("apt-get update", out, err)
+	var log bytes.Buffer
+	step := logStep(&log, 2000)
+	pm := w.pkgs()
+	if err := pm.Refresh(ctx, step); err != nil {
+		return err
 	}
-	if out, err := w.apt(ctx, "install", "-y", "--no-install-recommends", "python3", "python3-venv", "python3-pip", "python3-dev"); err != nil {
-		return cmdError("installing Python", out, err)
-	}
-	return nil
+	return pm.Install(ctx, step, want...)
 }
 
 const nodeStarter = `// A starter app from the panel. Replace it with your own: upload your code
@@ -246,7 +252,7 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 			}
 		}
 	}
-	unit, err := stack.RenderAppUnit(s)
+	unit, err := stack.RenderAppUnit(s, w.host())
 	if err != nil {
 		return err
 	}

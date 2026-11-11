@@ -49,6 +49,8 @@ func (s *Server) agentError(w http.ResponseWriter, err error) {
 		status = http.StatusConflict
 	case agentproto.CodeTooLarge:
 		status = http.StatusRequestEntityTooLarge
+	case agentproto.CodeUnsupported:
+		status = http.StatusNotImplemented
 	}
 	writeError(w, status, ae.Code, ae.Message)
 }

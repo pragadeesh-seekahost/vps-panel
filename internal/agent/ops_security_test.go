@@ -201,7 +201,7 @@ func newFirewallTest(t *testing.T) (*SecurityOps, *fakeUFW) {
 	f := &fakeUFW{root: root}
 	f.setActive(false)
 	f.setRules(nil)
-	sec := &SecurityOps{Stack: &WebStack{Root: root, Run: f.run}, PanelPort: 8443, StateDir: "/var/lib/skpanel", ConfirmWindow: 150 * time.Millisecond}
+	sec := &SecurityOps{Stack: &WebStack{OS: testOS, Root: root, Run: f.run}, PanelPort: 8443, StateDir: "/var/lib/skpanel", ConfirmWindow: 150 * time.Millisecond}
 	return sec, f
 }
 

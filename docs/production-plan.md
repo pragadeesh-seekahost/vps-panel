@@ -18,7 +18,7 @@ tests every feature on Ubuntu 22.04 and 24.04, then adds other systems.
 | A6 | A few results are ignored where they matter: backup run status writes, WordPress plugin/theme lists, an app `start`. | The panel can show "running" forever or an empty list instead of an error. |
 | A7 | Reboots are only simulated in CI; crashes (kill -9) during jobs and two changes at once are not tested. | These are exactly the moments customers lose trust. |
 
-## Phase 1: one platform layer (structure for every OS)
+## Phase 1: one platform layer (structure for every OS) — done, see platform.md
 
 A new package `internal/platform` becomes the only place that knows the
 operating system. Features ask it; they never name a package, path,

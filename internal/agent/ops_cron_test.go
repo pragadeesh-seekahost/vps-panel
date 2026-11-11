@@ -53,7 +53,7 @@ func TestCronReal(t *testing.T) {
 	if slug == "" || os.Geteuid() != 0 {
 		t.Skip("needs root and SKPANEL_TEST_SITE")
 	}
-	w := &WebStack{}
+	w := &WebStack{OS: testOS}
 	ctx := context.Background()
 	user := "s_" + slug
 	jobs := []agentproto.CronJob{{ID: 41, Schedule: "*/10 * * * *", Command: "echo 100% done"}}

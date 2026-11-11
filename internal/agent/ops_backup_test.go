@@ -58,7 +58,7 @@ func TestValidRepo(t *testing.T) {
 	if c, err := relInPublic("wp-content/uploads/"); err != nil || c != "wp-content/uploads" {
 		t.Errorf("relInPublic: %q %v", c, err)
 	}
-	b := &BackupOps{Stack: &WebStack{}}
+	b := &BackupOps{Stack: &WebStack{OS: testOS}}
 	repo, opts, env := b.repoArgs(agentproto.BackupRepo{Kind: "sftp", Host: "2001:db8::1", Port: 23, User: "u", Path: "/srv/bk", Password: pw})
 	if repo != "sftp://u@[2001:db8::1]:23//srv/bk" || len(opts) != 2 || !strings.Contains(opts[1], "BatchMode=yes") || env[0] != "RESTIC_PASSWORD="+pw {
 		t.Fatalf("sftp args: %s %v %v", repo, opts, env)

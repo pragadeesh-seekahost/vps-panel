@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agent"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
 )
 
@@ -60,7 +61,19 @@ func runAgent(args []string) error {
 			panelPort = n
 		}
 	}
+	// The distribution decides package names, paths and service names. On
+	// a system without a profile the agent still runs, so the owner can sign
+	// in, read logs and update the panel, but changes nothing it does not
+	// know how to change.
+	profile, osErr := platform.Detect("/")
+	if osErr != nil {
+		log.Error("this system is not supported; only sign-in, logs, files, the root terminal and panel updates work", "err", osErr)
+	} else {
+		log.Info("system", "profile", profile.Key, "os", profile.OS.String())
+	}
 	agent.RegisterDefaultOps(srv, agent.Deps{
+		OS:           profile,
+		OSError:      osErr,
 		Services:     agent.Systemctl{},
 		Stack:        &agent.WebStack{},
 		Security:     &agent.SecurityOps{Log: log, PanelPort: panelPort, StateDir: cfg.DataDir, AuthLog: filepath.Join(cfg.LogDir, "auth.log")},

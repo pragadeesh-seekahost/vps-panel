@@ -76,7 +76,9 @@ function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
             </Tile>
           </div>
           {php.some((v) => !stack.php.find((p) => p.version === v)?.native) && (
-            <p className="text-xs text-ink-muted">Versions not shipped with Ubuntu come from the widely used ondrej/php package archive.</p>
+            <p className="text-xs text-ink-muted">
+              Versions not shipped with {stack.system} come from the widely used <span className="font-mono">{stack.extra_php}</span> package archive.
+            </p>
           )}
           {install.isError && <Alert>{errorMessage(install.error)}</Alert>}
           <Button disabled={install.isPending} onClick={() => install.mutate()}>

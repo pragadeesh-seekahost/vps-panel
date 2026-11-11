@@ -134,7 +134,7 @@ export default function Firewall() {
   if (!st.installed) {
     return (
       <ToolInstall tool="ufw" title="Install the firewall" icon={<Flame size={22} aria-hidden />}>
-        UFW is Ubuntu's own firewall. Once it is on, only the ports you allow can be reached from the internet. SSH (port {st.ssh_port}) and this panel (port {st.panel_port}) always stay open.
+        Once the firewall is on, only the ports you allow can be reached from the internet. SSH (port {st.ssh_port}) and this panel (port {st.panel_port}) always stay open.
       </ToolInstall>
     );
   }

@@ -36,9 +36,14 @@ func TestOSAndUnits(t *testing.T) {
 		"systemctl is-active skpanel.service":       "failed",
 		"systemctl is-active skpanel-update.timer":  "active",
 	})
-	if r := checkOS(context.Background(), e); r.Level != OK {
+	if r := checkOS(context.Background(), e); r.Level != OK || r.Detail != "Ubuntu 24.04.1 LTS" {
 		t.Fatalf("os: %+v", r)
 	}
+	os.WriteFile(filepath.Join(e.Root, "etc/os-release"), []byte("ID=ubuntu\nVERSION_ID=\"20.04\"\nPRETTY_NAME=\"Ubuntu 20.04.6 LTS\"\n"), 0o644)
+	if r := checkOS(context.Background(), e); r.Level != Fail || !strings.Contains(r.Fix, "Ubuntu 22.04 LTS and Ubuntu 24.04 LTS") {
+		t.Fatalf("unsupported os: %+v", r)
+	}
+	os.WriteFile(filepath.Join(e.Root, "etc/os-release"), []byte("ID=ubuntu\nVERSION_ID=\"24.04\"\nPRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n"), 0o644)
 	if r := checkUnits(context.Background(), e); r.Level != Fail || !strings.Contains(r.Detail, "skpanel.service is failed") {
 		t.Fatalf("units: %+v", r)
 	}

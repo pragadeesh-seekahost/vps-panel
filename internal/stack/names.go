@@ -15,10 +15,6 @@ import (
 // sites, oldest first.
 var PHPVersions = []string{"8.1", "8.2", "8.3", "8.4"}
 
-// NativePHP is the PHP version each supported Ubuntu release ships itself;
-// the others come from the ondrej/php PPA.
-var NativePHP = map[string]string{"jammy": "8.1", "noble": "8.3"}
-
 const (
 	// SitesDir holds one vhost per site, included from the panel's http-level config.
 	SitesDir = "/etc/nginx/skpanel/sites"
@@ -120,12 +116,6 @@ func SystemUser(slug string) string { return "s_" + slug }
 func HomeDir(slug string) string    { return "/home/" + SystemUser(slug) }
 func DocRoot(slug string) string    { return HomeDir(slug) + "/public" }
 func PoolName(slug string) string   { return "skp-" + slug }
-func PoolFile(php, slug string) string {
-	return "/etc/php/" + php + "/fpm/pool.d/" + PoolName(slug) + ".conf"
-}
-func PoolSocket(slug string) string { return "/run/php/" + PoolName(slug) + ".sock" }
 func VhostFile(slug string) string  { return SitesDir + "/" + slug + ".conf" }
-func FPMUnit(php string) string     { return "php" + php + "-fpm" }
-func FPMBinary(php string) string   { return "/usr/sbin/php-fpm" + php }
 func CertFile(slug string) string   { return CertDir + "/" + slug + "/fullchain.pem" }
 func KeyFile(slug string) string    { return CertDir + "/" + slug + "/privkey.pem" }

@@ -76,7 +76,7 @@ func TestSSHReal(t *testing.T) {
 		t.Skip("needs root, openssh-server and SKPANEL_TEST_SITE")
 	}
 	user := "s_" + slug
-	w := &WebStack{}
+	w := &WebStack{OS: testOS}
 	ctx := context.Background()
 	dir := t.TempDir()
 	privPath, authorized := newTestKey(t, dir)

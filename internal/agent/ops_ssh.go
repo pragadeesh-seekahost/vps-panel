@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -17,10 +18,10 @@ import (
 )
 
 const (
-	// sshdDropIn sorts before Ubuntu's 50-cloud-init.conf, so its Match
-	// blocks are read before any global setting that would otherwise win
-	// (sshd uses the first value it reads for each keyword).
-	sshdDropIn = "/etc/ssh/sshd_config.d/10-skpanel.conf"
+	// sshdDropInName sorts before cloud-init's 50-cloud-init.conf, so its
+	// Match blocks are read before any global setting that would otherwise
+	// win (sshd uses the first value it reads for each keyword).
+	sshdDropInName = "10-skpanel.conf"
 	// sshKeyDir holds each site user's keys, root-owned and outside the
 	// chroot, so a site user can never change who may log in. sshd reads
 	// authorized keys with the user's identity, so the directory must be
@@ -107,7 +108,7 @@ func (p sshApplyParams) Validate() error {
 }
 
 func (w *WebStack) sshdInstalled() bool {
-	_, err := os.Stat(w.path("/usr/sbin/sshd"))
+	_, err := os.Stat(w.path(w.OS.SSH.Daemon))
 	return err == nil
 }
 
@@ -133,11 +134,11 @@ func (w *WebStack) ensureSSHBase(ctx context.Context) error {
 		return err
 	}
 	txn := &fileTxn{root: w.Root}
-	changed, err := txn.Write(sshdDropIn, SSHDConfig(w.sshdGlobal()), 0o644)
+	changed, err := txn.Write(w.sshdDropIn(), SSHDConfig(w.sshdGlobal()), 0o644)
 	if err != nil || !changed {
 		return err
 	}
-	if out, err := w.run(ctx, "sshd", "-t"); err != nil {
+	if out, err := w.run(ctx, w.OS.SSH.Daemon, "-t"); err != nil {
 		_ = txn.Rollback()
 		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "the SSH server rejected the configuration, so nothing was changed: " + tail(out, 800, err)}
 	}
@@ -145,26 +146,32 @@ func (w *WebStack) ensureSSHBase(ctx context.Context) error {
 	return nil
 }
 
+// sshdDropIn is the panel's sshd configuration file.
+func (w *WebStack) sshdDropIn() string { return w.OS.SSH.DropInDir + "/" + sshdDropInName }
+
 // ensureSSHDRuntimeDir creates sshd's privilege separation directory.
-// systemd makes it only while ssh.service runs, so on socket-activated
+// systemd makes it only while the SSH service runs, so on socket-activated
 // servers (Ubuntu 24.04) `sshd -t` and `sshd -T` fail without it.
 func (w *WebStack) ensureSSHDRuntimeDir() error {
-	_, err := ensureDir(w.path("/run/sshd"), w.rootUID, -1, 0o755)
+	dir := w.OS.SSH.RuntimeDir
+	_, err := ensureDir(w.path(dir), w.rootUID, -1, 0o755)
 	if errors.Is(err, os.ErrNotExist) {
-		if err := os.MkdirAll(w.path("/run"), 0o755); err != nil {
+		if err := os.MkdirAll(w.path(filepath.Dir(dir)), 0o755); err != nil {
 			return err
 		}
-		_, err = ensureDir(w.path("/run/sshd"), w.rootUID, -1, 0o755)
+		_, err = ensureDir(w.path(dir), w.rootUID, -1, 0o755)
 	}
 	return err
 }
 
-// reloadSSH applies sshd configuration. On Ubuntu 24.04 sshd may be
-// socket-activated and read its configuration per connection anyway.
+// reloadSSH applies sshd configuration when the SSH service runs; a
+// socket-activated sshd (Ubuntu 24.04) reads it per connection anyway.
+// The configuration was checked with sshd -t, so a failed reload means the
+// service is stopping or restarting, which also picks the file up.
 func (w *WebStack) reloadSSH(ctx context.Context) {
-	if out, err := w.run(ctx, "systemctl", "is-active", "--quiet", "ssh.service"); err == nil {
-		_ = out
-		_, _ = w.run(ctx, "systemctl", "reload", "ssh.service")
+	unit := w.OS.Services.SSH + ".service"
+	if _, err := w.run(ctx, "systemctl", "is-active", "--quiet", unit); err == nil {
+		_, _ = w.run(ctx, "systemctl", "reload", unit)
 	}
 }
 
@@ -191,7 +198,7 @@ func (w *WebStack) ApplySSH(ctx context.Context, p agentproto.SSHApplyParams) er
 	}
 
 	var groups []string
-	shell := "/usr/sbin/nologin"
+	shell := w.OS.SSH.NoLogin
 	switch p.Mode {
 	case "sftp":
 		groups = append(groups, groupSFTP)
@@ -238,7 +245,7 @@ func (w *WebStack) SSHInfo(ctx context.Context) agentproto.SSHInfo {
 		return info
 	}
 	_ = w.ensureSSHDRuntimeDir()
-	out, err := w.run(ctx, "sshd", "-T")
+	out, err := w.run(ctx, w.OS.SSH.Daemon, "-T")
 	if err != nil {
 		return info
 	}

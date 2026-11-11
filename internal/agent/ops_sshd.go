@@ -80,7 +80,7 @@ func (s *SecurityOps) SSHDStatus(ctx context.Context) agentproto.SSHDStatus {
 	}
 	st.RootKeys = w.rootKeys()
 	_ = w.ensureSSHDRuntimeDir()
-	if out, err := w.run(ctx, "sshd", "-T"); err == nil {
+	if out, err := w.run(ctx, w.OS.SSH.Daemon, "-T"); err == nil {
 		sc := bufio.NewScanner(bytes.NewReader(out))
 		for sc.Scan() {
 			k, v, _ := strings.Cut(sc.Text(), " ")
@@ -135,24 +135,24 @@ func (w *WebStack) portInUse(ctx context.Context, port int) bool {
 }
 
 func (w *WebStack) sshSocketActive(ctx context.Context) bool {
-	_, err := w.run(ctx, "systemctl", "is-active", "--quiet", "ssh.socket")
+	_, err := w.run(ctx, "systemctl", "is-active", "--quiet", w.OS.Services.SSH+".socket")
 	return err == nil
 }
 
 // restartSSH makes sshd listen on its configured port. Ubuntu 24.04 starts
-// sshd from ssh.socket, whose port is generated from sshd_config on
+// sshd from a socket unit, whose port is generated from sshd_config on
 // daemon-reload. Existing sessions are separate processes and stay up.
 func (w *WebStack) restartSSH(ctx context.Context) error {
 	if w.sshSocketActive(ctx) {
 		if out, err := w.run(ctx, "systemctl", "daemon-reload"); err != nil {
 			return cmdError("reloading systemd", out, err)
 		}
-		if out, err := w.run(ctx, "systemctl", "restart", "ssh.socket"); err != nil {
+		if out, err := w.run(ctx, "systemctl", "restart", w.OS.Services.SSH+".socket"); err != nil {
 			return cmdError("restarting the SSH socket", out, err)
 		}
 		return nil
 	}
-	if out, err := w.run(ctx, "systemctl", "restart", "ssh.service"); err != nil {
+	if out, err := w.run(ctx, "systemctl", "restart", w.OS.Services.SSH+".service"); err != nil {
 		return cmdError("restarting SSH", out, err)
 	}
 	return nil
@@ -195,10 +195,10 @@ func (s *SecurityOps) SSHDApply(ctx context.Context, p agentproto.SSHDApplyParam
 		return err
 	}
 	txn := &fileTxn{root: w.Root}
-	if _, err := txn.Write(sshdDropIn, SSHDConfig(next), 0o644); err != nil {
+	if _, err := txn.Write(w.sshdDropIn(), SSHDConfig(next), 0o644); err != nil {
 		return err
 	}
-	if out, err := w.run(ctx, "sshd", "-t"); err != nil {
+	if out, err := w.run(ctx, w.OS.SSH.Daemon, "-t"); err != nil {
 		_ = txn.Rollback()
 		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "the SSH server rejected the configuration, so nothing was changed: " + tail(out, 800, err)}
 	}

@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -59,17 +60,11 @@ func readTrim(root, rel string) (string, error) {
 }
 
 func prettyName(root string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(root, "etc/os-release"))
+	o, err := platform.ReadOS(root)
 	if err != nil {
 		return "", err
 	}
-	sc := bufio.NewScanner(bytes.NewReader(b))
-	for sc.Scan() {
-		if v, ok := strings.CutPrefix(sc.Text(), "PRETTY_NAME="); ok {
-			return strings.Trim(v, `"'`), nil
-		}
-	}
-	return "Linux", nil
+	return o.String(), nil
 }
 
 func uptime(root string) (float64, error) {

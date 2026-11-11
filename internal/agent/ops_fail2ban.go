@@ -216,13 +216,13 @@ func (s *SecurityOps) Fail2banApply(ctx context.Context, st agentproto.Fail2banS
 	if err := writeAtomic(s.Stack.path(f2bSettings), b, 0o640); err != nil {
 		return err
 	}
-	if _, err := s.Stack.run(ctx, "systemctl", "is-active", "--quiet", "fail2ban.service"); err == nil {
+	if _, err := s.Stack.run(ctx, "systemctl", "is-active", "--quiet", s.Stack.OS.Services.Fail2ban+".service"); err == nil {
 		if out, err := s.Stack.run(ctx, "fail2ban-client", "reload"); err != nil {
 			return cmdError("reloading Fail2ban", out, err)
 		}
 		return nil
 	}
-	if out, err := s.Stack.run(ctx, "systemctl", "enable", "--now", "fail2ban.service"); err != nil {
+	if out, err := s.Stack.run(ctx, "systemctl", "enable", "--now", s.Stack.OS.Services.Fail2ban+".service"); err != nil {
 		return cmdError("starting Fail2ban", out, err)
 	}
 	return nil
@@ -248,7 +248,7 @@ func (s *SecurityOps) Fail2banStatus(ctx context.Context) agentproto.Fail2banSta
 	}
 	_, err := os.Stat(s.Stack.path(f2bJailFile))
 	st.Configured = err == nil
-	_, err = s.Stack.run(ctx, "systemctl", "is-active", "--quiet", "fail2ban.service")
+	_, err = s.Stack.run(ctx, "systemctl", "is-active", "--quiet", s.Stack.OS.Services.Fail2ban+".service")
 	st.Running = err == nil
 	running := map[string]bool{}
 	if st.Running {

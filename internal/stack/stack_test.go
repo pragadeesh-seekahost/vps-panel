@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
@@ -105,19 +106,19 @@ func TestRenderVhost(t *testing.T) {
 			TLS: true, ForceHTTPS: true, Aliases: []string{"shop.example.net"}},
 	}
 	for name, s := range cases {
-		out, err := RenderVhost(s, Host{IPv6: !strings.Contains(name, "static")})
+		out, err := RenderVhost(s, Host{OS: ubuntu(t), IPv6: !strings.Contains(name, "static")})
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		golden(t, name, out)
 	}
-	if _, err := RenderVhost(agentproto.SiteSpec{Slug: "x", Domain: "bad domain"}, Host{}); err == nil {
+	if _, err := RenderVhost(agentproto.SiteSpec{Slug: "x", Domain: "bad domain"}, Host{OS: ubuntu(t)}); err == nil {
 		t.Error("invalid site rendered")
 	}
 }
 
 func TestRenderPool(t *testing.T) {
-	out, err := RenderPool(agentproto.SiteSpec{Slug: "examplecom", Domain: "example.com", Kind: "php", PHP: "8.3", WWW: "apex"}, 4<<30)
+	out, err := RenderPool(agentproto.SiteSpec{Slug: "examplecom", Domain: "example.com", Kind: "php", PHP: "8.3", WWW: "apex"}, Host{OS: ubuntu(t)}, 4<<30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +143,7 @@ func TestCertHosts(t *testing.T) {
 func TestPHPSettings(t *testing.T) {
 	s := agentproto.SiteSpec{Slug: "shop", Domain: "shop.example", Kind: "php", PHP: "8.3", WWW: "apex",
 		PHPSettings: &agentproto.PHPSettings{MemoryMB: 512, UploadMB: 1024, MaxExecution: 600, MaxInputVars: 10000, DisplayErrors: true}}
-	pool, err := RenderPool(s, 4<<30)
+	pool, err := RenderPool(s, Host{OS: ubuntu(t)}, 4<<30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +153,7 @@ func TestPHPSettings(t *testing.T) {
 			t.Errorf("pool lacks %q", want)
 		}
 	}
-	vhost, err := RenderVhost(s, Host{})
+	vhost, err := RenderVhost(s, Host{OS: ubuntu(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,12 +181,12 @@ func TestPHPSettings(t *testing.T) {
 func TestApps(t *testing.T) {
 	node := agentproto.SiteSpec{Slug: "api", Domain: "api.example.com", Kind: "node", WWW: "off", TLS: true, ForceHTTPS: true,
 		App: &agentproto.AppSpec{Version: "22", Command: "npm start", Port: 20007, MemoryMB: 512, Env: map[string]string{"DB_PASS": `a"b\c`, "NODE_OPTIONS": "--max-old-space-size=400"}}}
-	v, err := RenderVhost(node, Host{})
+	v, err := RenderVhost(node, Host{OS: ubuntu(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	golden(t, "vhost-node-tls.conf", v)
-	unit, err := RenderAppUnit(node)
+	unit, err := RenderAppUnit(node, Host{OS: ubuntu(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +200,7 @@ func TestApps(t *testing.T) {
 
 	py := agentproto.SiteSpec{Slug: "flask", Domain: "flask.example.com", Kind: "python", WWW: "off",
 		App: &agentproto.AppSpec{Command: "gunicorn -b 127.0.0.1:$PORT app:app", Port: 20008, MemoryMB: 256}}
-	unit, err = RenderAppUnit(py)
+	unit, err = RenderAppUnit(py, Host{OS: ubuntu(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,5 +241,42 @@ func TestApps(t *testing.T) {
 	static := agentproto.SiteSpec{Slug: "s", Domain: "s.example.com", Kind: "static", WWW: "off", App: node.App}
 	if ValidateSite(static) == nil {
 		t.Error("a static site with an app accepted")
+	}
+}
+
+// ubuntu is the profile golden files are written for.
+func ubuntu(t *testing.T) *platform.Profile {
+	t.Helper()
+	p, ok := platform.ByKey("ubuntu-24.04")
+	if !ok {
+		t.Fatal("no ubuntu-24.04 profile")
+	}
+	return p
+}
+
+// Every supported system renders every kind of site; what differs between
+// systems comes from the profile, never from the templates.
+func TestRenderEveryProfile(t *testing.T) {
+	php := agentproto.SiteSpec{Slug: "shop", Domain: "shop.example.com", Kind: "php", PHP: "8.2", WWW: "apex", TLS: true, ForceHTTPS: true}
+	node := agentproto.SiteSpec{Slug: "api", Domain: "api.example.com", Kind: "node", WWW: "off",
+		App: &agentproto.AppSpec{Version: "22", Command: "npm start", Port: 20007, MemoryMB: 512}}
+	for _, p := range platform.All() {
+		t.Run(p.Key, func(t *testing.T) {
+			h := Host{OS: p, IPv6: true}
+			v, err := RenderVhost(php, h)
+			if err != nil || !strings.Contains(string(v), "unix:"+p.PHP.Socket(PoolName("shop"))) {
+				t.Fatalf("vhost: %v\n%s", err, v)
+			}
+			pool, err := RenderPool(php, h, 4<<30)
+			if err != nil || !strings.Contains(string(pool), "listen.owner = "+p.Web.User) ||
+				!strings.Contains(string(pool), "listen = "+p.PHP.Socket(PoolName("shop"))) ||
+				!strings.Contains(string(pool), ":"+p.PHP.SharedDir+"/") {
+				t.Fatalf("pool: %v\n%s", err, pool)
+			}
+			unit, err := RenderAppUnit(node, h)
+			if err != nil || !strings.Contains(string(unit), "After=network.target "+p.Services.Database+".service") {
+				t.Fatalf("app unit: %v\n%s", err, unit)
+			}
+		})
 	}
 }

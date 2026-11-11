@@ -18,6 +18,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/backup"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sysinfo"
@@ -276,6 +277,10 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 type systemInfoResponse struct {
 	sysinfo.Info
 	PanelVersion string `json:"panel_version"`
+	// Platform is the supported system this is ("ubuntu-24.04"); empty with
+	// PlatformError saying why when the panel does not support it.
+	Platform      string `json:"platform"`
+	PlatformError string `json:"platform_error,omitempty"`
 }
 
 func (s *Server) systemInfo(w http.ResponseWriter, _ *http.Request) {
@@ -285,7 +290,13 @@ func (s *Server) systemInfo(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", "could not read system information")
 		return
 	}
-	writeJSON(w, http.StatusOK, systemInfoResponse{Info: info, PanelVersion: version.Version})
+	resp := systemInfoResponse{Info: info, PanelVersion: version.Version}
+	if p, err := platform.Detect(s.procRoot); err != nil {
+		resp.PlatformError = err.Error()
+	} else {
+		resp.Platform = p.Key
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) services(w http.ResponseWriter, r *http.Request) {

@@ -23,6 +23,8 @@ import (
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/config"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/doctor"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
 )
 
@@ -121,6 +123,17 @@ func Write(ctx context.Context, e Env, w io.Writer) error {
 		return b.add(name, data)
 	}
 
+	// What depends on the distribution comes from its profile; on a system
+	// skpanel does not support, the bundle says why and skips those parts.
+	profile, osErr := platform.Detect(e.Root)
+	if osErr != nil {
+		if err := b.add("system/unsupported.txt", []byte(osErr.Error()+"\n")); err != nil {
+			return err
+		}
+	} else if err := systemSteps(ctx, profile, b, run, e.Command, e.Root); err != nil {
+		return err
+	}
+
 	results := doctor.Run(ctx, e.Doctor)
 	doc, _ := json.MarshalIndent(results, "", "  ")
 	steps := []func() error{
@@ -134,23 +147,10 @@ func Write(ctx context.Context, e Env, w io.Writer) error {
 		func() error { return run("system/listening.txt", "ss", "-ltnup") },
 		func() error { return run("system/failed-units.txt", "systemctl", "--failed", "--no-pager") },
 		func() error {
-			return run("system/services.txt", "systemctl", "status", "--no-pager", "--lines=20",
-				"skpanel.service", "skpanel-agent.service", "nginx.service", "mariadb.service", "fail2ban.service", "php*-fpm.service")
-		},
-		func() error { return run("system/firewall.txt", "ufw", "status", "verbose") },
-		func() error {
-			return run("system/packages.txt", "dpkg-query", "-W", "-f", "${Package} ${Version}\n",
-				"nginx", "mariadb-server", "php8.1-fpm", "php8.2-fpm", "php8.3-fpm", "php8.4-fpm", "fail2ban", "ufw", "clamav", "openssh-server")
-		},
-		func() error { return run("system/nginx-test.txt", "nginx", "-t") },
-		func() error {
 			return run("logs/panel.txt", "journalctl", "-u", "skpanel.service", "-u", "skpanel-agent.service", "-n", "3000", "--no-pager", "-o", "short-iso")
 		},
 		func() error {
 			return run("logs/updates.txt", "journalctl", "-u", "skpanel-update.service", "-n", "500", "--no-pager", "-o", "short-iso")
-		},
-		func() error {
-			return run("logs/mariadb.txt", "journalctl", "-u", "mariadb.service", "-n", "300", "--no-pager", "-o", "short-iso")
 		},
 		func() error {
 			return run("logs/system-errors.txt", "journalctl", "-p", "err", "-n", "500", "--no-pager", "-o", "short-iso")
@@ -211,4 +211,48 @@ func tail(data []byte, lines int) []byte {
 		}
 	}
 	return append(data, '\n')
+}
+
+// systemSteps adds the parts of the bundle that depend on the distribution.
+func systemSteps(ctx context.Context, p *platform.Profile, b *bundle, run func(name, prog string, args ...string) error, command platform.Runner, root string) error {
+	units := []string{"skpanel.service", "skpanel-agent.service", p.Services.WebServer + ".service", p.Services.Database + ".service", p.Services.Fail2ban + ".service"}
+	pkgs := []string{}
+	for _, c := range []platform.Component{platform.CompNginx, platform.CompMariaDB, platform.CompFail2ban, platform.CompFirewall, platform.CompClamAV, platform.CompOpenSSH} {
+		pkgs = append(pkgs, p.MainPackage(c))
+	}
+	for _, v := range stack.PHPVersions {
+		units = append(units, p.PHP.FPMUnit(v)+".service")
+		pkgs = append(pkgs, p.PHP.FPMPackage(v))
+	}
+	steps := []func() error{
+		func() error { return b.add("system/platform.txt", []byte(p.Key+" ("+p.Name+")\n")) },
+		func() error {
+			return run("system/services.txt", "systemctl", append([]string{"status", "--no-pager", "--lines=20"}, units...)...)
+		},
+		func() error {
+			var out strings.Builder
+			installed := p.PackageManager(command, root).Query(ctx, pkgs...)
+			for _, name := range pkgs {
+				v := "not installed"
+				if pk := installed[name]; pk.Installed {
+					v = pk.Version
+				}
+				fmt.Fprintf(&out, "%s %s\n", name, v)
+			}
+			return b.add("system/packages.txt", []byte(out.String()))
+		},
+		func() error { return run("system/nginx-test.txt", p.Web.Binary, "-t") },
+		func() error {
+			return run("logs/database.txt", "journalctl", "-u", p.Services.Database+".service", "-n", "300", "--no-pager", "-o", "short-iso")
+		},
+	}
+	if p.Firewall == "ufw" {
+		steps = append(steps, func() error { return run("system/firewall.txt", "ufw", "status", "verbose") })
+	}
+	for _, step := range steps {
+		if err := step(); err != nil {
+			return err
+		}
+	}
+	return nil
 }

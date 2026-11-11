@@ -62,7 +62,7 @@ func (w *WebStack) ensureUser(ctx context.Context, slug string) (int, int, error
 	}
 	if err != nil {
 		out, err := w.run(ctx, "useradd", "--no-create-home", "--home-dir", stack.HomeDir(slug),
-			"--shell", "/usr/sbin/nologin", "--user-group", "--comment", "skpanel site", name)
+			"--shell", w.OS.SSH.NoLogin, "--user-group", "--comment", "skpanel site", name)
 		if err != nil {
 			return 0, 0, cmdError("creating system user "+name, out, err)
 		}
@@ -70,8 +70,8 @@ func (w *WebStack) ensureUser(ctx context.Context, slug string) (int, int, error
 			return 0, 0, err
 		}
 	}
-	if out, err := w.run(ctx, "usermod", "--append", "--groups", name, "www-data"); err != nil {
-		return 0, 0, cmdError("adding www-data to "+name, out, err)
+	if out, err := w.run(ctx, "usermod", "--append", "--groups", name, w.OS.Web.User); err != nil {
+		return 0, 0, cmdError("adding "+w.OS.Web.User+" to "+name, out, err)
 	}
 	return uid, gid, nil
 }
@@ -170,14 +170,14 @@ func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 	// versions are removed only after Nginx has switched over.
 	var stale []string
 	if s.Kind == "php" {
-		pool, err := stack.RenderPool(s, w.memBytes())
+		pool, err := stack.RenderPool(s, w.host(), w.memBytes())
 		if err != nil {
 			return fail(err)
 		}
-		if _, err := txn.Write(stack.PoolFile(s.PHP, s.Slug), pool, 0o644); err != nil {
+		if _, err := txn.Write(w.OS.PHP.PoolFile(s.PHP, stack.PoolName(s.Slug)), pool, 0o644); err != nil {
 			return fail(err)
 		}
-		if out, err := w.run(ctx, stack.FPMBinary(s.PHP), "-t"); err != nil {
+		if out, err := w.run(ctx, w.OS.PHP.FPMBinary(s.PHP), "-t"); err != nil {
 			return fail(&agentproto.Error{Code: agentproto.CodeInternal, Message: "PHP-FPM rejected the pool: " + tail(out, 1500, err)})
 		}
 	}
@@ -185,7 +185,7 @@ func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 		if v == s.PHP && s.Kind == "php" {
 			continue
 		}
-		if _, err := os.Stat(w.path(stack.PoolFile(v, s.Slug))); err == nil {
+		if _, err := os.Stat(w.path(w.OS.PHP.PoolFile(v, stack.PoolName(s.Slug)))); err == nil {
 			stale = append(stale, v)
 		}
 	}
@@ -197,20 +197,20 @@ func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 	}
 
 	if s.Kind == "php" {
-		if err := w.reload(ctx, stack.FPMUnit(s.PHP)); err != nil {
+		if err := w.reload(ctx, w.OS.PHP.FPMUnit(s.PHP)); err != nil {
 			return fail(err)
 		}
-		w.waitFor(ctx, stack.PoolSocket(s.Slug), w.socketWait)
+		w.waitFor(ctx, w.OS.PHP.Socket(stack.PoolName(s.Slug)), w.socketWait)
 	}
-	if err := w.reload(ctx, "nginx"); err != nil {
+	if err := w.reload(ctx, w.OS.Services.WebServer); err != nil {
 		return err
 	}
 	for _, v := range stale {
-		if err := os.Remove(w.path(stack.PoolFile(v, s.Slug))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.Remove(w.path(w.OS.PHP.PoolFile(v, stack.PoolName(s.Slug)))); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		if w.phpInstalled(v) {
-			if err := w.reload(ctx, stack.FPMUnit(v)); err != nil {
+			if err := w.reload(ctx, w.OS.PHP.FPMUnit(v)); err != nil {
 				return err
 			}
 		}
@@ -252,16 +252,16 @@ func (w *WebStack) Delete(ctx context.Context, slug string) error {
 		if err := w.nginxTest(ctx); err != nil {
 			return err
 		}
-		if err := w.reload(ctx, "nginx"); err != nil {
+		if err := w.reload(ctx, w.OS.Services.WebServer); err != nil {
 			return err
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	for _, v := range stack.PHPVersions {
-		if err := os.Remove(w.path(stack.PoolFile(v, slug))); err == nil {
+		if err := os.Remove(w.path(w.OS.PHP.PoolFile(v, stack.PoolName(slug)))); err == nil {
 			if w.phpInstalled(v) {
-				if err := w.reload(ctx, stack.FPMUnit(v)); err != nil {
+				if err := w.reload(ctx, w.OS.PHP.FPMUnit(v)); err != nil {
 					return err
 				}
 			}
@@ -362,7 +362,7 @@ func (w *WebStack) InstallCert(ctx context.Context, p agentproto.SiteCertParams)
 			_ = txn.Rollback()
 			return SiteCertResult{}, err
 		}
-		if err := w.reload(ctx, "nginx"); err != nil {
+		if err := w.reload(ctx, w.OS.Services.WebServer); err != nil {
 			return SiteCertResult{}, err
 		}
 	}

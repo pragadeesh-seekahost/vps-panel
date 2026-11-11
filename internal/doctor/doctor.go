@@ -21,6 +21,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/config"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/updater"
 )
 
@@ -95,22 +96,17 @@ func Worst(results []Result) Level {
 
 func checkOS(_ context.Context, e Env) Result {
 	r := Result{Name: "Operating system"}
-	raw, err := os.ReadFile(e.path("etc/os-release"))
+	o, err := platform.ReadOS(e.path(""))
 	if err != nil {
 		return Result{Name: r.Name, Level: Fail, Detail: "cannot read /etc/os-release"}
 	}
-	vals := map[string]string{}
-	for _, line := range strings.Split(string(raw), "\n") {
-		if k, v, ok := strings.Cut(line, "="); ok {
-			vals[k] = strings.Trim(v, `"`)
-		}
+	r.Detail = o.String()
+	if _, err := platform.ForOS(o); err != nil {
+		r.Level = Fail
+		r.Fix = "The panel can only sign you in, show logs and update itself here. Supported: " + platform.SupportedNames() + "."
+		return r
 	}
-	r.Detail = vals["PRETTY_NAME"]
-	if vals["ID"] == "ubuntu" && (vals["VERSION_ID"] == "22.04" || vals["VERSION_ID"] == "24.04") {
-		r.Level = OK
-	} else {
-		r.Level, r.Fix = Warn, "Supported: Ubuntu 22.04 and 24.04."
-	}
+	r.Level = OK
 	return r
 }
 

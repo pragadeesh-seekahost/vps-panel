@@ -7,7 +7,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 )
 
 // SecurityOps manages the server's protection: firewall, Fail2ban, SSH
@@ -44,40 +44,33 @@ type SecurityOps struct {
 type securityInstallParams agentproto.SecurityInstallParams
 
 func (p securityInstallParams) Validate() error {
-	if _, ok := securityPackages[p.Tool]; !ok {
+	if _, ok := securityTools[p.Tool]; !ok {
 		return errors.New("tool must be ufw, fail2ban or clamav")
 	}
 	return nil
 }
 
-var securityPackages = map[string][]string{
-	"ufw":      {"ufw"},
-	"fail2ban": {"fail2ban", "python3-systemd", "whois"},
-	"clamav":   {"clamav", "clamav-freshclam"},
+// securityTools maps the tools the panel offers to install to components;
+// the profile names their packages.
+var securityTools = map[string]platform.Component{
+	"ufw":      platform.CompFirewall,
+	"fail2ban": platform.CompFail2ban,
+	"clamav":   platform.CompClamAV,
 }
 
 // Install installs one tool and gives it the panel's configuration.
 func (s *SecurityOps) Install(ctx context.Context, tool string) (agentproto.CommandOutput, error) {
 	w := s.Stack
-	w.aptMu.Lock()
 	var log bytes.Buffer
-	step := func(what string, out []byte, err error) error {
-		log.WriteString("$ " + what + "\n")
-		log.Write(tailBytes(out, 4000))
-		if err != nil {
-			return cmdError(what, out, err)
-		}
-		return nil
-	}
+	step := logStep(&log, 4000)
 	err := func() error {
+		w.aptMu.Lock()
 		defer w.aptMu.Unlock()
-		out, err := w.apt(ctx, "update")
-		if err := step("apt-get update", out, err); err != nil {
+		pm := w.pkgs()
+		if err := pm.Refresh(ctx, step); err != nil {
 			return err
 		}
-		args := append([]string{"install", "-y", "--no-install-recommends"}, securityPackages[tool]...)
-		out, err = w.apt(ctx, args...)
-		return step("apt-get "+strings.Join(args, " "), out, err)
+		return pm.Install(ctx, step, w.OS.Packages(securityTools[tool])...)
 	}()
 	if err != nil {
 		return agentproto.CommandOutput{Output: log.String()}, err
@@ -92,70 +85,40 @@ func (s *SecurityOps) Install(ctx context.Context, tool string) (agentproto.Comm
 	case "clamav":
 		// Signatures download in the background (clamav-freshclam). The
 		// scanner runs only during scans, so it holds no memory otherwise.
-		out, err := w.run(ctx, "systemctl", "enable", "--now", "clamav-freshclam.service")
-		_ = step("systemctl enable --now clamav-freshclam", out, err)
+		unit := w.OS.Services.FreshClam
+		out, err := w.run(ctx, "systemctl", "enable", "--now", unit+".service")
+		if err := step("systemctl enable --now "+unit, out, err); err != nil {
+			// Scans still work with the signatures ClamAV installed with;
+			// the log says why they are not updating.
+			log.WriteString("Signature updates did not start; scans use the signatures installed with ClamAV.\n")
+		}
 	}
 	return agentproto.CommandOutput{Output: log.String()}, nil
-}
-
-func (s *SecurityOps) installed(ctx context.Context, pkg string) bool {
-	return s.Stack.packages(ctx, pkg)[pkg].Installed
 }
 
 // Audit gathers what the security score needs.
 func (s *SecurityOps) Audit(ctx context.Context) agentproto.SecurityAudit {
 	a := agentproto.SecurityAudit{Listening: []agentproto.ListeningPort{}, WorldWritable: []string{}}
-	pk := s.Stack.packages(ctx, "ufw", "fail2ban", "clamav", "unattended-upgrades")
-	a.FirewallInstalled = pk["ufw"].Installed && s.ufwInstalled()
+	w := s.Stack
+	fw, f2b, clam := w.OS.MainPackage(platform.CompFirewall), w.OS.MainPackage(platform.CompFail2ban), w.OS.MainPackage(platform.CompClamAV)
+	pk := w.packages(ctx, fw, f2b, clam)
+	a.FirewallInstalled = pk[fw].Installed && s.ufwInstalled()
 	a.FirewallActive = a.FirewallInstalled && s.ufwActive(ctx)
-	a.Fail2banInstalled = pk["fail2ban"].Installed
+	a.Fail2banInstalled = pk[f2b].Installed
 	if a.Fail2banInstalled {
-		_, err := s.Stack.run(ctx, "systemctl", "is-active", "--quiet", "fail2ban.service")
+		_, err := w.run(ctx, "systemctl", "is-active", "--quiet", w.OS.Services.Fail2ban+".service")
 		a.Fail2banRunning = err == nil
 	}
-	a.ClamAVInstalled = pk["clamav"].Installed
+	a.ClamAVInstalled = pk[clam].Installed
 	a.ClamAVSignatures = s.clamSignatures()
 	a.SSH = s.SSHDStatus(ctx)
-	a.AutoUpdates = pk["unattended-upgrades"].Installed && s.autoUpdatesOn()
-	a.PendingUpdates, a.SecurityUpdates = s.pendingUpdates(ctx)
-	_, err := os.Stat(s.Stack.path("/var/run/reboot-required"))
-	a.RebootRequired = err == nil
+	pm := w.pkgs()
+	a.AutoUpdates = pm.AutoUpdates(ctx)
+	a.PendingUpdates, a.SecurityUpdates = pm.Pending(ctx)
+	a.RebootRequired = pm.RebootRequired()
 	a.Listening = s.listening(ctx)
 	a.WorldWritable = s.worldWritable(ctx)
 	return a
-}
-
-const autoUpgradesFile = "/etc/apt/apt.conf.d/20auto-upgrades"
-
-func (s *SecurityOps) autoUpdatesOn() bool {
-	b, err := os.ReadFile(s.Stack.path(autoUpgradesFile))
-	if err != nil {
-		return false
-	}
-	for line := range strings.SplitSeq(string(b), "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "APT::Periodic::Unattended-Upgrade") {
-			return strings.Contains(line, `"1"`)
-		}
-	}
-	return false
-}
-
-// pendingUpdates simulates an upgrade with the package lists as they are.
-func (s *SecurityOps) pendingUpdates(ctx context.Context) (all, security int) {
-	out, err := s.Stack.run(ctx, "apt-get", "-s", "-o", "Debug::NoLocking=1", "dist-upgrade")
-	if err != nil {
-		return 0, 0
-	}
-	for line := range strings.SplitSeq(string(out), "\n") {
-		if strings.HasPrefix(line, "Inst ") {
-			all++
-			if strings.Contains(line, "-security") {
-				security++
-			}
-		}
-	}
-	return all, security
 }
 
 // listening lists open ports from `ss`.
@@ -251,42 +214,18 @@ func (s *SecurityOps) Updates(ctx context.Context, action string) (agentproto.Co
 	w.aptMu.Lock()
 	defer w.aptMu.Unlock()
 	var log bytes.Buffer
-	step := func(what string, out []byte, err error) error {
-		log.WriteString("$ " + what + "\n")
-		log.Write(tailBytes(out, 6000))
-		if err != nil {
-			return cmdError(what, out, err)
-		}
-		return nil
-	}
+	step := logStep(&log, 6000)
+	pm := w.pkgs()
+	var err error
 	switch action {
 	case "auto_on", "auto_off":
-		if action == "auto_on" && !s.installed(ctx, "unattended-upgrades") {
-			out, err := w.apt(ctx, "install", "-y", "--no-install-recommends", "unattended-upgrades")
-			if err := step("apt-get install unattended-upgrades", out, err); err != nil {
-				return agentproto.CommandOutput{Output: log.String()}, err
-			}
-		}
-		v := "1"
-		if action == "auto_off" {
-			v = "0"
-		}
-		conf := "// Managed by skpanel (Security > Updates).\nAPT::Periodic::Update-Package-Lists \"" + v + "\";\nAPT::Periodic::Unattended-Upgrade \"" + v + "\";\n"
-		if err := writeAtomic(w.path(autoUpgradesFile), []byte(conf), 0o644); err != nil {
-			return agentproto.CommandOutput{Output: log.String()}, err
-		}
+		err = pm.SetAutoUpdates(ctx, step, action == "auto_on")
 	case "install":
-		out, err := w.apt(ctx, "update")
-		if err := step("apt-get update", out, err); err != nil {
-			return agentproto.CommandOutput{Output: log.String()}, err
-		}
-		args := []string{"-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "dist-upgrade"}
-		out, err = w.apt(ctx, args...)
-		if err := step("apt-get dist-upgrade", out, err); err != nil {
-			return agentproto.CommandOutput{Output: log.String()}, err
+		if err = pm.Refresh(ctx, step); err == nil {
+			err = pm.UpgradeAll(ctx, step)
 		}
 	}
-	return agentproto.CommandOutput{Output: log.String()}, nil
+	return agentproto.CommandOutput{Output: log.String()}, err
 }
 
 func registerSecurityOps(s *Server, sec *SecurityOps) {

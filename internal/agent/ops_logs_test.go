@@ -22,7 +22,7 @@ func journalClient(t *testing.T, run func(context.Context, string, ...string) ([
 	sock := filepath.Join(t.TempDir(), "agent.sock")
 	ln, _ := Listen(sock, -1)
 	srv := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), self())
-	RegisterDefaultOps(srv, Deps{Services: &fakeSystemd{}, Journal: &Journal{Run: run}})
+	RegisterDefaultOps(srv, Deps{OS: testOS, Services: &fakeSystemd{}, Journal: &Journal{Run: run}})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go srv.Serve(ctx, ln)

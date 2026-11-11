@@ -8,6 +8,7 @@ import (
 	"text/template"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 )
 
 // MaxAliases caps the extra host names one site can serve.
@@ -155,6 +156,8 @@ func ValidPHPSettings(p agentproto.PHPSettings) error {
 
 // Host describes the server a config is rendered for.
 type Host struct {
+	// OS is the distribution's profile: PHP sockets, the web server's user.
+	OS *platform.Profile
 	// IPv6 is false on servers booted with IPv6 disabled, where Nginx
 	// refuses to start if asked to listen on [::].
 	IPv6 bool
@@ -300,7 +303,7 @@ func RenderVhost(s agentproto.SiteSpec, h Host) ([]byte, error) {
 		Redirect:  RedirectHost(s),
 		Names:     strings.Join(slices.Concat([]string{CanonicalHost(s)}, s.Aliases), " "),
 		DocRoot:   DocRoot(s.Slug),
-		Socket:    PoolSocket(s.Slug),
+		Socket:    h.OS.PHP.Socket(PoolName(s.Slug)),
 		Cert:      CertFile(s.Slug),
 		Key:       KeyFile(s.Slug),
 		ACME:      ACMESnippet,
@@ -331,6 +334,8 @@ var DisabledFunctions = []string{
 
 type poolData struct {
 	Name, User, Home, Socket string
+	WebUser, WebGroup        string
+	SharedPHP                string
 	MaxChildren              int
 	Disabled                 string
 	PHP                      agentproto.PHPSettings
@@ -342,8 +347,8 @@ var poolTmpl = template.Must(template.New("pool").Parse(`; Managed by skpanel. C
 user = {{.User}}
 group = {{.User}}
 listen = {{.Socket}}
-listen.owner = www-data
-listen.group = www-data
+listen.owner = {{.WebUser}}
+listen.group = {{.WebGroup}}
 listen.mode = 0660
 
 pm = ondemand
@@ -356,7 +361,7 @@ chdir = /
 security.limit_extensions = .php
 catch_workers_output = no
 
-php_admin_value[open_basedir] = {{.Home}}/:/usr/share/php/
+php_admin_value[open_basedir] = {{.Home}}/:{{.SharedPHP}}/
 php_admin_value[upload_tmp_dir] = {{.Home}}/tmp
 php_admin_value[sys_temp_dir] = {{.Home}}/tmp
 php_admin_value[session.save_path] = {{.Home}}/sessions
@@ -381,7 +386,7 @@ func MaxChildren(memBytes uint64) int {
 }
 
 // RenderPool renders a site's PHP-FPM pool.
-func RenderPool(s agentproto.SiteSpec, memBytes uint64) ([]byte, error) {
+func RenderPool(s agentproto.SiteSpec, h Host, memBytes uint64) ([]byte, error) {
 	if err := ValidSlug(s.Slug); err != nil {
 		return nil, err
 	}
@@ -392,7 +397,8 @@ func RenderPool(s agentproto.SiteSpec, memBytes uint64) ([]byte, error) {
 	var b bytes.Buffer
 	err := poolTmpl.Execute(&b, poolData{
 		Name: PoolName(s.Slug), User: SystemUser(s.Slug), Home: HomeDir(s.Slug),
-		Socket: PoolSocket(s.Slug), MaxChildren: MaxChildren(memBytes),
+		Socket: h.OS.PHP.Socket(PoolName(s.Slug)), MaxChildren: MaxChildren(memBytes),
+		WebUser: h.OS.Web.User, WebGroup: h.OS.Web.Group, SharedPHP: h.OS.PHP.SharedDir,
 		Disabled: strings.Join(DisabledFunctions, ","),
 		PHP:      php, Terminate: max(60, php.MaxExecution+30),
 	})

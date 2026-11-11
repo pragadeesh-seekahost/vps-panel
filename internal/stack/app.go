@@ -201,7 +201,7 @@ func RenderAppShellEnv(s agentproto.SiteSpec) []byte {
 var appUnitTmpl = template.Must(template.New("unit").Parse(`# Managed by skpanel: the app for {{.Domain}}. Changes here are overwritten.
 [Unit]
 Description=App for {{.Domain}} (skpanel)
-After=network.target mariadb.service
+After=network.target {{.Database}}.service
 
 [Service]
 Type=simple
@@ -235,7 +235,7 @@ WantedBy=multi-user.target
 `))
 
 // RenderAppUnit renders the app's systemd service.
-func RenderAppUnit(s agentproto.SiteSpec) ([]byte, error) {
+func RenderAppUnit(s agentproto.SiteSpec, h Host) ([]byte, error) {
 	if err := ValidateSite(s); err != nil {
 		return nil, err
 	}
@@ -253,7 +253,8 @@ func RenderAppUnit(s agentproto.SiteSpec) ([]byte, error) {
 	}
 	var b bytes.Buffer
 	err := appUnitTmpl.Execute(&b, map[string]any{
-		"Domain": s.Domain, "User": SystemUser(s.Slug), "Dir": AppDir(s.Slug), "Home": HomeDir(s.Slug),
+		"Database": h.OS.Services.Database,
+		"Domain":   s.Domain, "User": SystemUser(s.Slug), "Dir": AppDir(s.Slug), "Home": HomeDir(s.Slug),
 		"Port": strconv.Itoa(s.App.Port), "Path": path, "Extra": extra, "EnvFile": AppEnvFile(s.Slug),
 		"Start": AppStartFile(s.Slug), "MemoryMB": s.App.MemoryMB, "Unit": AppUnit(s.Slug),
 	})

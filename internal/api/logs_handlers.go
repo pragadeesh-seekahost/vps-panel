@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pragadeesh-seekahost/vps-panel/internal/agent"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
@@ -22,9 +21,14 @@ type logSource struct {
 	Label string `json:"label"`
 }
 
-func (s *Server) logSources(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) logSources(w http.ResponseWriter, r *http.Request) {
 	out := []logSource{{"", "All system logs"}, {sourcePanelAuth, "Panel sign-in failures"}}
-	for _, u := range agent.LogUnits() {
+	var units agentproto.LogUnitsResult
+	if err := s.agent.Call(r.Context(), agentproto.OpLogsUnits, struct{}{}, &units); err != nil {
+		s.agentError(w, err)
+		return
+	}
+	for _, u := range units.Units {
 		out = append(out, logSource{u, u})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"sources": out})

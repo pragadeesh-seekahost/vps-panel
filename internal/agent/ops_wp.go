@@ -159,7 +159,7 @@ func (o *WPOps) Run(ctx context.Context, p agentproto.WPRunParams) (agentproto.W
 	if err != nil {
 		return agentproto.WPRunResult{}, err
 	}
-	php := "/usr/bin/php" + p.PHP
+	php := o.Stack.OS.PHP.CLI(p.PHP)
 	if _, err := os.Stat(o.Stack.path(php)); err != nil {
 		return agentproto.WPRunResult{}, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: fmt.Sprintf("the PHP %s command line is not installed", p.PHP)}
 	}

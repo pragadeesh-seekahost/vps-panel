@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sysinfo"
 )
@@ -23,6 +23,9 @@ import (
 // the sites on them. Every path it touches is derived from validated site
 // slugs and fixed locations in package stack.
 type WebStack struct {
+	// OS describes the distribution: packages, PHP layout, service names.
+	// Everything that depends on the system asks it.
+	OS *platform.Profile
 	// Root prefixes every file path (tests use a temporary directory).
 	Root string
 	// Run executes a command and returns its combined output; tests replace it.
@@ -86,51 +89,32 @@ func (w *WebStack) memBytes() uint64 {
 	return 4 << 30
 }
 
-func (w *WebStack) codename() string {
-	data, err := os.ReadFile(w.path("/etc/os-release"))
-	if err != nil {
-		return ""
-	}
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	for sc.Scan() {
-		if v, ok := strings.CutPrefix(sc.Text(), "VERSION_CODENAME="); ok {
-			return strings.Trim(v, `"`)
-		}
-	}
-	return ""
+// pkgs is the distribution's package manager. Callers hold aptMu for
+// anything that changes packages.
+func (w *WebStack) pkgs() platform.PackageManager {
+	return w.OS.PackageManager(w.run, w.Root)
 }
 
-// packages queries dpkg for the installed version of each package.
+// packages reports the installed version of each package.
 func (w *WebStack) packages(ctx context.Context, names ...string) map[string]agentproto.Package {
 	res := map[string]agentproto.Package{}
-	args := append([]string{"-W", "-f", "${Package}|${db:Status-Abbrev}|${Version}\n"}, names...)
-	// dpkg-query exits 1 when some packages are unknown but still lists the rest.
-	out, _ := w.run(ctx, "dpkg-query", args...)
-	for line := range strings.SplitSeq(string(out), "\n") {
-		parts := strings.Split(line, "|")
-		if len(parts) != 3 {
-			continue
-		}
-		if strings.HasPrefix(parts[1], "ii") {
-			res[parts[0]] = agentproto.Package{Installed: true, Version: parts[2]}
-		}
+	for name, p := range w.pkgs().Query(ctx, names...) {
+		res[name] = agentproto.Package{Installed: p.Installed, Version: p.Version}
 	}
 	return res
 }
 
-func phpPackage(v string) string { return "php" + v + "-fpm" }
-
 func (w *WebStack) Status(ctx context.Context) agentproto.StackStatus {
-	names := []string{"nginx", "mariadb-server"}
+	nginx, mariadb := w.OS.MainPackage(platform.CompNginx), w.OS.MainPackage(platform.CompMariaDB)
+	names := []string{nginx, mariadb}
 	for _, v := range stack.PHPVersions {
-		names = append(names, phpPackage(v))
+		names = append(names, w.OS.PHP.FPMPackage(v))
 	}
 	pk := w.packages(ctx, names...)
-	code := w.codename()
-	st := agentproto.StackStatus{Codename: code, Nginx: pk["nginx"], MariaDB: pk["mariadb-server"]}
+	st := agentproto.StackStatus{Codename: w.OS.OS.Codename, System: w.OS.Name, ExtraPHP: w.OS.PHP.Extra.Name, Nginx: pk[nginx], MariaDB: pk[mariadb]}
 	for _, v := range stack.PHPVersions {
-		p := pk[phpPackage(v)]
-		st.PHP = append(st.PHP, agentproto.PHPStatus{Version: v, Installed: p.Installed, Package: p.Version, Native: stack.NativePHP[code] == v})
+		p := pk[w.OS.PHP.FPMPackage(v)]
+		st.PHP = append(st.PHP, agentproto.PHPStatus{Version: v, Installed: p.Installed, Package: p.Version, Native: w.OS.PHP.IsNative(v)})
 	}
 	_, err := os.Stat(w.path(stack.PanelConf))
 	st.Configured = st.Nginx.Installed && err == nil
@@ -138,29 +122,26 @@ func (w *WebStack) Status(ctx context.Context) agentproto.StackStatus {
 }
 
 func (w *WebStack) phpInstalled(v string) bool {
-	_, err := os.Stat(w.path(stack.FPMBinary(v)))
+	_, err := os.Stat(w.path(w.OS.PHP.FPMBinary(v)))
 	return err == nil
 }
 
 func (w *WebStack) nginxInstalled() bool {
-	_, err := os.Stat(w.path("/usr/sbin/nginx"))
+	_, err := os.Stat(w.path(w.OS.Web.Binary))
 	return err == nil
 }
 
-// apt runs apt-get in a transient systemd unit, so package scripts get a
-// clean environment instead of inheriting the agent's sandbox, and an
-// install is not cut off if the agent restarts. needrestart is suspended so
-// an install never restarts unrelated services behind the owner's back.
-func (w *WebStack) apt(ctx context.Context, args ...string) ([]byte, error) {
-	base := []string{"--quiet", "--wait", "--pipe", "--collect", "--service-type=exec",
-		"--unit=skpanel-apt-" + randomSuffix(),
-		"--setenv=DEBIAN_FRONTEND=noninteractive", "--setenv=NEEDRESTART_SUSPEND=1",
-		"--", "apt-get", "-q", "-o", "DPkg::Lock::Timeout=600"}
-	return w.run(ctx, "systemd-run", append(base, args...)...)
-}
-
-func randomSuffix() string {
-	return fmt.Sprintf("%x", time.Now().UnixNano())
+// logStep records a command in an operation's log and turns its failure into
+// the error the operation returns.
+func logStep(log *bytes.Buffer, keep int) platform.Step {
+	return func(what string, out []byte, err error) error {
+		log.WriteString("$ " + what + "\n")
+		log.Write(tailBytes(out, keep))
+		if err != nil {
+			return cmdError(what, out, err)
+		}
+		return nil
+	}
 }
 
 var errNoNginx = &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "Nginx is not installed yet; install the web stack first"}
@@ -185,55 +166,34 @@ func (w *WebStack) Install(ctx context.Context, p agentproto.StackInstallParams)
 	w.aptMu.Lock()
 	defer w.aptMu.Unlock()
 	var log bytes.Buffer
-	step := func(what string, out []byte, err error) error {
-		log.WriteString("$ " + what + "\n")
-		log.Write(tailBytes(out, 4000))
-		if err != nil {
-			return cmdError(what, out, err)
-		}
-		return nil
+	step := logStep(&log, 4000)
+	pm := w.pkgs()
+	fail := func(err error) (agentproto.CommandOutput, error) {
+		return agentproto.CommandOutput{Output: log.String()}, err
 	}
 
 	var pkgs []string
 	switch p.Component {
 	case "nginx":
-		pkgs = []string{"nginx"}
+		pkgs = w.OS.Packages(platform.CompNginx)
 	case "mariadb":
-		pkgs = []string{"mariadb-server", "mariadb-client"}
+		pkgs = w.OS.Packages(platform.CompMariaDB)
 	case "php":
-		v := p.PHP
-		for _, ext := range []string{"fpm", "cli", "common", "mysql", "curl", "gd", "mbstring", "xml", "zip", "intl", "bcmath", "opcache", "readline"} {
-			pkgs = append(pkgs, "php"+v+"-"+ext)
-		}
-		if stack.NativePHP[w.codename()] != v && !w.hasOndrejPPA() {
-			if _, err := os.Stat(w.path("/usr/bin/add-apt-repository")); err != nil {
-				out, err := w.apt(ctx, "update")
-				if err := step("apt-get update", out, err); err != nil {
-					return agentproto.CommandOutput{Output: log.String()}, err
-				}
-				out, err = w.apt(ctx, "install", "-y", "--no-install-recommends", "software-properties-common")
-				if err := step("apt-get install software-properties-common", out, err); err != nil {
-					return agentproto.CommandOutput{Output: log.String()}, err
-				}
-			}
-			out, err := w.run(ctx, "add-apt-repository", "-y", "--no-update", "ppa:ondrej/php")
-			if err := step("add-apt-repository ppa:ondrej/php", out, err); err != nil {
-				return agentproto.CommandOutput{Output: log.String()}, err
+		pkgs = w.OS.PHP.Packages(p.PHP)
+		if !w.OS.PHP.IsNative(p.PHP) && !pm.HasRepo(w.OS.PHP.Extra) {
+			if err := pm.AddRepo(ctx, step, w.OS.PHP.Extra); err != nil {
+				return fail(err)
 			}
 		}
 	}
-
-	out, err := w.apt(ctx, "update")
-	if err := step("apt-get update", out, err); err != nil {
-		return agentproto.CommandOutput{Output: log.String()}, err
+	if err := pm.Refresh(ctx, step); err != nil {
+		return fail(err)
 	}
-	args := append([]string{"install", "-y", "--no-install-recommends",
-		"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}, pkgs...)
-	out, err = w.apt(ctx, args...)
-	if err := step("apt-get install "+strings.Join(pkgs, " "), out, err); err != nil {
-		return agentproto.CommandOutput{Output: log.String()}, err
+	if err := pm.Install(ctx, step, pkgs...); err != nil {
+		return fail(err)
 	}
 
+	var err error
 	switch p.Component {
 	case "nginx":
 		w.cfgMu.Lock()
@@ -248,8 +208,9 @@ func (w *WebStack) Install(ctx context.Context, p agentproto.StackInstallParams)
 			log.WriteString("Tuned MariaDB for this server's memory.\n")
 		}
 	case "php":
-		out, err = w.run(ctx, "systemctl", "enable", "--now", stack.FPMUnit(p.PHP)+".service")
-		err = step("systemctl enable --now "+stack.FPMUnit(p.PHP), out, err)
+		unit := w.OS.PHP.FPMUnit(p.PHP)
+		out, rerr := w.run(ctx, "systemctl", "enable", "--now", unit+".service")
+		err = step("systemctl enable --now "+unit, out, rerr)
 	}
 	return agentproto.CommandOutput{Output: log.String()}, err
 }
@@ -264,11 +225,6 @@ func tailBytes(b []byte, n int) []byte {
 	return b
 }
 
-func (w *WebStack) hasOndrejPPA() bool {
-	m, _ := filepath.Glob(w.path("/etc/apt/sources.list.d/ondrej-ubuntu-php*"))
-	return len(m) > 0
-}
-
 // baseNginxFiles are the panel's shared Nginx files.
 func baseNginxFiles(h stack.Host) map[string][]byte {
 	return map[string][]byte{
@@ -281,12 +237,8 @@ func baseNginxFiles(h stack.Host) map[string][]byte {
 // host describes this server for config rendering.
 func (w *WebStack) host() stack.Host {
 	_, err := os.Stat(w.path("/proc/net/if_inet6"))
-	return stack.Host{IPv6: err == nil}
+	return stack.Host{OS: w.OS, IPv6: err == nil}
 }
-
-// stockDefaultSite is Ubuntu's welcome-page site (normally a symlink to
-// sites-available/default, which stays in place).
-const stockDefaultSite = "/etc/nginx/sites-enabled/default"
 
 // writeBase writes the shared Nginx files into txn and reports whether any changed.
 func (w *WebStack) writeBase(txn *fileTxn) (bool, error) {
@@ -309,12 +261,16 @@ func (w *WebStack) writeBase(txn *fileTxn) (bool, error) {
 		}
 		changed = changed || c
 	}
-	// Ubuntu's welcome site claims default_server; the panel's default replaces it.
-	if _, err := os.Lstat(w.path(stockDefaultSite)); err == nil {
-		if _, err := txn.Remove(stockDefaultSite); err != nil {
-			return false, err
+	// The distribution's welcome site claims default_server; the panel's
+	// default replaces it (on Ubuntu it is a symlink into sites-available,
+	// which stays in place).
+	if stock := w.OS.Web.StockSite; stock != "" {
+		if _, err := os.Lstat(w.path(stock)); err == nil {
+			if _, err := txn.Remove(stock); err != nil {
+				return false, err
+			}
+			changed = true
 		}
-		changed = true
 	}
 	return changed, nil
 }
@@ -333,13 +289,13 @@ func (w *WebStack) configureNginx(ctx context.Context) error {
 		return err
 	}
 	if changed {
-		return w.reload(ctx, "nginx")
+		return w.reload(ctx, w.OS.Services.WebServer)
 	}
 	return nil
 }
 
 func (w *WebStack) nginxTest(ctx context.Context) error {
-	if out, err := w.run(ctx, "nginx", "-t", "-q"); err != nil {
+	if out, err := w.run(ctx, w.OS.Web.Binary, "-t", "-q"); err != nil {
 		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "Nginx rejected the configuration: " + tail(out, 1500, err)}
 	}
 	return nil
@@ -353,8 +309,6 @@ func (w *WebStack) reload(ctx context.Context, unit string) error {
 	return nil
 }
 
-const mariadbTuning = "/etc/mysql/mariadb.conf.d/90-skpanel.cnf"
-
 func (w *WebStack) configureMariaDB(ctx context.Context) error {
 	pool := w.memBytes() / 4 >> 20 // a quarter of RAM, in MB
 	pool = max(128, pool)
@@ -365,14 +319,15 @@ innodb_buffer_pool_size = %dM
 max_connections = 150
 `, pool)
 	txn := &fileTxn{root: w.Root}
-	changed, err := txn.Write(mariadbTuning, []byte(conf), 0o644)
+	changed, err := txn.Write(w.OS.Database.TuningFile, []byte(conf), 0o644)
 	if err != nil || !changed {
 		return err
 	}
-	if out, err := w.run(ctx, "systemctl", "restart", "mariadb.service"); err != nil {
-		journal, _ := w.run(ctx, "journalctl", "-u", "mariadb.service", "-n", "15", "--no-pager", "-o", "cat")
+	unit := w.OS.Services.Database + ".service"
+	if out, err := w.run(ctx, "systemctl", "restart", unit); err != nil {
+		journal, _ := w.run(ctx, "journalctl", "-u", unit, "-n", "15", "--no-pager", "-o", "cat")
 		_ = txn.Rollback()
-		if _, rerr := w.run(ctx, "systemctl", "restart", "mariadb.service"); rerr == nil {
+		if _, rerr := w.run(ctx, "systemctl", "restart", unit); rerr == nil {
 			return &agentproto.Error{Code: agentproto.CodeInternal, Message: "MariaDB did not start with the tuned settings, so they were removed and MariaDB runs with its defaults: " + tail(journal, 1200, err)}
 		}
 		return cmdError("starting MariaDB", append(append(out, '\n'), journal...), err)

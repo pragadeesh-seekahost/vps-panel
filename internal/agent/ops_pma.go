@@ -40,7 +40,6 @@ const (
 	pmaVersionF = pmaApp + "/.skpanel-version"
 	pmaState    = "/var/lib/skpanel-pma"
 	pmaUser     = "skpanel-pma"
-	pmaSocket   = "/run/php/skpanel-pma.sock"
 	pmaMaxSize  = 64 << 20
 	pmaMaxPHP   = "8.4" // newest PHP this phpMyAdmin release supports
 )
@@ -49,7 +48,11 @@ func pmaURL() string {
 	return fmt.Sprintf("https://files.phpmyadmin.net/phpMyAdmin/%s/phpMyAdmin-%s-all-languages.tar.xz", PMAVersion, PMAVersion)
 }
 
-func pmaPoolFile(php string) string { return "/etc/php/" + php + "/fpm/pool.d/skpanel-pma.conf" }
+// pmaPoolName names phpMyAdmin's PHP-FPM pool, socket and pool file.
+const pmaPoolName = "skpanel-pma"
+
+func (p *PMAOps) poolFile(php string) string { return p.Stack.OS.PHP.PoolFile(php, pmaPoolName) }
+func (p *PMAOps) socket() string             { return p.Stack.OS.PHP.Socket(pmaPoolName) }
 
 // Temporary logins are named skppma_<expiry unix time>_<random>, so expired
 // ones can be found and dropped without keeping any state.
@@ -111,7 +114,7 @@ func (p *PMAOps) php() string {
 // poolPHP returns the PHP version whose pool directory holds the pool file.
 func (p *PMAOps) poolPHP() string {
 	for _, v := range stack.PHPVersions {
-		if _, err := os.Stat(p.Stack.path(pmaPoolFile(v))); err == nil {
+		if _, err := os.Stat(p.Stack.path(p.poolFile(v))); err == nil {
 			return v
 		}
 	}
@@ -141,7 +144,7 @@ func (p *PMAOps) Status() agentproto.PMAStatus {
 	case !p.DB.installed():
 		st.Problem = "MariaDB is not installed"
 	default:
-		st.Socket, st.Root = pmaSocket, pmaApp
+		st.Socket, st.Root = p.socket(), pmaApp
 	}
 	return st
 }
@@ -173,7 +176,7 @@ func (p *PMAOps) ensureUser(ctx context.Context) (int, int, error) {
 	}
 	if err != nil {
 		out, err := p.Stack.run(ctx, "useradd", "--system", "--user-group", "--no-create-home", "--home-dir", pmaState,
-			"--shell", "/usr/sbin/nologin", "--comment", "skpanel phpMyAdmin", pmaUser)
+			"--shell", p.Stack.OS.SSH.NoLogin, "--comment", "skpanel phpMyAdmin", pmaUser)
 		if err != nil {
 			return 0, 0, cmdError("creating system user "+pmaUser, out, err)
 		}
@@ -404,12 +407,12 @@ func (p *PMAOps) writeConfig(gid int) error {
 
 // pmaPool is phpMyAdmin's PHP-FPM pool. Its socket belongs to the panel's
 // user alone; PHP can only reach phpMyAdmin's own files.
-func pmaPool(panelUser string) []byte {
+func pmaPool(panelUser, socket string) []byte {
 	return []byte(`; Managed by skpanel: phpMyAdmin. Changes are overwritten.
 [skpanel-pma]
 user = ` + pmaUser + `
 group = ` + pmaUser + `
-listen = ` + pmaSocket + `
+listen = ` + socket + `
 listen.owner = ` + panelUser + `
 listen.group = ` + pmaUser + `
 listen.mode = 0600
@@ -447,33 +450,33 @@ func (p *PMAOps) applyPool(ctx context.Context, php string) error {
 	w.cfgMu.Lock()
 	defer w.cfgMu.Unlock()
 	txn := &fileTxn{root: w.Root}
-	changed, err := txn.Write(pmaPoolFile(php), pmaPool(p.PanelUser), 0o644)
+	changed, err := txn.Write(p.poolFile(php), pmaPool(p.PanelUser, p.socket()), 0o644)
 	if err != nil {
 		return err
 	}
-	if o, err := w.run(ctx, stack.FPMBinary(php), "-t"); err != nil {
+	if o, err := w.run(ctx, w.OS.PHP.FPMBinary(php), "-t"); err != nil {
 		_ = txn.Rollback()
 		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "PHP-FPM rejected phpMyAdmin's pool: " + tail(o, 1500, err)}
 	}
-	if _, err := os.Stat(w.path(pmaSocket)); changed || err != nil {
-		if err := w.reload(ctx, stack.FPMUnit(php)); err != nil {
+	if _, err := os.Stat(w.path(p.socket())); changed || err != nil {
+		if err := w.reload(ctx, w.OS.PHP.FPMUnit(php)); err != nil {
 			_ = txn.Rollback()
 			return err
 		}
-		w.waitFor(ctx, pmaSocket, w.socketWait)
+		w.waitFor(ctx, p.socket(), w.socketWait)
 	}
 	for _, v := range stack.PHPVersions {
 		if v == php {
 			continue
 		}
-		if _, err := os.Stat(w.path(pmaPoolFile(v))); err != nil {
+		if _, err := os.Stat(w.path(p.poolFile(v))); err != nil {
 			continue
 		}
-		if err := os.Remove(w.path(pmaPoolFile(v))); err != nil {
+		if err := os.Remove(w.path(p.poolFile(v))); err != nil {
 			return err
 		}
 		if w.phpInstalled(v) {
-			if err := w.reload(ctx, stack.FPMUnit(v)); err != nil {
+			if err := w.reload(ctx, w.OS.PHP.FPMUnit(v)); err != nil {
 				return err
 			}
 		}

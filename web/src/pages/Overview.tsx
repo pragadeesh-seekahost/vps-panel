@@ -48,7 +48,7 @@ function ServiceActions({
   if (!canManage) return null;
   const running = s.active_state === "active";
   const actions = running
-    ? ["restart", ...(s.unit === "ssh" ? [] : ["stop"])]
+    ? ["restart", ...(s.protected ? [] : ["stop"])]
     : ["start"];
   if (confirming) {
     return (
@@ -140,8 +140,16 @@ function NeedsAttention({ me }: { me: Me }) {
     queryFn: api.auditVerify,
     staleTime: 5 * 60_000,
   });
+  const info = useQuery({ queryKey: ["system-info"], queryFn: api.systemInfo });
 
   const items: Attention[] = [];
+  if (info.data?.platform_error)
+    items.push({
+      tone: "bad",
+      text: "The panel does not support this system",
+      detail: `${info.data.platform_error}. Websites keep running, but the panel cannot install or change anything until the system is supported.`,
+      to: "/help",
+    });
   for (const a of alerts.data?.active ?? []) {
     items.push({
       tone: a.severity === "critical" ? "bad" : "warn",

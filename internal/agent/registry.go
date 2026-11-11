@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
@@ -120,4 +121,37 @@ func TypedInteractive[P Params](fn func(context.Context, P, func() (io.ReadWrite
 
 func invalidParams(msg string) *agentproto.Error {
 	return &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: msg}
+}
+
+// profileFree are the operations that work without a distribution profile:
+// signing in, reading logs and files, the root terminal, support bundles
+// and panel updates (which may bring support for the system).
+var profileFree = []string{"system.", "auth.", "update.", "support.", "logs.", "fs.", "terminal.root"}
+
+// requireProfile makes every other operation answer with why the system is
+// not supported, instead of guessing at its packages and paths.
+func (s *Server) requireProfile(reason error) {
+	refuse := &agentproto.Error{Code: agentproto.CodeUnsupported, Message: reason.Error()}
+	for name, op := range s.ops {
+		free := false
+		for _, prefix := range profileFree {
+			free = free || strings.HasPrefix(name, prefix)
+		}
+		if free {
+			continue
+		}
+		if op.Handle != nil {
+			op.Handle = func(context.Context, json.RawMessage) (any, error) { return nil, refuse }
+		}
+		if op.Upload != nil {
+			op.Upload = func(context.Context, json.RawMessage, io.Reader) (any, error) { return nil, refuse }
+		}
+		if op.Download != nil {
+			op.Download = func(context.Context, json.RawMessage, io.Writer) (any, error) { return nil, refuse }
+		}
+		if op.Interactive != nil {
+			op.Interactive = func(context.Context, json.RawMessage, func() (io.ReadWriter, error)) error { return refuse }
+		}
+		s.ops[name] = op
+	}
 }

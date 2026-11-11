@@ -40,11 +40,12 @@ listen = "0.0.0.0:8443"`
 	}
 }
 
-func TestWrite(t *testing.T) {
+// writeBundle builds a bundle on a fake server with the given os-release.
+func writeBundle(t *testing.T, osRelease string) (map[string]string, []string) {
+	t.Helper()
 	root := t.TempDir()
-	logDir := filepath.Join(root, "var/log/skpanel")
 	for path, body := range map[string]string{
-		"etc/os-release":           "NAME=Ubuntu\n",
+		"etc/os-release":           osRelease,
 		"var/log/nginx/error.log":  strings.Repeat("old line\n", 2000) + "newest error\n",
 		"var/log/skpanel/auth.log": "failed login for x@example.com\n",
 		config.DefaultPath[1:]:     "listen = \"0.0.0.0:8443\"\nsmtp_password = \"leak-me\"\n",
@@ -57,7 +58,6 @@ func TestWrite(t *testing.T) {
 	}
 	cfg := config.Default()
 	cfg.LogDir = "/var/log/skpanel"
-	_ = logDir
 	var cmds []string
 	env := Env{
 		Cfg: cfg, Root: root, Now: time.Unix(1_800_000_000, 0),
@@ -89,6 +89,14 @@ func TestWrite(t *testing.T) {
 		b, _ := io.ReadAll(tr)
 		files[strings.TrimPrefix(h.Name, "skpanel-support/")] = string(b)
 	}
+	return files, cmds
+}
+
+func TestWrite(t *testing.T) {
+	files, cmds := writeBundle(t, "ID=ubuntu\nVERSION_ID=\"24.04\"\nPRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n")
+	if !strings.Contains(files["system/platform.txt"], "ubuntu-24.04") || !strings.Contains(strings.Join(cmds, "\n"), "dpkg-query") {
+		t.Errorf("platform parts: %q %v", files["system/platform.txt"], cmds)
+	}
 	for _, want := range []string{"README.txt", "doctor.json", "system/os-release", "system/services.txt", "logs/panel.txt", "logs/nginx-error.txt", "logs/panel-sign-in-failures.txt"} {
 		if _, ok := files[want]; !ok {
 			t.Errorf("missing %s", want)
@@ -109,5 +117,22 @@ func TestWrite(t *testing.T) {
 	}
 	if !strings.Contains(files["README.txt"], "never") {
 		t.Error("README missing")
+	}
+}
+
+// On a system skpanel does not support, the bundle says so and leaves out
+// the parts that need a profile instead of failing.
+func TestWriteUnsupported(t *testing.T) {
+	files, cmds := writeBundle(t, "ID=rocky\nVERSION_ID=\"9.4\"\nPRETTY_NAME=\"Rocky Linux 9.4\"\n")
+	if !strings.Contains(files["system/unsupported.txt"], "Rocky Linux 9.4") || files["system/services.txt"] != "" {
+		t.Errorf("unsupported bundle: %v", files)
+	}
+	for _, c := range cmds {
+		if strings.HasPrefix(c, "dpkg-query") || strings.HasPrefix(c, "ufw") {
+			t.Errorf("ran %q on an unsupported system", c)
+		}
+	}
+	if files["logs/panel.txt"] == "" || files["doctor.json"] == "" {
+		t.Error("the panel's own logs and checks are missing")
 	}
 }

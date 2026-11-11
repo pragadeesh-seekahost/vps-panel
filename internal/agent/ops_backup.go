@@ -65,11 +65,17 @@ func resticURL(arch string) string {
 	return fmt.Sprintf("https://github.com/restic/restic/releases/download/v%s/restic_%s_linux_%s.bz2", ResticVersion, ResticVersion, arch)
 }
 
-// systemPaths are backed up in the "system" snapshot when they exist.
-var systemPaths = []string{
-	"/etc/skpanel", "/etc/ssh/skpanel_keys", "/etc/ssh/sshd_config.d/10-skpanel.conf",
-	stack.SitesDir, stack.PanelConf, stack.CertDir, "/etc/fail2ban/jail.d/zz-skpanel.local",
-	"/etc/ufw/user.rules", "/etc/ufw/user6.rules",
+// systemPaths are backed up in the "system" snapshot when they exist: the
+// panel's own settings and what it wrote into the system's configuration.
+func (b *BackupOps) systemPaths() []string {
+	paths := []string{
+		"/etc/skpanel", stack.AppConfDir, sshKeyDir, b.Stack.sshdDropIn(),
+		stack.SitesDir, stack.PanelConf, stack.CertDir, f2bJailFile,
+	}
+	if b.Stack.OS.Firewall == "ufw" {
+		paths = append(paths, ufwRuleFiles...)
+	}
+	return paths
 }
 
 var (
@@ -594,7 +600,7 @@ func (b *BackupOps) Run(ctx context.Context, p agentproto.BackupRunParams) (agen
 	var paths []string
 	if p.System {
 		args = append(args, "--tag", "system")
-		for _, sp := range append(slices.Clone(systemPaths), filepath.Join(b.StateDir, stateCopy)) {
+		for _, sp := range append(b.systemPaths(), filepath.Join(b.StateDir, stateCopy)) {
 			if _, err := os.Lstat(b.Stack.path(sp)); err == nil {
 				paths = append(paths, b.Stack.path(sp))
 			}

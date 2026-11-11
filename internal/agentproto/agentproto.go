@@ -45,6 +45,8 @@ const (
 	CodeInternal       = "internal"
 	CodeConflict       = "conflict" // already exists, or changed since it was read
 	CodeTooLarge       = "too_large"
+	// CodeUnsupported: the server runs a system skpanel has no profile for.
+	CodeUnsupported = "unsupported"
 )
 
 // Operation names.
@@ -58,6 +60,7 @@ const (
 	OpRootPasswordStatus = "auth.root_password_status"
 	OpRootPasswordVerify = "auth.root_password_verify"
 
+	OpLogsUnits   = "logs.units"
 	OpLogsJournal = "logs.journal"
 
 	OpUpdateStatus    = "update.status"
@@ -174,6 +177,9 @@ type ServiceStatus struct {
 	UnitFileState string `json:"unit_file_state"`
 	MainPID       int    `json:"main_pid"`
 	ActiveSince   string `json:"active_since,omitempty"`
+	// Protected units cannot be stopped from the panel (SSH: stopping it
+	// would lock the owner out).
+	Protected bool `json:"protected"`
 }
 
 type ServiceListResult struct {
@@ -228,6 +234,11 @@ type JournalEntry struct {
 	Cursor   string `json:"cursor"`
 }
 
+// LogUnitsResult lists the units whose logs the panel shows.
+type LogUnitsResult struct {
+	Units []string `json:"units"`
+}
+
 type JournalResult struct {
 	Entries []JournalEntry `json:"entries"`
 }
@@ -242,12 +253,16 @@ type Package struct {
 type PHPStatus struct {
 	Version   string `json:"version"`
 	Installed bool   `json:"installed"`
-	Package   string `json:"package,omitempty"` // Debian package version
-	Native    bool   `json:"native"`            // shipped by Ubuntu itself (no PPA needed)
+	Package   string `json:"package,omitempty"` // the package's version
+	Native    bool   `json:"native"`            // shipped by the distribution itself (no extra repository)
 }
 
 type StackStatus struct {
-	Codename string      `json:"codename"` // jammy, noble, ...
+	Codename string `json:"codename"` // jammy, noble, ...
+	System   string `json:"system"`   // "Ubuntu 24.04 LTS"
+	// ExtraPHP is where PHP versions the system does not ship come from
+	// ("ppa:ondrej/php").
+	ExtraPHP string      `json:"extra_php"`
 	Nginx    Package     `json:"nginx"`
 	MariaDB  Package     `json:"mariadb"`
 	PHP      []PHPStatus `json:"php"`

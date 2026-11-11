@@ -16,14 +16,17 @@ import (
 	"unicode/utf8"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 )
 
 // panelUnits are the panel's own units, readable in the logs viewer
 // (never controllable through service.action).
 var panelUnits = []string{"skpanel", "skpanel-agent", "skpanel-update", "skpanel-update-now", "skpanel-firstboot"}
 
-// LogUnits lists every unit the logs viewer may read, for the API.
-func LogUnits() []string { return append(slices.Clone(panelUnits), managedUnits...) }
+// LogUnits lists every unit the logs viewer may read on this system.
+func LogUnits(p *platform.Profile) []string {
+	return append(slices.Clone(panelUnits), ManagedUnits(p)...)
+}
 
 var (
 	journalSince  = map[string]string{"15m": "-15min", "1h": "-1h", "24h": "-24h", "7d": "-7d"}
@@ -38,8 +41,8 @@ const (
 type journalParams agentproto.JournalParams
 
 func (p journalParams) Validate() error {
-	if p.Unit != "" && !slices.Contains(panelUnits, p.Unit) {
-		if err := validUnit(p.Unit); err != nil {
+	if p.Unit != "" {
+		if err := validUnitName(p.Unit); err != nil {
 			return err
 		}
 	}
@@ -178,11 +181,20 @@ func jsonMessage(raw json.RawMessage) string {
 	return ""
 }
 
-func registerLogOps(s *Server, j *Journal) {
+func registerLogOps(s *Server, j *Journal, os *platform.Profile) {
+	s.Register(Op{
+		Name: agentproto.OpLogsUnits,
+		Handle: Typed(func(context.Context, NoParams) (agentproto.LogUnitsResult, error) {
+			return agentproto.LogUnitsResult{Units: LogUnits(os)}, nil
+		}),
+	})
 	s.Register(Op{
 		Name:    agentproto.OpLogsJournal,
 		Timeout: 30 * time.Second,
 		Handle: Typed(func(ctx context.Context, p journalParams) (agentproto.JournalResult, error) {
+			if p.Unit != "" && !slices.Contains(LogUnits(os), p.Unit) {
+				return agentproto.JournalResult{}, &agentproto.Error{Code: agentproto.CodeForbidden, Message: fmt.Sprintf("the logs of %q are not available in the panel", p.Unit)}
+			}
 			return j.Read(ctx, p)
 		}),
 	})

@@ -68,6 +68,7 @@ func newTestStack(t *testing.T) (*WebStack, *fakeSystem) {
 	fs := &fakeSystem{users: map[string]bool{}, fail: map[string]string{}, out: map[string]string{}}
 	uid, gid := os.Getuid(), os.Getgid()
 	w := &WebStack{
+		OS:   testOS,
 		Root: root, Run: fs.run, MemBytes: 4 << 30, rootUID: uid, socketWait: time.Millisecond,
 		LookupUser: func(name string) (int, int, error) {
 			fs.mu.Lock()
@@ -85,7 +86,7 @@ func newTestStack(t *testing.T) (*WebStack, *fakeSystem) {
 	if err := os.MkdirAll(filepath.Join(root, "/etc/nginx/sites-enabled"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("/etc/nginx/sites-available/default", filepath.Join(root, stockDefaultSite)); err != nil {
+	if err := os.Symlink("/etc/nginx/sites-available/default", filepath.Join(root, testOS.Web.StockSite)); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(root, "/home"), 0o755); err != nil {
@@ -117,7 +118,7 @@ func TestApplyCreatesSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{
-		stack.VhostFile("examplecom"), stack.PoolFile("8.3", "examplecom"),
+		stack.VhostFile("examplecom"), testOS.PHP.PoolFile("8.3", stack.PoolName("examplecom")),
 		stack.PanelConf, stack.ACMESnippet, stack.DefaultSite,
 		"/home/s_examplecom/public/index.html", "/home/s_examplecom/tmp", "/home/s_examplecom/sessions",
 	} {
@@ -125,7 +126,7 @@ func TestApplyCreatesSite(t *testing.T) {
 			t.Errorf("%s missing", p)
 		}
 	}
-	if exists(w, stockDefaultSite) {
+	if exists(w, testOS.Web.StockSite) {
 		t.Error("Ubuntu's default site still enabled")
 	}
 	st, _ := os.Stat(w.path("/home/s_examplecom"))
@@ -133,7 +134,7 @@ func TestApplyCreatesSite(t *testing.T) {
 		t.Errorf("home mode %v", st.Mode().Perm())
 	}
 	for _, c := range []string{"useradd", "usermod --append --groups s_examplecom www-data",
-		"/usr/sbin/php-fpm8.3 -t", "nginx -t", "systemctl reload-or-restart php8.3-fpm.service", "systemctl reload-or-restart nginx.service"} {
+		"/usr/sbin/php-fpm8.3 -t", "/usr/sbin/nginx -t", "systemctl reload-or-restart php8.3-fpm.service", "systemctl reload-or-restart nginx.service"} {
 		if !fs.ran(c) {
 			t.Errorf("did not run %q; ran %v", c, fs.cmds)
 		}
@@ -159,7 +160,7 @@ func TestApplySwitchesPHPVersion(t *testing.T) {
 	if err := w.Apply(context.Background(), s); err != nil {
 		t.Fatal(err)
 	}
-	if exists(w, stack.PoolFile("8.3", "examplecom")) || !exists(w, stack.PoolFile("8.1", "examplecom")) {
+	if exists(w, testOS.PHP.PoolFile("8.3", stack.PoolName("examplecom"))) || !exists(w, testOS.PHP.PoolFile("8.1", stack.PoolName("examplecom"))) {
 		t.Error("pool not moved to PHP 8.1")
 	}
 	if !fs.ran("systemctl reload-or-restart php8.1-fpm") {
@@ -174,7 +175,7 @@ func TestApplyRollsBackWhenNginxRejects(t *testing.T) {
 	}
 	before, _ := os.ReadFile(w.path(stack.VhostFile("examplecom")))
 
-	fs.fail["nginx -t"] = "nginx: [emerg] something is wrong"
+	fs.fail["/usr/sbin/nginx -t"] = "nginx: [emerg] something is wrong"
 	s := phpSite
 	s.Aliases = []string{"shop.example.net"}
 	s.PHP = "8.1"
@@ -186,7 +187,7 @@ func TestApplyRollsBackWhenNginxRejects(t *testing.T) {
 	if string(before) != string(after) {
 		t.Error("vhost not restored after failed check")
 	}
-	if exists(w, stack.PoolFile("8.1", "examplecom")) || !exists(w, stack.PoolFile("8.3", "examplecom")) {
+	if exists(w, testOS.PHP.PoolFile("8.1", stack.PoolName("examplecom"))) || !exists(w, testOS.PHP.PoolFile("8.3", stack.PoolName("examplecom"))) {
 		t.Error("pool not restored after failed check")
 	}
 }
@@ -237,7 +238,7 @@ func TestDeleteRemovesEverything(t *testing.T) {
 	if err := w.Delete(context.Background(), "examplecom"); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{stack.VhostFile("examplecom"), stack.PoolFile("8.3", "examplecom"), "/home/s_examplecom", "/var/log/nginx/skp-examplecom.access.log"} {
+	for _, p := range []string{stack.VhostFile("examplecom"), testOS.PHP.PoolFile("8.3", stack.PoolName("examplecom")), "/home/s_examplecom", "/var/log/nginx/skp-examplecom.access.log"} {
 		if exists(w, p) {
 			t.Errorf("%s still exists", p)
 		}

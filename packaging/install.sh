@@ -20,7 +20,7 @@ FORCE=0
 
 usage() {
 	echo "usage: $0 [--force]"
-	echo "  --force   install on an unsupported OS release"
+	echo "  --force   install on a system the panel does not support"
 }
 
 die() { echo "install: $*" >&2; exit 1; }
@@ -41,14 +41,14 @@ command -v systemctl >/dev/null || die "systemd is required"
 
 # --- OS check -----------------------------------------------------------
 # shellcheck disable=SC1091
-. /etc/os-release
-case "${ID:-}:${VERSION_ID:-}" in
-ubuntu:22.04 | ubuntu:24.04) ;;
-*)
-	[ "$FORCE" -eq 1 ] || die "unsupported OS ${PRETTY_NAME:-unknown}; supported: Ubuntu 22.04, 24.04 (use --force to override)"
-	log "WARNING: installing on unsupported OS ${PRETTY_NAME:-unknown}"
-	;;
-esac
+# The panel binary knows which systems it supports (package platform);
+# asking it keeps that list in one place.
+if PLATFORM=$("$SRC_DIR/skpanel" platform 2>&1); then
+	log "system: $PLATFORM"
+else
+	[ "$FORCE" -eq 1 ] || die "${PLATFORM#skpanel: } (use --force to install anyway; only sign-in, logs and updates will work)"
+	log "WARNING: ${PLATFORM#skpanel: }; installing anyway (--force)"
+fi
 
 VERSION=$("$SRC_DIR/skpanel" version | awk '{print $2}')
 [ -n "$VERSION" ] || die "could not read binary version"

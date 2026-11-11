@@ -49,7 +49,7 @@ func TestDBReal(t *testing.T) {
 	if os.Getenv("SKPANEL_TEST_MARIADB") == "" || slug == "" || os.Geteuid() != 0 {
 		t.Skip("needs root, a running MariaDB and SKPANEL_TEST_SITE")
 	}
-	w := &WebStack{}
+	w := &WebStack{OS: testOS}
 	d := &DBOps{Stack: w}
 	w.DB = d
 	ctx := context.Background()

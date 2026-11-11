@@ -37,10 +37,15 @@ export interface SystemInfo {
   disk_total_bytes: number;
   disk_free_bytes: number;
   panel_version: string;
+  /** The supported system this is ("ubuntu-24.04"); empty when unsupported. */
+  platform: string;
+  platform_error?: string;
 }
 
 export interface ServiceStatus {
   unit: string;
+  /** Cannot be stopped from the panel (stopping SSH would lock you out). */
+  protected: boolean;
   description: string;
   load_state: string;
   active_state: string;
@@ -224,6 +229,10 @@ export interface PHPStatus {
 
 export interface StackStatus {
   codename: string;
+  /** The system's name ("Ubuntu 24.04 LTS"). */
+  system: string;
+  /** Where PHP versions the system does not ship come from ("ppa:ondrej/php"). */
+  extra_php: string;
   nginx: PackageStatus;
   mariadb: PackageStatus;
   php: PHPStatus[];

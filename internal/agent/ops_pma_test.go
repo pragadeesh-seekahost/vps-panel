@@ -116,7 +116,7 @@ func TestPMAInstall(t *testing.T) {
 	}
 
 	p.SHA256 = hex.EncodeToString(sum[:])
-	mustWrite(t, filepath.Join(root, pmaPoolFile("8.1")), "; old pool")
+	mustWrite(t, filepath.Join(root, testOS.PHP.PoolFile("8.1", pmaPoolName)), "; old pool")
 	if _, err := p.Install(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestPMAInstall(t *testing.T) {
 		t.Fatal("no signon script")
 	}
 	// The newest installed PHP (8.3) runs it; the 8.1 pool is gone.
-	pool, err := os.ReadFile(filepath.Join(root, pmaPoolFile("8.3")))
+	pool, err := os.ReadFile(filepath.Join(root, testOS.PHP.PoolFile("8.3", pmaPoolName)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,14 +158,14 @@ func TestPMAInstall(t *testing.T) {
 			t.Errorf("pool lacks %q", want)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(root, pmaPoolFile("8.1"))); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, testOS.PHP.PoolFile("8.1", pmaPoolName))); !os.IsNotExist(err) {
 		t.Error("8.1 pool left behind")
 	}
 	if !sys.ran("/usr/sbin/php-fpm8.3 -t") || !sys.ran("systemctl reload-or-restart php8.3-fpm.service") {
 		t.Errorf("pool not checked and loaded: %v", sys.cmds)
 	}
 	st := p.Status()
-	if !st.Installed || st.Version != PMAVersion || st.PHP != "8.3" || st.Problem != "" || st.Socket != pmaSocket || st.Root != pmaApp {
+	if !st.Installed || st.Version != PMAVersion || st.PHP != "8.3" || st.Problem != "" || st.Socket != testOS.PHP.Socket(pmaPoolName) || st.Root != pmaApp {
 		t.Fatalf("status %+v", st)
 	}
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentclient"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 )
 
 type fakeSystemd struct {
@@ -53,7 +54,7 @@ func startAgent(t *testing.T, sm ServiceManager, allowedUIDs ...uint32) *agentcl
 
 func startAgentWith(t *testing.T, sm ServiceManager, rp *RootPassword, allowedUIDs ...uint32) *agentclient.Client {
 	t.Helper()
-	return startAgentOps(t, func(srv *Server) { RegisterDefaultOps(srv, Deps{Services: sm, RootPassword: rp}) }, allowedUIDs...)
+	return startAgentOps(t, func(srv *Server) { RegisterDefaultOps(srv, Deps{OS: testOS, Services: sm, RootPassword: rp}) }, allowedUIDs...)
 }
 
 // startAgentOps runs an agent whose operations register adds.
@@ -149,7 +150,8 @@ func TestServiceActionValidation(t *testing.T) {
 		code   string
 	}{
 		{"unmanaged unit", agentproto.ServiceActionParams{Unit: "skpanel-agent", Action: "stop"}, agentproto.CodeForbidden},
-		{"injection attempt", agentproto.ServiceActionParams{Unit: "nginx; rm -rf /", Action: "restart"}, agentproto.CodeForbidden},
+		{"injection attempt", agentproto.ServiceActionParams{Unit: "nginx; rm -rf /", Action: "restart"}, agentproto.CodeInvalidParams},
+		{"well-formed but not managed", agentproto.ServiceActionParams{Unit: "docker", Action: "stop"}, agentproto.CodeForbidden},
 		{"bad action", agentproto.ServiceActionParams{Unit: "nginx", Action: "mask"}, agentproto.CodeInvalidParams},
 		{"stop ssh", agentproto.ServiceActionParams{Unit: "ssh", Action: "stop"}, agentproto.CodeForbidden},
 		{"unknown field", map[string]string{"unit": "nginx", "action": "restart", "extra": "x"}, agentproto.CodeInvalidParams},
@@ -216,7 +218,7 @@ func TestUpdateOps(t *testing.T) {
 	sock := filepath.Join(t.TempDir(), "agent.sock")
 	ln, _ := Listen(sock, -1)
 	srv := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), self())
-	RegisterDefaultOps(srv, Deps{Services: &fakeSystemd{}, Update: ops})
+	RegisterDefaultOps(srv, Deps{OS: testOS, Services: &fakeSystemd{}, Update: ops})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go srv.Serve(ctx, ln)
@@ -237,5 +239,30 @@ func TestUpdateOps(t *testing.T) {
 	want := []string{"/opt/skpanel/current/skpanel update check --config /etc/skpanel/config.toml", "systemctl start --no-block skpanel-update-now.service"}
 	if strings.Join(ran, "|") != strings.Join(want, "|") {
 		t.Fatalf("commands %q", ran)
+	}
+}
+
+// On a system without a profile the agent still answers what needs none
+// (pings, logs) and refuses the rest with the reason, so it never guesses
+// at packages or paths.
+func TestUnsupportedSystem(t *testing.T) {
+	reason := &platform.UnsupportedError{OS: platform.OS{ID: "rocky", VersionID: "9.4", PrettyName: "Rocky Linux 9.4"}}
+	c := startAgentOps(t, func(srv *Server) {
+		RegisterDefaultOps(srv, Deps{OSError: reason, Services: &fakeSystemd{}, Stack: &WebStack{}, Security: &SecurityOps{}})
+	}, self())
+	ctx := context.Background()
+	var ping agentproto.PingResult
+	if err := c.Call(ctx, agentproto.OpPing, struct{}{}, &ping); err != nil {
+		t.Fatalf("ping: %v", err)
+	}
+	var units agentproto.LogUnitsResult
+	if err := c.Call(ctx, agentproto.OpLogsUnits, struct{}{}, &units); err != nil || len(units.Units) == 0 {
+		t.Fatalf("log units: %v %v", units, err)
+	}
+	for _, op := range []string{agentproto.OpStackStatus, agentproto.OpServiceList, agentproto.OpSecurityAudit, agentproto.OpFirewallStatus} {
+		err := c.Call(ctx, op, struct{}{}, nil)
+		if agentCode(t, err) != agentproto.CodeUnsupported || !strings.Contains(err.Error(), "Rocky Linux 9.4") || !strings.Contains(err.Error(), "Ubuntu 24.04 LTS") {
+			t.Errorf("%s: %v", op, err)
+		}
 	}
 }

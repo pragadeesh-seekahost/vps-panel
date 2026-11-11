@@ -37,7 +37,11 @@ const (
 )
 
 // ufwFiles are what a snapshot saves: the rules, and whether UFW is on.
-var ufwFiles = []string{"/etc/ufw/user.rules", "/etc/ufw/user6.rules", "/etc/ufw/ufw.conf", "/etc/default/ufw"}
+// ufwRuleFiles hold the rules; ufwFiles are everything a change snapshots.
+var (
+	ufwRuleFiles = []string{"/etc/ufw/user.rules", "/etc/ufw/user6.rules"}
+	ufwFiles     = append(slices.Clone(ufwRuleFiles), "/etc/ufw/ufw.conf", "/etc/default/ufw")
+)
 
 var (
 	fwCommentRe = regexp.MustCompile(`^[A-Za-z0-9 ._:/()+-]{0,60}$`)
@@ -649,12 +653,29 @@ func (p firewallConfirmParams) Validate() error {
 	return nil
 }
 
+// ufwOnly refuses firewall changes on a system whose firewall tool the
+// panel does not drive (only ufw is implemented).
+func (s *SecurityOps) ufwOnly() error {
+	if s.Stack.OS == nil || s.Stack.OS.Firewall != "ufw" {
+		return &agentproto.Error{Code: agentproto.CodeUnsupported, Message: "the panel cannot manage this system's firewall yet"}
+	}
+	return nil
+}
+
 func registerFirewallOps(s *Server, sec *SecurityOps) {
-	sec.resumePending()
+	if sec.Stack.OS != nil && sec.Stack.OS.Firewall == "ufw" {
+		sec.resumePending()
+	}
 	s.Register(Op{Name: agentproto.OpFirewallStatus, Handle: Typed(func(ctx context.Context, _ NoParams) (agentproto.FirewallStatus, error) {
+		if err := sec.ufwOnly(); err != nil {
+			return agentproto.FirewallStatus{}, err
+		}
 		return sec.FirewallStatus(ctx)
 	})})
 	s.Register(Op{Name: agentproto.OpFirewallChange, Timeout: 2 * time.Minute, Handle: Typed(func(ctx context.Context, p firewallChangeParams) (agentproto.FirewallChangeResult, error) {
+		if err := sec.ufwOnly(); err != nil {
+			return agentproto.FirewallChangeResult{}, err
+		}
 		return sec.FirewallChange(ctx, agentproto.FirewallChangeParams(p))
 	})})
 	s.Register(Op{Name: agentproto.OpFirewallConfirm, Handle: Typed(func(_ context.Context, p firewallConfirmParams) (struct{}, error) {

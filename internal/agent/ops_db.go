@@ -108,7 +108,7 @@ func (p dbUserApplyParams) Validate() error {
 }
 
 func (d *DBOps) installed() bool {
-	_, err := os.Stat(d.Stack.path("/usr/bin/mariadb"))
+	_, err := os.Stat(d.Stack.path(d.Stack.OS.Database.Client))
 	return err == nil
 }
 
