@@ -235,7 +235,7 @@ func localDestination(c *client) int64 {
 			Kind string `json:"kind"`
 		} `json:"destinations"`
 	}
-	code, err := c.do("GET", "/api/v1/backups/destinations", nil, &r)
+	code, err := c.do("GET", "/api/v1/backups", nil, &r)
 	expect(err == nil && code == 200, "destinations: %d %v", code, err)
 	for _, d := range r.Destinations {
 		if d.Kind == "local" {
