@@ -24,6 +24,7 @@ fail() { printf '\n\033[1;31mFAIL: %s\033[0m\n' "$*" >&2; exit 1; }
 
 on_exit() {
 	status=$?
+	if findmnt /etc/os-release >/dev/null 2>&1; then umount /etc/os-release || true; fi
 	if [ "$status" -ne 0 ]; then
 		echo "---- diagnostics ----"
 		journalctl -u skpanel -u skpanel-agent --no-pager -n 120 2>&1 || true
@@ -73,6 +74,22 @@ TPREV=$(tarball "$WORK/prev" "$PREV_VERSION")
 TNEW=$(tarball "$REPO_ROOT" "$NEW_VERSION")
 CGO_ENABLED=0 "$GO" build -o "$WORK/apiclient" ./test/integration/apiclient
 
+log "an unsupported system is refused by the installer"
+mkdir -p "$WORK/install-new" && tar -C "$WORK/install-new" -xzf "$TNEW"
+printf 'ID=rocky\nVERSION_ID="9.4"\nPRETTY_NAME="Rocky Linux 9.4"\n' >"$WORK/fake-os-release"
+mount --bind "$WORK/fake-os-release" /etc/os-release
+if out=$("$WORK/install-new/skpanel_${NEW_VERSION}_linux_amd64/install.sh" 2>&1); then
+	umount /etc/os-release
+	fail "the installer accepted Rocky Linux 9.4: $out"
+fi
+umount /etc/os-release
+case "$out" in
+*"Rocky Linux 9.4"*"Ubuntu 22.04 LTS and Ubuntu 24.04 LTS"* | *"Ubuntu 22.04 LTS and Ubuntu 24.04 LTS"*"Rocky Linux 9.4"*) ;;
+*) fail "the installer's refusal does not say why: $out" ;;
+esac
+[ ! -e /opt/skpanel ] || fail "the refused install left /opt/skpanel behind"
+"$WORK/install-new/skpanel_${NEW_VERSION}_linux_amd64/skpanel" platform | grep -q "^ubuntu-" || fail "skpanel platform does not recognise this runner"
+
 log "installing $PREV_VERSION and adding a website"
 mkdir -p "$WORK/install-prev" && tar -C "$WORK/install-prev" -xzf "$TPREV"
 "$WORK/install-prev/skpanel_${PREV_VERSION}_linux_amd64/install.sh"
@@ -96,7 +113,6 @@ cat "$WORK/before.txt"
 grep -q '^sites 1$' "$WORK/before.txt" || fail "expected one site before the upgrade"
 
 log "upgrading $PREV_VERSION -> $NEW_VERSION with install.sh"
-mkdir -p "$WORK/install-new" && tar -C "$WORK/install-new" -xzf "$TNEW"
 "$WORK/install-new/skpanel_${NEW_VERSION}_linux_amd64/install.sh"
 wait_healthy "$NEW_VERSION"
 [ "$(basename "$(readlink /opt/skpanel/current)")" = "$NEW_VERSION" ] || fail "current release is $(readlink /opt/skpanel/current)"
