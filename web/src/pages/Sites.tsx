@@ -201,7 +201,7 @@ function AddSite({ stack, nodeVersions, defaultNode, onClose }: { stack: StackSt
   }
 
   return (
-    <Card title="Add a site" description="Each site gets its own system user, PHP process and folder, so sites can't read each other's files.">
+    <Card title="Add a site" description="Each site gets its own system user, folder and PHP process or app, so sites can't read each other's files.">
       <form onSubmit={submit} className="space-y-5">
         <div className="grid gap-5 md:grid-cols-2">
           <Field label="Domain" placeholder="example.com" value={domain} onChange={(e) => setDomain(e.target.value)} required autoFocus hint="Point the domain's A record to this server's IP address." />

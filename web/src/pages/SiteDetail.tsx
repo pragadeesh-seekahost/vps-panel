@@ -282,7 +282,10 @@ function DeleteSite({ site, onJob }: { site: Site; onJob: (id: string) => void }
   const [confirm, setConfirm] = useState("");
   const del = useMutation({ mutationFn: () => api.deleteSite(site.id, confirm), onSuccess: (r) => onJob(r.job.id) });
   return (
-    <Card title="Delete site" description="Removes the site's web server settings, PHP process, certificate, system user and every file in its folder.">
+    <Card
+      title="Delete site"
+      description={`Removes the site's web server settings, ${site.kind === "php" ? "PHP process, " : site.kind === "node" || site.kind === "python" ? "app and its service, " : ""}certificate, system user and every file in its folder.`}
+    >
       {!open ? (
         <Button variant="danger" disabled={site.busy} onClick={() => setOpen(true)}>
           <Trash2 size={16} aria-hidden /> Delete site…
