@@ -278,6 +278,30 @@ fail2ban-client set skpanel banip 198.51.100.77 >/dev/null
 log "phase 6: malware scans"
 "$WORK/apiclient" malware --state "$STATE" --domain "$SITE"
 
+log "log rotation: site and panel logs cannot fill the disk"
+SLUG=shopcitestexample
+for rule in /etc/logrotate.d/skpanel /etc/logrotate.d/skpanel-site-$SLUG; do
+	[ -f "$rule" ] || fail "missing log rotation rule $rule"
+	logrotate -d "$rule" >"$WORK/logrotate.txt" 2>&1 || fail "logrotate rejects $rule: $(cat "$WORK/logrotate.txt")"
+	! grep -qi '^error' "$WORK/logrotate.txt" || fail "logrotate errors in $rule: $(grep -i '^error' "$WORK/logrotate.txt")"
+done
+PHPLOG=/home/s_$SLUG/logs/php-error.log
+head -c 25M /dev/zero >"$PHPLOG"
+chown "s_$SLUG:s_$SLUG" "$PHPLOG"
+logrotate -s "$WORK/logrotate.state" /etc/logrotate.d/skpanel-site-$SLUG || fail "rotating the site's logs failed"
+[ -f "$PHPLOG.1.gz" ] && [ ! -s "$PHPLOG" ] || fail "the 25 MB PHP error log was not rotated: $(ls -la /home/s_$SLUG/logs)"
+[ "$(stat -c %U "$PHPLOG.1.gz")" = "s_$SLUG" ] || fail "the rotated log is not the site user's"
+
+log "a nearly full disk: jobs refuse with the reason; websites keep working"
+FREE=$(df --output=avail -B1 /home | tail -n 1 | tr -d ' ')
+FILL=$((FREE - 600 * 1048576))
+[ "$FILL" -gt 0 ] || fail "not enough disk on this runner to test a full disk"
+fallocate -l "$FILL" /home/skpanel-ci-filler
+"$WORK/apiclient" no-space --state "$STATE" --domain "$SITE"
+expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+rm -f /home/skpanel-ci-filler
+"$WORK/apiclient" space-ok --state "$STATE" --domain "$SITE"
+
 log "repair: configuration changed outside the panel is found and put back"
 "$WORK/apiclient" repair --state "$STATE" --domain "$SITE"
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"

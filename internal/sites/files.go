@@ -43,13 +43,15 @@ func (svc *Service) DownloadZip(ctx context.Context, site Site, paths []string, 
 }
 
 // UploadFile stores r at path.
-func (svc *Service) UploadFile(ctx context.Context, site Site, path string, overwrite bool, expectMtime int64, r io.Reader) (agentproto.FSResponse, error) {
+// size is the upload's length when known (-1 or 0 when not); the agent
+// checks it against free space before writing.
+func (svc *Service) UploadFile(ctx context.Context, site Site, path string, overwrite bool, expectMtime, size int64, r io.Reader) (agentproto.FSResponse, error) {
 	var res agentproto.FSResponse
 	sa, err := svc.streamAgent()
 	if err != nil {
 		return res, err
 	}
-	err = sa.Upload(ctx, agentproto.OpFSWrite, agentproto.FSRequest{Slug: site.Slug, Path: path, Overwrite: overwrite, ExpectMtime: expectMtime}, r, &res)
+	err = sa.Upload(ctx, agentproto.OpFSWrite, agentproto.FSRequest{Slug: site.Slug, Path: path, Overwrite: overwrite, ExpectMtime: expectMtime, Size: max(size, 0)}, r, &res)
 	return res, err
 }
 
@@ -93,5 +95,5 @@ func (svc *Service) WriteText(ctx context.Context, site Site, path, content stri
 	if len(content) > MaxEditBytes {
 		return agentproto.FSResponse{}, Invalid("the file is too large to save from the editor")
 	}
-	return svc.UploadFile(ctx, site, path, !create, expectMtime, strings.NewReader(content))
+	return svc.UploadFile(ctx, site, path, !create, expectMtime, int64(len(content)), strings.NewReader(content))
 }

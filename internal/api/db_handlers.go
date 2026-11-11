@@ -191,7 +191,7 @@ func (s *Server) importDatabase(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
 	streaming(w)
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportBytes)
-	res, err := s.sites.ImportDatabase(r.Context(), site, name, r.Body)
+	res, err := s.sites.ImportDatabase(r.Context(), site, name, r.ContentLength, r.Body)
 	s.auditAction(r, "db.import", name, map[string]string{"site": site.Domain, "bytes": strconv.FormatInt(res.Bytes, 10)}, err)
 	if err != nil {
 		s.sitesError(w, err)

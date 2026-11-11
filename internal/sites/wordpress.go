@@ -416,13 +416,16 @@ type WPItem struct {
 }
 
 type WPStatus struct {
-	Installed      bool     `json:"installed"`
-	Managed        bool     `json:"managed"` // installed by the panel
-	App            *App     `json:"app,omitempty"`
-	Version        string   `json:"version,omitempty"`
-	CoreUpdate     string   `json:"core_update,omitempty"`
-	Plugins        []WPItem `json:"plugins"`
-	Themes         []WPItem `json:"themes"`
+	Installed  bool     `json:"installed"`
+	Managed    bool     `json:"managed"` // installed by the panel
+	App        *App     `json:"app,omitempty"`
+	Version    string   `json:"version,omitempty"`
+	CoreUpdate string   `json:"core_update,omitempty"`
+	Plugins    []WPItem `json:"plugins"`
+	Themes     []WPItem `json:"themes"`
+	// ListError says why the plugin or theme list could not be read (they
+	// are then shown empty).
+	ListError      string   `json:"list_error,omitempty"`
 	Maintenance    bool     `json:"maintenance"`
 	URL            string   `json:"url,omitempty"`
 	MariaDB        bool     `json:"mariadb"`
@@ -470,6 +473,16 @@ func (svc *Service) WordPress(ctx context.Context, site Site) (WPStatus, error) 
 	st.Installed, st.MariaDB = true, true
 	// Each WP-CLI run boots WordPress (about half a second), so the reads run
 	// side by side; each one fills its own fields.
+	var listMu sync.Mutex
+	listErr := func(what string, err error) {
+		listMu.Lock()
+		defer listMu.Unlock()
+		msg := "could not read the " + what + ": " + truncate(err.Error(), 300)
+		if st.ListError != "" {
+			msg = st.ListError + "; " + msg
+		}
+		st.ListError = msg
+	}
 	var wg sync.WaitGroup
 	run := func(f func()) {
 		wg.Add(1)
@@ -489,13 +502,23 @@ func (svc *Service) WordPress(ctx context.Context, site Site) (WPStatus, error) 
 		}
 	})
 	run(func() {
-		if out, err := svc.wp(ctx, site, "", 120, "plugin", "list", "--format=json", "--fields=name,title,status,version,update,update_version,auto_update"); err == nil {
-			_ = json.Unmarshal([]byte(out), &st.Plugins)
+		out, err := svc.wp(ctx, site, "", 120, "plugin", "list", "--format=json", "--fields=name,title,status,version,update,update_version,auto_update")
+		if err == nil {
+			err = json.Unmarshal([]byte(out), &st.Plugins)
+		}
+		if err != nil {
+			st.Plugins = []WPItem{}
+			listErr("plugins", err)
 		}
 	})
 	run(func() {
-		if out, err := svc.wp(ctx, site, "", 120, "theme", "list", "--format=json", "--fields=name,title,status,version,update,update_version"); err == nil {
-			_ = json.Unmarshal([]byte(out), &st.Themes)
+		out, err := svc.wp(ctx, site, "", 120, "theme", "list", "--format=json", "--fields=name,title,status,version,update,update_version")
+		if err == nil {
+			err = json.Unmarshal([]byte(out), &st.Themes)
+		}
+		if err != nil {
+			st.Themes = []WPItem{}
+			listErr("themes", err)
 		}
 	})
 	run(func() {
@@ -615,8 +638,12 @@ func (svc *Service) VerifyWordPress(ctx context.Context, site Site) (WPIntegrity
 		File    string `json:"file"`
 		Message string `json:"message"`
 	}
-	if out := strings.TrimSpace(res.Output); strings.HasPrefix(out, "[") {
-		_ = json.Unmarshal([]byte(out), &rows)
+	// No output means every plugin matched; anything that is not the JSON
+	// list is a result that cannot be trusted either way.
+	if out := strings.TrimSpace(res.Output); out != "" {
+		if err := json.Unmarshal([]byte(out), &rows); err != nil {
+			return r, fmt.Errorf("could not read the result of the plugin check: %s", truncate(out, 300))
+		}
 	}
 	for _, row := range rows {
 		name := row.Plugin + "/" + row.File
@@ -667,7 +694,7 @@ func (svc *Service) ensureLoginPlugin(ctx context.Context, site Site) error {
 			return err
 		}
 	}
-	_, err := svc.UploadFile(ctx, site, wpLoginPluginPath, true, 0, strings.NewReader(wpLoginPlugin))
+	_, err := svc.UploadFile(ctx, site, wpLoginPluginPath, true, 0, int64(len(wpLoginPlugin)), strings.NewReader(wpLoginPlugin))
 	return err
 }
 
@@ -806,4 +833,12 @@ func (svc *Service) UninstallWordPress(ctx context.Context, site Site, confirm s
 		return err
 	}}}
 	return svc.jobs.Submit(ctx, "wordpress.uninstall", site.target(), "Remove WordPress from "+site.Display, actorID, steps, nil)
+}
+
+// truncate shortens text for a message.
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n] + "…"
+	}
+	return s
 }

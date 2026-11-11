@@ -427,3 +427,24 @@ func TestSSHDConfigGlobal(t *testing.T) {
 		t.Error("bad settings accepted")
 	}
 }
+
+// If the automatic undo of a risky change cannot be recorded, the change
+// is undone at once: an agent restart would otherwise forget the undo.
+func TestFirewallUndoneWhenUndoCannotBeRecorded(t *testing.T) {
+	ctx := context.Background()
+	sec, f := newFirewallTest(t)
+	// A folder where the undo's record goes: it cannot be written.
+	if err := os.MkdirAll(filepath.Join(sec.Stack.Root, sec.StateDir, fwPendingFile, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "enable"})
+	if err == nil || !strings.Contains(err.Error(), "the change was undone because its automatic undo could not be recorded") {
+		t.Fatalf("enable without a place for the undo: %v", err)
+	}
+	if f.active() {
+		t.Fatal("the firewall stayed on without a recorded undo")
+	}
+	if st, _ := sec.FirewallStatus(ctx); st.Pending != nil {
+		t.Fatalf("a pending change without its record: %+v", st.Pending)
+	}
+}

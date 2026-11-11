@@ -51,6 +51,8 @@ func (s *Server) agentError(w http.ResponseWriter, err error) {
 		status = http.StatusRequestEntityTooLarge
 	case agentproto.CodeUnsupported:
 		status = http.StatusNotImplemented
+	case agentproto.CodeNoSpace:
+		status = http.StatusInsufficientStorage
 	}
 	writeError(w, status, ae.Code, ae.Message)
 }

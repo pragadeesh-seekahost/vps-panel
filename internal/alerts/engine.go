@@ -513,11 +513,11 @@ func (e *Engine) deliver(ctx context.Context, n Notifier, m Message) error {
 	defer cancel()
 	err := e.sender.Send(ctx, n.Kind, n.Config, m)
 	if err != nil {
-		_, _ = e.db.ExecContext(context.Background(), `UPDATE notifiers SET last_error = ? WHERE id = ?`, truncate(err.Error(), 300), n.ID)
+		e.execLogged(context.Background(), `UPDATE notifiers SET last_error = ? WHERE id = ?`, truncate(err.Error(), 300), n.ID)
 		e.log.Warn("notification failed", "channel", n.Name, "err", err)
 		return err
 	}
-	_, _ = e.db.ExecContext(context.Background(), `UPDATE notifiers SET last_error = '', last_sent_at = ? WHERE id = ?`, e.now().Unix(), n.ID)
+	e.execLogged(context.Background(), `UPDATE notifiers SET last_error = '', last_sent_at = ? WHERE id = ?`, e.now().Unix(), n.ID)
 	return nil
 }
 
@@ -547,4 +547,20 @@ func (e *Engine) Announce(rule, subject, severity, text string) {
 		return
 	}
 	e.notifyAll(Message{Server: e.server, Rule: rule, Subject: subject, Severity: severity, State: "firing", Text: text, Time: e.now()})
+}
+
+// execLogged runs a status write whose failure must not stop the caller
+// (the work it records is done) but must not vanish either: it is logged.
+func (e *Engine) execLogged(ctx context.Context, query string, args ...any) {
+	if _, err := e.db.ExecContext(ctx, query, args...); err != nil {
+		e.log.Error("saving state", "query", firstWords(query), "err", err)
+	}
+}
+
+// firstWords shortens a query for a log line.
+func firstWords(q string) string {
+	if len(q) > 60 {
+		return q[:60] + "…"
+	}
+	return q
 }

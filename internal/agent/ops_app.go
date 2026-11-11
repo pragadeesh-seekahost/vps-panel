@@ -55,6 +55,9 @@ func (w *WebStack) ensureNode(ctx context.Context, major string) error {
 		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "Node.js is not available for " + runtime.GOARCH}
 	}
 	name := fmt.Sprintf("node-v%s-linux-%s.tar.xz", rel.Version, stack.NodeArch(runtime.GOARCH))
+	if err := w.requireFree(stack.NodeDir(major), spaceNode, "install Node.js "+major); err != nil {
+		return err
+	}
 	body, err := w.fetch(ctx, "https://nodejs.org/dist/v"+rel.Version+"/"+name, 200<<20)
 	if err != nil {
 		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "downloading Node.js failed: " + err.Error()}
@@ -101,6 +104,9 @@ func (w *WebStack) ensurePython(ctx context.Context) error {
 	}
 	if !missing {
 		return nil
+	}
+	if err := w.requireFree("/", spacePython, "install Python for apps"); err != nil {
+		return err
 	}
 	w.aptMu.Lock()
 	defer w.aptMu.Unlock()
@@ -306,7 +312,10 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 			return cmdError("restarting the app", out, err)
 		}
 	default:
-		_, _ = w.systemctl(ctx, "start", unitName)
+		// Unchanged and switched on: make sure it runs.
+		if out, err := w.systemctl(ctx, "start", unitName); err != nil {
+			return cmdError("starting the app", out, err)
+		}
 	}
 	return nil
 }
@@ -477,6 +486,9 @@ func (w *WebStack) AppDeps(ctx context.Context, p agentproto.AppParams) (agentpr
 	dir := stack.AppDir(p.Slug)
 	if _, err := os.Stat(w.path(dir)); err != nil {
 		return agentproto.CommandOutput{}, &agentproto.Error{Code: agentproto.CodeNotFound, Message: "the app folder does not exist yet"}
+	}
+	if err := w.requireFree(home, spaceAppDeps, "install the app's packages"); err != nil {
+		return agentproto.CommandOutput{}, err
 	}
 	env := []string{"HOME=" + home, "USER=" + stack.SystemUser(p.Slug), "LANG=C.UTF-8", "CI=1"}
 	var name string

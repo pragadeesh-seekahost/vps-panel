@@ -190,6 +190,11 @@ func registerFileOps(s *Server, f *FileOps) {
 		return f.call(ctx, agentproto.FSRequest(p), nil, w)
 	})})
 	s.Register(Op{Name: agentproto.OpFSWrite, Timeout: 2 * time.Hour, Upload: TypedUpload(func(ctx context.Context, p fsParams, r io.Reader) (agentproto.FSResponse, error) {
+		if p.Size > 0 {
+			if err := f.Stack.requireFree(stack.HomeDir(p.Slug), uint64(p.Size), "upload this file"); err != nil {
+				return agentproto.FSResponse{}, err
+			}
+		}
 		p.Op = "write"
 		return f.call(ctx, agentproto.FSRequest(p), r, nil)
 	})})

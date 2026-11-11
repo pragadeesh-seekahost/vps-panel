@@ -22,10 +22,13 @@ func debianBase() Profile {
 			User: "www-data", Group: "www-data",
 			Binary:    "/usr/sbin/nginx",
 			StockSite: "/etc/nginx/sites-enabled/default",
+			// /etc/logrotate.d/nginx rotates /var/log/nginx/*.log daily.
+			LogsRotated: true,
 		},
 		Database: Database{
 			TuningFile: "/etc/mysql/mariadb.conf.d/90-skpanel.cnf",
 			Client:     "/usr/bin/mariadb",
+			DataDir:    "/var/lib/mysql",
 		},
 		SSH: SSH{
 			Daemon:     "/usr/sbin/sshd",
@@ -43,7 +46,8 @@ func debianBase() Profile {
 			ClamDaemon: "clamav-daemon",
 			FreshClam:  "clamav-freshclam",
 		},
-		Firewall: "ufw",
+		Firewall:     "ufw",
+		LogrotateDir: "/etc/logrotate.d",
 		packages: map[Component][]string{
 			CompNginx:       {"nginx"},
 			CompMariaDB:     {"mariadb-server", "mariadb-client"},

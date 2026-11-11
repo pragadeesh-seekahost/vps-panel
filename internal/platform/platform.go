@@ -52,7 +52,9 @@ type Profile struct {
 	Services Services
 	// Firewall is the firewall tool the panel drives: "ufw".
 	Firewall string
-	packages map[Component][]string
+	// LogrotateDir holds logrotate's per-package rules.
+	LogrotateDir string
+	packages     map[Component][]string
 
 	match func(OS) bool
 }
@@ -125,6 +127,9 @@ type WebServer struct {
 	// StockSite is the distribution's default site, which the panel
 	// replaces with its own ("" when there is none).
 	StockSite string
+	// LogsRotated is true when the distribution's own logrotate rule covers
+	// every file in the web server's log folder (the panel's site logs).
+	LogsRotated bool
 }
 
 // Database describes the distribution's MariaDB.
@@ -134,6 +139,8 @@ type Database struct {
 	TuningFile string
 	// Client is the mariadb command-line client.
 	Client string
+	// DataDir holds the databases (imports grow it).
+	DataDir string
 }
 
 // SSH describes the distribution's OpenSSH server.

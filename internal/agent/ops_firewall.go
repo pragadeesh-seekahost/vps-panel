@@ -458,16 +458,16 @@ func (s *SecurityOps) FirewallChange(ctx context.Context, p agentproto.FirewallC
 			}
 			spec := agentproto.FirewallRuleSpec{Action: "allow", Port: strconv.Itoa(k.port), Proto: "tcp", From: "any", Comment: k.comment}
 			if out, err := s.Stack.run(ctx, "ufw", ufwArgs(spec)...); err != nil {
-				_ = s.restoreUFW(context.WithoutCancel(ctx), snap, false)
-				return res, cmdError("adding the rule for port "+spec.Port, out, err)
+				return res, withUndo(cmdError("adding the rule for port "+spec.Port, out, err), s.restoreUFW(context.WithoutCancel(ctx), snap, false))
 			}
 			res.Added = append(res.Added, spec.Port+"/tcp")
 		}
 		if out, err := s.Stack.run(ctx, "ufw", "--force", "enable"); err != nil {
-			_ = s.restoreUFW(context.WithoutCancel(ctx), snap, false)
-			return res, cmdError("turning the firewall on", out, err)
+			return res, withUndo(cmdError("turning the firewall on", out, err), s.restoreUFW(context.WithoutCancel(ctx), snap, false))
 		}
-		res.Pending = s.armRevert(snap, false, "Firewall turned on")
+		if res.Pending, err = s.armRevert(snap, false, "Firewall turned on"); err != nil {
+			return res, withUndo(err, s.restoreUFW(context.WithoutCancel(ctx), snap, false))
+		}
 		return res, nil
 	case "disable":
 		if out, err := s.Stack.run(ctx, "ufw", "disable"); err != nil {
@@ -507,7 +507,9 @@ func (s *SecurityOps) FirewallChange(ctx context.Context, p agentproto.FirewallC
 			return res, cmdError("removing the rule", out, err)
 		}
 		if risky {
-			res.Pending = s.armRevert(snap, true, "Removed the rule "+p.RuleID)
+			if res.Pending, err = s.armRevert(snap, true, "Removed the rule "+p.RuleID); err != nil {
+				return res, withUndo(err, s.restoreUFW(context.WithoutCancel(ctx), snap, true))
+			}
 		}
 		return res, nil
 	}
@@ -568,18 +570,38 @@ func (s *SecurityOps) restoreUFW(ctx context.Context, dir string, wasOn bool) er
 
 // armRevert schedules the undo of a change and records it on disk, so an
 // agent restart inside the window still undoes it.
-func (s *SecurityOps) armRevert(snapshot string, wasOn bool, summary string) *agentproto.FirewallPending {
+// If the undo cannot be recorded, the change must not stay: the caller
+// undoes it at once.
+func (s *SecurityOps) armRevert(snapshot string, wasOn bool, summary string) (*agentproto.FirewallPending, error) {
 	id := make([]byte, 8)
-	_, _ = rand.Read(id)
+	_, _ = rand.Read(id) // crypto/rand does not fail on Linux
 	p := &fwPending{ID: hex.EncodeToString(id), Summary: summary, Expires: time.Now().Add(s.window()).Unix(), WasOn: wasOn, Snapshot: snapshot}
-	if b, err := json.Marshal(p); err == nil {
-		_ = writeAtomic(filepath.Join(s.Stack.path(s.StateDir), fwPendingFile), b, 0o600)
+	b, err := json.Marshal(p)
+	if err == nil {
+		err = writeAtomic(filepath.Join(s.Stack.path(s.StateDir), fwPendingFile), b, 0o600)
+	}
+	if err != nil {
+		return nil, &agentproto.Error{Code: agentproto.CodeInternal, Message: "the change was undone because its automatic undo could not be recorded: " + err.Error()}
 	}
 	s.mu.Lock()
 	s.pending = p
 	s.timer = time.AfterFunc(s.window(), func() { s.revert(p.ID) })
 	s.mu.Unlock()
-	return &agentproto.FirewallPending{ID: p.ID, Summary: p.Summary, Expires: p.Expires}
+	return &agentproto.FirewallPending{ID: p.ID, Summary: p.Summary, Expires: p.Expires}, nil
+}
+
+// withUndo adds a failed undo to the error that caused it: the firewall may
+// then not be as it was, and the owner must know to look.
+func withUndo(err, undo error) error {
+	if undo == nil {
+		return err
+	}
+	msg := err.Error()
+	var ae *agentproto.Error
+	if errors.As(err, &ae) {
+		msg = ae.Message
+	}
+	return &agentproto.Error{Code: agentproto.CodeInternal, Message: msg + "; undoing the change also failed, so check the firewall: " + undo.Error()}
 }
 
 // revert undoes the pending change if it is still the one with id.

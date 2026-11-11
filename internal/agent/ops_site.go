@@ -220,6 +220,11 @@ func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 	} else if err := w.ensureRunning(ctx, w.OS.Services.WebServer); err != nil {
 		return err
 	}
+	// The site's own logs rotate, so they never fill the disk.
+	rot := w.siteLogrotate(s.Slug)
+	if err := writeAtomic(w.path(rot.Path), rot.Data, rot.Mode); err != nil {
+		return err
+	}
 	for _, v := range stale {
 		if err := os.Remove(w.path(w.OS.PHP.PoolFile(v, stack.PoolName(s.Slug)))); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -262,6 +267,10 @@ func (w *WebStack) Delete(ctx context.Context, slug string) error {
 		if err := w.DB.dropSite(ctx, slug); err != nil {
 			return err
 		}
+	}
+	// The log rule goes first: it names the site's user, removed below.
+	if err := os.Remove(w.path(w.siteLogrotate(slug).Path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
 	if err := os.Remove(w.path(stack.VhostFile(slug))); err == nil {
 		if err := w.nginxTest(ctx); err != nil {

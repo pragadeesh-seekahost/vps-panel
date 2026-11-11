@@ -53,7 +53,7 @@ service or command of a distribution.
   panel would write, and show "changed outside the panel" with a Repair
   button. A Repair replaces the file, and the page says so first.
 
-## Phase 3: maintenance and safety rails
+## Phase 3: maintenance and safety rails — done
 
 - One logrotate configuration owned by the panel, for every log it
   creates (site PHP errors, Nginx site logs, panel logs). It doesn't depend

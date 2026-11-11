@@ -32,6 +32,7 @@ func (w *WebStack) siteFiles(s agentproto.SiteSpec) ([]desiredFile, error) {
 		return nil, err
 	}
 	files = append(files, desiredFile{Path: stack.VhostFile(s.Slug), Data: vhost, Mode: 0o644})
+	files = append(files, w.siteLogrotate(s.Slug))
 	if s.Kind == "php" {
 		pool, err := stack.RenderPool(s, w.host(), w.memBytes())
 		if err != nil {
@@ -110,6 +111,11 @@ func (w *WebStack) Check(ctx context.Context, s agentproto.SiteSpec) (agentproto
 		}
 	}
 	return res, nil
+}
+
+// siteLogrotate is the rule that keeps a site's own logs from filling the disk.
+func (w *WebStack) siteLogrotate(slug string) desiredFile {
+	return desiredFile{Path: w.OS.LogrotateDir + "/" + stack.SiteLogrotateName(slug), Data: stack.RenderSiteLogrotate(slug), Mode: 0o644}
 }
 
 func fileExists(p string) bool {

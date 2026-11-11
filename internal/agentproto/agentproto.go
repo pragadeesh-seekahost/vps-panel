@@ -45,6 +45,8 @@ const (
 	CodeInternal       = "internal"
 	CodeConflict       = "conflict" // already exists, or changed since it was read
 	CodeTooLarge       = "too_large"
+	// CodeNoSpace: the disk does not have room for the job.
+	CodeNoSpace = "no_space"
 	// CodeUnsupported: the server runs a system skpanel has no profile for.
 	CodeUnsupported = "unsupported"
 )
@@ -418,6 +420,8 @@ type DBSiteParams struct {
 type DBNameParams struct {
 	Slug string `json:"slug"`
 	Name string `json:"name"`
+	// Size is an import's size when the panel knows it (checked against free space).
+	Size int64 `json:"size,omitempty"`
 }
 
 // DBUserApplyParams creates or updates a database user. An empty Password
@@ -550,6 +554,8 @@ type FSRequest struct {
 	Overwrite   bool     `json:"overwrite,omitempty"`
 	MaxBytes    int64    `json:"max_bytes,omitempty"`
 	ExpectMtime int64    `json:"expect_mtime,omitempty,string"` // unix nanoseconds; 0 = don't check
+	// Size is an upload's size when the panel knows it (checked against free space).
+	Size int64 `json:"size,omitempty"`
 }
 
 type FSEntry struct {
@@ -901,6 +907,9 @@ type BackupRestoreParams struct {
 type BackupRestoreResult struct {
 	Files int      `json:"files"` // paths put back
 	DBs   []string `json:"dbs"`
+	// Warning reports something that went wrong after the data was put
+	// back (the app did not restart).
+	Warning string `json:"warning,omitempty"`
 }
 
 type BackupSSHKeyResult struct {

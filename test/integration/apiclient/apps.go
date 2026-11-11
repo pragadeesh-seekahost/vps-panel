@@ -411,6 +411,7 @@ func appsFinal(c *client) error {
 			"/etc/skpanel-apps/" + s.Slug + ".env",
 			"/etc/skpanel-apps/" + s.Slug + ".start",
 			"/home/s_" + s.Slug,
+			"/etc/logrotate.d/skpanel-site-" + s.Slug,
 		} {
 			expect(!fileExists(p), "%s: %s left behind", d, p)
 		}

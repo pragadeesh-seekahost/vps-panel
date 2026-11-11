@@ -211,6 +211,10 @@ func main() {
 		err = appsBackup(c)
 	case "apps-final":
 		err = appsFinal(c)
+	case "no-space":
+		err = noSpace(c, *domain)
+	case "space-ok":
+		err = spaceOK(c, *domain)
 	case "repair":
 		err = repair(c, *domain)
 	case "repair-after-update":

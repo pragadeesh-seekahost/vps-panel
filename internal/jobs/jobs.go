@@ -186,7 +186,7 @@ type Progress struct {
 }
 
 func (p *Progress) setStep(i int) {
-	_, _ = p.r.db.ExecContext(context.Background(), `UPDATE jobs SET step = ? WHERE id = ?`, i, p.id)
+	p.r.execLogged(context.Background(), `UPDATE jobs SET step = ? WHERE id = ?`, i, p.id)
 }
 
 // Logf appends a line to the job log (the log is capped at 64 KB, keeping the end).
@@ -258,4 +258,20 @@ func (r *Runner) query(ctx context.Context, where string, args ...any) ([]Job, e
 		out = append(out, j)
 	}
 	return out, rows.Err()
+}
+
+// execLogged runs a status write whose failure must not stop the caller
+// (the work it records is done) but must not vanish either: it is logged.
+func (r *Runner) execLogged(ctx context.Context, query string, args ...any) {
+	if _, err := r.db.ExecContext(ctx, query, args...); err != nil {
+		r.log.Error("saving state", "query", firstWords(query), "err", err)
+	}
+}
+
+// firstWords shortens a query for a log line.
+func firstWords(q string) string {
+	if len(q) > 60 {
+		return q[:60] + "…"
+	}
+	return q
 }

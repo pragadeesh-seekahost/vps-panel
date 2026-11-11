@@ -179,8 +179,12 @@ func scanSite(sc interface{ Scan(...any) error }) (Site, error) {
 	}
 	if stack.IsAppKind(s.Kind) {
 		app := AppInfo{EnvNames: []string{}}
+		// Damaged settings are an error, never defaults: a repair would
+		// otherwise write the defaults over the site's real settings.
 		if appJSON != "" {
-			_ = json.Unmarshal([]byte(appJSON), &app)
+			if err := json.Unmarshal([]byte(appJSON), &app); err != nil {
+				return s, fmt.Errorf("the stored app settings of %s are damaged: %w", s.Domain, err)
+			}
 		}
 		if app.EnvNames == nil {
 			app.EnvNames = []string{}
@@ -190,7 +194,9 @@ func scanSite(sc interface{ Scan(...any) error }) (Site, error) {
 	if s.Kind == "php" {
 		php := stack.DefaultPHPSettings()
 		if phpJSON != "" {
-			_ = json.Unmarshal([]byte(phpJSON), &php)
+			if err := json.Unmarshal([]byte(phpJSON), &php); err != nil {
+				return s, fmt.Errorf("the stored PHP settings of %s are damaged: %w", s.Domain, err)
+			}
 		}
 		s.PHPSettings = &php
 	}

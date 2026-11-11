@@ -99,12 +99,13 @@ func (svc *Service) ExportDatabase(ctx context.Context, site Site, name string, 
 	return sa.Download(ctx, agentproto.OpDBExport, agentproto.DBNameParams{Slug: site.Slug, Name: name}, w, nil)
 }
 
-func (svc *Service) ImportDatabase(ctx context.Context, site Site, name string, r io.Reader) (agentproto.DBImportResult, error) {
+// size is the upload's length when known (-1 or 0 when not).
+func (svc *Service) ImportDatabase(ctx context.Context, site Site, name string, size int64, r io.Reader) (agentproto.DBImportResult, error) {
 	var res agentproto.DBImportResult
 	sa, err := svc.streamAgent()
 	if err != nil {
 		return res, err
 	}
-	err = sa.Upload(ctx, agentproto.OpDBImport, agentproto.DBNameParams{Slug: site.Slug, Name: name}, r, &res)
+	err = sa.Upload(ctx, agentproto.OpDBImport, agentproto.DBNameParams{Slug: site.Slug, Name: name, Size: max(size, 0)}, r, &res)
 	return res, err
 }

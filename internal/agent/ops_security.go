@@ -34,6 +34,10 @@ type SecurityOps struct {
 	// ConfirmWindow is how long a risky firewall change waits for
 	// confirmation (default 60s).
 	ConfirmWindow time.Duration
+	// LogDir holds the panel's logs and PanelUser owns them; their
+	// rotation rule is written from these.
+	LogDir    string
+	PanelUser string
 
 	fwMu    sync.Mutex // one firewall change at a time
 	mu      sync.Mutex // guards pending and timer
@@ -61,6 +65,9 @@ var securityTools = map[string]platform.Component{
 // Install installs one tool and gives it the panel's configuration.
 func (s *SecurityOps) Install(ctx context.Context, tool string) (agentproto.CommandOutput, error) {
 	w := s.Stack
+	if err := w.requireFree("/", spaceSecurityApp, "install "+tool); err != nil {
+		return agentproto.CommandOutput{}, err
+	}
 	var log bytes.Buffer
 	step := logStep(&log, 4000)
 	err := func() error {

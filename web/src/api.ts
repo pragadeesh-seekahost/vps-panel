@@ -402,6 +402,8 @@ export interface WPStatus {
   core_update?: string;
   plugins: WPItem[];
   themes: WPItem[];
+  /** Why the plugin or theme list could not be read (shown empty then). */
+  list_error?: string;
   maintenance: boolean;
   url?: string;
   mariadb: boolean;

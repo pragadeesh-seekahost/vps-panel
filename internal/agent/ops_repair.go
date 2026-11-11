@@ -3,10 +3,12 @@ package agent
 import (
 	"context"
 	"os"
+	"os/user"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
 // RepairServer puts back the server-wide configuration the panel manages:
@@ -26,6 +28,10 @@ func (s *SecurityOps) RepairServer(ctx context.Context) agentproto.ServerRepairR
 			it.Result = agentproto.RepairRepaired
 		}
 		res.Items = append(res.Items, it)
+	}
+	if s.LogDir != "" && s.PanelUser != "" {
+		changed, err := s.RepairPanelLogrotate()
+		add("Log rotation for the panel's own logs", changed, err)
 	}
 	if w.nginxInstalled() {
 		w.cfgMu.Lock()
@@ -47,6 +53,28 @@ func (s *SecurityOps) RepairServer(ctx context.Context) agentproto.ServerRepairR
 		add("Fail2ban jails", changed, err)
 	}
 	return res
+}
+
+// RepairPanelLogrotate writes the rule that rotates the panel's own logs
+// (and the web server's site logs where the distribution does not). It
+// reports a change. The agent runs it at start, so a new installation has
+// it before any log grows.
+func (s *SecurityOps) RepairPanelLogrotate() (bool, error) {
+	w := s.Stack
+	webLogs := ""
+	if !w.OS.Web.LogsRotated {
+		webLogs = stack.NginxLogDir
+	}
+	u, err := user.Lookup(s.PanelUser)
+	if err != nil {
+		return false, err
+	}
+	g, err := user.LookupGroupId(u.Gid)
+	if err != nil {
+		return false, err
+	}
+	txn := &fileTxn{root: w.Root}
+	return txn.Write(w.OS.LogrotateDir+"/"+stack.PanelLogrotateName, stack.RenderPanelLogrotate(s.LogDir, s.PanelUser, g.Name, webLogs), 0o644)
 }
 
 func registerRepairOps(s *Server, sec *SecurityOps) {

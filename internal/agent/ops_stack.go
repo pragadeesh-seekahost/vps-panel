@@ -34,6 +34,8 @@ type WebStack struct {
 	LookupUser func(name string) (uid, gid int, err error)
 	// FetchURL downloads a file (Node.js); tests replace it.
 	FetchURL func(ctx context.Context, url string) ([]byte, error)
+	// FreeBytes replaces the free-space reading in tests.
+	FreeBytes func(path string) (uint64, error)
 	// Uptime and Now replace /proc/uptime and the clock in tests.
 	Uptime func() (time.Duration, error)
 	Now    func() time.Time
@@ -163,6 +165,10 @@ func (p stackInstallParams) Validate() error {
 
 // Install installs one component and applies the panel's configuration.
 func (w *WebStack) Install(ctx context.Context, p agentproto.StackInstallParams) (agentproto.CommandOutput, error) {
+	need := map[string]uint64{"nginx": spaceNginx, "mariadb": spaceMariaDB, "php": spacePHP}[p.Component]
+	if err := w.requireFree("/", need, "install "+p.Component); err != nil {
+		return agentproto.CommandOutput{}, err
+	}
 	w.aptMu.Lock()
 	defer w.aptMu.Unlock()
 	var log bytes.Buffer

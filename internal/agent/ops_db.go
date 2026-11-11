@@ -463,6 +463,11 @@ func registerDBOps(s *Server, d *DBOps) {
 		return struct{}{}, d.Export(ctx, p.Slug, p.Name, w)
 	})})
 	s.Register(Op{Name: agentproto.OpDBImport, Timeout: 2 * time.Hour, Upload: TypedUpload(func(ctx context.Context, p dbNameParams, r io.Reader) (agentproto.DBImportResult, error) {
+		if p.Size > 0 {
+			if err := d.Stack.requireFree(d.Stack.OS.Database.DataDir, uint64(p.Size)*importExpansion, "import this database"); err != nil {
+				return agentproto.DBImportResult{}, err
+			}
+		}
 		return d.Import(ctx, p.Slug, p.Name, r)
 	})})
 }

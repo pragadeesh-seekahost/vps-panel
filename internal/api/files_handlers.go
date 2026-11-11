@@ -161,7 +161,7 @@ func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 	overwrite := r.URL.Query().Get("overwrite") == "1"
 	streaming(w)
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
-	res, err := s.sites.UploadFile(r.Context(), site, p, overwrite, 0, r.Body)
+	res, err := s.sites.UploadFile(r.Context(), site, p, overwrite, 0, r.ContentLength, r.Body)
 	s.auditAction(r, "file.upload", site.Domain, map[string]string{"site": site.Domain, "path": truncateRunes(p, 300), "bytes": strconv.FormatInt(r.ContentLength, 10)}, err)
 	if err != nil {
 		s.sitesError(w, err)

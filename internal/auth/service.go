@@ -472,7 +472,7 @@ func (s *Service) VerifyMFA(ctx context.Context, challenge, code, recoveryCode s
 	var expires int64
 	err := s.db.QueryRowContext(ctx, `SELECT user_id, attempts, expires_at FROM login_challenges WHERE token_hash = ?`, h).Scan(&userID, &attempts, &expires)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && (s.now().Unix() >= expires || attempts >= challengeMaxTry)) {
-		_, _ = s.db.ExecContext(ctx, `DELETE FROM login_challenges WHERE token_hash = ?`, h)
+		s.execLogged(ctx, `DELETE FROM login_challenges WHERE token_hash = ?`, h)
 		return "", Session{}, ErrChallengeExpired
 	}
 	if err != nil {
@@ -519,7 +519,7 @@ func (s *Service) VerifyMFA(ctx context.Context, challenge, code, recoveryCode s
 }
 
 func (s *Service) mfaFailed(ctx context.Context, challengeHash []byte, u userRow, reason string, m Meta) error {
-	_, _ = s.db.ExecContext(ctx, `UPDATE login_challenges SET attempts = attempts + 1 WHERE token_hash = ?`, challengeHash)
+	s.execLogged(ctx, `UPDATE login_challenges SET attempts = attempts + 1 WHERE token_hash = ?`, challengeHash)
 	s.loginFailed(ctx, u.ID, u.Email, reason, m)
 	if reason == "bad_recovery_code" {
 		return ErrBadRecoveryCode
@@ -560,7 +560,7 @@ func (s *Service) loginFailed(ctx context.Context, userID int64, email, reason s
 		if lock > maxLock {
 			lock = maxLock
 		}
-		_, _ = s.db.ExecContext(ctx, `UPDATE users SET locked_until = ? WHERE id = ?`, s.now().Add(lock).Unix(), userID)
+		s.execLogged(ctx, `UPDATE users SET locked_until = ? WHERE id = ?`, s.now().Add(lock).Unix(), userID)
 		entry.Details["locked_for"] = lock.String()
 	}
 	entry.ActorID = userID
@@ -612,7 +612,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 	}
 	now := s.now()
 	if now.Unix() >= expires || now.Sub(time.Unix(lastSeen, 0)) > SessionIdle {
-		_, _ = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, h)
+		s.execLogged(ctx, `DELETE FROM sessions WHERE token_hash = ?`, h)
 		return Session{}, ErrSessionInvalid
 	}
 	if now.Sub(time.Unix(lastSeen, 0)) > touchEvery {
@@ -971,4 +971,20 @@ func writeSecretFile(path, content string) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// execLogged runs a status write whose failure must not stop the caller
+// (the work it records is done) but must not vanish either: it is logged.
+func (s *Service) execLogged(ctx context.Context, query string, args ...any) {
+	if _, err := s.db.ExecContext(ctx, query, args...); err != nil {
+		s.log.Error("saving state", "query", firstWords(query), "err", err)
+	}
+}
+
+// firstWords shortens a query for a log line.
+func firstWords(q string) string {
+	if len(q) > 60 {
+		return q[:60] + "…"
+	}
+	return q
 }

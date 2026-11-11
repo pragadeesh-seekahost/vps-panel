@@ -198,6 +198,9 @@ func RegisterDefaultOps(s *Server, d Deps) {
 			if d.Security.Files == nil {
 				d.Security.Files = files
 			}
+			if d.Security.PanelUser == "" {
+				d.Security.PanelUser = d.PanelUser
+			}
 			registerSecurityOps(s, d.Security)
 			registerBackupOps(s, &BackupOps{Stack: d.Stack, Files: files, DB: d.Stack.DB, StateDir: d.Security.StateDir})
 		}

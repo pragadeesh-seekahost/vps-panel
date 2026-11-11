@@ -203,6 +203,9 @@ func (p *PMAOps) Install(ctx context.Context) (agentproto.CommandOutput, error) 
 	}
 
 	if p.installedVersion() != PMAVersion {
+		if err := p.Stack.requireFree(pmaBase, spacePMA, "set up phpMyAdmin"); err != nil {
+			return out(), err
+		}
 		if err := p.download(ctx, &log); err != nil {
 			return out(), err
 		}

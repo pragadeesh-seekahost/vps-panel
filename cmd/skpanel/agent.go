@@ -71,12 +71,13 @@ func runAgent(args []string) error {
 	} else {
 		log.Info("system", "profile", profile.Key, "os", profile.OS.String())
 	}
+	sec := &agent.SecurityOps{Log: log, PanelPort: panelPort, StateDir: cfg.DataDir, AuthLog: filepath.Join(cfg.LogDir, "auth.log"), LogDir: cfg.LogDir}
 	agent.RegisterDefaultOps(srv, agent.Deps{
 		OS:           profile,
 		OSError:      osErr,
 		Services:     agent.Systemctl{},
 		Stack:        &agent.WebStack{},
-		Security:     &agent.SecurityOps{Log: log, PanelPort: panelPort, StateDir: cfg.DataDir, AuthLog: filepath.Join(cfg.LogDir, "auth.log")},
+		Security:     sec,
 		RootPassword: &agent.RootPassword{},
 		PanelUser:    cfg.PanelUser,
 		Support:      &agent.SupportOps{Cfg: cfg, ConfigPath: f.config},
@@ -85,6 +86,12 @@ func runAgent(args []string) error {
 			Self: self, ConfigPath: f.config,
 		},
 	})
+	if profile != nil {
+		// The panel's logs rotate from the first start, before any grows.
+		if _, err := sec.RepairPanelLogrotate(); err != nil {
+			log.Warn("panel log rotation", "err", err)
+		}
+	}
 
 	ctx, stop := signalContext()
 	defer stop()

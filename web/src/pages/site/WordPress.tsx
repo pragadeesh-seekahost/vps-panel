@@ -290,6 +290,7 @@ function Manage({ site, status, onJob }: { site: Site; status: WPStatus; onJob: 
         )}
       </Card>
 
+      {status.list_error && <Alert>WordPress did not answer as expected, so the lists below may be incomplete: {status.list_error}</Alert>}
       <Card title="Plugins" description={`${status.plugins.length} installed`} actions={<Wrench size={18} className="text-ink-faint" aria-hidden />}>
         <ItemTable items={status.plugins} kind="plugin" canEdit={canEdit} busy={update.isPending} onUpdate={(names) => update.mutate({ plugins: names })} />
       </Card>

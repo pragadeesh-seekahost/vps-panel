@@ -576,6 +576,31 @@ func (b *BackupOps) dumpDatabases(ctx context.Context, slug string, dbs []string
 	return nil
 }
 
+// rollbackErr reports a failure and, if putting things back failed too,
+// that the site may be half restored.
+func rollbackErr(cause, undo error) error {
+	if undo == nil {
+		return cause
+	}
+	return &agentproto.Error{Code: agentproto.CodeInternal, Message: cause.Error() + "; putting the previous files back also failed (" + undo.Error() + "), so the site may be half restored: restore again, or use the safety backup taken before this restore"}
+}
+
+// requireDumpSpace checks the staging folder has room for the databases'
+// dumps (about the size of their data).
+func (b *BackupOps) requireDumpSpace(ctx context.Context, slug string, dbs []string) error {
+	list, err := b.DB.List(ctx, slug)
+	if err != nil {
+		return nil // the dump itself reports a database problem
+	}
+	var need uint64
+	for _, d := range list.DBs {
+		if slices.Contains(dbs, d.Name) {
+			need += uint64(d.Bytes)
+		}
+	}
+	return b.Stack.requireFree(b.StateDir, need, "back up the databases")
+}
+
 // Run takes one snapshot.
 func (b *BackupOps) Run(ctx context.Context, p agentproto.BackupRunParams) (agentproto.BackupRunResult, error) {
 	var res agentproto.BackupRunResult
@@ -603,6 +628,9 @@ func (b *BackupOps) Run(ctx context.Context, p agentproto.BackupRunParams) (agen
 		_ = os.RemoveAll(staging)
 		defer os.RemoveAll(staging)
 		if len(p.DBs) > 0 {
+			if err := b.requireDumpSpace(ctx, p.Slug, p.DBs); err != nil {
+				return res, err
+			}
 			if err := b.dumpDatabases(ctx, p.Slug, p.DBs, filepath.Join(staging, "databases")); err != nil {
 				return res, err
 			}
@@ -803,6 +831,12 @@ func (b *BackupOps) Restore(ctx context.Context, p agentproto.BackupRestoreParam
 	home := b.Stack.path(homeRel)
 
 	cleanStaleRestores(home)
+	// A whole-site restore stages the snapshot next to the live files first.
+	if p.Files && len(p.Paths) == 0 && snap.Bytes > 0 {
+		if err := b.Stack.requireFree(homeRel, uint64(snap.Bytes), "restore this backup"); err != nil {
+			return res, err
+		}
+	}
 	// The staging folder sits in the site's home, which only root can
 	// change, so the site cannot interfere while restic writes as root.
 	stageName := restorePrefix + randomHex(6)
@@ -873,28 +907,38 @@ func (b *BackupOps) Restore(ctx context.Context, p agentproto.BackupRestoreParam
 			return res, err
 		}
 		if err := os.Rename(stagedPub, pub); err != nil {
-			_ = os.Rename(old, pub)
-			return res, err
+			return res, rollbackErr(err, os.Rename(old, pub))
+		}
+		// From here on, a failure puts the previous public folder back too,
+		// so a restore is all or nothing.
+		undoPublic := func(cause error) error {
+			failed := filepath.Join(stage, "failed-public")
+			undo := os.Rename(pub, failed)
+			if undo == nil {
+				undo = os.Rename(old, pub)
+			}
+			return rollbackErr(cause, undo)
 		}
 		res.Files = 1
 		// An app's code is swapped the same way, then the app restarted.
 		stagedApp := filepath.Join(stagedRoot, homeRel, "app")
 		if _, err := os.Lstat(stagedApp); err == nil {
 			if err := lchownTree(stagedApp, uid, gid); err != nil {
-				return res, err
+				return res, undoPublic(err)
 			}
 			app := filepath.Join(home, "app")
 			oldApp := filepath.Join(stage, "previous-app")
 			if err := os.Rename(app, oldApp); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return res, err
+				return res, undoPublic(err)
 			}
 			if err := os.Rename(stagedApp, app); err != nil {
-				_ = os.Rename(oldApp, app)
-				return res, err
+				return res, undoPublic(rollbackErr(err, os.Rename(oldApp, app)))
 			}
 			res.Files++
 			if _, err := os.Stat(b.Stack.path(stack.AppUnitFile(p.Slug))); err == nil {
-				_, _ = b.Stack.run(ctx, "systemctl", "try-restart", stack.AppUnit(p.Slug)+".service")
+				if out, err := b.Stack.run(ctx, "systemctl", "try-restart", stack.AppUnit(p.Slug)+".service"); err != nil {
+					res.Warning = "the app's code was put back but the app did not restart: " + tail(out, 500, err) + ". Start it from the App tab"
+				}
 			}
 		}
 		return res, nil

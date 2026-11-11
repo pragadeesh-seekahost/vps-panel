@@ -280,3 +280,20 @@ func TestRenderEveryProfile(t *testing.T) {
 		})
 	}
 }
+
+func TestLogrotate(t *testing.T) {
+	site := string(RenderSiteLogrotate("shop"))
+	for _, want := range []string{"/home/s_shop/logs/*.log {", "su s_shop s_shop", "size 20M", "rotate 4", "copytruncate", "missingok"} {
+		if !strings.Contains(site, want) {
+			t.Errorf("site rule lacks %q:\n%s", want, site)
+		}
+	}
+	panel := string(RenderPanelLogrotate("/var/log/skpanel", "skpanel", "skpanel", ""))
+	if !strings.Contains(panel, "/var/log/skpanel/*.log {") || !strings.Contains(panel, "su skpanel skpanel") || strings.Contains(panel, "skp-*.log") {
+		t.Errorf("panel rule:\n%s", panel)
+	}
+	// Where the distribution does not rotate the web server's logs, the panel does.
+	if !strings.Contains(string(RenderPanelLogrotate("/var/log/skpanel", "skpanel", "skpanel", "/var/log/nginx")), "/var/log/nginx/skp-*.log {") {
+		t.Error("web logs not rotated")
+	}
+}

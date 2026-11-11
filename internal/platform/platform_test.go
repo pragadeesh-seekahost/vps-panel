@@ -123,7 +123,7 @@ func TestProfileContract(t *testing.T) {
 					t.Errorf("service name %q", name)
 				}
 			}
-			for _, path := range []string{p.Web.Binary, p.Database.TuningFile, p.Database.Client, p.SSH.Daemon, p.SSH.DropInDir, p.SSH.RuntimeDir, p.SSH.NoLogin} {
+			for _, path := range []string{p.Database.DataDir, p.LogrotateDir, p.Web.Binary, p.Database.TuningFile, p.Database.Client, p.SSH.Daemon, p.SSH.DropInDir, p.SSH.RuntimeDir, p.SSH.NoLogin} {
 				if !strings.HasPrefix(path, "/") {
 					t.Errorf("path %q", path)
 				}

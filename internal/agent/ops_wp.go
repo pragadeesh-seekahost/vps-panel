@@ -144,6 +144,11 @@ func (o *WPOps) Run(ctx context.Context, p agentproto.WPRunParams) (agentproto.W
 	if err != nil {
 		return agentproto.WPRunResult{}, err
 	}
+	if len(p.Args) >= 2 && p.Args[0] == "core" && p.Args[1] == "download" {
+		if err := o.Stack.requireFree(stack.HomeDir(p.Slug), spaceWordPress, "download WordPress"); err != nil {
+			return agentproto.WPRunResult{}, err
+		}
+	}
 	php := o.Stack.OS.PHP.CLI(p.PHP)
 	if _, err := os.Stat(o.Stack.path(php)); err != nil {
 		return agentproto.WPRunResult{}, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: fmt.Sprintf("the PHP %s command line is not installed", p.PHP)}
