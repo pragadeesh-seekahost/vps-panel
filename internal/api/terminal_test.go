@@ -138,4 +138,25 @@ func TestTerminals(t *testing.T) {
 	if _, resp, err := dial("/api/v1/sites/1/terminal", viewer); err == nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("viewer terminal: %v", resp)
 	}
+
+	// An open terminal ends when its session does (sign-out, revocation).
+	old := termRecheck
+	termRecheck = 50 * time.Millisecond
+	defer func() { termRecheck = old }()
+	ws, _, err = dial("/api/v1/sites/1/terminal", owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := owner.do("POST", "/api/v1/auth/logout", nil); rec.Code >= 300 {
+		t.Fatalf("logout: %d", rec.Code)
+	}
+	for {
+		typ, b, err := ws.Read(ctx)
+		if err != nil {
+			t.Fatalf("terminal not closed with a reason after sign-out: %v", err)
+		}
+		if typ == websocket.MessageText && strings.Contains(string(b), `"signed_out"`) {
+			break
+		}
+	}
 }

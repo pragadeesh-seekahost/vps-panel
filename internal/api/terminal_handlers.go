@@ -46,12 +46,28 @@ func (s *Server) terminalSite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden", "Your account can view this site but not change it.")
 		return
 	}
-	s.runTerminal(w, r, agentproto.OpTerminalSite, site.Slug, site.Domain)
+	s.runTerminal(w, r, agentproto.OpTerminalSite, site.Slug, site.Domain, func(r *http.Request) bool { return s.canChangeSite(r, site) })
 }
 
 // terminalRoot opens a root shell (owners and admins, password confirmed).
 func (s *Server) terminalRoot(w http.ResponseWriter, r *http.Request) {
-	s.runTerminal(w, r, agentproto.OpTerminalRoot, "", "server")
+	s.runTerminal(w, r, agentproto.OpTerminalRoot, "", "server", isAdmin)
+}
+
+// termRecheck is how often an open terminal checks that its session is
+// still valid and still allowed to use it.
+var termRecheck = 30 * time.Second
+
+// stillAllowed re-reads the session behind r: a terminal ends when the
+// person signs out, the session is revoked or expires, or their role or
+// site access no longer allows it.
+func (s *Server) stillAllowed(r *http.Request, allowed func(*http.Request) bool) bool {
+	token, _ := r.Context().Value(ctxToken).(string)
+	sess, err := s.auth.Authenticate(r.Context(), token)
+	if err != nil {
+		return false
+	}
+	return allowed(r.WithContext(context.WithValue(r.Context(), ctxSession, sess)))
 }
 
 // terminalReady lets the UI ask for the password before opening a root
@@ -60,7 +76,7 @@ func (s *Server) terminalReady(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) runTerminal(w http.ResponseWriter, r *http.Request, op, slug, target string) {
+func (s *Server) runTerminal(w http.ResponseWriter, r *http.Request, op, slug, target string, allowed func(*http.Request) bool) {
 	ia, ok := s.agent.(interactiveAgent)
 	if !ok {
 		writeError(w, http.StatusNotImplemented, "unavailable", "Terminals are not available.")
@@ -171,11 +187,25 @@ func (s *Server) runTerminal(w http.ResponseWriter, r *http.Request, op, slug, t
 		defer close(readDone)
 		readLoop()
 	}()
-	select {
-	case <-agentDone:
-	case <-readDone:
-		if reason == "idle" {
-			sendCtl(termControl{Type: "closed", Reason: "idle"})
+	recheck := time.NewTicker(termRecheck)
+	defer recheck.Stop()
+	revoked := false
+wait:
+	for {
+		select {
+		case <-agentDone:
+			break wait
+		case <-readDone:
+			if reason == "idle" {
+				sendCtl(termControl{Type: "closed", Reason: "idle"})
+			}
+			break wait
+		case <-recheck.C:
+			if !s.stillAllowed(r, allowed) {
+				revoked = true
+				sendCtl(termControl{Type: "closed", Reason: "signed_out"})
+				break wait
+			}
 		}
 	}
 	_ = sess.Close()
@@ -186,6 +216,9 @@ func (s *Server) runTerminal(w http.ResponseWriter, r *http.Request, op, slug, t
 	details := map[string]string{"duration": time.Since(start).Round(time.Second).String()}
 	if exitCode >= 0 {
 		details["exit_code"] = strconv.Itoa(exitCode)
+	}
+	if revoked {
+		reason = "signed_out"
 	}
 	if reason != "" {
 		details["closed"] = reason

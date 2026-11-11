@@ -111,6 +111,11 @@ export default function TerminalView({
           end(m.message ?? "The terminal could not start.", "bad");
         else if (m.type === "closed" && m.reason === "idle")
           end("Closed after 30 minutes without typing.", "muted");
+        else if (m.type === "closed" && m.reason === "signed_out")
+          end(
+            "Closed: you were signed out, or your account may no longer use this terminal.",
+            "bad",
+          );
       } catch {
         // not a control message
       }
