@@ -202,6 +202,10 @@ var appUnitTmpl = template.Must(template.New("unit").Parse(`# Managed by skpanel
 [Unit]
 Description=App for {{.Domain}} (skpanel)
 After=network.target {{.Database}}.service
+# An app that crashes is started again every RestartSec for as long as it
+# is switched on, however often it was started before (systemd would
+# otherwise give up after 5 starts in 10 seconds).
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
