@@ -6,8 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -108,20 +106,7 @@ func (o *WPOps) fetch(ctx context.Context, url string) ([]byte, error) {
 	if o.Fetch != nil {
 		return o.Fetch(ctx, url)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "skpanel")
-	resp, err := (&http.Client{Timeout: 2 * time.Minute}).Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(resp.Body, wpcliMaxSize))
+	return download(ctx, url, wpcliMaxSize, 2*time.Minute)
 }
 
 // ensureWPCLI installs the pinned WP-CLI if it is missing or altered.

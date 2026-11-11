@@ -6,9 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"net/http"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -85,20 +83,7 @@ func (p *PMAOps) fetch(ctx context.Context, url string) ([]byte, error) {
 	if p.Fetch != nil {
 		return p.Fetch(ctx, url)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "skpanel")
-	resp, err := (&http.Client{Timeout: 5 * time.Minute}).Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(resp.Body, pmaMaxSize))
+	return download(ctx, url, pmaMaxSize, 5*time.Minute)
 }
 
 // php picks the newest installed PHP version phpMyAdmin supports.

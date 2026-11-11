@@ -13,7 +13,6 @@ import (
 	"io"
 	"io/fs"
 	"net"
-	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -330,20 +329,7 @@ func (b *BackupOps) fetch(ctx context.Context, url string) ([]byte, error) {
 	if b.Fetch != nil {
 		return b.Fetch(ctx, url)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "skpanel")
-	resp, err := (&http.Client{Timeout: 5 * time.Minute}).Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(resp.Body, resticMaxSize))
+	return download(ctx, url, resticMaxSize, 5*time.Minute)
 }
 
 // ensureRestic installs the pinned restic if it is missing.
