@@ -63,7 +63,27 @@ service or command of a distribution.
 - Every remaining ignored error is reviewed. Each one is either reported to
   the user or written down as deliberate cleanup.
 
-## Phase 4: feature-by-feature audit
+## Phase 4: feature-by-feature audit — done (0.9.20)
+
+What it found and fixed, each with a test:
+
+| Area | Finding | Fix |
+|---|---|---|
+| Sites | Two requests at once could claim the same host name; a site whose job could not start stayed "creating"; a refused change kept unapplied settings | One lock around check-save-start; failed starts are rolled back |
+| SSL | New aliases were not on the Let's Encrypt certificate; sites in error were not renewed | The certificate is extended in the same job; renewal includes them |
+| Backups | A scheduled run that could not start was only logged | Recorded as a failed run, alert sent once a day |
+| Updates | An automatic update restarted the panel in the middle of a backup or restore | Updates wait for running jobs; "Update now" names them |
+| Firewall | A rule added while a change waited for confirmation vanished with the undo | Changes wait; turning off replaces the undo |
+| SSH settings | A port change during a pending firewall change could lock SSH out; the saved choice could fall behind sshd | Refused while pending; saved in one transaction with the drop-in |
+| Fail2ban | Concurrent configuration writes could interleave | Serialized; settings saved with the jails; "Add my address" |
+| Databases | WordPress's database and user could be deleted (site down); a crashed import left a privileged temporary user | Protected; leftovers removed at agent start |
+| Files | Unpacking could fill the disk | Stops at 1 GB free |
+| Terminal | An open terminal outlived sign-out, revocation and role changes | Re-checked every 30 seconds |
+
+Reviewed with no change needed: cron (crontab written inside the
+database transaction), WordPress sign-in links (one-time, 2 minutes),
+phpMyAdmin logins (expire and are swept), sessions (revoked on password,
+role and 2FA changes), alerts, SSH/SFTP keys.
 
 For each feature, the code is read end to end. The review checks each user
 journey (first time, normal use, wrong input, undo), failures half-way,
