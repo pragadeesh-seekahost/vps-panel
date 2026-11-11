@@ -40,6 +40,7 @@ type SecurityOps struct {
 	PanelUser string
 
 	fwMu    sync.Mutex // one firewall change at a time
+	f2bMu   sync.Mutex // one Fail2ban configuration write at a time
 	mu      sync.Mutex // guards pending and timer
 	pending *fwPending
 	timer   *time.Timer

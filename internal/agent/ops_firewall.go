@@ -426,7 +426,10 @@ func (s *SecurityOps) FirewallChange(ctx context.Context, p agentproto.FirewallC
 	if err != nil {
 		return res, err
 	}
-	if st.Pending != nil && (p.Action == "enable" || p.Action == "delete") {
+	// The automatic undo restores the firewall as it was before the pending
+	// change, so a change made in between would be lost with it. Turning the
+	// firewall off is always safe and replaces the undo.
+	if st.Pending != nil && p.Action != "disable" {
 		return res, &agentproto.Error{Code: agentproto.CodeConflict, Message: "confirm or wait out the previous firewall change first"}
 	}
 	switch p.Action {
@@ -473,6 +476,7 @@ func (s *SecurityOps) FirewallChange(ctx context.Context, p agentproto.FirewallC
 		if out, err := s.Stack.run(ctx, "ufw", "disable"); err != nil {
 			return res, cmdError("turning the firewall off", out, err)
 		}
+		s.dropPending("")
 		return res, nil
 	case "add":
 		if out, err := s.Stack.run(ctx, "ufw", ufwArgs(*p.Rule)...); err != nil {
@@ -631,17 +635,26 @@ func (s *SecurityOps) clearPending() {
 
 // FirewallConfirm keeps the pending change.
 func (s *SecurityOps) FirewallConfirm(id string) error {
+	if !s.dropPending(id) {
+		return &agentproto.Error{Code: agentproto.CodeNotFound, Message: "there is no firewall change waiting for confirmation (it may have been undone already)"}
+	}
+	return nil
+}
+
+// dropPending forgets the pending change without undoing it: the one with
+// id, or any when id is "". It reports whether there was one.
+func (s *SecurityOps) dropPending(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.pending == nil || s.pending.ID != id {
-		return &agentproto.Error{Code: agentproto.CodeNotFound, Message: "there is no firewall change waiting for confirmation (it may have been undone already)"}
+	if s.pending == nil || (id != "" && s.pending.ID != id) {
+		return false
 	}
 	if s.timer != nil {
 		s.timer.Stop()
 	}
 	s.pending, s.timer = nil, nil
 	s.clearPending()
-	return nil
+	return true
 }
 
 // resumePending picks up a change recorded before an agent restart: undone

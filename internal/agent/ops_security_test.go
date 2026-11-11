@@ -303,6 +303,34 @@ func TestFirewallDeleteProtectedRule(t *testing.T) {
 	}
 }
 
+func TestFirewallChangesWaitForPendingOne(t *testing.T) {
+	ctx := context.Background()
+	sec, f := newFirewallTest(t)
+	sec.ConfirmWindow = time.Hour
+	if _, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "enable"}); err != nil {
+		t.Fatal(err)
+	}
+	// A rule added now would vanish with the undo: it waits.
+	var ae *agentproto.Error
+	_, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "add", Rule: &agentproto.FirewallRuleSpec{Action: "allow", Port: "3000", Proto: "tcp", From: "any"}})
+	if !errors.As(err, &ae) || ae.Code != agentproto.CodeConflict {
+		t.Fatalf("add while pending: %v", err)
+	}
+	// Turning the firewall off is always allowed and replaces the undo.
+	if _, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "disable"}); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := sec.FirewallStatus(ctx); st.Pending != nil || f.active() {
+		t.Fatalf("after disable: pending=%+v active=%v", st.Pending, f.active())
+	}
+	if _, err := os.Stat(filepath.Join(sec.Stack.Root, "var/lib/skpanel", fwPendingFile)); !os.IsNotExist(err) {
+		t.Fatal("pending file left behind")
+	}
+	if _, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "add", Rule: &agentproto.FirewallRuleSpec{Action: "allow", Port: "3000", Proto: "tcp", From: "any"}}); err != nil {
+		t.Fatalf("add after disable: %v", err)
+	}
+}
+
 func TestFirewallResumeAfterRestart(t *testing.T) {
 	ctx := context.Background()
 	sec, f := newFirewallTest(t)
@@ -446,5 +474,53 @@ func TestFirewallUndoneWhenUndoCannotBeRecorded(t *testing.T) {
 	}
 	if st, _ := sec.FirewallStatus(ctx); st.Pending != nil {
 		t.Fatalf("a pending change without its record: %+v", st.Pending)
+	}
+}
+
+func TestSSHPortChangeWaitsForFirewallChange(t *testing.T) {
+	ctx := context.Background()
+	sec, f := newFirewallTest(t)
+	sec.ConfirmWindow = time.Hour
+	_ = os.MkdirAll(filepath.Join(sec.Stack.Root, filepath.Dir(testOS.SSH.Daemon)), 0o755)
+	_ = os.WriteFile(filepath.Join(sec.Stack.Root, testOS.SSH.Daemon), nil, 0o755)
+	_ = os.MkdirAll(filepath.Join(sec.Stack.Root, "root/.ssh"), 0o700)
+	_ = os.WriteFile(filepath.Join(sec.Stack.Root, "root/.ssh/authorized_keys"), []byte("ssh-ed25519 AAAA test\n"), 0o600)
+	sec.Stack.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		switch name {
+		case "ufw":
+			return f.run(ctx, name, args...)
+		case testOS.SSH.Daemon:
+			return []byte("port 22\npermitrootlogin prohibit-password\n"), nil
+		}
+		return nil, nil // ss: port free; systemctl, who: fine
+	}
+	res, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "enable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The undo would remove the new SSH port's rule and lock SSH out.
+	var ae *agentproto.Error
+	err = sec.SSHDApply(ctx, agentproto.SSHDApplyParams{Settings: agentproto.SSHDSettings{Port: 2222}})
+	if !errors.As(err, &ae) || ae.Code != agentproto.CodeConflict {
+		t.Fatalf("port change while a firewall change waits: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(sec.Stack.Root, sshdSettingsFile)); !os.IsNotExist(err) {
+		t.Fatal("settings saved for a refused change")
+	}
+	if err := sec.FirewallConfirm(res.Pending.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := sec.SSHDApply(ctx, agentproto.SSHDApplyParams{Settings: agentproto.SSHDSettings{Port: 2222}}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(f.rules(), "allow 2222/tcp comment 'skpanel: SSH'") {
+		t.Fatalf("new port not opened: %v", f.rules())
+	}
+	if got := sec.Stack.sshdGlobal(); got.Port != 2222 {
+		t.Fatalf("saved settings: %+v", got)
+	}
+	drop, _ := os.ReadFile(filepath.Join(sec.Stack.Root, sec.Stack.sshdDropIn()))
+	if !strings.Contains(string(drop), "Port 2222") {
+		t.Fatalf("drop-in:\n%s", drop)
 	}
 }

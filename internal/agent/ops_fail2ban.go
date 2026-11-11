@@ -195,6 +195,10 @@ func (s *SecurityOps) applyFail2ban(ctx context.Context, st agentproto.Fail2banS
 	if !s.f2bInstalled() {
 		return false, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "Fail2ban is not installed"}
 	}
+	// The owner's save, an SSH port change and a new site's refresh can come
+	// at once; each writes the whole configuration.
+	s.f2bMu.Lock()
+	defer s.f2bMu.Unlock()
 	authLog := s.authLog()
 	s.ensureLog(authLog)
 	s.ensureLog(f2bLog)
@@ -222,8 +226,10 @@ func (s *SecurityOps) applyFail2ban(ctx context.Context, st agentproto.Fail2banS
 		_ = txn.Rollback()
 		return false, &agentproto.Error{Code: agentproto.CodeInternal, Message: "Fail2ban rejected the configuration, so nothing was changed: " + tail(out, 800, err)}
 	}
+	// Saved with the jails, so a later refresh renders what runs.
 	b, _ := json.Marshal(st)
-	if err := writeAtomic(s.Stack.path(f2bSettings), b, 0o640); err != nil {
+	if _, err := txn.Write(f2bSettings, b, 0o640); err != nil {
+		_ = txn.Rollback()
 		return false, err
 	}
 	unit := s.Stack.OS.Services.Fail2ban + ".service"

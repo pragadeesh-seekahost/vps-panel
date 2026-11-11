@@ -180,11 +180,22 @@ func (s *SecurityOps) SSHDApply(ctx context.Context, p agentproto.SSHDApplyParam
 		if w.portInUse(ctx, next.Port) {
 			return &agentproto.Error{Code: agentproto.CodeConflict, Message: "port " + strconv.Itoa(next.Port) + " is already in use on this server"}
 		}
-		// Open the new port before sshd moves to it.
-		if s.ufwInstalled() && s.ufwActive(ctx) {
-			spec := agentproto.FirewallRuleSpec{Action: "allow", Port: strconv.Itoa(next.Port), Proto: "tcp", From: "any", Comment: "skpanel: SSH"}
-			if out, err := w.run(ctx, "ufw", ufwArgs(spec)...); err != nil {
-				return cmdError("opening port "+spec.Port+" in the firewall", out, err)
+		// Open the new port before sshd moves to it. Not while a firewall
+		// change waits for confirmation: its undo would remove the rule.
+		if s.ufwInstalled() {
+			s.fwMu.Lock()
+			defer s.fwMu.Unlock()
+			s.mu.Lock()
+			pending := s.pending != nil
+			s.mu.Unlock()
+			if pending {
+				return &agentproto.Error{Code: agentproto.CodeConflict, Message: "a firewall change is waiting for confirmation; confirm it (or let it undo itself) before changing the SSH port"}
+			}
+			if s.ufwActive(ctx) {
+				spec := agentproto.FirewallRuleSpec{Action: "allow", Port: strconv.Itoa(next.Port), Proto: "tcp", From: "any", Comment: "skpanel: SSH"}
+				if out, err := w.run(ctx, "ufw", ufwArgs(spec)...); err != nil {
+					return cmdError("opening port "+spec.Port+" in the firewall", out, err)
+				}
 			}
 		}
 	}
@@ -195,7 +206,14 @@ func (s *SecurityOps) SSHDApply(ctx context.Context, p agentproto.SSHDApplyParam
 		return err
 	}
 	txn := &fileTxn{root: w.Root}
+	// The choice is saved with the drop-in, so both change or neither: the
+	// drop-in is rewritten from it on every site change.
+	b, _ := json.Marshal(next)
+	if _, err := txn.Write(sshdSettingsFile, b, 0o640); err != nil {
+		return err
+	}
 	if _, err := txn.Write(w.sshdDropIn(), SSHDConfig(next), 0o644); err != nil {
+		_ = txn.Rollback()
 		return err
 	}
 	if out, err := w.run(ctx, w.OS.SSH.Daemon, "-t"); err != nil {
@@ -215,10 +233,6 @@ func (s *SecurityOps) SSHDApply(ctx context.Context, p agentproto.SSHDApplyParam
 		}
 	} else {
 		w.reloadSSH(ctx)
-	}
-	b, _ := json.Marshal(next)
-	if err := writeAtomic(w.path(sshdSettingsFile), b, 0o640); err != nil {
-		return err
 	}
 	if portChange {
 		s.refreshFail2ban(ctx)
