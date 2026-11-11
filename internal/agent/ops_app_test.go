@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
@@ -113,6 +114,22 @@ func TestNodeApp(t *testing.T) {
 	}
 	if sys.ran("systemctl restart") || sys.ran("systemctl start") || sys.ran("systemctl enable") {
 		t.Fatalf("a stopped app was started: %v", sys.cmds)
+	}
+
+	// Status from systemd 249 output (Ubuntu 22.04): no --timestamp=unix.
+	sys.out["systemctl show skp-app-api.service"] = "ActiveState=active\nSubState=running\nUnitFileState=enabled\nMemoryCurrent=52428800\nNRestarts=2\nActiveEnterTimestampMonotonic=3500000000\n"
+	w.Uptime = func() (time.Duration, error) { return 3600 * time.Second, nil }
+	now := time.Date(2026, 11, 11, 10, 0, 0, 0, time.UTC)
+	w.Now = func() time.Time { return now }
+	sys.cmds = nil
+	st := w.AppStatus(ctx, "api")
+	if st.Active != "active" || !st.Enabled || st.Restarts != 2 || st.MemoryBytes != 52428800 || !st.Since.Equal(now.Add(-100*time.Second)) {
+		t.Fatalf("status: %+v", st)
+	}
+	for _, c := range sys.cmds {
+		if strings.Contains(c, "--timestamp") {
+			t.Fatalf("an option Ubuntu 22.04's systemd lacks: %s", c)
+		}
 	}
 
 	if err := w.AppControl(ctx, "api", "stop"); err != nil || !sys.ran("systemctl disable --now skp-app-api.service") {

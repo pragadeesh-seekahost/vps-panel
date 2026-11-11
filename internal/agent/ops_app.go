@@ -181,6 +181,28 @@ func writeStarter(dir, kind, slug string, uid, gid int) error {
 	return nil
 }
 
+// uptime is how long the server has been up, from /proc/uptime. It counts
+// like systemd's monotonic timestamps (servers do not suspend).
+func (w *WebStack) uptime() (time.Duration, error) {
+	if w.Uptime != nil {
+		return w.Uptime()
+	}
+	b, err := os.ReadFile("/proc/uptime")
+	if err != nil {
+		return 0, err
+	}
+	f, _, _ := strings.Cut(string(b), " ")
+	sec, err := strconv.ParseFloat(f, 64)
+	return time.Duration(sec * float64(time.Second)), err
+}
+
+func (w *WebStack) now() time.Time {
+	if w.Now != nil {
+		return w.Now()
+	}
+	return time.Now()
+}
+
 func (w *WebStack) systemctl(ctx context.Context, args ...string) ([]byte, error) {
 	return w.run(ctx, "systemctl", args...)
 }
@@ -381,7 +403,11 @@ func (w *WebStack) AppStatus(ctx context.Context, slug string) agentproto.AppSta
 		return st
 	}
 	st.Exists = true
-	out, _ := w.systemctl(ctx, "show", stack.AppUnit(slug)+".service", "--property=ActiveState,SubState,UnitFileState,MemoryCurrent,NRestarts", "--timestamp=unix")
+	// Only options every supported systemd has (Ubuntu 22.04 ships 249,
+	// which lacks --timestamp=unix): the start time comes as microseconds
+	// since boot and is turned into a date with the uptime.
+	out, _ := w.systemctl(ctx, "show", stack.AppUnit(slug)+".service", "--property=ActiveState,SubState,UnitFileState,MemoryCurrent,NRestarts,ActiveEnterTimestampMonotonic")
+	var enteredUS int64
 	for line := range strings.SplitSeq(string(out), "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if !ok {
@@ -398,12 +424,16 @@ func (w *WebStack) AppStatus(ctx context.Context, slug string) agentproto.AppSta
 			st.MemoryBytes, _ = strconv.ParseInt(v, 10, 64)
 		case "NRestarts":
 			st.Restarts, _ = strconv.Atoi(v)
+		case "ActiveEnterTimestampMonotonic":
+			enteredUS, _ = strconv.ParseInt(v, 10, 64)
 		}
 	}
-	if st.Active == "active" {
-		ts, _ := w.systemctl(ctx, "show", stack.AppUnit(slug)+".service", "--property=ActiveEnterTimestamp", "--value", "--timestamp=unix")
-		if sec, err := strconv.ParseInt(strings.TrimPrefix(strings.TrimSpace(string(ts)), "@"), 10, 64); err == nil && sec > 0 {
-			st.Since = time.Unix(sec, 0).UTC()
+	if st.Active == "active" && enteredUS > 0 {
+		if up, err := w.uptime(); err == nil {
+			running := up - time.Duration(enteredUS)*time.Microsecond
+			if running >= 0 {
+				st.Since = w.now().Add(-running).UTC().Truncate(time.Second)
+			}
 		}
 	}
 	return st
