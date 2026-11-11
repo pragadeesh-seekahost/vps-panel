@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Single-quoted commands are expanded inside the VM, on purpose.
+# shellcheck disable=SC2016
 # Real-VM resilience test: boots an Ubuntu cloud image in QEMU/KVM (a real
 # kernel, systemd and disk, unlike the CI runner itself), installs the panel
 # as a customer would and then:
@@ -10,8 +12,6 @@
 #
 # usage: test/vm/run.sh <jammy|noble> <panel tarball> <apiclient binary>
 set -euo pipefail
-# Single-quoted commands are expanded inside the VM, on purpose.
-# shellcheck disable=SC2016
 
 CODENAME=$1
 TARBALL=$(realpath "$2")
