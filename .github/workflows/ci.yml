@@ -112,11 +112,56 @@ jobs:
           sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
             test/integration/upgrade.sh 0.9.14 39f44f1d44f095babc0147eb09aa847ddd3b7c94
 
+  # A real Ubuntu VM (QEMU/KVM inside the runner) for what the runner cannot
+  # do to itself: a real reboot, a completely full disk (and a reboot with
+  # it), and the out-of-memory killer.
+  vm:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        codename: [jammy, noble]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist/
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+      - id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/skpanel-vm
+          key: vm-image-${{ matrix.codename }}-${{ steps.week.outputs.week }}
+      - name: Build the release and the test client
+        run: |
+          v=1.0.0 name=skpanel_1.0.0_linux_amd64 d=build/skpanel_1.0.0_linux_amd64
+          mkdir -p "$d/systemd" "$d/motd" "$d/update"
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/pragadeesh-seekahost/vps-panel/internal/version.Version=$v" -o "$d/skpanel" ./cmd/skpanel
+          cp packaging/install.sh "$d/" && cp packaging/systemd/* "$d/systemd/" && cp packaging/motd/90-skpanel "$d/motd/"
+          tar -C build -czf "build/$name.tar.gz" "$name"
+          CGO_ENABLED=0 go build -o build/apiclient ./test/integration/apiclient
+      - name: Reboot, full disk and out of memory on a real VM
+        run: test/vm/run.sh ${{ matrix.codename }} build/skpanel_1.0.0_linux_amd64.tar.gz build/apiclient
+
   shell:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck packaging/install.sh packaging/motd/90-skpanel test/integration/run.sh test/integration/upgrade.sh scripts/install-on-vps.sh
+      - run: shellcheck packaging/install.sh packaging/motd/90-skpanel test/integration/run.sh test/integration/upgrade.sh test/vm/run.sh scripts/install-on-vps.sh
 
   image-template:
     runs-on: ubuntu-24.04

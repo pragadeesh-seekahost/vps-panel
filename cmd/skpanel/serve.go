@@ -179,9 +179,12 @@ func runServe(args []string) error {
 	go engine.Run(ctx)
 
 	runner := jobs.NewRunner(p.db, log.With("component", "jobs"))
+	// Start-up clean-ups write to the database. When they fail (a full
+	// disk), the panel still starts: the owner needs it most then, to see
+	// why and free space. The next start cleans up.
 	cut, err := runner.Recover(ctx)
 	if err != nil {
-		return fmt.Errorf("jobs: %w", err)
+		log.Error("marking interrupted jobs", "err", err)
 	}
 	acmeHTTP, err := acmeHTTPClient(cfg.ACME.CAFile)
 	if err != nil {
@@ -195,7 +198,7 @@ func runServe(args []string) error {
 		}),
 	})
 	if err := sitesSvc.Recover(ctx); err != nil {
-		return fmt.Errorf("sites: %w", err)
+		log.Error("marking interrupted site changes", "err", err)
 	}
 	go sitesSvc.RunRenewals(ctx)
 	// Sites whose change the restart cut off are repaired once the agent
@@ -232,13 +235,13 @@ func runServe(args []string) error {
 	}()
 	secSvc := security.New(security.Config{DB: p.db, Agent: agentc, Jobs: runner, Sites: sitesSvc, Alerts: engine, Log: log.With("component", "security")})
 	if err := secSvc.Recover(ctx); err != nil {
-		return fmt.Errorf("security: %w", err)
+		log.Error("marking interrupted malware scans", "err", err)
 	}
 	go secSvc.RunSchedule(ctx)
 	backupSvc := backup.New(backup.Config{DB: p.db, Box: p.box, Agent: agentc, Jobs: runner, Sites: sitesSvc, Alerts: engine,
 		Log: log.With("component", "backup"), DataDir: cfg.DataDir})
 	if err := backupSvc.Recover(ctx); err != nil {
-		return fmt.Errorf("backups: %w", err)
+		log.Error("marking interrupted backups", "err", err)
 	}
 	go backupSvc.RunSchedule(ctx)
 	panelPort := 8443

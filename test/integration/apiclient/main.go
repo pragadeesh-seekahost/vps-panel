@@ -233,6 +233,10 @@ func main() {
 		err = terminals(c, *domain)
 	case "backups":
 		err = backups(c, *domain)
+	case "vm-setup":
+		err = vmSetup(c, *domain)
+	case "vm-verify":
+		err = vmVerify(c, *domain)
 	case "crash":
 		err = crash(c, *domain)
 	case "remote-backups":

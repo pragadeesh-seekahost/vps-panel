@@ -4,6 +4,11 @@ Documentation=https://github.com/pragadeesh-seekahost/vps-panel
 After=network-online.target skpanel-agent.service
 Wants=network-online.target skpanel-agent.service
 
+# A crash loop (a full disk, a broken release before rollback) keeps
+# retrying every RestartSec: systemd's default start limit would leave the
+# panel down until someone logs in over SSH.
+StartLimitIntervalSec=0
+
 [Service]
 Type=simple
 User=skpanel
@@ -11,6 +16,9 @@ Group=skpanel
 ExecStart=/opt/skpanel/current/skpanel serve --config /etc/skpanel/config.toml
 Restart=on-failure
 RestartSec=2s
+# Under memory pressure the kernel kills site processes before the panel,
+# so the owner can still see and fix what is using the memory.
+OOMScoreAdjust=-100
 
 # The internet-facing process: unprivileged and tightly sandboxed. All
 # privileged work goes through the agent socket.
