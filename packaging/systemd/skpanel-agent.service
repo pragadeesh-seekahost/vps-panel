@@ -14,9 +14,10 @@ Type=simple
 ExecStart=/opt/skpanel/current/skpanel agent --config /etc/skpanel/config.toml
 Restart=on-failure
 RestartSec=2s
-# Under memory pressure the kernel kills site processes before the panel,
-# so the owner can still see and fix what is using the memory.
-OOMScoreAdjust=-500
+# No OOMScoreAdjust here: programs the agent starts for a website (its
+# browser terminal, npm and pip installs) would inherit it and be spared by
+# the out-of-memory killer while the websites and MariaDB are not. The
+# agent is small, so the kernel picks bigger processes first anyway.
 RuntimeDirectory=skpanel
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
