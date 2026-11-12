@@ -218,6 +218,12 @@ func (w *WebStack) Install(ctx context.Context, p agentproto.StackInstallParams)
 		out, rerr := w.run(ctx, "systemctl", "enable", "--now", unit+".service")
 		err = step("systemctl enable --now "+unit, out, rerr)
 	}
+	if err == nil {
+		unit := map[string]string{"nginx": w.OS.Services.WebServer, "mariadb": w.OS.Services.Database, "php": w.OS.PHP.FPMUnit(p.PHP)}[p.Component]
+		if _, err = w.ensureRestart(ctx, unit); err == nil {
+			log.WriteString("It starts again by itself if it ever stops or cannot start.\n")
+		}
+	}
 	return agentproto.CommandOutput{Output: log.String()}, err
 }
 

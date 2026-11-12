@@ -103,17 +103,33 @@ func TestRepairServer(t *testing.T) {
 	sec := &SecurityOps{Stack: w}
 	ctx := context.Background()
 	res := sec.RepairServer(ctx)
-	if len(res.Items) != 1 || res.Items[0].Result != agentproto.RepairRepaired {
+	if len(res.Items) != 2 || res.Items[0].Result != agentproto.RepairRepaired || res.Items[1].Result != agentproto.RepairRepaired {
 		t.Fatalf("first repair: %+v", res)
 	}
 	if !exists(w, stack.PanelConf) || !fs.ran("systemctl reload-or-restart nginx.service") {
 		t.Fatalf("base not written or not reloaded: %v", fs.cmds)
 	}
+	// Nginx restarts by itself after a failure (a full disk at boot).
+	dropIn := stack.SystemdDir + "/nginx.service.d/" + restartDropIn
+	if b, err := os.ReadFile(w.path(dropIn)); err != nil || !strings.Contains(string(b), "Restart=on-failure") || !strings.Contains(string(b), "StartLimitIntervalSec=0") {
+		t.Fatalf("restart drop-in: %q %v", b, err)
+	}
+	if !fs.ran("systemctl daemon-reload") {
+		t.Fatalf("systemd not reloaded: %v", fs.cmds)
+	}
 	fs.cmds = nil
 	res = sec.RepairServer(ctx)
-	if len(res.Items) != 1 || res.Items[0].Result != agentproto.RepairOK {
+	if len(res.Items) != 2 || res.Items[0].Result != agentproto.RepairOK || res.Items[1].Result != agentproto.RepairOK {
 		t.Fatalf("second repair: %+v", res)
 	}
+	if err := os.Remove(w.path(dropIn)); err != nil {
+		t.Fatal(err)
+	}
+	if res := sec.RepairServer(ctx); res.Items[1].Result != agentproto.RepairRepaired {
+		t.Fatalf("removed drop-in not put back: %+v", res)
+	}
+	fs.cmds = nil
+	res = sec.RepairServer(ctx)
 	for _, c := range fs.cmds {
 		if strings.Contains(c, "reload") || strings.Contains(c, "restart") {
 			t.Fatalf("nothing changed but %q ran", c)

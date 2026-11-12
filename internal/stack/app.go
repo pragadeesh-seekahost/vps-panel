@@ -67,7 +67,10 @@ func NodeDir(major string) string {
 }
 
 const (
-	appUnitDir = "/etc/systemd/system"
+	// SystemdDir holds unit files and drop-ins the panel writes (the same
+	// on every systemd distribution).
+	SystemdDir = "/etc/systemd/system"
+	appUnitDir = SystemdDir
 	AppConfDir = "/etc/skpanel-apps"
 	// Ports for apps: AppPortBase + the site's id.
 	AppPortBase = 20000

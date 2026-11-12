@@ -52,6 +52,14 @@ func (s *SecurityOps) RepairServer(ctx context.Context) agentproto.ServerRepairR
 		changed, err := s.applyFail2ban(ctx, s.fail2banSettings())
 		add("Fail2ban jails", changed, err)
 	}
+	units := w.coreUnits(ctx)
+	if _, err := os.Stat(w.path(f2bJailFile)); err == nil && s.f2bInstalled() {
+		units = append(units, w.OS.Services.Fail2ban)
+	}
+	if len(units) > 0 {
+		changed, err := w.ensureRestart(ctx, units...)
+		add("Automatic restart of the web server, database, PHP and Fail2ban", changed, err)
+	}
 	return res
 }
 

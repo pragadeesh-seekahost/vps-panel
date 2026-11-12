@@ -31,7 +31,9 @@ fail() {
 	exit 1
 }
 cleanup() {
-	[ -f "$WORK/qemu.pid" ] && kill "$(cat "$WORK/qemu.pid")" 2>/dev/null || true
+	if [ -f "$WORK/qemu.pid" ]; then
+		kill "$(cat "$WORK/qemu.pid")" 2>/dev/null || true
+	fi
 	rm -rf "$WORK"
 }
 trap cleanup EXIT

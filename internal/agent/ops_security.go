@@ -90,6 +90,9 @@ func (s *SecurityOps) Install(ctx context.Context, tool string) (agentproto.Comm
 			return agentproto.CommandOutput{Output: log.String()}, err
 		}
 		log.WriteString("Fail2ban configured and started\n")
+		if _, err := w.ensureRestart(ctx, w.OS.Services.Fail2ban); err != nil {
+			log.WriteString("Fail2ban will not restart by itself after a failure: " + err.Error() + "\n")
+		}
 	case "clamav":
 		// Signatures download in the background (clamav-freshclam). The
 		// scanner runs only during scans, so it holds no memory otherwise.
