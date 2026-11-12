@@ -109,8 +109,29 @@ Features, in order of risk:
 16. **Malware and the security score.**
 17. **Doctor, support bundle and help.**
 
-## Phase 5: real-machine resilience tests (CI)
+## Phase 5: real-machine resilience tests (CI) — done (0.9.21)
 
+CI now boots Ubuntu 22.04 and 24.04 virtual machines (QEMU/KVM, 2 CPUs,
+4 GB) set up like a customer's server, and kills the panel and agent
+mid-job on real servers. Found and fixed:
+
+| Situation | Was | Now |
+|---|---|---|
+| Panel killed while changing a site | Config files could be half old, half new until someone pressed Repair | Repaired by itself after the restart (an interrupted delete waits to be deleted again) |
+| Backup killed | Its lock stayed; every prune and check failed afterwards | Stale locks cleared; dumps of cut-off backups removed |
+| Malware scan cut off | "Running" for ever | Marked failed |
+| Reboot with a full disk | The panel did not start | The panel starts |
+| Panel or agent crash loop | systemd gave up after 5 tries | Retries for ever |
+| Out of memory | The panel could be killed first | Site processes go first |
+| MariaDB, Nginx, PHP-FPM, Fail2ban fail (full disk at boot) | Stayed down after the cause was gone | Started again every 30 seconds |
+
+Passing on both systems: a real reboot; a 100% full disk and a reboot
+with it full; a process eating all memory; kill -9 of the panel during a
+site creation; kill -9 of the agent during a backup; two changes to one
+site at once; updates waiting for a running backup.
+
+
+Planned:
 - A real virtual machine inside CI (KVM) for tests a runner can't do:
   - **Real reboot:** sites, apps, cron, firewall, Fail2ban and SSL all come back.
   - **Full disk.**
