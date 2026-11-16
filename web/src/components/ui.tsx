@@ -116,6 +116,7 @@ export function Card({
   children,
   className = "",
   padded = true,
+  fill = false,
 }: {
   title?: ReactNode;
   description?: ReactNode;
@@ -123,9 +124,11 @@ export function Card({
   children: ReactNode;
   className?: string;
   padded?: boolean;
+  /** The body takes the rest of the card's height (for cards of a fixed height). */
+  fill?: boolean;
 }) {
   return (
-    <section className={`glass rounded-card ${className}`}>
+    <section className={`glass rounded-card ${fill ? "flex flex-col" : ""} ${className}`}>
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 px-6 pt-6">
           <div className="min-w-0">
@@ -135,7 +138,7 @@ export function Card({
           {actions}
         </header>
       )}
-      <div className={padded ? "p-6" : "pt-2"}>{children}</div>
+      <div className={`${padded ? "p-6" : "pt-2"} ${fill ? "flex min-h-0 flex-1 flex-col" : ""}`}>{children}</div>
     </section>
   );
 }

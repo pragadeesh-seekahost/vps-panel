@@ -1,15 +1,30 @@
+import { useLayoutEffect, useRef, useState } from "react";
+
 export interface Sample {
   t: number; // ms since epoch
   value: number; // 0-100
 }
 
 /**
- * Bar chart in the overview style: hatched dark bars with the latest reading
- * highlighted in the accent colour and labelled.
+ * Bar chart in the overview style: hatched bars with the latest reading
+ * highlighted in the accent colour and labelled. It fills its box (at least
+ * 220 px tall) and draws at the box's real size, so the text stays the same
+ * size however tall the box is.
  */
-export default function LiveBars({ samples, label, slots = 24 }: { samples: Sample[]; label: string; slots?: number }) {
-  const w = 720;
-  const h = 220;
+export default function LiveBars({ samples, label, slots = 24, className = "" }: { samples: Sample[]; label: string; slots?: number; className?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 720, h: 220 });
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => {
+      const r = e!.contentRect;
+      if (r.width > 0 && r.height > 0) setSize({ w: Math.round(r.width), h: Math.round(r.height) });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const { w, h } = size;
   const top = 28;
   const bottom = 26;
   const left = 48;
@@ -25,59 +40,61 @@ export default function LiveBars({ samples, label, slots = 24 }: { samples: Samp
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax);
 
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${label}${last ? `, now ${Math.round(last.value)}%` : ""}`} className="h-auto w-full">
-      <defs>
-        <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="6" height="6" fill="rgb(var(--surface-raised))" />
-          <line x1="0" y1="0" x2="0" y2="6" stroke="rgb(var(--line-strong))" strokeWidth="1.5" />
-        </pattern>
-      </defs>
-      {ticks.map((v) => {
-        const y = top + plotH - (v / yMax) * plotH;
-        return (
-          <g key={v}>
-            <line x1={left} x2={w - right} y1={y} y2={y} stroke="rgb(var(--line))" strokeDasharray={v === 0 ? undefined : "2 4"} />
-            <text x={left - 8} y={y + 4} textAnchor="end" fontSize="13" fill="rgb(var(--ink-faint))">
-              {Number.isInteger(v) ? v : v.toFixed(1)}%
-            </text>
-          </g>
-        );
-      })}
-      {padded.map((s, i) => {
-        const x = left + i * slotW + (slotW - barW) / 2;
-        if (!s) {
-          return <rect key={i} x={x} y={top + plotH - 6} width={barW} height={6} rx={3} fill="rgb(var(--surface-raised))" />;
-        }
-        const bh = Math.max(6, (Math.min(s.value, yMax) / yMax) * plotH);
-        const isLast = s === last;
-        return (
-          <g key={s.t}>
-            <rect x={x} y={top + plotH - bh} width={barW} height={bh} rx={8} fill={isLast ? "rgb(var(--accent))" : "url(#hatch)"} />
-            {!isLast && <rect x={x + barW * 0.25} y={top + plotH - bh + 6} width={barW * 0.5} height={3} rx={1.5} fill="rgb(var(--accent) / 0.8)" />}
-            {isLast && (() => {
-              // Keep the reading's pill inside the chart, even for the
-              // right-most bar or a bar that reaches the top.
-              const pillW = 52;
-              const cx = Math.min(Math.max(x + barW / 2, left + pillW / 2), w - pillW / 2 - 1);
-              const py = Math.max(1, top + plotH - bh - 28);
-              return (
-                <>
-                  <rect x={cx - pillW / 2} y={py} width={pillW} height={22} rx={11} fill="rgb(var(--accent) / 0.18)" stroke="rgb(var(--accent) / 0.5)" />
-                  <text x={cx} y={py + 16} textAnchor="middle" fontSize="13" fontWeight="600" fill="rgb(var(--ink))">
-                    {Math.round(s.value)}%
-                  </text>
-                </>
-              );
-            })()}
-          </g>
-        );
-      })}
-      <text x={left} y={h - 6} fontSize="13" fill="rgb(var(--ink-faint))">
-        {samples.length > 1 ? `${Math.round((samples[samples.length - 1]!.t - samples[0]!.t) / 1000 / 60)} min ago` : ""}
-      </text>
-      <text x={w} y={h - 6} textAnchor="end" fontSize="13" fill="rgb(var(--ink-faint))">
-        now
-      </text>
-    </svg>
+    <div ref={box} className={`relative min-h-[220px] w-full ${className}`}>
+      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${label}${last ? `, now ${Math.round(last.value)}%` : ""}`} className="absolute inset-0 h-full w-full">
+        <defs>
+          <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="6" height="6" fill="rgb(var(--surface-raised))" />
+            <line x1="0" y1="0" x2="0" y2="6" stroke="rgb(var(--line-strong))" strokeWidth="1.5" />
+          </pattern>
+        </defs>
+        {ticks.map((v) => {
+          const y = top + plotH - (v / yMax) * plotH;
+          return (
+            <g key={v}>
+              <line x1={left} x2={w - right} y1={y} y2={y} stroke="rgb(var(--line))" strokeDasharray={v === 0 ? undefined : "2 4"} />
+              <text x={left - 8} y={y + 4} textAnchor="end" fontSize="13" fill="rgb(var(--ink-faint))">
+                {Number.isInteger(v) ? v : v.toFixed(1)}%
+              </text>
+            </g>
+          );
+        })}
+        {padded.map((s, i) => {
+          const x = left + i * slotW + (slotW - barW) / 2;
+          if (!s) {
+            return <rect key={i} x={x} y={top + plotH - 6} width={barW} height={6} rx={3} fill="rgb(var(--surface-raised))" />;
+          }
+          const bh = Math.max(6, (Math.min(s.value, yMax) / yMax) * plotH);
+          const isLast = s === last;
+          return (
+            <g key={s.t}>
+              <rect x={x} y={top + plotH - bh} width={barW} height={bh} rx={8} fill={isLast ? "rgb(var(--accent))" : "url(#hatch)"} />
+              {!isLast && <rect x={x + barW * 0.25} y={top + plotH - bh + 6} width={barW * 0.5} height={3} rx={1.5} fill="rgb(var(--accent) / 0.8)" />}
+              {isLast && (() => {
+                // Keep the reading's pill inside the chart, even for the
+                // right-most bar or a bar that reaches the top.
+                const pillW = 52;
+                const cx = Math.min(Math.max(x + barW / 2, left + pillW / 2), w - pillW / 2 - 1);
+                const py = Math.max(1, top + plotH - bh - 28);
+                return (
+                  <>
+                    <rect x={cx - pillW / 2} y={py} width={pillW} height={22} rx={11} fill="rgb(var(--accent) / 0.18)" stroke="rgb(var(--accent) / 0.5)" />
+                    <text x={cx} y={py + 16} textAnchor="middle" fontSize="13" fontWeight="600" fill="rgb(var(--ink))">
+                      {Math.round(s.value)}%
+                    </text>
+                  </>
+                );
+              })()}
+            </g>
+          );
+        })}
+        <text x={left} y={h - 6} fontSize="13" fill="rgb(var(--ink-faint))">
+          {samples.length > 1 ? `${Math.round((samples[samples.length - 1]!.t - samples[0]!.t) / 1000 / 60)} min ago` : ""}
+        </text>
+        <text x={w} y={h - 6} textAnchor="end" fontSize="13" fill="rgb(var(--ink-faint))">
+          now
+        </text>
+      </svg>
+    </div>
   );
 }

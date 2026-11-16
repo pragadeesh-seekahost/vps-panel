@@ -39,7 +39,7 @@ export default {
         pill: "9999px",
       },
       fontFamily: {
-        sans: ['"Plus Jakarta Sans Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ['"DM Sans Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       boxShadow: {

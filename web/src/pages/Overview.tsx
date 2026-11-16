@@ -109,7 +109,6 @@ type Attention = {
  * worst first, each linking to where it is fixed.
  */
 function NeedsAttention({ me }: { me: Me }) {
-  const [showAll, setShowAll] = useState(false);
   const alerts = useQuery({
     queryKey: ["alerts"],
     queryFn: api.alerts,
@@ -283,8 +282,11 @@ function NeedsAttention({ me }: { me: Me }) {
             : `${items.length} thing${items.length === 1 ? "" : "s"} to look at`
       }
       padded={false}
+      fill
+      className="xl:h-[460px]"
     >
-      <div className="px-5 pb-5 pt-3">
+      {/* Same height as the chart beside it; a long list scrolls inside. */}
+      <div className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-3">
         {!loading && items.length === 0 ? (
           <div className="flex items-start gap-3 rounded-control border border-line bg-surface-sunken p-4">
             <CheckCircle2
@@ -299,9 +301,8 @@ function NeedsAttention({ me }: { me: Me }) {
             </p>
           </div>
         ) : (
-          <>
-            <ul className="space-y-2">
-              {(showAll ? items : items.slice(0, 4)).map((it, i) => (
+          <ul className="-mr-2 max-h-[420px] min-h-0 flex-1 space-y-2 overflow-y-auto pr-2 xl:max-h-none">
+              {items.map((it, i) => (
                 <li key={i}>
                   <button
                     type="button"
@@ -330,18 +331,7 @@ function NeedsAttention({ me }: { me: Me }) {
                   </button>
                 </li>
               ))}
-            </ul>
-            {items.length > 4 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="mt-3"
-                onClick={() => setShowAll(!showAll)}
-              >
-                {showAll ? "Show fewer" : `Show all ${items.length}`}
-              </Button>
-            )}
-          </>
+          </ul>
         )}
       </div>
     </Card>
@@ -447,7 +437,8 @@ export default function Overview({ me }: { me: Me }) {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <Card
-          className="xl:col-span-2"
+          className="xl:col-span-2 xl:h-[460px]"
+          fill
           title={series === "memory" ? "Memory in use" : "CPU usage"}
           description={
             <>
@@ -475,6 +466,7 @@ export default function Overview({ me }: { me: Me }) {
           <LiveBars
             samples={series === "memory" ? memSamples : loadSamples}
             label={series === "memory" ? "Memory in use" : "CPU usage"}
+            className="flex-1"
           />
         </Card>
         <NeedsAttention me={me} />

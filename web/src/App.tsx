@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { ReactNode, useEffect, useState } from "react";
 import { api, ApiError, errorMessage, Me, setCsrfToken, setUnauthenticatedHandler } from "./api";
 import ConfirmPassword from "./components/ConfirmPassword";
 import { HelpProvider } from "./help/Help";
@@ -33,6 +34,7 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   let title = "Overview";
   let subtitle: string | undefined = "Server health, services and what needs your attention";
   let page = <Overview me={me} />;
+  let action: ReactNode;
   if (!isAdmin && path === "/") {
     title = "Your sites";
     subtitle = "The sites your account can manage";
@@ -71,6 +73,11 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     const tab = siteTabs.some((t) => t.id === tabPart) ? tabPart! : "overview";
     title = "Website";
     subtitle = undefined;
+    action = (
+      <Button variant="secondary" onClick={() => navigate("/sites")}>
+        <ArrowLeft size={16} aria-hidden /> All sites
+      </Button>
+    );
     page = <SiteDetail key={id} id={id} tab={tab} />;
   } else if (/^\/security(\/[a-z0-9]+)?$/.test(path) && isAdmin) {
     const sub = path.split("/")[2] ?? "overview";
@@ -110,7 +117,7 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   return (
     <MeContext.Provider value={me}>
       <HelpProvider>
-        <Shell me={me} onSignOut={onSignOut} title={title} subtitle={subtitle} banner={banner}>
+        <Shell me={me} onSignOut={onSignOut} title={title} subtitle={subtitle} action={action} banner={banner}>
           {page}
         </Shell>
       </HelpProvider>

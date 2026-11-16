@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChangeEvent, useState } from "react";
-import { ArchiveRestore, Cpu, SquareTerminal, ArrowLeft, Boxes, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
+import { ArchiveRestore, Cpu, SquareTerminal, Boxes, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
 import { api, errorMessage, Job, PHPSettings, Site, WWWMode } from "../api";
 import JobProgress from "../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, Field, Modal, Select, Tabs, TextArea, Tile } from "../components/ui";
@@ -385,25 +385,13 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
     if (j.kind === "site.delete" && j.state === "succeeded") navigate("/sites");
   };
 
-  const back = (
-    <button className="inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink" onClick={() => navigate("/sites")}>
-      <ArrowLeft size={16} aria-hidden /> All sites
-    </button>
-  );
-  if (q.isError) {
-    return (
-      <div className="space-y-4">
-        {back}
-        <Alert>{errorMessage(q.error)}</Alert>
-      </div>
-    );
-  }
+  // The way back to the list is on the title line (App.tsx).
+  if (q.isError) return <Alert>{errorMessage(q.error)}</Alert>;
   if (!site) return <p className="text-sm text-ink-muted">Loading…</p>;
   const scheme = site.ssl_state === "active" ? "https" : "http";
 
   return (
     <div className="space-y-6">
-      {back}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">

@@ -170,6 +170,7 @@ export default function Shell({
   onSignOut,
   title,
   subtitle,
+  action,
   banner,
   children,
 }: {
@@ -177,6 +178,8 @@ export default function Shell({
   onSignOut: () => void;
   title: string;
   subtitle?: ReactNode;
+  /** Shown on the right of the title, on the same line (a back button). */
+  action?: ReactNode;
   banner?: ReactNode;
   children: ReactNode;
 }) {
@@ -213,7 +216,10 @@ export default function Shell({
           {/* Keyed by menu page: opening one plays its entrance again. */}
           <div key={section(path)}>
             <div className="page-enter mx-auto max-w-[1400px] px-4 pb-7 pt-7 md:px-8">
-              <h1 className="text-4xl font-light text-ink">{title}</h1>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-4xl font-light text-ink">{title}</h1>
+                {action}
+              </div>
               {subtitle && <p className="mt-2 max-w-[75ch] text-sm text-ink-muted">{subtitle}</p>}
             </div>
             <main className="page-enter-late mx-auto max-w-[1400px] px-4 pb-32 md:px-8">
