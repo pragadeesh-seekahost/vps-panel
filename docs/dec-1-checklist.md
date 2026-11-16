@@ -28,21 +28,22 @@ commit tests all of them together:
 | `8590ff6` | Agent unit without OOMScoreAdjust; a test that every API route is protected | `go` job (route test), `vm` job (memory test: the out-of-memory killer must still spare the panel and the agent) |
 | `f45d51c` | SeekaDock: new light design on every page; two-step login names "SeekaDock" | `web` job (build) |
 | `3090754` | Security page: new score card and protection tiles | `web` job (build) |
+| `7740557` | DM Sans font again; chart and Needs attention the same height; back button on the title line | `web` job (build) |
 
 - [ ] Every job green: web, go, integration (22.04 and 24.04), upgrade, vm
       (jammy and noble), shell, image-template.
 - [ ] If a job fails, fix the cause (no skipped or disabled tests) and run
       again.
 
-Release 0.9.22 was built from `3090754` before CI could run, at the owner's
+Releases 0.9.22 (`3090754`) and 0.9.23 (`7740557`) were built before CI could run, at the owner's
 request. Local checks passed (web build, lint, Go tests with the race
 detector, shellcheck). The dependency scan (`make vuln`) could not run here
-(network). If the full run finds a problem, the fix goes into 0.9.23.
+(network). If the full run finds a problem, the fix goes into the next release.
 
 ## 3. Checks by hand on the VPS (CI does not cover these)
 
-- [ ] Every page opens and looks right after the 0.9.22 update (compare with
-      the screenshots from 16 November).
+- [ ] Every page opens and looks right after the 0.9.23 update (compare with
+      the screenshots from 16 November); the chart fills its card and Needs attention scrolls inside it.
 - [ ] The page-open animation and the bottom search bar (full on open, short
       after scrolling, opens on hover).
 - [ ] Phone view of Overview and Backups.
