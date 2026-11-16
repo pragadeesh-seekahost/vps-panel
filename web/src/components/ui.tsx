@@ -3,6 +3,7 @@
 // 28px, tiles inside them 20px, inputs 14px, buttons and chips are pills.
 import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useEffect, useId } from "react";
 import { Copy, Download } from "lucide-react";
+import Wordmark from "./Wordmark";
 
 /** BrandMark is SeekaDock's logo: three stacked containers on a dark disc. */
 export function BrandMark({ size = 36 }: { size?: number }) {
@@ -16,12 +17,15 @@ export function BrandMark({ size = 36 }: { size?: number }) {
   );
 }
 
-/** Brand is the logo with the product name, shown on every page. */
+/**
+ * Brand is the logo with the product name, shown on every page. The name is
+ * a drawing, not text: it cannot be selected or copied.
+ */
 export function Brand() {
   return (
-    <span className="inline-flex items-center gap-2.5 rounded-pill bg-white/80 py-1.5 pl-1.5 pr-4 shadow-card ring-1 ring-white" role="img" aria-label="SeekaDock">
+    <span className="inline-flex select-none items-center gap-2.5 rounded-pill bg-white/80 py-1.5 pl-1.5 pr-4 shadow-card ring-1 ring-white" role="img" aria-label="SeekaDock">
       <BrandMark size={32} />
-      <span className="text-[17px] font-semibold tracking-[-0.01em] text-ink">SeekaDock</span>
+      <Wordmark height={13} />
     </span>
   );
 }
