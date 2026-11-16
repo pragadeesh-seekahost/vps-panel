@@ -41,7 +41,7 @@ export default function JobProgress({ jobId, onFinished, compact = false }: { jo
             <li key={name} className="flex items-center gap-2 text-sm">
               {done && <CheckCircle2 size={16} className="text-good" aria-label="done" />}
               {failed && <XCircle size={16} className="text-bad" aria-label="failed" />}
-              {active && <Loader2 size={16} className="animate-spin text-accent" aria-label="in progress" />}
+              {active && <Loader2 size={16} className="animate-spin text-accent-strong" aria-label="in progress" />}
               {!done && !failed && !active && <Circle size={16} className="text-ink-faint" aria-label="waiting" />}
               <span className={done || active ? "text-ink" : failed ? "text-bad" : "text-ink-muted"}>{name}</span>
             </li>

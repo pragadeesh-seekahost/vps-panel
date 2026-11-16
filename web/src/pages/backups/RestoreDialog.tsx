@@ -107,13 +107,13 @@ export default function RestoreDialog({
         {mode === "pick" && (
           <div className="space-y-2">
             <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 text-sm">
-              <button type="button" className="text-accent hover:underline" onClick={() => setPath("")}>
+              <button type="button" className="text-accent-strong hover:underline" onClick={() => setPath("")}>
                 public
               </button>
               {crumbs.map((c, i) => (
                 <span key={i} className="flex items-center gap-1">
                   <ChevronRight size={14} className="text-ink-faint" aria-hidden />
-                  <button type="button" className="text-accent hover:underline" onClick={() => setPath(crumbs.slice(0, i + 1).join("/"))}>
+                  <button type="button" className="text-accent-strong hover:underline" onClick={() => setPath(crumbs.slice(0, i + 1).join("/"))}>
                     {c}
                   </button>
                 </span>
@@ -134,8 +134,8 @@ export default function RestoreDialog({
                     <li key={e.name} className="flex items-center gap-3 border-t border-line px-3 py-2 text-sm first:border-t-0">
                       <input type="checkbox" className="h-4 w-4 accent-accent" aria-label={`Restore ${full}`} checked={picked.includes(full)} onChange={() => toggle(full)} />
                       {e.type === "dir" ? (
-                        <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-accent" onClick={() => setPath(full)}>
-                          <Folder size={16} className="shrink-0 text-accent" aria-hidden />
+                        <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-accent-strong" onClick={() => setPath(full)}>
+                          <Folder size={16} className="shrink-0 text-accent-strong" aria-hidden />
                           <span className="truncate">{e.name}</span>
                         </button>
                       ) : (

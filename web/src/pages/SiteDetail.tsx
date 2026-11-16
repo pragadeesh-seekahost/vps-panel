@@ -242,7 +242,7 @@ function UploadCert({ site, onClose, onJob }: { site: Site; onClose: () => void;
           <div key={f.label} className="space-y-1.5">
             <div className="flex items-center justify-between gap-3">
               <span className="text-sm font-medium">{f.label}</span>
-              <label className="cursor-pointer text-xs font-medium text-accent hover:underline">
+              <label className="cursor-pointer text-xs font-medium text-accent-strong hover:underline">
                 Choose file
                 <input type="file" className="sr-only" accept={f.accept} onChange={readFile(f.set)} />
               </label>

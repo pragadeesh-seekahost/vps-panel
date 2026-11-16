@@ -55,39 +55,40 @@ function language(name: string): Extension[] {
   return [];
 }
 
-// Colours follow the panel's dark theme and #2196F3 accent.
+// Colours follow the panel's light theme: a white page with dark, saturated
+// syntax colours that stay readable (4.5:1 or better on white).
 const theme = EditorView.theme(
   {
-    "&": { backgroundColor: "rgb(var(--surface-sunken))", color: "rgb(var(--ink))", height: "100%", fontSize: "13px" },
+    "&": { backgroundColor: "#ffffff", color: "rgb(var(--ink))", height: "100%", fontSize: "13px" },
     ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", lineHeight: "1.6" },
     ".cm-content": { caretColor: "rgb(var(--accent))", padding: "12px 0" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "rgb(var(--accent))" },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: "rgb(33 150 243 / 0.28) !important" },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: "rgb(var(--accent) / 0.22) !important" },
     ".cm-gutters": { backgroundColor: "rgb(var(--surface-sunken))", color: "rgb(var(--ink-faint))", border: "none", borderRight: "1px solid rgb(var(--line))" },
-    ".cm-activeLine": { backgroundColor: "rgb(255 255 255 / 0.03)" },
+    ".cm-activeLine": { backgroundColor: "rgb(var(--accent-soft) / 0.35)" },
     ".cm-activeLineGutter": { backgroundColor: "transparent", color: "rgb(var(--ink-muted))" },
-    ".cm-searchMatch": { backgroundColor: "rgb(33 150 243 / 0.25)", outline: "1px solid rgb(33 150 243 / 0.5)" },
+    ".cm-searchMatch": { backgroundColor: "rgb(201 138 31 / 0.22)", outline: "1px solid rgb(201 138 31 / 0.55)" },
     ".cm-panels": { backgroundColor: "rgb(var(--surface-raised))", color: "rgb(var(--ink))", borderColor: "rgb(var(--line))" },
     ".cm-panel input, .cm-panel button": { fontSize: "13px" },
     ".cm-tooltip": { backgroundColor: "rgb(var(--surface-raised))", border: "1px solid rgb(var(--line))" },
     ".cm-foldPlaceholder": { backgroundColor: "rgb(var(--surface-raised))", border: "none", color: "rgb(var(--ink-muted))" },
   },
-  { dark: true },
+  { dark: false },
 );
 
 const highlight = HighlightStyle.define([
-  { tag: [t.keyword, t.modifier, t.operatorKeyword], color: "#c792ea" },
-  { tag: [t.string, t.special(t.string), t.regexp], color: "#a5d6a7" },
-  { tag: [t.number, t.bool, t.null, t.atom], color: "#f78c6c" },
-  { tag: [t.comment, t.lineComment, t.blockComment], color: "#6b7a8f", fontStyle: "italic" },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "#82aaff" },
-  { tag: [t.typeName, t.className, t.namespace], color: "#ffcb6b" },
-  { tag: [t.tagName], color: "#64b5f6" },
-  { tag: [t.attributeName, t.propertyName], color: "#90caf9" },
-  { tag: [t.variableName, t.self], color: "#e6e8eb" },
-  { tag: [t.heading], color: "#64b5f6", fontWeight: "600" },
-  { tag: [t.link, t.url], color: "#64b5f6", textDecoration: "underline" },
-  { tag: t.invalid, color: "#ff6b6b" },
+  { tag: [t.keyword, t.modifier, t.operatorKeyword], color: "#7B3FA6" },
+  { tag: [t.string, t.special(t.string), t.regexp], color: "#2F7A34" },
+  { tag: [t.number, t.bool, t.null, t.atom], color: "#B4501C" },
+  { tag: [t.comment, t.lineComment, t.blockComment], color: "#6E7A73", fontStyle: "italic" },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "#2457A6" },
+  { tag: [t.typeName, t.className, t.namespace], color: "#8A5A00" },
+  { tag: [t.tagName], color: "#1F6E8C" },
+  { tag: [t.attributeName, t.propertyName], color: "#3C5E9C" },
+  { tag: [t.variableName, t.self], color: "#17201B" },
+  { tag: [t.heading], color: "#1F6E8C", fontWeight: "600" },
+  { tag: [t.link, t.url], color: "#2457A6", textDecoration: "underline" },
+  { tag: t.invalid, color: "#B42318" },
 ]);
 
 // The page's CSP allows the editor's <style> element through this nonce.

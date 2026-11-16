@@ -42,7 +42,7 @@ export default function TOTPStep({
             <code className="mt-1 block break-all font-mono text-base tracking-wider text-ink">{setup.totp_secret.replace(/(.{4})/g, "$1 ").trim()}</code>
           </div>
         ) : (
-          <button type="button" className="font-medium text-accent hover:underline" onClick={() => setShowSecret(true)}>
+          <button type="button" className="font-medium text-accent-strong hover:underline" onClick={() => setShowSecret(true)}>
             Can't scan? Enter a key instead
           </button>
         )}

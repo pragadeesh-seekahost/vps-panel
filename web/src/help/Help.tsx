@@ -16,9 +16,10 @@ import {
   BookOpen,
   Lightbulb,
   Search,
+  Sparkles,
   X,
 } from "lucide-react";
-import { navigate } from "../router";
+import { navigate, usePath } from "../router";
 import { useIsAdmin } from "../session";
 import { allArticles } from "./articles";
 import { search } from "./search";
@@ -111,7 +112,7 @@ function Inline({ text }: { text: string }) {
         <button
           key={m.index}
           type="button"
-          className="font-medium text-accent hover:underline"
+          className="font-medium text-accent-strong hover:underline"
           onClick={() =>
             to.startsWith("#") ? help?.open(to.slice(1)) : navigate(to)
           }
@@ -146,7 +147,7 @@ function BlockView({ b }: { b: Block }) {
       <ol className="space-y-3">
         {b.steps.map((s, i) => (
           <li key={i} className="flex gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-accent">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-accent-strong">
               {i + 1}
             </span>
             <span className="pt-0.5">
@@ -177,7 +178,7 @@ function BlockView({ b }: { b: Block }) {
       <div className="flex gap-3 rounded-control border border-accent/25 bg-accent/10 p-3.5 text-ink">
         <Lightbulb
           size={18}
-          className="mt-0.5 shrink-0 text-accent"
+          className="mt-0.5 shrink-0 text-accent-strong"
           aria-hidden
         />
         <p>
@@ -296,7 +297,7 @@ function ArticlePanel({
                   <button
                     type="button"
                     onClick={() => onOpen(r.id)}
-                    className="w-full rounded-control px-3 py-2 text-left text-sm text-accent hover:bg-surface-raised"
+                    className="w-full rounded-control px-3 py-2 text-left text-sm text-accent-strong hover:bg-surface-raised"
                   >
                     {r.title}
                   </button>
@@ -324,6 +325,23 @@ export function HelpDock() {
   const input = useRef<HTMLInputElement>(null);
   const results = useMemo(() => search(articles, q), [articles, q]);
   const showResults = focused && q.trim() !== "";
+
+  // Full width when a page opens; once the page is scrolled it shrinks to a
+  // small pill, and opens again on hover, focus or while there is a search.
+  const path = usePath();
+  const [scrolled, setScrolled] = useState(false);
+  const [hover, setHover] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 80);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => {
+    setHover(false);
+    setScrolled(window.scrollY > 80);
+  }, [path]);
+  const expanded = !scrolled || hover || focused || q !== "";
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -366,15 +384,20 @@ export function HelpDock() {
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center bg-gradient-to-t from-canvas via-canvas/70 to-transparent px-4 pb-4 pt-6 md:left-[84px] ${article ? "max-lg:hidden lg:right-[440px]" : ""}`}
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-5 pt-6 md:left-[84px] ${article ? "max-lg:hidden lg:right-[440px]" : ""}`}
     >
-      <div className="pointer-events-auto relative w-full max-w-[560px]">
+      <div
+        className="pointer-events-auto relative transition-[width] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+        style={{ width: expanded ? "min(560px, 100%)" : "120px" }}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+      >
         {showResults && (
           <div
             id="help-results"
             role="listbox"
             aria-label="Matching guides"
-            className="absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-card border border-line bg-surface-raised"
+            className="page-enter absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-tile border border-white bg-white shadow-pop"
           >
             {results.length === 0 ? (
               <div className="px-4 py-3.5 text-sm text-ink-muted">
@@ -382,7 +405,7 @@ export function HelpDock() {
                 guides on the{" "}
                 <button
                   type="button"
-                  className="font-medium text-accent hover:underline"
+                  className="font-medium text-accent-strong hover:underline"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     navigate("/help");
@@ -403,7 +426,7 @@ export function HelpDock() {
                       onMouseDown={(e) => e.preventDefault()}
                       onMouseEnter={() => setActive(i)}
                       onClick={() => choose(a)}
-                      className={`flex w-full flex-col items-start gap-0.5 px-4 py-2.5 text-left ${i === active ? "bg-accent/15" : ""}`}
+                      className={`flex w-full flex-col items-start gap-0.5 px-4 py-2.5 text-left ${i === active ? "bg-accent-soft/70" : ""}`}
                     >
                       <span className="text-sm font-medium text-ink">
                         {a.title}
@@ -418,29 +441,43 @@ export function HelpDock() {
             )}
           </div>
         )}
-        <label className="flex h-[52px] items-center gap-3 rounded-pill border border-line-strong bg-surface-raised pl-5 pr-2 focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/15">
-          <Search size={18} className="shrink-0 text-ink-faint" aria-hidden />
-          <input
-            ref={input}
-            type="text"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            onKeyDown={onKeyDown}
-            placeholder="Enter the name of the feature you have a doubt about"
-            aria-label="Search the help guides"
-            aria-controls={showResults ? "help-results" : undefined}
-            aria-expanded={showResults}
-            role="combobox"
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-faint focus:outline-none"
-          />
-          <kbd
-            className="hidden h-8 min-w-8 shrink-0 items-center justify-center rounded-control border border-line bg-surface px-2 font-mono text-xs text-ink-muted sm:flex"
-            title="Press \ to search the guides"
+        <label
+          className={`relative flex items-center overflow-hidden rounded-pill border border-white bg-white/85 shadow-pop backdrop-blur-xl transition-[height,box-shadow] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] focus-within:ring-4 focus-within:ring-accent/20 ${expanded ? "h-[52px]" : "h-10 cursor-pointer"}`}
+          onClick={() => input.current?.focus()}
+        >
+          {/* The short form: a sparkle, like a dock handle. */}
+          <span
+            className={`absolute inset-0 flex items-center justify-center text-ink transition-opacity duration-300 ${expanded ? "opacity-0" : "opacity-100"}`}
+            aria-hidden
           >
-            \
-          </kbd>
+            <Sparkles size={17} strokeWidth={2} />
+          </span>
+          <span
+            className={`flex min-w-0 flex-1 items-center gap-3 pl-5 pr-2 transition-opacity duration-300 ${expanded ? "opacity-100 delay-150" : "pointer-events-none opacity-0"}`}
+          >
+            <Search size={18} className="shrink-0 text-ink-faint" aria-hidden />
+            <input
+              ref={input}
+              type="text"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              onKeyDown={onKeyDown}
+              placeholder="Search the guides: what do you want to do?"
+              aria-label="Search the help guides"
+              aria-controls={showResults ? "help-results" : undefined}
+              aria-expanded={showResults}
+              role="combobox"
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-faint focus:outline-none"
+            />
+            <kbd
+              className="hidden h-8 min-w-8 shrink-0 items-center justify-center rounded-pill bg-surface-sunken px-2.5 font-mono text-xs text-ink-muted sm:flex"
+              title="Press \ to search the guides"
+            >
+              \
+            </kbd>
+          </span>
         </label>
       </div>
     </div>

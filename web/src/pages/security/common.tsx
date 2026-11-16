@@ -97,7 +97,7 @@ export function ToolInstall({
   return (
     <Card>
       <div className="flex flex-col items-center gap-4 py-8 text-center">
-        <span className="flex h-12 w-12 items-center justify-center rounded-card bg-accent/15 text-accent">{icon}</span>
+        <span className="flex h-12 w-12 items-center justify-center rounded-card bg-accent/15 text-accent-strong">{icon}</span>
         <div className="text-base font-semibold">{title}</div>
         <div className="max-w-lg text-sm text-ink-muted">{children}</div>
         {!job && (

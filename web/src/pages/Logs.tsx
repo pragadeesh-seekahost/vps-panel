@@ -141,7 +141,7 @@ export default function Logs() {
                   <tr key={(e.cursor || "") + i} className="align-top hover:bg-surface-raised">
                     <td className="whitespace-nowrap px-3 py-1 text-ink-faint">{e.time ? new Date(e.time).toLocaleString(undefined, { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : ""}</td>
                     <td className={`whitespace-nowrap px-2 py-1 ${levelTone(e.priority)}`}>{levelName(e.priority)}</td>
-                    <td className="whitespace-nowrap px-2 py-1 text-accent">{e.ident || e.unit.replace(/\.service$/, "")}</td>
+                    <td className="whitespace-nowrap px-2 py-1 text-accent-strong">{e.ident || e.unit.replace(/\.service$/, "")}</td>
                     <td className="w-full whitespace-pre-wrap break-all px-3 py-1 text-ink">{e.message}</td>
                   </tr>
                 ))}

@@ -38,7 +38,7 @@ const (
 	lockAfter        = 5
 	maxLock          = time.Hour
 	recoveryCodeN    = 10
-	totpIssuer       = "Server Panel"
+	totpIssuer       = "SeekaDock"
 	sessionTokenSize = 32
 )
 

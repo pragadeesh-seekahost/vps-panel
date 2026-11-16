@@ -162,7 +162,7 @@ function RepairAll() {
           <ul className="space-y-1.5 text-sm">
             {drifted.map((d) => (
               <li key={d.id}>
-                <button className="text-accent hover:underline" onClick={() => navigate(`/sites/${d.id}`)}>
+                <button className="text-accent-strong hover:underline" onClick={() => navigate(`/sites/${d.id}`)}>
                   {d.domain}
                 </button>
                 : {d.problems.map((p) => p.text).join("; ")}
@@ -362,7 +362,7 @@ export default function Sites() {
         {sitesQ.isError && <Alert>{errorMessage(sitesQ.error)}</Alert>}
         {sitesQ.data && list.length === 0 && (
           <div className="flex flex-col items-center gap-3 py-10 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-card bg-accent/15 text-accent">
+            <span className="flex h-12 w-12 items-center justify-center rounded-card bg-accent/15 text-accent-strong">
               <Globe size={22} aria-hidden />
             </span>
             <div className="text-sm font-medium">No sites yet</div>

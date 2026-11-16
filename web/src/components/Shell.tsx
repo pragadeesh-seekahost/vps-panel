@@ -11,7 +11,6 @@ import {
   LogOut,
   RefreshCw,
   ScrollText,
-  ServerCog,
   ShieldCheck,
   SlidersHorizontal,
   UsersRound,
@@ -20,8 +19,9 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api, Me } from "../api";
-import { navigate, usePath } from "../router";
+import { navigate, section, usePath } from "../router";
 import { HelpDock, useHelp } from "../help/Help";
+import { Brand } from "./ui";
 
 export interface NavItem {
   path?: string;
@@ -58,12 +58,11 @@ function RailButton({ item, current }: { item: NavItem; current: boolean }) {
       aria-current={current ? "page" : undefined}
       onClick={() => item.path && navigate(item.path)}
       className={[
-        "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-control border transition-colors",
-        current ? "border-accent/40 bg-accent/15 text-accent" : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink",
-        disabled ? "cursor-not-allowed opacity-35 hover:border-line hover:text-ink-muted" : "",
+        "flex h-11 w-11 shrink-0 items-center justify-center rounded-pill transition-colors duration-200",
+        current ? "bg-ink text-white shadow-glow" : "text-ink-muted hover:bg-white hover:text-ink",
+        disabled ? "cursor-not-allowed opacity-35 hover:bg-transparent hover:text-ink-muted" : "",
       ].join(" ")}
     >
-      {current && <span className="absolute -left-[17px] hidden h-6 w-1 rounded-r-pill bg-accent md:block" aria-hidden />}
       <Icon size={19} strokeWidth={1.75} aria-hidden />
     </button>
   );
@@ -97,12 +96,12 @@ function AccountMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
         aria-expanded={open}
         aria-label="Account menu"
         onClick={() => setOpen(!open)}
-        className="flex h-10 w-10 items-center justify-center rounded-control border border-line bg-surface text-xs font-semibold text-ink hover:border-line-strong"
+        className="flex h-11 w-11 items-center justify-center rounded-pill bg-ink text-xs font-semibold text-white shadow-card ring-2 ring-white transition-transform hover:scale-[1.04]"
       >
         {initials(me.user.email)}
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 z-20 mt-2 w-64 rounded-card border border-line bg-surface-raised p-2 shadow-card">
+        <div role="menu" className="page-enter absolute right-0 z-40 mt-2 w-64 rounded-tile border border-white bg-white p-2 shadow-pop">
           <div className="px-3 py-2">
             <div className="truncate text-sm font-medium">{me.user.email}</div>
             <div className="text-xs capitalize text-ink-muted">{me.user.role.replace("_", " ")}</div>
@@ -110,7 +109,7 @@ function AccountMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
           <div className="my-1 h-px bg-line" />
           <button
             role="menuitem"
-            className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm text-ink-muted hover:bg-surface hover:text-ink"
+            className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm text-ink-muted hover:bg-surface-sunken hover:text-ink"
             onClick={() => {
               setOpen(false);
               navigate("/settings/security");
@@ -118,7 +117,7 @@ function AccountMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
           >
             <SlidersHorizontal size={16} aria-hidden /> Account security
           </button>
-          <button role="menuitem" className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm text-ink-muted hover:bg-surface hover:text-ink" onClick={onSignOut}>
+          <button role="menuitem" className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm text-ink-muted hover:bg-surface-sunken hover:text-ink" onClick={onSignOut}>
             <LogOut size={16} aria-hidden /> Sign out
           </button>
         </div>
@@ -132,7 +131,7 @@ function TerminalButton({ current }: { current: boolean }) {
   return (
     <button
       type="button"
-      className={`flex h-10 w-10 items-center justify-center rounded-control border bg-surface hover:text-ink ${current ? "border-accent/60 text-accent" : "border-line text-ink-muted"}`}
+      className={`flex h-11 w-11 items-center justify-center rounded-pill shadow-card ring-1 transition-colors ${current ? "bg-ink text-white ring-ink" : "bg-white/80 text-ink-muted ring-white hover:text-ink"}`}
       aria-label="Server terminal"
       title="Server terminal (root)"
       aria-current={current ? "page" : undefined}
@@ -151,14 +150,14 @@ function AlertBell() {
   return (
     <button
       type="button"
-      className="relative flex h-10 w-10 items-center justify-center rounded-control border border-line bg-surface text-ink-muted hover:text-ink"
+      className="relative flex h-11 w-11 items-center justify-center rounded-pill bg-white/80 text-ink-muted shadow-card ring-1 ring-white transition-colors hover:text-ink"
       aria-label={label}
       title={label}
       onClick={() => navigate("/alerts")}
     >
       <Bell size={18} aria-hidden />
       {active.length > 0 && (
-        <span className={`absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-pill px-1 text-xs font-semibold text-white ${critical ? "bg-bad" : "bg-warn"}`}>
+        <span className={`absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-pill px-1 text-[11px] font-semibold text-white ring-2 ring-white ${critical ? "bg-bad" : "bg-warn"}`}>
           {active.length}
         </span>
       )}
@@ -188,35 +187,41 @@ export default function Shell({
   const help = useHelp();
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-canvas/80 px-4 py-3 backdrop-blur md:h-screen md:w-[84px] md:flex-col md:border-b-0 md:border-r md:px-0 md:py-5">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-accent text-accent-ink shadow-glow" aria-label="Server Panel" role="img">
-          <ServerCog size={20} aria-hidden />
-        </div>
-        <nav aria-label="Main" className="flex flex-1 items-center gap-2 overflow-x-auto md:mt-6 md:flex-col md:overflow-visible">
-          {items.map((item) => (
-            <RailButton key={item.label} item={item} current={!!item.path && (item.path === path || (item.path !== "/" && path.startsWith(item.path + "/")))} />
-          ))}
-        </nav>
-        <RailButton item={{ path: "/settings/security", label: "Account security", icon: SlidersHorizontal }} current={settingsCurrent} />
-      </aside>
-      {/* With an article open on a wide screen, the page makes room for it so both stay usable. */}
-      <div className={`min-w-0 flex-1 ${help.article ? "lg:pr-[440px]" : ""}`}>
-        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-4 px-4 pb-6 pt-6 md:px-8">
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold text-ink">{title}</h1>
-            {subtitle && <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>}
-          </div>
-          <div className="flex items-center gap-2">
+    <div className="min-h-screen">
+      {/* The brand and the account controls, on every page. */}
+      <div className="flex items-center justify-between gap-3 px-4 pt-4 md:px-5 md:pt-5">
+        <Brand />
+        <div className="flex items-center gap-2">
           {isAdmin && <TerminalButton current={path === "/terminal"} />}
           {isAdmin && <AlertBell />}
           <AccountMenu me={me} onSignOut={onSignOut} />
+        </div>
+      </div>
+      <div className="flex flex-col md:flex-row">
+        {/* The menu: the same items and icons, in a floating glass column. */}
+        <aside className="sticky top-0 z-20 px-4 pt-3 md:top-5 md:ml-5 md:self-start md:px-0 md:pt-5">
+          <nav aria-label="Main" className="glass flex items-center gap-1.5 overflow-x-auto rounded-card p-2 md:flex-col md:overflow-visible">
+            {items.map((item) => (
+              <RailButton key={item.label} item={item} current={!!item.path && (item.path === path || (item.path !== "/" && path.startsWith(item.path + "/")))} />
+            ))}
+            <span className="mx-1 h-6 w-px shrink-0 bg-line md:mx-0 md:my-1 md:h-px md:w-6" aria-hidden />
+            <RailButton item={{ path: "/settings/security", label: "Account security", icon: SlidersHorizontal }} current={settingsCurrent} />
+          </nav>
+        </aside>
+        {/* With an article open on a wide screen, the page makes room for it so both stay usable. */}
+        <div className={`min-w-0 flex-1 ${help.article ? "lg:pr-[440px]" : ""}`}>
+          {/* Keyed by menu page: opening one plays its entrance again. */}
+          <div key={section(path)}>
+            <div className="page-enter mx-auto max-w-[1400px] px-4 pb-7 pt-7 md:px-8">
+              <h1 className="text-4xl font-light text-ink">{title}</h1>
+              {subtitle && <p className="mt-2 max-w-[75ch] text-sm text-ink-muted">{subtitle}</p>}
+            </div>
+            <main className="page-enter-late mx-auto max-w-[1400px] px-4 pb-32 md:px-8">
+              {banner && <div className="mb-6">{banner}</div>}
+              {children}
+            </main>
           </div>
         </div>
-        <main className="mx-auto max-w-[1400px] px-4 pb-28 md:px-8">
-          {banner && <div className="mb-6">{banner}</div>}
-          {children}
-        </main>
       </div>
       <HelpDock />
     </div>

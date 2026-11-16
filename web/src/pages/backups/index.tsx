@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useEffect, useState } from "react";
-import { ArchiveRestore, CalendarClock, Cloud, Copy, HardDrive, KeyRound, Play, Plus, Server, Trash2 } from "lucide-react";
+import { ArchiveRestore, CalendarClock, Cloud, Copy, HardDrive, KeyRound, Pause, Pencil, Play, Plus, Server, Trash2 } from "lucide-react";
 import {
   api,
   BackupDestination,
@@ -14,8 +14,8 @@ import {
   Job,
 } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Modal, Secrets, Segmented, Select, Tabs, Tile } from "../../components/ui";
-import { formatBytes, formatDateTime, timeAgo } from "../../format";
+import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, IconButton, Modal, Secrets, Segmented, Select, Tabs, Tile } from "../../components/ui";
+import { formatBytes, formatDateTime, timeAgo, timeUntil } from "../../format";
 import { navigate } from "../../router";
 import RestoreDialog from "./RestoreDialog";
 
@@ -30,18 +30,6 @@ const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00`;
 const kindIcon = { local: Server, s3: Cloud, sftp: KeyRound };
 const kindLabel = { local: "Folder on this server", s3: "S3-compatible storage", sftp: "SFTP server" };
 
-function schedule(p: BackupPlan, tz: string): string {
-  return p.frequency === "daily" ? `Every day at ${hourLabel(p.hour)} ${tz}` : `${weekdays[p.weekday]}s at ${hourLabel(p.hour)} ${tz}`;
-}
-
-function keepText(p: { keep_daily: number; keep_weekly: number; keep_monthly: number }): string {
-  const parts = [];
-  if (p.keep_daily) parts.push(`${p.keep_daily} daily`);
-  if (p.keep_weekly) parts.push(`${p.keep_weekly} weekly`);
-  if (p.keep_monthly) parts.push(`${p.keep_monthly} monthly`);
-  return parts.join(", ");
-}
-
 function runBadge(r: BackupRun) {
   switch (r.state) {
     case "running":
@@ -53,6 +41,129 @@ function runBadge(r: BackupRun) {
     default:
       return <Badge tone="bad">Failed</Badge>;
   }
+}
+
+const lastRunText: Record<BackupRun["state"], string> = {
+  running: "Backing up now",
+  done: "Last backup finished",
+  partial: "Last backup partly failed",
+  failed: "Last backup failed",
+};
+const lastRunDot: Record<BackupRun["state"], string> = {
+  running: "bg-accent animate-pulse",
+  done: "bg-good",
+  partial: "bg-warn",
+  failed: "bg-bad",
+};
+
+/** PlanCard shows one backup plan: when it runs, what it keeps, how it went. */
+function PlanCard({
+  plan: p,
+  tz,
+  sites,
+  busy,
+  toggling,
+  onRun,
+  onEdit,
+  onToggle,
+  onDelete,
+}: {
+  plan: BackupPlan;
+  tz: string;
+  sites: string;
+  busy: boolean;
+  toggling: boolean;
+  onRun: () => void;
+  onEdit: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
+}) {
+  const keeps = [
+    { n: p.keep_daily, label: "daily" },
+    { n: p.keep_weekly, label: "weekly" },
+    { n: p.keep_monthly, label: "monthly" },
+  ].filter((k) => k.n > 0);
+  return (
+    <article className="flex min-w-0 flex-col rounded-tile border border-white bg-white/90 p-5 shadow-card">
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="truncate text-lg font-semibold tracking-[-0.01em] text-ink">{p.name}</h3>
+          <p className="mt-0.5 truncate text-sm text-ink-muted">
+            {sites}
+            {p.include_system && " and the panel's settings"}
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-pressed={p.enabled}
+          disabled={toggling}
+          onClick={onToggle}
+          title={p.enabled ? "Pause this plan" : "Turn this plan back on"}
+          className={`inline-flex h-8 shrink-0 items-center gap-2 rounded-pill pl-1 pr-3 text-xs font-medium transition-colors disabled:opacity-50 ${
+            p.enabled ? "bg-accent-soft text-accent-strong" : "bg-surface-sunken text-ink-muted"
+          }`}
+        >
+          <span className={`flex h-6 w-6 items-center justify-center rounded-pill ${p.enabled ? "bg-accent text-white" : "bg-white text-ink-faint"}`}>
+            {p.enabled ? <Play size={11} fill="currentColor" aria-hidden /> : <Pause size={11} aria-hidden />}
+          </span>
+          {p.enabled ? "On" : "Paused"}
+        </button>
+      </header>
+
+      <div className="mt-6 grid grid-cols-[auto_1fr] items-end gap-x-8 gap-y-1">
+        <div className="text-4xl font-light tabular-nums leading-none text-ink">{hourLabel(p.hour)}</div>
+        <div className="text-right">
+          <div className="text-xs text-ink-faint">Next run</div>
+          <div className="text-sm font-medium text-ink">{p.enabled && p.next_run ? timeUntil(p.next_run) : "Paused"}</div>
+        </div>
+        <div className="text-sm text-ink-muted">
+          {p.frequency === "daily" ? "Every day" : `Every ${weekdays[p.weekday]}`}, {tz}
+        </div>
+        <div className="text-right text-xs text-ink-faint">{p.enabled && p.next_run ? formatDateTime(p.next_run) : ""}</div>
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-xs text-ink-faint">Keeps</span>
+        {keeps.map((k) => (
+          <span key={k.label} className="inline-flex items-baseline gap-1 rounded-pill bg-surface-sunken px-3 py-1 text-xs text-ink-muted">
+            <span className="text-sm font-semibold tabular-nums text-ink">{k.n}</span> {k.label}
+          </span>
+        ))}
+        <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-ink-muted">
+          <Server size={13} aria-hidden /> {p.destination}
+        </span>
+      </div>
+
+      <div className="mt-5 flex items-center gap-2.5 rounded-control bg-surface-sunken px-3.5 py-2.5 text-sm">
+        {p.last_run ? (
+          <>
+            <span className={`h-2 w-2 shrink-0 rounded-pill ${lastRunDot[p.last_run.state]}`} aria-hidden />
+            <span className="text-ink">{lastRunText[p.last_run.state]}</span>
+            <span className="ml-auto text-xs text-ink-muted">{timeAgo(p.last_run.started_at)}</span>
+          </>
+        ) : (
+          <>
+            <span className="h-2 w-2 shrink-0 rounded-pill bg-line-strong" aria-hidden />
+            <span className="text-ink-muted">No backup yet</span>
+          </>
+        )}
+      </div>
+
+      <footer className="mt-5 flex items-center gap-2">
+        <Button size="sm" disabled={busy} onClick={onRun}>
+          <Play size={13} fill="currentColor" aria-hidden /> Run now
+        </Button>
+        <div className="ml-auto flex gap-1.5">
+          <IconButton label="Edit plan" className="h-9 w-9" onClick={onEdit}>
+            <Pencil size={15} aria-hidden />
+          </IconButton>
+          <IconButton label="Delete plan" className="h-9 w-9 hover:!text-bad" onClick={onDelete}>
+            <Trash2 size={15} aria-hidden />
+          </IconButton>
+        </div>
+      </footer>
+    </article>
+  );
 }
 
 function useBackups() {
@@ -231,58 +342,20 @@ function Plans() {
             </EmptyState>
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 xl:grid-cols-2">
             {plans.map((p) => (
-              <Tile key={p.id} className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{p.name}</span>
-                      {p.enabled ? <Badge tone="good">On</Badge> : <Badge>Paused</Badge>}
-                    </div>
-                    <div className="mt-0.5 text-sm text-ink-muted">
-                      {schedule(p, tz)} → {p.destination}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 gap-1">
-                    <Button size="sm" variant="secondary" disabled={run.isPending || !!running} onClick={() => run.mutate(p.id)}>
-                      <Play size={14} aria-hidden /> Run now
-                    </Button>
-                  </div>
-                </div>
-                <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[110px_1fr]">
-                  <dt className="text-ink-faint">Backs up</dt>
-                  <dd>
-                    {p.all_sites ? "Every website" : p.site_ids.length ? p.site_ids.map(siteName).join(", ") : "No websites"}
-                    {p.include_system && " + panel settings"}
-                  </dd>
-                  <dt className="text-ink-faint">Keeps</dt>
-                  <dd>{keepText(p)}</dd>
-                  <dt className="text-ink-faint">Next run</dt>
-                  <dd>{p.enabled && p.next_run ? `${formatDateTime(p.next_run)} (your time)` : "—"}</dd>
-                  <dt className="text-ink-faint">Last run</dt>
-                  <dd className="flex flex-wrap items-center gap-2">
-                    {p.last_run ? (
-                      <>
-                        {runBadge(p.last_run)} <span className="text-ink-muted">{timeAgo(p.last_run.started_at)}</span>
-                      </>
-                    ) : (
-                      "Not yet"
-                    )}
-                  </dd>
-                </dl>
-                <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>
-                    Edit
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={toggle.isPending} onClick={() => toggle.mutate(p)}>
-                    {p.enabled ? "Pause" : "Resume"}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setDeleting(p)}>
-                    Delete
-                  </Button>
-                </div>
-              </Tile>
+              <PlanCard
+                key={p.id}
+                plan={p}
+                tz={tz}
+                sites={p.all_sites ? "Every website" : p.site_ids.length ? p.site_ids.map(siteName).join(", ") : "No websites"}
+                busy={run.isPending || !!running}
+                toggling={toggle.isPending}
+                onRun={() => run.mutate(p.id)}
+                onEdit={() => setEditing(p)}
+                onToggle={() => toggle.mutate(p)}
+                onDelete={() => setDeleting(p)}
+              />
             ))}
           </div>
         )}
@@ -626,7 +699,7 @@ function Destinations() {
               return (
                 <Tile key={d.id} className="space-y-3">
                   <div className="flex items-start gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-accent/15 text-accent">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-accent/15 text-accent-strong">
                       <Icon size={18} aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">

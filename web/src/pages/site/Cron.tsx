@@ -69,7 +69,7 @@ function Editor({ site, job, onClose }: { site: Site; job?: CronJob; onClose: ()
                 key={s.value}
                 type="button"
                 onClick={() => set("schedule", s.value)}
-                className={`rounded-pill border px-3 py-1 text-xs font-medium transition-colors ${form.schedule === s.value ? "border-accent/50 bg-accent/15 text-[rgb(144_202_249)]" : "border-line text-ink-muted hover:border-line-strong hover:text-ink"}`}
+                className={`rounded-pill border px-3 py-1 text-xs font-medium transition-colors ${form.schedule === s.value ? "border-ink bg-ink text-white" : "border-line text-ink-muted hover:border-line-strong hover:text-ink"}`}
               >
                 {s.label}
               </button>

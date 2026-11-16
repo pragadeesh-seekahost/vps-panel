@@ -1,16 +1,38 @@
 // Shared UI components. Colours and radii come only from the design tokens
-// (src/index.css → tailwind.config.js): containers use rounded-card (20px),
-// controls rounded-control (12px), and the single accent is #2196F3.
+// (src/index.css → tailwind.config.js). Radii step down with nesting: cards
+// 28px, tiles inside them 20px, inputs 14px, buttons and chips are pills.
 import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useEffect, useId } from "react";
-import { Copy, Download, ServerCog } from "lucide-react";
+import { Copy, Download } from "lucide-react";
+
+/** BrandMark is SeekaDock's logo: three stacked containers on a dark disc. */
+export function BrandMark({ size = 36 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden>
+      <circle cx="18" cy="18" r="18" fill="rgb(var(--ink))" />
+      <rect x="9" y="10" width="13" height="4.5" rx="2.25" fill="rgb(var(--accent-soft))" />
+      <rect x="12" y="16" width="15" height="4.5" rx="2.25" fill="#fff" />
+      <rect x="9" y="22" width="18" height="4.5" rx="2.25" fill="rgb(var(--accent))" />
+    </svg>
+  );
+}
+
+/** Brand is the logo with the product name, shown on every page. */
+export function Brand() {
+  return (
+    <span className="inline-flex items-center gap-2.5 rounded-pill bg-white/80 py-1.5 pl-1.5 pr-4 shadow-card ring-1 ring-white" role="img" aria-label="SeekaDock">
+      <BrandMark size={32} />
+      <span className="text-[17px] font-semibold tracking-[-0.01em] text-ink">SeekaDock</span>
+    </span>
+  );
+}
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 
 const buttonStyles: Record<Variant, string> = {
-  primary: "bg-accent text-accent-ink hover:bg-accent-strong shadow-glow",
-  secondary: "bg-surface-raised text-ink border border-line hover:border-line-strong hover:bg-surface-raised/80",
+  primary: "bg-ink text-white hover:bg-ink/85 shadow-glow",
+  secondary: "bg-white text-ink border border-line hover:border-line-strong",
   danger: "bg-bad text-white hover:bg-bad/90",
-  ghost: "text-ink-muted hover:text-ink hover:bg-surface-raised",
+  ghost: "text-ink-muted hover:text-ink hover:bg-white/70",
 };
 
 export function Button({
@@ -19,12 +41,12 @@ export function Button({
   className = "",
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md" }) {
-  const sizing = size === "sm" ? "h-8 px-3 text-xs" : "h-10 px-4 text-sm";
+  const sizing = size === "sm" ? "h-8 px-3.5 text-xs" : "h-10 px-5 text-sm";
   return (
     <button
       type="button"
       {...props}
-      className={`inline-flex items-center justify-center gap-2 rounded-control font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${sizing} ${buttonStyles[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-pill font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none ${sizing} ${buttonStyles[variant]} ${className}`}
     />
   );
 }
@@ -36,7 +58,7 @@ export function IconButton({ label, className = "", children, ...props }: Button
       aria-label={label}
       title={label}
       {...props}
-      className={`inline-flex h-10 w-10 items-center justify-center rounded-control border border-line bg-surface text-ink-muted transition-colors hover:border-line-strong hover:text-ink ${className}`}
+      className={`inline-flex h-10 w-10 items-center justify-center rounded-pill border border-white bg-white/80 text-ink-muted shadow-card transition-colors hover:text-ink ${className}`}
     >
       {children}
     </button>
@@ -60,7 +82,7 @@ export function Field({
         aria-invalid={error ? true : undefined}
         aria-describedby={hint || error ? `${id}-desc` : undefined}
         {...props}
-        className="block h-11 w-full rounded-control border border-line bg-surface-sunken px-3.5 text-sm text-ink placeholder:text-ink-faint transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 aria-[invalid=true]:border-bad"
+        className="block h-11 w-full rounded-control border border-line bg-white px-3.5 text-sm text-ink placeholder:text-ink-faint transition-colors hover:border-line-strong focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15 aria-[invalid=true]:border-bad"
       />
       {(hint || error) && (
         <p id={`${id}-desc`} className={`text-xs ${error ? "text-bad" : "text-ink-faint"}`}>
@@ -72,21 +94,21 @@ export function Field({
 }
 
 const alertTones = {
-  error: "border-bad/30 bg-bad/10 text-[rgb(255_180_178)]",
-  info: "border-accent/30 bg-accent/10 text-[rgb(178_218_252)]",
-  success: "border-good/30 bg-good/10 text-[rgb(170_236_200)]",
-  warning: "border-warn/30 bg-warn/10 text-[rgb(250_220_160)]",
+  error: "border-bad/25 bg-bad/[0.07] text-bad-ink",
+  info: "border-line bg-white/70 text-ink",
+  success: "border-good/25 bg-good/[0.08] text-good-ink",
+  warning: "border-warn/30 bg-warn/[0.09] text-warn-ink",
 };
 
 export function Alert({ tone = "error", children }: { tone?: keyof typeof alertTones; children: ReactNode }) {
   return (
-    <div role={tone === "error" ? "alert" : "status"} className={`rounded-control border px-3.5 py-3 text-sm ${alertTones[tone]}`}>
+    <div role={tone === "error" ? "alert" : "status"} className={`rounded-tile border px-4 py-3 text-sm ${alertTones[tone]}`}>
       {children}
     </div>
   );
 }
 
-/** Card is the 20px-radius container every panel section sits in. */
+/** Card is the frosted glass container every panel section sits in. */
 export function Card({
   title,
   description,
@@ -103,35 +125,35 @@ export function Card({
   padded?: boolean;
 }) {
   return (
-    <section className={`rounded-card border border-line bg-surface shadow-card ${className}`}>
+    <section className={`glass rounded-card ${className}`}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
+        <header className="flex flex-wrap items-start justify-between gap-3 px-6 pt-6">
           <div className="min-w-0">
-            {title && <h2 className="text-lg font-semibold text-ink">{title}</h2>}
-            {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
+            {title && <h2 className="text-lg font-semibold tracking-[-0.01em] text-ink">{title}</h2>}
+            {description && <p className="mt-1 max-w-[70ch] text-sm text-ink-muted">{description}</p>}
           </div>
           {actions}
         </header>
       )}
-      <div className={padded ? "p-5" : ""}>{children}</div>
+      <div className={padded ? "p-6" : "pt-2"}>{children}</div>
     </section>
   );
 }
 
-/** Tile is a nested, sunken block inside a Card (12px radius). */
+/** Tile is a nested block inside a Card (one radius step down). */
 export function Tile({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-control border border-line bg-surface-sunken p-4 ${className}`}>{children}</div>;
+  return <div className={`rounded-tile border border-line/70 bg-surface-sunken/80 p-4 ${className}`}>{children}</div>;
 }
 
 export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "accent" | "good" | "warn" | "bad"; children: ReactNode }) {
   const styles = {
-    neutral: "bg-surface-raised text-ink-muted border-line",
-    accent: "bg-accent/15 text-[rgb(144_202_249)] border-accent/30",
-    good: "bg-good/15 text-[rgb(140_230_180)] border-good/30",
-    warn: "bg-warn/15 text-[rgb(250_210_140)] border-warn/30",
-    bad: "bg-bad/15 text-[rgb(255_160_158)] border-bad/30",
+    neutral: "bg-surface-sunken text-ink-muted border-line",
+    accent: "bg-accent-soft text-accent-strong border-accent/20",
+    good: "bg-good/[0.12] text-good-ink border-good/20",
+    warn: "bg-warn/[0.13] text-warn-ink border-warn/25",
+    bad: "bg-bad/[0.10] text-bad-ink border-bad/20",
   }[tone];
-  return <span className={`inline-flex items-center gap-1 rounded-pill border px-2 py-0.5 text-xs font-medium ${styles}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-1 rounded-pill border px-2.5 py-0.5 text-xs font-medium ${styles}`}>{children}</span>;
 }
 
 /** KPI card in the style of the overview header row. */
@@ -151,20 +173,20 @@ export function Stat({
   meter?: number; // 0-100, optional usage bar
 }) {
   return (
-    <div className="rounded-card border border-line bg-surface p-5 shadow-card">
+    <div className="glass rounded-card p-6">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-medium text-ink-muted">
-          <span className="text-ink-faint">{icon}</span>
+        <div className="flex items-center gap-2 text-sm font-medium text-ink-muted">
+          <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-surface-sunken text-ink-muted">{icon}</span>
           {label}
         </div>
         {badge}
       </div>
-      <div className="mt-4 flex items-baseline gap-3">
-        <div className="text-3xl font-semibold leading-none tabular-nums text-ink">{value}</div>
+      <div className="mt-5 flex items-baseline gap-3">
+        <div className="text-4xl font-light leading-none tabular-nums text-ink">{value}</div>
       </div>
-      {detail && <div className="mt-2 truncate text-xs text-ink-muted">{detail}</div>}
+      {detail && <div className="mt-2.5 truncate text-xs text-ink-muted">{detail}</div>}
       {meter !== undefined && (
-        <div className="mt-4 h-1.5 overflow-hidden rounded-pill bg-surface-raised" role="meter" aria-valuenow={meter} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+        <div className="mt-5 h-2 overflow-hidden rounded-pill bg-surface-sunken" role="meter" aria-valuenow={meter} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
           <div className={`h-full rounded-pill ${meter >= 90 ? "bg-bad" : meter >= 75 ? "bg-warn" : "bg-accent"}`} style={{ width: `${Math.min(100, Math.max(0, meter))}%` }} />
         </div>
       )}
@@ -176,8 +198,8 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-xl font-semibold text-ink">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>}
+        <h1 className="text-4xl font-light text-ink">{title}</h1>
+        {subtitle && <p className="mt-2 text-sm text-ink-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
     </header>
@@ -186,7 +208,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-control border border-line bg-surface-sunken p-1">
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-pill border border-white bg-white/70 p-1 shadow-card">
       {options.map((o) => (
         <button
           key={o.value}
@@ -194,7 +216,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`rounded-[9px] px-3 py-1.5 text-xs font-medium transition-colors ${o.value === value ? "bg-accent text-accent-ink" : "text-ink-muted hover:text-ink"}`}
+          className={`rounded-pill px-3.5 py-1.5 text-xs font-medium transition-colors ${o.value === value ? "bg-ink text-white" : "text-ink-muted hover:text-ink"}`}
         >
           {o.label}
         </button>
@@ -208,15 +230,12 @@ export function AuthLayout({ title, subtitle, children, step }: { title: string;
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
-        <div className="mb-8 flex items-center justify-center gap-2.5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-control bg-accent text-accent-ink shadow-glow">
-            <ServerCog size={20} aria-hidden />
-          </span>
-          <span className="text-lg font-semibold">Server Panel</span>
+        <div className="page-enter mb-8 flex justify-center">
+          <Brand />
         </div>
-        <div className="rounded-card border border-line bg-surface p-6 shadow-card sm:p-8">
-          {step && <div className="mb-2 text-xs font-medium text-accent">{step}</div>}
-          <h1 className="text-xl font-semibold">{title}</h1>
+        <div className="glass page-enter-late rounded-card p-7 sm:p-9">
+          {step && <div className="mb-2 text-xs font-medium text-accent-strong">{step}</div>}
+          <h1 className="text-3xl font-light">{title}</h1>
           {subtitle && <p className="mt-2 text-sm text-ink-muted">{subtitle}</p>}
           <div className="mt-6">{children}</div>
         </div>
@@ -228,16 +247,16 @@ export function AuthLayout({ title, subtitle, children, step }: { title: string;
 export function RecoveryCodes({ codes }: { codes: string[] }) {
   const text = codes.join("\n");
   const download = () => {
-    const blob = new Blob([`Server Panel recovery codes\nEach code works once.\n\n${text}\n`], { type: "text/plain" });
+    const blob = new Blob([`SeekaDock recovery codes\nEach code works once.\n\n${text}\n`], { type: "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "server-panel-recovery-codes.txt";
+    a.download = "seekadock-recovery-codes.txt";
     a.click();
     URL.revokeObjectURL(a.href);
   };
   return (
     <div className="space-y-3">
-      <ul className="grid grid-cols-2 gap-2 rounded-control border border-line bg-surface-sunken p-4 font-mono text-sm text-ink">
+      <ul className="grid grid-cols-2 gap-2 rounded-tile border border-line bg-surface-sunken p-4 font-mono text-sm text-ink">
         {codes.map((c) => (
           <li key={c}>{c}</li>
         ))}
@@ -286,7 +305,7 @@ export function Select({
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="block h-11 w-full rounded-control border border-line bg-surface-sunken px-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+        className="block h-11 w-full rounded-control border border-line bg-white px-3 text-sm text-ink hover:border-line-strong focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value} disabled={o.disabled}>
@@ -326,7 +345,7 @@ export function TextArea({
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="block w-full rounded-control border border-line bg-surface-sunken px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+        className="block w-full rounded-control border border-line bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint hover:border-line-strong focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15"
       />
       {hint && <p className="text-xs text-ink-faint">{hint}</p>}
     </div>
@@ -336,7 +355,7 @@ export function TextArea({
 /** Tabs is a row of links that switch sub-pages (the URL holds the tab). */
 export function Tabs({ tabs, current, onSelect, label }: { tabs: { id: string; label: string; icon?: ReactNode }[]; current: string; onSelect: (id: string) => void; label: string }) {
   return (
-    <nav aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+    <nav aria-label={label} className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
       {tabs.map((t) => {
         const active = t.id === current;
         return (
@@ -345,8 +364,8 @@ export function Tabs({ tabs, current, onSelect, label }: { tabs: { id: string; l
             type="button"
             aria-current={active ? "page" : undefined}
             onClick={() => onSelect(t.id)}
-            className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-control border px-4 text-sm font-medium transition-colors ${
-              active ? "border-accent/40 bg-accent/15 text-[rgb(144_202_249)]" : "border-transparent text-ink-muted hover:border-line hover:bg-surface hover:text-ink"
+            className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-pill border px-4 text-sm font-medium transition-colors ${
+              active ? "border-ink bg-ink text-white" : "border-white bg-white/60 text-ink-muted hover:bg-white hover:text-ink"
             }`}
           >
             {t.icon}
@@ -362,10 +381,10 @@ export function Tabs({ tabs, current, onSelect, label }: { tabs: { id: string; l
 export function Secrets({ title, items, onDismiss }: { title: string; items: { label: string; value: string; secret?: boolean }[]; onDismiss: () => void }) {
   const all = items.map((i) => `${i.label}: ${i.value}`).join("\n");
   return (
-    <div className="rounded-control border border-good/30 bg-good/10 p-4" role="status">
+    <div className="rounded-tile border border-good/25 bg-good/[0.08] p-4" role="status">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="text-sm font-medium text-[rgb(170_236_200)]">{title}</div>
+          <div className="text-sm font-medium text-good-ink">{title}</div>
           <p className="mt-1 text-xs text-ink-muted">Copy the password now. For your security it is not stored and won't be shown again.</p>
         </div>
         <div className="flex gap-2">
@@ -379,7 +398,7 @@ export function Secrets({ title, items, onDismiss }: { title: string; items: { l
       </div>
       <dl className="mt-3 grid gap-2 sm:grid-cols-2">
         {items.map((i) => (
-          <div key={i.label} className="rounded-control border border-line bg-surface-sunken px-3 py-2">
+          <div key={i.label} className="rounded-control border border-line bg-white px-3 py-2">
             <dt className="text-xs text-ink-faint">{i.label}</dt>
             <dd className="mt-0.5 flex items-center justify-between gap-2">
               <span className={`break-all font-mono text-sm ${i.secret ? "text-ink" : "text-ink"}`}>{i.value}</span>
@@ -404,7 +423,7 @@ export function Secrets({ title, items, onDismiss }: { title: string; items: { l
 export function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-3 py-10 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-card bg-accent/15 text-accent">{icon}</span>
+      <span className="flex h-14 w-14 items-center justify-center rounded-pill bg-accent-soft text-accent-strong">{icon}</span>
       <div className="text-sm font-medium">{title}</div>
       {children && <div className="max-w-sm text-sm text-ink-muted">{children}</div>}
     </div>
@@ -420,9 +439,9 @@ export function Modal({ title, description, onClose, children, wide = false }: {
     return () => document.removeEventListener("keydown", esc);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-labelledby={id} className={`max-h-[90vh] w-full overflow-auto rounded-card border border-line bg-surface p-6 shadow-card ${wide ? "max-w-3xl" : "max-w-lg"}`}>
-        <h2 id={id} className="text-base font-semibold">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/25 p-4 backdrop-blur-sm sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-labelledby={id} className={`page-enter max-h-[90vh] w-full overflow-auto rounded-card border border-white bg-white p-7 shadow-pop ${wide ? "max-w-3xl" : "max-w-lg"}`}>
+        <h2 id={id} className="text-xl font-semibold tracking-[-0.01em]">
           {title}
         </h2>
         {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}

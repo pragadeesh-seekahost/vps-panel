@@ -453,7 +453,7 @@ export default function Overview({ me }: { me: Me }) {
             <>
               The last 4 minutes, one bar every 10 seconds.{" "}
               <button
-                className="font-medium text-accent hover:underline"
+                className="font-medium text-accent-strong hover:underline"
                 onClick={() => navigate("/monitoring")}
               >
                 See full history

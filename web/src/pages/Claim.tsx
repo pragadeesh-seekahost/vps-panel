@@ -93,7 +93,7 @@ export default function Claim({ onDone, rootPasswordAvailable }: { onDone: () =>
           {rootPasswordAvailable && (
             <button
               type="button"
-              className="w-full text-center text-sm font-medium text-accent hover:underline"
+              className="w-full text-center text-sm font-medium text-accent-strong hover:underline"
               onClick={() => {
                 setUseRoot(!useRoot);
                 setCode("");

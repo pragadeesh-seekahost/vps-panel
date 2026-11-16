@@ -26,7 +26,7 @@ function RolePicker({ value, onChange, allowAdmin }: { value: Role; onChange: (r
           onClick={() => onChange(r)}
           className={`w-full rounded-control border p-3 text-left transition-colors ${value === r ? "border-accent/60 bg-accent/10" : "border-line bg-surface-sunken hover:border-line-strong"}`}
         >
-          <div className={`text-sm font-medium ${value === r ? "text-[rgb(144_202_249)]" : ""}`}>{roleInfo[r].label}</div>
+          <div className={`text-sm font-medium ${value === r ? "text-accent-strong" : ""}`}>{roleInfo[r].label}</div>
           <div className="mt-0.5 text-xs text-ink-muted">{roleInfo[r].text}</div>
         </button>
       ))}

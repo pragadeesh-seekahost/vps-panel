@@ -46,7 +46,7 @@ export default function SiteBackups({ site }: { site: Site }) {
           {isAdmin ? (
             <>
               Add a place to keep backups first.{" "}
-              <button type="button" className="font-medium text-accent underline" onClick={() => navigate("/backups/destinations")}>
+              <button type="button" className="font-medium text-accent-strong underline" onClick={() => navigate("/backups/destinations")}>
                 Set up backups
               </button>
             </>

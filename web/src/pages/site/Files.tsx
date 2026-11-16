@@ -62,7 +62,7 @@ const isProbablyText = (e: FileEntry) =>
 
 function fileIcon(e: FileEntry) {
   if (e.type === "dir")
-    return <Folder size={17} className="text-accent" aria-hidden />;
+    return <Folder size={17} className="text-accent-strong" aria-hidden />;
   if (e.type === "symlink") return <Link2 size={17} aria-hidden />;
   if (/\.(png|jpe?g|gif|webp|svg|ico|avif)$/i.test(e.name))
     return <FileImage size={17} aria-hidden />;
@@ -334,7 +334,7 @@ function EditorDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-black/70 p-2 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-50 flex flex-col bg-ink/40 p-2 backdrop-blur-sm sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label={`Edit ${path}`}
@@ -342,7 +342,7 @@ function EditorDialog({
       <div className="flex min-h-0 flex-1 flex-col rounded-card border border-line bg-surface shadow-card">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
           <div className="flex min-w-0 items-center gap-2">
-            <FileCode size={18} className="shrink-0 text-accent" aria-hidden />
+            <FileCode size={18} className="shrink-0 text-accent-strong" aria-hidden />
             <span className="truncate font-mono text-sm">{path}</span>
             {dirty && <Badge tone="warn">Unsaved</Badge>}
             {saved && !dirty && <Badge tone="good">Saved</Badge>}
@@ -926,7 +926,7 @@ export default function Files({ site }: { site: Site }) {
                     <button
                       type="button"
                       onClick={() => open(e)}
-                      className="flex min-w-0 max-w-full items-center gap-2.5 text-left hover:text-accent"
+                      className="flex min-w-0 max-w-full items-center gap-2.5 text-left hover:text-accent-strong"
                     >
                       <span className="shrink-0 text-ink-muted">
                         {fileIcon(e)}
@@ -1074,7 +1074,7 @@ export default function Files({ site }: { site: Site }) {
       {dragging && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-card bg-accent/10 backdrop-blur-[1px]">
           <div className="flex items-center gap-2 rounded-control bg-surface-raised px-4 py-3 text-sm font-medium shadow-card">
-            <Upload size={16} className="text-accent" aria-hidden /> Drop to
+            <Upload size={16} className="text-accent-strong" aria-hidden /> Drop to
             upload to {cwd || "Home"}
           </div>
         </div>

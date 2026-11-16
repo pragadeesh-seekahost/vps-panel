@@ -77,7 +77,7 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
           </Button>
           <button
             type="button"
-            className="w-full text-center text-sm font-medium text-accent hover:underline"
+            className="w-full text-center text-sm font-medium text-accent-strong hover:underline"
             onClick={() => {
               setUseRecovery(!useRecovery);
               setCode("");
