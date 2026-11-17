@@ -76,6 +76,19 @@ Still to do:
 - [ ] Install it on the VPS with the usual upgrade steps.
 - [ ] Run the remaining Node.js app tests on the VPS with a real domain.
 
+## 6. Feature asked for: malware scan at upload time
+
+Today malware is found by the nightly scan (2 AM by default) or "Scan now",
+not when a file is uploaded.
+
+- [ ] Files uploaded through the panel's file manager are scanned as they
+      arrive; an infected file is refused or quarantined, and the person
+      uploading sees why.
+- [ ] Optional, off by default (uses about 1 GB more memory): ClamAV
+      on-access scanning (`clamonacc`) of the site folders, so files that
+      arrive over SFTP or through WordPress are checked too.
+- [ ] Findings show on Security → Malware and raise an alert.
+
 ## Later
 
 - Debian 12, then AlmaLinux and Rocky 9.
