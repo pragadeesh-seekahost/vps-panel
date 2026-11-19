@@ -7,6 +7,10 @@ private. Everything below waits for the reset.
 The last commit that passed full CI is `3c1cd95` (run #81, all jobs green).
 Release 0.9.21 was built from it.
 
+Every new feature below follows `docs/feature-checklist.md` (the production
+checklist) before it counts as done. `docs/cpanel-comparison.md` lists the
+cPanel features that are planned or not decided yet.
+
 ## 1. Before anything else
 
 - [ ] Confirm Actions runs again: push a small change and check that the jobs
