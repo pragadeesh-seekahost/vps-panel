@@ -89,6 +89,18 @@ not when a file is uploaded.
       arrive over SFTP or through WordPress are checked too.
 - [ ] Findings show on Security → Malware and raise an alert.
 
+## 7. Feature asked for: PostgreSQL for websites
+
+Today websites can use only MariaDB (MySQL-compatible). cPanel offers MySQL
+or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
+
+- [ ] Install PostgreSQL in one click next to MariaDB (Ubuntu's own
+      package), listening on localhost only.
+- [ ] Per site: create databases and users with generated passwords,
+      import and export, each site limited to its own databases.
+- [ ] Included in backups and restores, the security score, the Services
+      card and the integration tests.
+
 ## Later
 
 - Debian 12, then AlmaLinux and Rocky 9.
