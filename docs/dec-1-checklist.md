@@ -101,6 +101,42 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
 - [ ] Included in backups and restores, the security score, the Services
       card and the integration tests.
 
-## Later
+## 8. Before customers get it (Phase R in docs/PLAN.md)
 
-- Debian 12, then AlmaLinux and Rocky 9.
+- [ ] Update server: pick the update hostname, static host and CDN, the
+      signing-key ceremony (`docs/runbooks/update-server.md`), a release
+      workflow (tag, `make dist`, sign, publish to `beta`) and the daily
+      timestamp job with an alert. Until then automatic updates cannot run
+      ("no update root" in `skpanel doctor`).
+- [ ] Test fleet: 2 or 3 spare VPSes (Ubuntu 22.04 and 24.04) that run the
+      integration test nightly and follow `beta`.
+- [ ] Virtualizor OS template: build with Packer (`image/README.md`), import
+      with cloud-init; two VPSes from one template must get different claim
+      codes, certificates, machine ids and host keys.
+- [ ] Internal trial: 5 to 10 SeekaHost servers on `beta` for two weeks,
+      with `docs/runbooks/test-on-vps.md`.
+- [ ] Existing customers: a one-command `install.sh` that checks the signed
+      tarball first, and a help article.
+
+## 9. Features postponed for later
+
+- [ ] Staging copy of a site, then push it live.
+- [ ] Restore a backup into a different site; restore the panel's own
+      settings from the screen.
+- [ ] More one-click apps: Laravel, Joomla, Drupal, Ghost.
+- [ ] Ask for the password again before every risky action (a general
+      10-minute "sudo" window; today only some actions ask).
+
+## 10. Not in version 1 (maybe later)
+
+- Email hosting, DNS hosting, managing several servers from one panel,
+  reseller packages, a Docker app catalogue.
+
+## 11. Later
+
+- [ ] Debian 12, then AlmaLinux and Rocky 9.
+
+## For the owner
+
+- [ ] Change the root, Virtualizor and VNC passwords that were shared in
+      chat; set root SSH to keys only; keep a backup of the SSH key.
