@@ -54,7 +54,9 @@ pushes.
        the checks in section 3.
 5. [ ] Red: find the cause, fix it, test locally first, push once, and run
        again. No skipped or disabled tests.
-6. [ ] Then Step 6 (section 4), one item at a time, each passing
+6. [ ] No new work starts until steps 1 to 5 and the hand checks in
+       section 3 are all done (the owner's rule, 30 November).
+7. [ ] Then Step 6 (section 4), one item at a time, each passing
        `docs/feature-checklist.md`. Push once an item is finished, not after
        every small edit.
 - [ ] Keep the budget at $0. Only the free minutes are used.
