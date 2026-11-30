@@ -13,13 +13,50 @@ cPanel features that are planned or not decided yet.
 
 ## 1. Before anything else
 
-- [ ] Confirm Actions runs again: push a small change and check that the jobs
-      get a machine (in #82 to #8x no job started at all).
+### The minute budget
+
+The free plan gives 2,000 minutes a month for a private repository. Run #81
+(the last full run) billed about 54 minutes:
+
+| Job | Minutes |
+|---|---|
+| integration (22.04 + 24.04) | 12 + 14 |
+| vm (jammy + noble) | 7 + 6 |
+| go | 6 |
+| upgrade (22.04 + 24.04) | 3 + 3 |
+| web, shell, image-template | 1 + 1 + 1 |
+
+That is about 37 full runs a month. November ran out on the 12th: every
+push, documents included, ran everything, and fixing a red run took several
+pushes.
+
+### The day plan
+
+1. [ ] The owner says yes or no to the minute-saving CI change (proposed,
+       not committed):
+   - a push that changes only documents runs nothing;
+   - a UI-only push runs web, go, shell and image-template (about 9 minutes);
+   - the real-server jobs (integration, upgrade) run when anything else
+     changes;
+   - the VM job runs only when packaging, the VM test or the workflow changes;
+   - "Run workflow" (manual) runs everything; a release is built only from a
+     commit whose full run is green.
+
+   Until it is in, every push (documents too) costs a full run of about
+   54 minutes.
+2. [ ] Confirm Actions runs again: the first run's jobs get a machine (in #82
+       to #94 no job started at all).
+3. [ ] One full run on the newest commit. It tests every commit in section 2
+       together, so there is no need to run them one by one.
+4. [ ] Green: build 0.9.25 from that exact commit. It is the first SeekaDock
+       version that passed full CI. The owner installs it on the VPS and does
+       the checks in section 3.
+5. [ ] Red: find the cause, fix it, test locally first, push once, and run
+       again. No skipped or disabled tests.
+6. [ ] Then Step 6 (section 4), one item at a time, each passing
+       `docs/feature-checklist.md`. Push once an item is finished, not after
+       every small edit.
 - [ ] Keep the budget at $0. Only the free minutes are used.
-- [ ] Make CI use fewer minutes, so the month's minutes last:
-  - skip CI for changes that only touch documents (`docs/`, `*.md`);
-  - run the heavy jobs (integration, upgrade, vm) when Go code, packaging or
-    tests change, or when started by hand, not for UI-only changes.
 
 ## 2. Full CI on the commits that never ran it
 
