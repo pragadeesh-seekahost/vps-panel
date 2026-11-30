@@ -32,8 +32,9 @@ pushes.
 
 ### The day plan
 
-1. [ ] The owner says yes or no to the minute-saving CI change (proposed,
-       not committed):
+1. [ ] Make the minute-saving CI change (the owner said yes on 30 November).
+       Pushing it changes the workflow, so that push runs every job: it is
+       also the full run of step 3.
    - a push that changes only documents runs nothing;
    - a UI-only push runs web, go, shell and image-template (about 9 minutes);
    - the real-server jobs (integration, upgrade) run when anything else
