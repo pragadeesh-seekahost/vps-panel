@@ -120,7 +120,12 @@ Still to do:
 - [ ] Install it on the VPS with the usual upgrade steps.
 - [ ] Run the remaining Node.js app tests on the VPS with a real domain.
 
-## 6. Feature asked for: malware scan at upload time
+## 6. Features chosen by the owner (30 November)
+
+Built after the testing (sections 1 to 3) and Step 6, one at a time, in this
+order. Each one passes `docs/feature-checklist.md` before the next starts.
+
+### 6.1 Malware scan at upload time
 
 Today malware is found by the nightly scan (2 AM by default) or "Scan now",
 not when a file is uploaded.
@@ -133,7 +138,7 @@ not when a file is uploaded.
       arrive over SFTP or through WordPress are checked too.
 - [ ] Findings show on Security → Malware and raise an alert.
 
-## 7. Feature asked for: PostgreSQL for websites
+### 6.2 PostgreSQL for websites
 
 Today websites can use only MariaDB (MySQL-compatible). cPanel offers MySQL
 or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
@@ -145,7 +150,47 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
 - [ ] Included in backups and restores, the security score, the Services
       card and the integration tests.
 
-## 8. Before customers get it (Phase R in docs/PLAN.md)
+### 6.3 Staging copy of a site
+
+- [ ] Copy a site (files and databases) to a staging address, such as
+      `staging.example.com`, with its own system user, isolated like any
+      site.
+- [ ] Push the staging copy back to live (files, databases or both), always
+      after an automatic safety backup of the live site.
+- [ ] WordPress: the site address is changed in the copy and back again.
+- [ ] Staging is hidden from search engines.
+
+### 6.4 Redirects
+
+- [ ] Per site: old path to new path or full URL, 301 or 302, a list to
+      add, edit and remove.
+- [ ] Written into the site's Nginx config, tested with `nginx -t`, and
+      undone if rejected.
+
+### 6.5 Visitor stats per site
+
+- [ ] Visitors, page views, top pages, referrers, countries (if a free
+      offline database allows it), status codes and bandwidth, read from the
+      site's own Nginx logs.
+- [ ] Day, week and month views; kept for a year; no tracking code in the
+      customer's pages.
+
+### 6.6 Disk usage per site
+
+- [ ] Size of each site's files, its databases, its backups and the
+      total, shown on the Websites list and the site page.
+- [ ] Measured in the background (not on every page view) and kept as
+      history, with the largest folders listed.
+- [ ] An alert when a site grows fast or the disk is nearly full.
+
+### 6.7 Password-protected folders
+
+- [ ] Per site: pick a folder, add users with passwords (stored hashed),
+      remove them.
+- [ ] Nginx asks for the password before the folder opens; works with PHP
+      inside the folder.
+
+## 7. Before customers get it (Phase R in docs/PLAN.md)
 
 - [ ] Update server: pick the update hostname, static host and CDN, the
       signing-key ceremony (`docs/runbooks/update-server.md`), a release
@@ -162,21 +207,20 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
 - [ ] Existing customers: a one-command `install.sh` that checks the signed
       tarball first, and a help article.
 
-## 9. Features postponed for later
+## 8. Features postponed for later
 
-- [ ] Staging copy of a site, then push it live.
 - [ ] Restore a backup into a different site; restore the panel's own
       settings from the screen.
 - [ ] More one-click apps: Laravel, Joomla, Drupal, Ghost.
 - [ ] Ask for the password again before every risky action (a general
       10-minute "sudo" window; today only some actions ask).
 
-## 10. Not in version 1 (maybe later)
+## 9. Not in version 1 (maybe later)
 
 - Email hosting, DNS hosting, managing several servers from one panel,
   reseller packages, a Docker app catalogue.
 
-## 11. Later
+## 10. Later
 
 - [ ] Debian 12, then AlmaLinux and Rocky 9.
 
