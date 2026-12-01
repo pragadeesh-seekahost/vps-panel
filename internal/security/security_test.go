@@ -128,6 +128,7 @@ type fakeAgent struct {
 	mu       sync.Mutex
 	findings []agentproto.MalwareFinding
 	calls    []string
+	upload   agentproto.MalwareCheckResult // what a checked upload returns
 }
 
 func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error {
@@ -144,6 +145,8 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 		set(agentproto.MalwareScanResult{Scanned: 100, Findings: f.findings, OfficialSignatures: true})
 	case agentproto.OpMalwareQuarantine:
 		set(agentproto.MalwareQuarantineResult{ID: "00112233aabbccdd"})
+	case agentproto.OpMalwareCheckFile:
+		set(f.upload)
 	}
 	return nil
 }
@@ -282,5 +285,56 @@ func TestRecoverMarksCutOffScansFailed(t *testing.T) {
 	var state, msg string
 	if err := svc.db.QueryRowContext(ctx, `SELECT state, error FROM malware_scans`).Scan(&state, &msg); err != nil || state != "failed" || !strings.Contains(msg, "restarted") {
 		t.Fatalf("scan after restart: %q %q %v", state, msg, err)
+	}
+}
+
+// An upload that matches is recorded as quarantined, from an upload; a
+// clean one, or a server without a scanner, records nothing.
+func TestCheckUpload(t *testing.T) {
+	ctx := context.Background()
+	svc, ag, _, siteID := newTestService(t)
+	site, err := svc.sites.Get(ctx, siteID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag.upload = agentproto.MalwareCheckResult{Checked: true}
+	if b, err := svc.CheckUpload(ctx, site, "public/clean.php"); err != nil || b != nil {
+		t.Fatalf("clean upload: %+v %v", b, err)
+	}
+	ag.upload = agentproto.MalwareCheckResult{}
+	if b, err := svc.CheckUpload(ctx, site, "public/unchecked.php"); err != nil || b != nil {
+		t.Fatalf("no scanner: %+v %v", b, err)
+	}
+	if fs, _ := svc.Findings(ctx); len(fs) != 0 {
+		t.Fatalf("findings for clean uploads: %+v", fs)
+	}
+
+	ag.upload = agentproto.MalwareCheckResult{Checked: true, Signature: "Skpanel.PHP.Backdoor.EvalPost", QuarantineID: "aabbccddeeff0011"}
+	b, err := svc.CheckUpload(ctx, site, "public/shell.php")
+	if err != nil || b == nil || b.Signature != "Skpanel.PHP.Backdoor.EvalPost" {
+		t.Fatalf("infected upload: %+v %v", b, err)
+	}
+	fs, _ := svc.Findings(ctx)
+	if len(fs) != 1 || fs[0].Status != "quarantined" || fs[0].Source != "upload" || !fs[0].Quarantined || fs[0].Path != "public/shell.php" {
+		t.Fatalf("blocked upload finding: %+v", fs)
+	}
+	// It can be deleted from quarantine like any finding.
+	if f, err := svc.Act(ctx, fs[0].ID, "purge"); err != nil || f.Status != "deleted" {
+		t.Fatalf("purge: %+v %v", f, err)
+	}
+	// The same file uploaded again is blocked again, not left deleted.
+	if _, err := svc.CheckUpload(ctx, site, "public/shell.php"); err != nil {
+		t.Fatal(err)
+	}
+	if fs, _ := svc.Findings(ctx); len(fs) != 1 || fs[0].Status != "quarantined" {
+		t.Fatalf("uploaded again: %+v", fs)
+	}
+	// A scan that finds an open file elsewhere does not touch it.
+	ag.findings = nil
+	if _, err := svc.recordFindings(ctx, site, nil); err != nil {
+		t.Fatal(err)
+	}
+	if fs, _ := svc.Findings(ctx); len(fs) != 1 || fs[0].Status != "quarantined" {
+		t.Fatalf("after a clean scan: %+v", fs)
 	}
 }

@@ -145,13 +145,15 @@ order. Each one passes `docs/feature-checklist.md` before the next starts.
 Today malware is found by the nightly scan (2 AM by default) or "Scan now",
 not when a file is uploaded.
 
-- [ ] Files uploaded through the panel's file manager are scanned as they
-      arrive; an infected file is refused or quarantined, and the person
-      uploading sees why.
+- [x] Files uploaded through the panel's file manager are scanned as they
+      arrive (the panel's web-malware signatures, about 0.2 s); an infected
+      file goes straight to quarantine and the upload says "Upload blocked:
+      ... contains malware". Shown as "Blocked at upload" on Security >
+      Malware, with an alert and an activity-log entry.
 - [ ] Optional, off by default (uses about 1 GB more memory): ClamAV
       on-access scanning (`clamonacc`) of the site folders, so files that
       arrive over SFTP or through WordPress are checked too.
-- [ ] Findings show on Security → Malware and raise an alert.
+- [x] Findings show on Security → Malware and raise an alert.
 
 ### 6.2 PostgreSQL for websites
 

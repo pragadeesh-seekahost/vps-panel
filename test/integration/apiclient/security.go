@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/user"
@@ -292,8 +294,39 @@ func malware(c *client, domain string) error {
 	act(shellID, "purge", "deleted")
 	act(eicarID, "delete", "deleted")
 	expect(!exists(eicarPath) && !exists(shellPath), "files left behind")
+
+	// Uploads through the file manager are checked as they arrive: a
+	// backdoor is refused and goes to quarantine; a clean file stays.
+	base := fmt.Sprintf("/api/v1/sites/%d/files/upload?path=", s.ID)
+	code, body, err := c.raw("POST", base+url.QueryEscape("public/ci-upload.php"), strings.NewReader(`<?php eval($_POST["u"]); ?>`+"\n"), "application/octet-stream")
+	expect(err == nil && code == http.StatusUnprocessableEntity && strings.Contains(string(body), "Upload blocked") && strings.Contains(string(body), "quarantine"),
+		"infected upload: %d %v %s", code, err, body)
+	expect(!exists(filepath.Join(pub, "ci-upload.php")), "the infected upload is on the website")
+	code, body, err = c.raw("POST", base+url.QueryEscape("public/ci-clean.php"), strings.NewReader("<?php echo 'clean upload';\n"), "application/octet-stream")
+	expect(err == nil && code == 200, "clean upload: %d %v %s", code, err, body)
+	expect(exists(filepath.Join(pub, "ci-clean.php")), "the clean upload is missing")
+	os.Remove(filepath.Join(pub, "ci-clean.php"))
+	var after struct {
+		Findings []struct {
+			ID     int64  `json:"id"`
+			Path   string `json:"path"`
+			Status string `json:"status"`
+			Source string `json:"source"`
+		} `json:"findings"`
+	}
+	code, err = c.do("GET", "/api/v1/malware", nil, &after)
+	expect(err == nil && code == 200, "malware status: %d %v", code, err)
+	var uploadID int64
+	for _, f := range after.Findings {
+		if f.Path == "public/ci-upload.php" && f.Status == "quarantined" && f.Source == "upload" {
+			uploadID = f.ID
+		}
+	}
+	expect(uploadID != 0, "the blocked upload is not listed as quarantined from an upload: %+v", after.Findings)
+	act(uploadID, "purge", "deleted")
+
 	m, _ := filepath.Glob("/var/lib/skpanel/quarantine/*")
 	expect(len(m) == 0, "quarantine not empty: %v", m)
-	fmt.Println("ok: EICAR and a PHP backdoor found; quarantine, restore and delete work")
+	fmt.Println("ok: EICAR and a PHP backdoor found; quarantine, restore and delete work; an infected upload is blocked and quarantined, a clean one stays")
 	return nil
 }

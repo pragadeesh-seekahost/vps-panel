@@ -23,6 +23,7 @@ import {
   FileText,
   Folder,
   FolderInput,
+  ShieldAlert,
   FolderPlus,
   Home,
   Link2,
@@ -430,7 +431,7 @@ type UploadItem = {
   name: string;
   size: number;
   progress: number;
-  state: "queued" | "uploading" | "done" | "error" | "exists";
+  state: "queued" | "uploading" | "done" | "error" | "exists" | "blocked";
   error?: string;
   file: File;
   dir: string;
@@ -479,6 +480,11 @@ function UploadQueue({
                     Retry
                   </button>
                 )}
+                {i.state === "blocked" && (
+                  <span className="inline-flex items-center gap-1 font-medium text-bad">
+                    <ShieldAlert size={13} aria-hidden /> Blocked: malware
+                  </span>
+                )}
                 {i.state === "exists" && (
                   <button
                     type="button"
@@ -498,7 +504,7 @@ function UploadQueue({
                 />
               </div>
             )}
-            {i.error && i.state === "error" && (
+            {i.error && (i.state === "error" || i.state === "blocked") && (
               <div className="text-xs text-bad">{i.error}</div>
             )}
           </li>
@@ -676,6 +682,8 @@ export default function Files({ site }: { site: Site }) {
       } catch (e) {
         if (e instanceof ApiError && e.status === 409)
           patch({ state: "exists" });
+        else if (e instanceof ApiError && e.code === "malware")
+          patch({ state: "blocked", error: e.message });
         else patch({ state: "error", error: errorMessage(e) });
       }
     },

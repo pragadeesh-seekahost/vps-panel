@@ -641,6 +641,8 @@ export interface MalwareFinding {
   signature: string;
   status: FindingStatus;
   quarantined: boolean;
+  /** "upload": blocked as it was uploaded through the file manager. */
+  source: "scan" | "upload";
   first_seen: string;
   last_seen: string;
 }

@@ -129,6 +129,7 @@ const (
 	OpMalwareQuarantine = "malware.quarantine"
 	OpMalwareRestore    = "malware.restore"
 	OpMalwarePurge      = "malware.purge"
+	OpMalwareCheckFile  = "malware.check_file"
 	OpMalwareDelete     = "malware.delete"
 
 	// Backups (phase 7), with restic.
@@ -765,6 +766,14 @@ type MalwareScanResult struct {
 	Findings           []MalwareFinding `json:"findings"`
 	OfficialSignatures bool             `json:"official_signatures"` // ClamAV's database was available
 	Errors             string           `json:"errors,omitempty"`
+}
+
+// MalwareCheckResult is one file checked as it arrived (an upload). A file
+// that matches is already in quarantine.
+type MalwareCheckResult struct {
+	Checked      bool   `json:"checked"` // false: no scanner installed
+	Signature    string `json:"signature,omitempty"`
+	QuarantineID string `json:"quarantine_id,omitempty"`
 }
 
 type MalwareRecentParams struct {

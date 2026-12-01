@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"mime"
 	"net/http"
 	"path"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
 )
 
 // maxUploadBytes bounds one file upload.
@@ -165,6 +167,20 @@ func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 	s.auditAction(r, "file.upload", site.Domain, map[string]string{"site": site.Domain, "path": truncateRunes(p, 300), "bytes": strconv.FormatInt(r.ContentLength, 10)}, err)
 	if err != nil {
 		s.sitesError(w, err)
+		return
+	}
+	// Checked for malware as it arrives: a match goes to quarantine at once.
+	// A check that cannot run leaves the file to the nightly scan.
+	var blocked *security.BlockedUpload
+	if s.security != nil {
+		if blocked, err = s.security.CheckUpload(r.Context(), site, p); err != nil {
+			s.log.Warn("checking an upload for malware", "site", site.Domain, "path", p, "err", err)
+		}
+	}
+	if blocked != nil {
+		s.auditAction(r, "file.upload_blocked", site.Domain, map[string]string{"site": site.Domain, "path": truncateRunes(p, 300), "signature": blocked.Signature}, nil)
+		writeError(w, http.StatusUnprocessableEntity, "malware",
+			fmt.Sprintf("Upload blocked: %s contains malware (%s). It was moved to quarantine and is not on the website; see Security → Malware.", path.Base(p), blocked.Signature))
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
