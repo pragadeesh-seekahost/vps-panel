@@ -365,7 +365,7 @@ const pgImportPrefix = "skpimp_"
 // member of the database's owner role only runs it, through psql running as
 // the site's system user, connecting to 127.0.0.1 with a password file only
 // that user can read. The first error stops it.
-func (g *PGOps) Import(ctx context.Context, slug, name string, r io.Reader) (agentproto.DBImportResult, error) {
+func (g *PGOps) Import(ctx context.Context, slug, name string, r io.Reader) (res agentproto.DBImportResult, retErr error) {
 	g.imports.RLock()
 	defer g.imports.RUnlock()
 	if err := g.exists(ctx, slug, name); err != nil {
@@ -394,7 +394,20 @@ func (g *PGOps) Import(ctx context.Context, slug, name string, r io.Reader) (age
 		return agentproto.DBImportResult{}, err
 	}
 	defer func() {
-		_, _ = g.sql(context.WithoutCancel(ctx), "postgres", fmt.Sprintf("DROP ROLE IF EXISTS %s;", pgIdent(tmpUser)))
+		// The role must not outlive the import: a failure to remove it is
+		// reported, never hidden (the next agent start sweeps it as well).
+		derr := g.dropTempRole(context.WithoutCancel(ctx), name, tmpUser)
+		if derr == nil {
+			return
+		}
+		msg := "its temporary login (" + tmpUser + ") could not be removed: " + derr.Error()
+		var ae *agentproto.Error
+		switch {
+		case retErr == nil:
+			retErr = &agentproto.Error{Code: agentproto.CodeInternal, Message: "The import finished, but " + msg}
+		case errors.As(retErr, &ae):
+			ae.Message += "; also, " + msg
+		}
 	}()
 
 	f, err := os.CreateTemp(g.Stack.path(filepath.Join(stack.HomeDir(slug), "tmp")), ".skpanel-import-*.pgpass")
@@ -421,7 +434,7 @@ func (g *PGOps) Import(ctx context.Context, slug, name string, r io.Reader) (age
 		Stdin: counter, Stdout: io.Discard, UID: uid, GID: gid, Dir: home,
 		Env: []string{"PATH=/usr/bin:/bin", "HOME=" + home, "LANG=C.UTF-8", "PGPASSFILE=" + f.Name(), "PSQL_HISTORY=/dev/null"},
 	})
-	res := agentproto.DBImportResult{Bytes: counter.n}
+	res.Bytes = counter.n
 	if err != nil {
 		if ctx.Err() != nil {
 			return res, ctx.Err()
@@ -434,6 +447,27 @@ func (g *PGOps) Import(ctx context.Context, slug, name string, r io.Reader) (age
 		return res, err
 	}
 	return res, nil
+}
+
+// dropTempRole removes an import's role: its sessions end first (psql may
+// have just exited, its server process not yet), anything it owns in the
+// database goes, and the drop is tried again for a few seconds.
+func (g *PGOps) dropTempRole(ctx context.Context, db, role string) error {
+	var err error
+	for range 5 {
+		_, _ = g.sql(ctx, db, fmt.Sprintf("DROP OWNED BY %s;", pgIdent(role)))
+		_, err = g.sql(ctx, "postgres", fmt.Sprintf(
+			"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = '%s';\nDROP ROLE IF EXISTS %s;\n", role, pgIdent(role)))
+		if err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Second):
+		}
+	}
+	return err
 }
 
 // sweepImports removes what imports cut off by an agent crash or restart
