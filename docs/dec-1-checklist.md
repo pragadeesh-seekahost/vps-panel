@@ -4,8 +4,9 @@ GitHub Actions stopped on 16 November: the free minutes for the month were
 used up and the budget is $0, so CI jobs do not start. The repository stays
 private. Everything below waits for the reset.
 
-The last commit that passed full CI is `1925ffa` (run #99, 1 December, all
-11 jobs green). Release 0.9.25 was built from it. Before that: `3c1cd95`
+The last commit that passed full CI is `9e14325` (run #103, 1 December, all
+11 jobs green). Release 0.9.26 (Step 6) was built from it. Before that:
+`1925ffa` (run #99), release 0.9.25. Before that: `3c1cd95`
 (run #81), release 0.9.21.
 
 Every new feature below follows `docs/feature-checklist.md` (the production
@@ -119,11 +120,13 @@ Still to do:
       size limits, strict JSON, security headers, file modes and log lines
       checked; the secret key's permissions are now tightened at start if
       they were widened. Terminals and apps were reviewed in `8590ff6`.
-- [ ] Full CI green, then release.
+- [x] Full CI green (run #103 on `9e14325`, 1 December, all 11 jobs), then
+      release: 0.9.26 built from it.
 
 ## 5. Step 7: release and the VPS
 
-- [ ] Release the version with Step 6 (only from a commit with full CI green).
+- [x] Release the version with Step 6 (only from a commit with full CI green):
+      0.9.26.
 - [ ] Install it on the VPS with the usual upgrade steps.
 - [ ] Run the remaining Node.js app tests on the VPS with a real domain.
 
