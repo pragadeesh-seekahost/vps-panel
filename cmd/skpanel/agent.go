@@ -104,6 +104,12 @@ func runAgent(args []string) error {
 				log.Warn("app port guard", "err", err)
 			}
 		}()
+		// New and changed website files are checked as they arrive.
+		go func() {
+			if err := (&agent.Watcher{Sec: sec, Log: log}).Run(ctx); err != nil {
+				log.Warn("file watcher stopped", "err", err)
+			}
+		}()
 	}
 	log.Info("agent listening", "socket", cfg.AgentSocket, "version", version.Version)
 	return srv.Serve(ctx, ln)

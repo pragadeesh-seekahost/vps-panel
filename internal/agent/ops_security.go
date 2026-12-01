@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
@@ -20,6 +21,8 @@ import (
 // SecurityOps manages the server's protection: firewall, Fail2ban, SSH
 // settings, updates and malware scans.
 type SecurityOps struct {
+	// watch is the running file watcher, if any.
+	watch atomic.Pointer[Watcher]
 	Stack *WebStack
 	Files *FileOps
 	Log   *slog.Logger

@@ -641,8 +641,9 @@ export interface MalwareFinding {
   signature: string;
   status: FindingStatus;
   quarantined: boolean;
-  /** "upload": blocked as it was uploaded through the file manager. */
-  source: "scan" | "upload";
+  /** "upload": blocked as it was uploaded through the file manager;
+   *  "watch": caught by the file watcher as it arrived another way. */
+  source: "scan" | "upload" | "watch";
   first_seen: string;
   last_seen: string;
 }
@@ -653,6 +654,8 @@ export interface MalwareSchedule {
 }
 
 export interface MalwareStatus {
+  /** The agent's file watcher: new and changed files checked as they arrive. */
+  watch: { running: boolean; sites: number; limited: boolean };
   time_zone: string;
   summary: MalwareSummary;
   schedule: MalwareSchedule;

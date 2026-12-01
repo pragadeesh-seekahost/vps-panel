@@ -130,6 +130,9 @@ const (
 	OpMalwareRestore    = "malware.restore"
 	OpMalwarePurge      = "malware.purge"
 	OpMalwareCheckFile  = "malware.check_file"
+	OpMalwareWatch      = "malware.watch"
+	OpMalwareWatchAck   = "malware.watch_ack"
+	OpMalwareAllow      = "malware.allow"
 	OpMalwareDelete     = "malware.delete"
 
 	// Backups (phase 7), with restic.
@@ -774,6 +777,30 @@ type MalwareCheckResult struct {
 	Checked      bool   `json:"checked"` // false: no scanner installed
 	Signature    string `json:"signature,omitempty"`
 	QuarantineID string `json:"quarantine_id,omitempty"`
+}
+
+// MalwareWatchEvent is a file the agent's watcher caught as it arrived and
+// moved to quarantine, kept until the panel has recorded it.
+type MalwareWatchEvent struct {
+	Seq          int64     `json:"seq"`
+	Slug         string    `json:"slug"`
+	Path         string    `json:"path"` // relative to the site's home
+	Signature    string    `json:"signature"`
+	QuarantineID string    `json:"quarantine_id"`
+	At           time.Time `json:"at"`
+}
+
+// MalwareWatchStatus is what the watcher follows, and its unrecorded events.
+type MalwareWatchStatus struct {
+	Running bool                `json:"running"`
+	Sites   int                 `json:"sites"`
+	Folders int                 `json:"folders"`
+	Limited bool                `json:"limited"` // the system's inotify limit was reached
+	Events  []MalwareWatchEvent `json:"events"`
+}
+
+type MalwareWatchAckParams struct {
+	Seq int64 `json:"seq"` // events up to and including this one are recorded
 }
 
 type MalwareRecentParams struct {

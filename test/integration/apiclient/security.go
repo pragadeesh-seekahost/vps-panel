@@ -236,8 +236,11 @@ func malware(c *client, domain string) error {
 	uid, _ := strconv.Atoi(u.Uid)
 	gid, _ := strconv.Atoi(u.Gid)
 	pub := filepath.Join(u.HomeDir, "public")
+	// Planted where scans look but the file watcher does not (it would
+	// quarantine them before the scan runs): the site's tmp folder.
+	tmp := filepath.Join(u.HomeDir, "tmp")
 	plant := func(name, body string) string {
-		p := filepath.Join(pub, name)
+		p := filepath.Join(tmp, name)
 		expect(os.WriteFile(p, []byte(body), 0o644) == nil, "write %s", p)
 		expect(os.Chown(p, uid, gid) == nil, "chown %s", p)
 		return p
@@ -268,10 +271,10 @@ func malware(c *client, domain string) error {
 	expect(err == nil && code == 200 && len(st.Scans) > 0 && st.Scans[0].Scanned > 0, "malware status: %d %v %+v\n%s", code, err, st, j.Log)
 	var eicarID, shellID int64
 	for _, f := range st.Findings {
-		if f.Path == "public/ci-eicar.txt" && f.Status == "open" {
+		if f.Path == "tmp/ci-eicar.txt" && f.Status == "open" {
 			eicarID = f.ID
 		}
-		if f.Path == "public/ci-shell.php" && f.Status == "open" {
+		if f.Path == "tmp/ci-shell.php" && f.Status == "open" {
 			shellID = f.ID
 		}
 	}
@@ -325,8 +328,47 @@ func malware(c *client, domain string) error {
 	expect(uploadID != 0, "the blocked upload is not listed as quarantined from an upload: %+v", after.Findings)
 	act(uploadID, "purge", "deleted")
 
+	// A file that arrives another way (SFTP, WordPress, an app) is caught by
+	// the agent's watcher within seconds and recorded by the panel; one
+	// restored on purpose stays.
+	type watchState struct {
+		Watch struct {
+			Running bool `json:"running"`
+			Sites   int  `json:"sites"`
+		} `json:"watch"`
+		Findings []struct {
+			ID     int64  `json:"id"`
+			Path   string `json:"path"`
+			Status string `json:"status"`
+			Source string `json:"source"`
+		} `json:"findings"`
+	}
+	var ws watchState
+	waitFor("the file watcher to follow the site", 2*time.Minute, func() bool {
+		code, err := c.do("GET", "/api/v1/malware", nil, &ws)
+		return err == nil && code == 200 && ws.Watch.Running && ws.Watch.Sites > 0
+	})
+	sftp := filepath.Join(pub, "ci-sftp.php")
+	expect(os.WriteFile(sftp, []byte(`<?php eval($_POST["s"]); ?>`+"\n"), 0o644) == nil && os.Chown(sftp, uid, gid) == nil, "write %s", sftp)
+	waitFor("the watcher to quarantine the file", 30*time.Second, func() bool { return !exists(sftp) })
+	var watchID int64
+	waitFor("the panel to record it", time.Minute, func() bool {
+		c.do("GET", "/api/v1/malware", nil, &ws)
+		for _, f := range ws.Findings {
+			if f.Path == "public/ci-sftp.php" && f.Status == "quarantined" && f.Source == "watch" {
+				watchID = f.ID
+			}
+		}
+		return watchID != 0
+	})
+	act(watchID, "restore", "restored")
+	time.Sleep(6 * time.Second)
+	expect(exists(sftp), "a restored file was caught again")
+	act(watchID, "delete", "deleted")
+	expect(!exists(sftp), "the deleted file is still there")
+
 	m, _ := filepath.Glob("/var/lib/skpanel/quarantine/*")
 	expect(len(m) == 0, "quarantine not empty: %v", m)
-	fmt.Println("ok: EICAR and a PHP backdoor found; quarantine, restore and delete work; an infected upload is blocked and quarantined, a clean one stays")
+	fmt.Println("ok: EICAR and a PHP backdoor found; quarantine, restore and delete work; an infected upload is blocked and quarantined, a clean one stays; a file arriving another way is caught by the watcher, a restored one stays")
 	return nil
 }

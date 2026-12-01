@@ -238,6 +238,7 @@ func runServe(args []string) error {
 		log.Error("marking interrupted malware scans", "err", err)
 	}
 	go secSvc.RunSchedule(ctx)
+	go secSvc.RunWatch(ctx)
 	backupSvc := backup.New(backup.Config{DB: p.db, Box: p.box, Agent: agentc, Jobs: runner, Sites: sitesSvc, Alerts: engine,
 		Log: log.With("component", "backup"), DataDir: cfg.DataDir})
 	if err := backupSvc.Recover(ctx); err != nil {

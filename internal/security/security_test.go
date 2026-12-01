@@ -128,7 +128,9 @@ type fakeAgent struct {
 	mu       sync.Mutex
 	findings []agentproto.MalwareFinding
 	calls    []string
-	upload   agentproto.MalwareCheckResult // what a checked upload returns
+	upload   agentproto.MalwareCheckResult  // what a checked upload returns
+	watch    []agentproto.MalwareWatchEvent // the file watcher's unrecorded events
+	acked    int64
 }
 
 func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error {
@@ -147,6 +149,11 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 		set(agentproto.MalwareQuarantineResult{ID: "00112233aabbccdd"})
 	case agentproto.OpMalwareCheckFile:
 		set(f.upload)
+	case agentproto.OpMalwareWatch:
+		set(agentproto.MalwareWatchStatus{Running: true, Sites: 1, Events: f.watch})
+	case agentproto.OpMalwareWatchAck:
+		f.acked = params.(agentproto.MalwareWatchAckParams).Seq
+		f.watch = nil
 	}
 	return nil
 }
@@ -336,5 +343,41 @@ func TestCheckUpload(t *testing.T) {
 	}
 	if fs, _ := svc.Findings(ctx); len(fs) != 1 || fs[0].Status != "quarantined" {
 		t.Fatalf("after a clean scan: %+v", fs)
+	}
+}
+
+// Files the agent's watcher caught are recorded as quarantined findings
+// from the watcher, then acknowledged; events of a deleted site are
+// acknowledged without a finding. Ignoring a finding tells the watcher.
+func TestCollectWatch(t *testing.T) {
+	ctx := context.Background()
+	svc, ag, _, _ := newTestService(t)
+	at := time.Date(2026, 12, 1, 5, 0, 0, 0, time.UTC)
+	ag.watch = []agentproto.MalwareWatchEvent{
+		{Seq: 4, Slug: "shopexample", Path: "public/wp-content/uploads/x.php", Signature: "Skpanel.PHP.Backdoor.EvalPost", QuarantineID: "aabbccddeeff0011", At: at},
+		{Seq: 5, Slug: "deletedsite", Path: "public/y.php", Signature: "Skpanel.PHP.Backdoor.EvalPost", QuarantineID: "1122334455667788", At: at},
+	}
+	if err := svc.collectWatch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ag.acked != 5 {
+		t.Fatalf("acknowledged up to %d", ag.acked)
+	}
+	fs, _ := svc.Findings(ctx)
+	if len(fs) != 1 || fs[0].Source != "watch" || fs[0].Status != "quarantined" || !fs[0].Quarantined || !fs[0].FirstSeen.Equal(at) {
+		t.Fatalf("findings: %+v", fs)
+	}
+	if w := svc.Watch(ctx); !w.Running || w.Sites != 1 {
+		t.Fatalf("watch status: %+v", w)
+	}
+	// Restored, then ignored: the agent is told to leave the file alone.
+	if _, err := svc.Act(ctx, fs[0].ID, "restore"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Act(ctx, fs[0].ID, "ignore"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(ag.calls, func(c string) bool { return strings.HasPrefix(c, agentproto.OpMalwareAllow+" ") }) {
+		t.Fatalf("watcher not told about the ignored file: %v", ag.calls)
 	}
 }

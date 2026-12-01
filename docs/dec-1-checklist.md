@@ -150,9 +150,14 @@ not when a file is uploaded.
       file goes straight to quarantine and the upload says "Upload blocked:
       ... contains malware". Shown as "Blocked at upload" on Security >
       Malware, with an alert and an activity-log entry.
-- [ ] Optional, off by default (uses about 1 GB more memory): ClamAV
-      on-access scanning (`clamonacc`) of the site folders, so files that
-      arrive over SFTP or through WordPress are checked too.
+- [x] Files that arrive any other way (SFTP, WordPress, apps, cron) are
+      caught too: the owner chose (1 December) a lightweight watcher in the
+      agent instead of ClamAV's on-access daemon (which keeps about 1 GB in
+      memory). It follows every site with inotify, checks new and changed
+      files every 2 seconds with the same fast signatures, quarantines a
+      match at once; the panel records it within about 15 seconds ("Caught
+      on arrival"). On by default; restored or ignored files are not caught
+      again unless they change.
 - [x] Findings show on Security → Malware and raise an alert.
 
 ### 6.2 PostgreSQL for websites

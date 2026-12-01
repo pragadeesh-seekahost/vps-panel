@@ -215,6 +215,7 @@ type malwareResponse struct {
 	Schedule security.Schedule       `json:"schedule"`
 	Scans    []security.Scan         `json:"scans"`
 	Findings []security.Finding      `json:"findings"`
+	Watch    security.WatchStatus    `json:"watch"`
 	TimeZone string                  `json:"time_zone"`
 }
 
@@ -232,6 +233,7 @@ func (s *Server) malwareStatus(w http.ResponseWriter, r *http.Request) {
 		s.securityError(w, err)
 		return
 	}
+	res.Watch = s.security.Watch(r.Context())
 	writeJSON(w, http.StatusOK, res)
 }
 
