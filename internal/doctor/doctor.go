@@ -123,6 +123,10 @@ func checkUnits(ctx context.Context, e Env) Result {
 	switch {
 	case len(bad) > 0:
 		r.Level, r.Detail, r.Fix = Fail, strings.Join(bad, "; "), "journalctl -u skpanel -u skpanel-agent -n 50"
+	case !hasUpdateRoot(e):
+		// Nothing to check updates against: the timer is off on purpose
+		// (see "Signed updates"), not a fault to switch back on.
+		r.Detail = "agent and panel running; the update timer is off because automatic updates are off"
 	case timer != "active":
 		r.Level, r.Detail, r.Fix = Warn, "agent and panel running; update timer is "+orUnknown(timer), "systemctl enable --now skpanel-update.timer"
 	default:
@@ -232,10 +236,22 @@ func checkDisk(_ context.Context, e Env) Result {
 	return Result{Name: "Disk space", Level: OK, Detail: detail}
 }
 
+// hasUpdateRoot reports whether this installation can check for signed
+// updates: a release built for the update server bundles its trusted root.
+func hasUpdateRoot(e Env) bool {
+	_, err := os.Stat(e.path(e.Cfg.Update.RootFile))
+	return err == nil
+}
+
 func checkUpdates(_ context.Context, e Env) Result {
 	r := Result{Name: "Signed updates"}
-	if _, err := os.Stat(e.path(e.Cfg.Update.RootFile)); err != nil {
-		return Result{Name: r.Name, Level: Warn, Detail: "no trusted update root; automatic updates are off", Fix: "install a release that bundles update/root.json"}
+	if !hasUpdateRoot(e) {
+		// Builds made before the update server exists (test and hand-installed
+		// releases) have no root to trust, so they never check. That is
+		// expected, not a fault: they are updated by installing the next
+		// release by hand.
+		return Result{Name: r.Name, Level: OK,
+			Detail: "automatic updates are off: this version was installed by hand and has no update server to check yet; install new versions with install.sh"}
 	}
 	st, err := updater.ReadStatus(e.path(filepath.Join(e.Cfg.Update.StateDir, "status.json")))
 	switch {

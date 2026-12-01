@@ -109,12 +109,16 @@ Still to do:
       guard keyed on the sending user (covers apps, PHP, cron, SSH and
       terminals alike, which per-unit `SocketBind` rules could not), loaded
       at boot and by the agent; tested on real servers and after a reboot.
-- [ ] Stopping a core service: a clearer warning ("All your websites will go
-      offline") and a "Stopped by you" label, so a stop is not mistaken for
-      a crash.
-- [ ] `skpanel doctor`: explain in plain words when there is no update root
-      (the update timer is off on purpose).
-- [ ] Finish the review: inputs and secrets, terminals and apps.
+- [x] Stopping a core service: a dialog that says what goes down with it
+      (per service) and a "Stopped by you" / "Stopped by <person>" label
+      from the activity log, so a stop is not mistaken for a crash.
+- [x] `skpanel doctor`: explains in plain words when there is no update
+      root (the update timer is off on purpose) and no longer suggests
+      starting the timer.
+- [x] Finish the review: inputs and secrets, terminals and apps. Request
+      size limits, strict JSON, security headers, file modes and log lines
+      checked; the secret key's permissions are now tightened at start if
+      they were widened. Terminals and apps were reviewed in `8590ff6`.
 - [ ] Full CI green, then release.
 
 ## 5. Step 7: release and the VPS

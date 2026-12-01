@@ -579,3 +579,49 @@ func TestAssetsGzip(t *testing.T) {
 		t.Fatalf("plain: %v", rec.Header())
 	}
 }
+
+// A service stopped from the panel says who stopped it and when, while it
+// stays down; started again, or failed, it says nothing.
+func TestServiceStoppedBy(t *testing.T) {
+	agent := &fakeAgent{services: []agentproto.ServiceStatus{
+		{Unit: "nginx", ActiveState: "active"}, {Unit: "mariadb", ActiveState: "active"},
+	}}
+	e := newEnv(t, agent)
+	owner, _ := e.claim()
+	type view struct {
+		Unit      string     `json:"unit"`
+		StoppedBy string     `json:"stopped_by"`
+		StoppedAt *time.Time `json:"stopped_at"`
+	}
+	list := func() map[string]view {
+		t.Helper()
+		r := decode[struct {
+			Services []view `json:"services"`
+		}](t, owner.do("GET", "/api/v1/services", nil))
+		out := map[string]view{}
+		for _, v := range r.Services {
+			out[v.Unit] = v
+		}
+		return out
+	}
+	for _, unit := range []string{"nginx", "mariadb"} {
+		if rec := owner.do("POST", "/api/v1/services/"+unit+"/stop", nil); rec.Code != 200 {
+			t.Fatalf("stop %s: %d %s", unit, rec.Code, rec.Body)
+		}
+	}
+	agent.services = []agentproto.ServiceStatus{{Unit: "nginx", ActiveState: "inactive"}, {Unit: "mariadb", ActiveState: "failed"}}
+	got := list()
+	if got["nginx"].StoppedBy != email || got["nginx"].StoppedAt == nil || time.Since(*got["nginx"].StoppedAt) > time.Minute {
+		t.Fatalf("nginx stopped from the panel: %+v", got["nginx"])
+	}
+	if got["mariadb"].StoppedBy != "" {
+		t.Fatalf("a failed service is not stopped by anyone: %+v", got["mariadb"])
+	}
+	// Started again, then down by itself: no longer "stopped by".
+	if rec := owner.do("POST", "/api/v1/services/nginx/start", nil); rec.Code != 200 {
+		t.Fatalf("start: %d", rec.Code)
+	}
+	if got := list(); got["nginx"].StoppedBy != "" {
+		t.Fatalf("started again: %+v", got["nginx"])
+	}
+}

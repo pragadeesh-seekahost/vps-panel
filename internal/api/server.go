@@ -303,13 +303,35 @@ func (s *Server) systemInfo(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// serviceView is a service as the panel shows it: a service someone stopped
+// from the panel says who and when, so a stop is not taken for a crash.
+type serviceView struct {
+	agentproto.ServiceStatus
+	StoppedBy string     `json:"stopped_by,omitempty"`
+	StoppedAt *time.Time `json:"stopped_at,omitempty"`
+}
+
 func (s *Server) services(w http.ResponseWriter, r *http.Request) {
 	var res agentproto.ServiceListResult
 	if err := s.agent.Call(r.Context(), agentproto.OpServiceList, nil, &res); err != nil {
 		s.agentError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, res)
+	last, err := s.audit.LastServiceActions(r.Context())
+	if err != nil {
+		s.log.Warn("last service actions", "err", err)
+	}
+	out := make([]serviceView, 0, len(res.Services))
+	for _, st := range res.Services {
+		v := serviceView{ServiceStatus: st}
+		// Only while it is still down cleanly: a service that failed, or
+		// was started again since, is not "stopped by" anyone.
+		if e, ok := last[st.Unit]; ok && e.Action == "service.stop" && st.ActiveState == "inactive" {
+			v.StoppedBy, v.StoppedAt = e.Actor, &e.Time
+		}
+		out = append(out, v)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"services": out})
 }
 
 func (s *Server) serviceAction(w http.ResponseWriter, r *http.Request) {

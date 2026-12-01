@@ -45,3 +45,19 @@ func TestRejectsWrongSizeKey(t *testing.T) {
 		t.Fatal("short key accepted")
 	}
 }
+
+func TestLoadTightensKeyPermissions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "secret.key")
+	if _, err := LoadOrCreate(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadOrCreate(path); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("key readable by others after loading: %v %v", fi.Mode(), err)
+	}
+}

@@ -53,6 +53,9 @@ export interface ServiceStatus {
   unit_file_state: string;
   main_pid: number;
   active_since?: string;
+  /** Who stopped it from the panel, while it stays stopped. */
+  stopped_by?: string;
+  stopped_at?: string;
 }
 
 export interface TOTPSetup {

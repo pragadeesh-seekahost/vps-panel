@@ -49,6 +49,30 @@ func TestOSAndUnits(t *testing.T) {
 	}
 }
 
+// Without an update root (a release installed by hand before the update
+// server exists) the stopped update timer and the missing root are
+// expected: doctor says so plainly, and never tells you to start the timer.
+func TestNoUpdateRoot(t *testing.T) {
+	e := fakeEnv(t, map[string]string{
+		"systemctl is-active skpanel-agent.service": "active",
+		"systemctl is-active skpanel.service":       "active",
+		"systemctl is-active skpanel-update.timer":  "inactive",
+	})
+	if r := checkUnits(context.Background(), e); r.Level != OK || r.Fix != "" || !strings.Contains(r.Detail, "off because automatic updates are off") {
+		t.Fatalf("units without a root: %+v", r)
+	}
+	if r := checkUpdates(context.Background(), e); r.Level != OK || r.Fix != "" || !strings.Contains(r.Detail, "install new versions with install.sh") {
+		t.Fatalf("updates without a root: %+v", r)
+	}
+	// With a root, a stopped timer is a fault again.
+	root := e.path(e.Cfg.Update.RootFile)
+	os.MkdirAll(filepath.Dir(root), 0o755)
+	os.WriteFile(root, []byte("{}"), 0o644)
+	if r := checkUnits(context.Background(), e); r.Level != Warn || r.Fix != "systemctl enable --now skpanel-update.timer" {
+		t.Fatalf("units with a root: %+v", r)
+	}
+}
+
 func TestTimeSyncAndFirewall(t *testing.T) {
 	e := fakeEnv(t, map[string]string{
 		"timedatectl show -p NTPSynchronized --value": "no",

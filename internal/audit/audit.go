@@ -163,6 +163,29 @@ func (l *Log) List(ctx context.Context, beforeID int64, limit int) ([]Entry, err
 	return out, rows.Err()
 }
 
+// LastServiceActions returns the latest successful start, stop, restart or
+// reload from the panel for each service, keyed by unit.
+func (l *Log) LastServiceActions(ctx context.Context) (map[string]Entry, error) {
+	rows, err := l.db.QueryContext(ctx, `SELECT id, ts, COALESCE(actor_id, 0), actor, ip, user_agent, action, target, details, result, prev_hash, hash
+		FROM audit_log WHERE id IN (
+			SELECT MAX(id) FROM audit_log
+			WHERE action IN ('service.start', 'service.stop', 'service.restart', 'service.reload') AND result = ?
+			GROUP BY target)`, ResultOK)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]Entry{}
+	for rows.Next() {
+		e, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[e.Target] = e
+	}
+	return out, rows.Err()
+}
+
 // VerifyResult reports whether the chain is intact.
 type VerifyResult struct {
 	OK        bool  `json:"ok"`

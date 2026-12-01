@@ -45,6 +45,12 @@ func LoadOrCreate(path string) (*Box, error) {
 	if len(key) != keySize {
 		return nil, fmt.Errorf("secret key %s: want %d bytes, got %d", path, keySize, len(key))
 	}
+	// A key copied back by hand (from a backup, another server) may have
+	// come with wider permissions: only its owner may read it. Best effort:
+	// a key the panel does not own is left to the administrator.
+	if fi, err := os.Stat(path); err == nil && fi.Mode().Perm()&0o077 != 0 {
+		_ = os.Chmod(path, 0o600)
+	}
 	return &Box{key: key}, nil
 }
 
