@@ -32,7 +32,7 @@ pushes.
 
 ### The day plan
 
-1. [ ] Make the minute-saving CI change (the owner said yes on 30 November).
+1. [x] Make the minute-saving CI change (the owner said yes on 30 November).
        Pushing it changes the workflow, so that push runs every job: it is
        also the full run of step 3.
    - a push that changes only documents runs nothing;

@@ -1,13 +1,56 @@
 name: CI
 
+# GitHub Actions minutes are limited (2,000 a month on the free plan; one
+# full run uses about 54). So:
+# - a change to documents only runs nothing;
+# - the real-server jobs (integration, upgrade) run only when something
+#   other than the UI and documents changed;
+# - the real-VM job runs only when packaging, the VM test or this workflow
+#   changed;
+# - "Run workflow" (workflow_dispatch) runs everything. A release is built
+#   only from a commit whose full run is green.
+# Runs are never cancelled by a newer push: each push is compared with the
+# one before it, so a cancelled run would leave its changes untested.
 on:
   push:
+    paths-ignore: ["docs/**", "**.md"]
   pull_request:
+    paths-ignore: ["docs/**", "**.md"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # Which jobs this change needs. Anything unclear (a new branch, a rewritten
+  # history, a manual run) runs everything.
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      server: ${{ steps.f.outputs.server }}
+      vm: ${{ steps.f.outputs.vm }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: f
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          all() { echo "server=true" >> "$GITHUB_OUTPUT"; echo "vm=true" >> "$GITHUB_OUTPUT"; echo "everything: $1"; exit 0; }
+          [ "$EVENT" != workflow_dispatch ] || all "manual run"
+          case "$BASE" in ""|0000000000000000000000000000000000000000) all "no earlier commit to compare with";; esac
+          git cat-file -e "$BASE^{commit}" 2>/dev/null || all "earlier commit $BASE not in history"
+          files=$(git diff --name-only "$BASE" HEAD)
+          printf 'changed:\n%s\n' "$files"
+          server=false vm=false
+          if [ -n "$files" ] && grep -qvE '^(docs/|web/)|\.md$' <<<"$files"; then server=true; fi
+          if grep -qE '^(packaging/|test/vm/|test/integration/apiclient/vm\.go$|\.github/workflows/)' <<<"$files"; then vm=true; fi
+          echo "server=$server" >> "$GITHUB_OUTPUT"
+          echo "vm=$vm" >> "$GITHUB_OUTPUT"
+          echo "real-server jobs: $server; real-VM job: $vm"
+
   web:
     runs-on: ubuntu-24.04
     steps:
@@ -60,7 +103,8 @@ jobs:
   # claim, sign-in, service control, signed update, rollback of a broken
   # release, forced upgrade and recovery checks.
   integration:
-    needs: web
+    needs: [web, changes]
+    if: needs.changes.outputs.server == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -85,7 +129,8 @@ jobs:
   # Installs the previous release, adds a website with a database, cron job
   # and site user, then upgrades with install.sh as customers do.
   upgrade:
-    needs: web
+    needs: [web, changes]
+    if: needs.changes.outputs.server == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -116,7 +161,8 @@ jobs:
   # do to itself: a real reboot, a completely full disk (and a reboot with
   # it), and the out-of-memory killer.
   vm:
-    needs: web
+    needs: [web, changes]
+    if: needs.changes.outputs.vm == 'true'
     strategy:
       fail-fast: false
       matrix:
