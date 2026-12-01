@@ -143,7 +143,7 @@ function SettingsForm({
   return (
     <Card
       title="Settings"
-      description="An address that fails this many times within the window is banned for the ban time."
+      info="An address that fails this many times within the window is banned for the ban time."
     >
       <div className="grid gap-4 md:grid-cols-3">
         <Field

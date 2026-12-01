@@ -2,7 +2,7 @@
 // (src/index.css → tailwind.config.js). Radii step down with nesting: cards
 // 28px, tiles inside them 20px, inputs 14px, buttons and chips are pills.
 import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useEffect, useId } from "react";
-import { Copy, Download } from "lucide-react";
+import { Copy, Download, Info } from "lucide-react";
 import Wordmark from "./Wordmark";
 
 /** BrandMark is SeekaDock's logo: three stacked containers on a dark disc. */
@@ -112,10 +112,33 @@ export function Alert({ tone = "error", children }: { tone?: keyof typeof alertT
   );
 }
 
+/**
+ * InfoTip is a small (i) next to a title: the explanation shows on hover
+ * or keyboard focus, so it is there when wanted and out of the way when not.
+ */
+export function InfoTip({ children, label = "More information" }: { children: ReactNode; label?: string }) {
+  const id = useId();
+  return (
+    <span className="group relative inline-flex align-middle">
+      <button type="button" aria-label={label} aria-describedby={id} className="inline-flex h-5 w-5 items-center justify-center rounded-pill text-ink-faint transition-colors hover:text-ink focus-visible:text-ink">
+        <Info size={15} strokeWidth={2} aria-hidden />
+      </button>
+      <span
+        id={id}
+        role="tooltip"
+        className="pointer-events-none invisible absolute left-1/2 top-full z-40 mt-2 w-max max-w-[300px] -translate-x-1/2 rounded-tile bg-ink px-3.5 py-2.5 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-white opacity-0 shadow-pop transition-opacity duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
+      >
+        {children}
+      </span>
+    </span>
+  );
+}
+
 /** Card is the frosted glass container every panel section sits in. */
 export function Card({
   title,
   description,
+  info,
   actions,
   children,
   className = "",
@@ -123,7 +146,10 @@ export function Card({
   fill = false,
 }: {
   title?: ReactNode;
+  /** A live line under the title ("8 of 8 running"). Explanations go in info. */
   description?: ReactNode;
+  /** An explanation, shown from an (i) next to the title. */
+  info?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -136,7 +162,12 @@ export function Card({
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 px-6 pt-6">
           <div className="min-w-0">
-            {title && <h2 className="text-lg font-semibold tracking-[-0.01em] text-ink">{title}</h2>}
+            {title && (
+              <h2 className="flex items-center gap-1.5 text-lg font-semibold tracking-[-0.01em] text-ink">
+                {title}
+                {info && <InfoTip label={typeof title === "string" ? `About ${title}` : undefined}>{info}</InfoTip>}
+              </h2>
+            )}
             {description && <p className="mt-1 max-w-[70ch] text-sm text-ink-muted">{description}</p>}
           </div>
           {actions}

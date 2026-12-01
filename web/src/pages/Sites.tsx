@@ -5,7 +5,7 @@ import { api, errorMessage, Site, SiteKind, StackStatus, WWWMode } from "../api"
 import { siteKindLabel } from "./SiteDetail";
 import { formatDateTime } from "../format";
 import JobProgress from "../components/JobProgress";
-import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Segmented, Select, TextArea, Tile } from "../components/ui";
+import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, InfoTip, Segmented, Select, TextArea, Tile } from "../components/ui";
 import { navigate } from "../router";
 import { useIsAdmin } from "../session";
 
@@ -47,7 +47,7 @@ function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
   const toggle = (v: string, on: boolean) => setPHP(on ? [...php, v].sort() : php.filter((x) => x !== v));
 
   return (
-    <Card title="Set up the web server" description="Your server needs a web server before it can host sites. This installs everything in one go and takes a few minutes.">
+    <Card title="Set up the web server" info="Your server needs a web server before it can host sites. This installs everything in one go and takes a few minutes.">
       {jobId ? (
         <JobProgress jobId={jobId} onFinished={() => void qc.invalidateQueries({ queryKey: ["stack"] })} />
       ) : busy ? (
@@ -56,12 +56,10 @@ function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
         <div className="space-y-5">
           <div className="grid gap-3 md:grid-cols-3">
             <Tile>
-              <div className="text-sm font-medium">Nginx</div>
-              <p className="mt-1 text-xs text-ink-muted">The web server that answers visitors. Always installed.</p>
+              <div className="flex items-center gap-1 text-sm font-medium">Nginx <InfoTip>The web server that answers visitors. Always installed.</InfoTip></div>
             </Tile>
             <Tile>
-              <div className="text-sm font-medium">PHP</div>
-              <p className="mt-1 text-xs text-ink-muted">Runs WordPress and other PHP sites. Pick one or more versions.</p>
+              <div className="flex items-center gap-1 text-sm font-medium">PHP <InfoTip>Runs WordPress and other PHP sites. Pick one or more versions.</InfoTip></div>
               <div className="mt-3 space-y-2">
                 {stack.php.map((p) => (
                   <Checkbox key={p.version} label={`PHP ${p.version}${p.native ? " (recommended)" : ""}`} checked={php.includes(p.version)} onChange={(on) => toggle(p.version, on)} />
@@ -69,8 +67,7 @@ function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
               </div>
             </Tile>
             <Tile>
-              <div className="text-sm font-medium">MariaDB</div>
-              <p className="mt-1 text-xs text-ink-muted">The database most sites need, including WordPress.</p>
+              <div className="flex items-center gap-1 text-sm font-medium">MariaDB <InfoTip>The database most sites need, including WordPress.</InfoTip></div>
               <div className="mt-3">
                 <Checkbox label="Install MariaDB" checked={mariadb} onChange={setMariaDB} />
               </div>
@@ -100,7 +97,7 @@ function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolean }) {
   });
   const missing = stack.php.filter((p) => !p.installed);
   return (
-    <Card title="Web stack" description="Software your sites run on.">
+    <Card title="Web stack" info="Software your sites run on.">
       <div className="flex flex-wrap gap-2">
         <Badge tone="good">Nginx {shortVersion(stack.nginx.version)}</Badge>
         {stack.php
@@ -154,7 +151,7 @@ function RepairAll() {
   return (
     <Card
       title="Repair"
-      description="Writes the server-wide settings and every site's configuration, cron jobs and SSH access again from the panel's settings. It runs by itself after each panel update."
+      info="Writes the server-wide settings and every site's configuration, cron jobs and SSH access again from the panel's settings. It runs by itself after each panel update."
       actions={q.data && (drifted.length > 0 ? <Badge tone="bad">{drifted.length} need repair</Badge> : <Badge tone="good">In order</Badge>)}
     >
       <div className="space-y-4">
@@ -261,7 +258,7 @@ function AddSite({ stack, nodeVersions, defaultNode, onClose }: { stack: StackSt
   }
 
   return (
-    <Card title="Add a site" description="Each site gets its own system user, folder and PHP process or app, so sites can't read each other's files.">
+    <Card title="Add a site" info="Each site gets its own system user, folder and PHP process or app, so sites can't read each other's files.">
       <form onSubmit={submit} className="space-y-5">
         <div className="grid gap-5 md:grid-cols-2">
           <Field label="Domain" placeholder="example.com" value={domain} onChange={(e) => setDomain(e.target.value)} required autoFocus hint="Point the domain's A record to this server's IP address." />

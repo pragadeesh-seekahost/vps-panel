@@ -66,7 +66,7 @@ function InstallForm({ site, status, onStarted }: { site: Site; status: WPStatus
     );
   }
   return (
-    <Card title="Install WordPress" description="A fresh, secure WordPress in about a minute: its own database, verified files, unique security keys and scheduled tasks run by the server.">
+    <Card title="Install WordPress" info="A fresh, secure WordPress in about a minute: its own database, verified files, unique security keys and scheduled tasks run by the server.">
       <form onSubmit={submit} className="space-y-5">
         <div className="grid gap-5 md:grid-cols-2">
           <Field label="Site title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required />
@@ -267,7 +267,7 @@ function Manage({ site, status, onJob }: { site: Site; status: WPStatus; onJob: 
 
       <Card
         title="Security check"
-        description="Compares every WordPress and plugin file with the official versions, to spot changed or injected code."
+        info="Compares every WordPress and plugin file with the official versions, to spot changed or injected code."
         actions={
           canEdit && (
             <div className="flex flex-wrap gap-2">
@@ -299,7 +299,7 @@ function Manage({ site, status, onJob }: { site: Site; status: WPStatus; onJob: 
       </Card>
 
       {canEdit && status.managed && (
-        <Card title="Remove WordPress" description="Deletes WordPress files, uploads, its database and its scheduled task. The site itself stays.">
+        <Card title="Remove WordPress" info="Deletes WordPress files, uploads, its database and its scheduled task. The site itself stays.">
           <Button variant="danger" onClick={() => setDialog("uninstall")}>
             <Trash2 size={16} aria-hidden /> Remove WordPress…
           </Button>

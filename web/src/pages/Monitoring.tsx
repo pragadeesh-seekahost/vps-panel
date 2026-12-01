@@ -9,6 +9,13 @@ import { useLiveSample } from "../hooks";
 
 type Range = "1h" | "6h" | "24h" | "7d" | "30d" | "1y";
 
+/** mountLabel names a filesystem the way people know it. */
+function mountLabel(m: string): string {
+  if (m === "/") return "Main disk (/)";
+  if (m === "/boot" || m === "/boot/efi") return `Boot partition (${m})`;
+  return `Disk at ${m}`;
+}
+
 const RANGES: { value: Range; label: string }[] = [
   { value: "1h", label: "1 hour" },
   { value: "6h", label: "6 hours" },
@@ -49,7 +56,7 @@ function pick(data: MetricsResponse | undefined, key: string) {
 
 function ChartCard({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <Card title={title} description={description}>
+    <Card title={title} info={description}>
       {children}
     </Card>
   );
@@ -77,7 +84,7 @@ export default function Monitoring() {
     { key: "mem", label: "Memory used", color: C.a, points: pick(d, "mem.used_pct") },
     { key: "swap", label: "Swap used", color: C.c, points: pick(d, "swap.used_pct") },
   ];
-  const disk: ChartSeries[] = mounts.map((m, i) => ({ key: m, label: m, color: MOUNT_COLORS[i % MOUNT_COLORS.length]!, points: pick(d, `fs.used_pct:${m}`) }));
+  const disk: ChartSeries[] = mounts.map((m, i) => ({ key: m, label: mountLabel(m), color: MOUNT_COLORS[i % MOUNT_COLORS.length]!, points: pick(d, `fs.used_pct:${m}`) }));
   const net: ChartSeries[] = [
     { key: "rx", label: "Download (in)", color: C.a, points: pick(d, "net.rx_bps") },
     { key: "tx", label: "Upload (out)", color: C.b, points: pick(d, "net.tx_bps") },

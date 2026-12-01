@@ -278,7 +278,7 @@ export default function SecurityOverview() {
       )}
 
       <div id="security-checks" className="scroll-mt-6" />
-      <Card title="Checks" description="Fix the red ones first; they are ordered by how much they matter." padded={false}>
+      <Card title="Checks" info="Fix the red ones first; they are ordered by how much they matter." padded={false}>
         <ul>
           {sorted.map((c) => (
             <CheckRow key={c.id} check={c} busy={fix.isPending} onFix={(id) => fix.mutate(id)} />

@@ -327,7 +327,7 @@ function Plans() {
       {run.isError && <Alert>{errorMessage(run.error)}</Alert>}
       <Card
         title="Backup plans"
-        description="Plans back up on a schedule and remove old backups by their retention."
+        info="Plans back up on a schedule and remove old backups by their retention."
         actions={
           <Button onClick={() => setEditing("new")}>
             <Plus size={16} aria-hidden /> New plan
@@ -465,7 +465,7 @@ function Snapshots() {
       )}
       <Card
         title="Snapshots"
-        description="Every backup kept at the destination, newest first. Restore a website from any of its snapshots."
+        info="Every backup kept at the destination, newest first. Restore a website from any of its snapshots."
         padded={false}
         actions={
           <div className="w-64">
@@ -678,7 +678,7 @@ function Destinations() {
       {(reveal.isError || check.isError) && <Alert>{errorMessage(reveal.error ?? check.error)}</Alert>}
       <Card
         title="Destinations"
-        description="Where backups are kept. Each destination is an encrypted restic repository."
+        info="Where backups are kept. Each destination is an encrypted restic repository."
         actions={
           <Button onClick={() => setAdding(true)}>
             <Plus size={16} aria-hidden /> Add destination

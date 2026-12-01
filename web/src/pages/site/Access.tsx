@@ -160,7 +160,7 @@ export default function Access({ site }: { site: Site }) {
         />
       )}
 
-      <Card title="Login access" description={`Log in as the site's own user, ${access.user}. It can only touch this site's files.`}>
+      <Card title="Login access" info={`Log in as the site's own user, ${access.user}. It can only touch this site's files.`}>
         <div className={`space-y-5 ${canEdit ? "" : "pointer-events-none opacity-70"}`} aria-disabled={!canEdit}>
           <ModePicker value={mode} onChange={(m) => setDraft({ mode: m, password: m === "none" ? false : pwOn })} />
           {mode !== "none" && (
@@ -196,7 +196,7 @@ export default function Access({ site }: { site: Site }) {
 
       <Card
         title="SSH keys"
-        description={access.mode === "none" ? "Keys are kept but unused while access is off." : "Each key lets one computer log in without a password."}
+        info={access.mode === "none" ? "Keys are kept but unused while access is off." : "Each key lets one computer log in without a password."}
         actions={
           canEdit && (
             <Button variant="secondary" onClick={() => setDialog({ kind: "add" })}>

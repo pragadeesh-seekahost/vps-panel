@@ -44,7 +44,7 @@ export default function Activity() {
   return (
     <Card
       title="Every sign-in and change made through the panel"
-      description="Each entry is chained to the one before it, so edits or deletions are detected."
+      info="Each entry is chained to the one before it, so edits or deletions are detected."
       actions={
         verify.data &&
         (verify.data.ok ? <Badge tone="good">Log intact · {verify.data.entries} entries checked</Badge> : <Badge tone="bad">Tampering detected at entry #{verify.data.broken_at}</Badge>)

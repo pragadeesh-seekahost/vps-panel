@@ -87,7 +87,7 @@ function PolicyCard({ policy }: { policy: UpdatePolicy }) {
     save.mutate();
   };
   return (
-    <Card title="Update settings" description="Required security updates always install, whatever these settings say.">
+    <Card title="Update settings" info="Required security updates always install, whatever these settings say.">
       <form onSubmit={submit} className="space-y-5">
         <Checkbox label="Install updates automatically" checked={p.auto} onChange={(auto) => setP({ ...p, auto })} />
         <div className="space-y-1.5">

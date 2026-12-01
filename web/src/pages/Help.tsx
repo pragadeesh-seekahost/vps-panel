@@ -45,16 +45,6 @@ export default function Help() {
 
   return (
     <div className="space-y-5">
-      <p className="max-w-2xl text-sm text-ink-muted">
-        {articles.length} guides, from the basics to fixing problems. Open one
-        and it stays beside the page, so you can follow the steps in the panel
-        while you read. You can also search from the bar at the bottom of any
-        page, or press{" "}
-        <kbd className="rounded-md border border-line bg-surface-raised px-1.5 font-mono text-xs text-ink">
-          \
-        </kbd>
-        .
-      </p>
       <label className="relative block max-w-xl">
         <Search
           size={18}
@@ -90,11 +80,17 @@ export default function Help() {
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-          {groups.map((g) => (
-            <Card key={g.category} title={g.category}>
-              <ul className="-mx-3 -mt-2 space-y-0.5">{g.items.map(row)}</ul>
-            </Card>
-          ))}
+          {groups.map((g, i) => {
+            // Side by side in pairs: the longer list takes its neighbour's
+            // height and scrolls (contain: size keeps it from setting the row).
+            const other = groups[i % 2 === 0 ? i + 1 : i - 1];
+            const longer = !!other && g.items.length > other.items.length;
+            return (
+              <Card key={g.category} title={g.category} fill={longer} className={longer ? "xl:min-h-[280px] xl:[contain:size]" : ""}>
+                <ul className={`-mx-3 -mt-2 space-y-0.5 ${longer ? "min-h-0 flex-1 overflow-y-auto pr-1" : ""}`}>{g.items.map(row)}</ul>
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>

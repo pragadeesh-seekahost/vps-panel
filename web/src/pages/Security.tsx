@@ -10,7 +10,7 @@ function Sessions() {
   const q = useQuery({ queryKey: ["sessions"], queryFn: api.sessions });
   const revoke = useMutation({ mutationFn: api.revokeSession, onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }) });
   return (
-    <Card title="Signed-in devices" description="Sign out any device you don't recognise. Sessions end after 30 minutes of inactivity or 12 hours.">
+    <Card title="Signed-in devices" info="Sign out any device you don't recognise. Sessions end after 30 minutes of inactivity or 12 hours.">
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
       <ul className="space-y-2">
         {q.data?.sessions.map((s) => (
@@ -64,7 +64,7 @@ function ChangePassword() {
     if (!mismatch) m.mutate();
   };
   return (
-    <Card title="Password" description="Changing your password signs out every other device.">
+    <Card title="Password" info="Changing your password signs out every other device.">
       <form onSubmit={submit} className="max-w-sm space-y-4">
         <Field label="Current password" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
         <Field label="New password" type="password" autoComplete="new-password" required minLength={12} hint="At least 12 characters." value={next} onChange={(e) => setNext(e.target.value)} />
@@ -92,7 +92,7 @@ function RecoveryCodesCard({ me }: { me: Me }) {
   });
   const left = me.recovery_codes_left;
   return (
-    <Card title="Two-step login" description="Your account needs a code from your authenticator app at every sign-in.">
+    <Card title="Two-step login" info="Your account needs a code from your authenticator app at every sign-in.">
       <div className="space-y-4">
         <p className="text-sm">
           <span className="font-medium">{left}</span> of 10 recovery codes left.

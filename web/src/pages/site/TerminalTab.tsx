@@ -21,7 +21,7 @@ export default function TerminalTab({ site }: { site: Site }) {
   return (
     <Card
       title="Terminal"
-      description={`A command line as ${site.system_user}, the website's own user. It starts in the website's home folder; your files are in public. It cannot see other websites.`}
+      info={`A command line as ${site.system_user}, the website's own user. It starts in the website's home folder; your files are in public. It cannot see other websites.`}
     >
       <Suspense
         fallback={

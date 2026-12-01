@@ -10,7 +10,7 @@ export interface ChartSeries {
 
 const W = 720;
 const H = 220;
-const PAD = { top: 16, right: 12, bottom: 26, left: 76 };
+const PAD = { top: 16, right: 12, bottom: 26 };
 
 function niceMax(v: number, pct: boolean): number {
   if (pct) return [10, 25, 50, 100].find((m) => v * 1.15 <= m) ?? 100;
@@ -51,12 +51,15 @@ export default function LineChart({
   const clipId = useId();
   const svgRef = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
-  const plotW = W - PAD.left - PAD.right;
-  const plotH = H - PAD.top - PAD.bottom;
   const span = Math.max(1, to - from);
   const peak = Math.max(0, ...series.flatMap((s) => s.points.map((p) => p.v)));
   const yMax = niceMax(peak, percent);
-  const x = (t: number) => PAD.left + ((t - from) / span) * plotW;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax);
+  // The left margin fits the longest axis label, and no more.
+  const left = Math.ceil(Math.max(...ticks.map((v) => format(v).length)) * 7.6) + 12;
+  const plotW = W - left - PAD.right;
+  const plotH = H - PAD.top - PAD.bottom;
+  const x = (t: number) => left + ((t - from) / span) * plotW;
   const y = (v: number) => PAD.top + plotH - (Math.min(v, yMax) / yMax) * plotH;
 
   const paths = useMemo(
@@ -75,7 +78,6 @@ export default function LineChart({
     [series, from, to, yMax],
   );
 
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax);
   const timeTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => from + f * span);
   const empty = series.every((s) => s.points.length === 0);
 
@@ -94,8 +96,8 @@ export default function LineChart({
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect) return;
     const px = ((e.clientX - rect.left) / rect.width) * W;
-    if (px < PAD.left || px > W - PAD.right) return setHover(null);
-    setHover(from + ((px - PAD.left) / plotW) * span);
+    if (px < left || px > W - PAD.right) return setHover(null);
+    setHover(from + ((px - left) / plotW) * span);
   };
 
   return (
@@ -111,13 +113,13 @@ export default function LineChart({
       >
         <defs>
           <clipPath id={clipId}>
-            <rect x={PAD.left} y={PAD.top} width={plotW} height={plotH} />
+            <rect x={left} y={PAD.top} width={plotW} height={plotH} />
           </clipPath>
         </defs>
         {ticks.map((v) => (
           <g key={v}>
-            <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} stroke="rgb(var(--line))" strokeDasharray={v === 0 ? undefined : "2 4"} />
-            <text x={PAD.left - 8} y={y(v) + 4} textAnchor="end" fontSize="13" fill="rgb(var(--ink-faint))">
+            <line x1={left} x2={W - PAD.right} y1={y(v)} y2={y(v)} stroke="rgb(var(--line))" strokeDasharray={v === 0 ? undefined : "2 4"} />
+            <text x={left - 8} y={y(v) + 4} textAnchor="end" fontSize="13" fill="rgb(var(--ink-faint))">
               {format(v)}
             </text>
           </g>
@@ -144,7 +146,7 @@ export default function LineChart({
           </g>
         )}
         {empty && (
-          <text x={PAD.left + plotW / 2} y={PAD.top + plotH / 2} textAnchor="middle" fontSize="13" fill="rgb(var(--ink-faint))">
+          <text x={left + plotW / 2} y={PAD.top + plotH / 2} textAnchor="middle" fontSize="13" fill="rgb(var(--ink-faint))">
             Collecting data… the first points appear within a minute.
           </text>
         )}
@@ -152,7 +154,7 @@ export default function LineChart({
       {anchor && (
         <div
           className="pointer-events-none absolute top-2 rounded-control border border-line bg-surface-raised px-3 py-2 text-xs shadow-card"
-          style={{ left: `${Math.min(70, Math.max(8, ((x(anchor.t) - PAD.left) / W) * 100 + 4))}%` }}
+          style={{ left: `${Math.min(70, Math.max(8, ((x(anchor.t) - left) / W) * 100 + 4))}%` }}
         >
           <div className="mb-1 text-ink-muted">{new Date(anchor.t * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</div>
           {readings.map(

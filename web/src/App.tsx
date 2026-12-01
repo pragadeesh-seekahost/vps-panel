@@ -32,12 +32,11 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const isAdmin = me.user.role === "owner" || me.user.role === "admin";
 
   let title = "Overview";
-  let subtitle: string | undefined = "Server health, services and what needs your attention";
+  let subtitle: string | undefined;
   let page = <Overview me={me} />;
   let action: ReactNode;
   if (!isAdmin && path === "/") {
     title = "Your sites";
-    subtitle = "The sites your account can manage";
     page = <Sites />;
   } else if (path === "/settings/security") {
     title = "Account security";
@@ -45,34 +44,27 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     page = <Security me={me} />;
   } else if (path === "/activity" && isAdmin) {
     title = "Activity log";
-    subtitle = "Who did what, when and from where";
     page = <Activity />;
   } else if (path === "/monitoring" && isAdmin) {
     title = "Monitoring";
-    subtitle = "CPU, memory, disk and network history";
     page = <Monitoring />;
   } else if (path === "/logs" && isAdmin) {
     title = "Logs";
-    subtitle = "System, service and panel logs";
     page = <Logs />;
   } else if (path === "/alerts" && isAdmin) {
     title = "Alerts";
-    subtitle = "Rules, active alerts and where notifications go";
     page = <Alerts />;
   } else if (path === "/users" && isAdmin) {
     title = "Users";
-    subtitle = "Who can sign in, and what they can reach";
     page = <Users />;
   } else if (path === "/sites") {
     title = "Websites";
-    subtitle = "Sites, domains, HTTPS and the web server they run on";
     page = <Sites />;
   } else if (/^\/sites\/\d+(\/[a-z]+)?$/.test(path)) {
     const [, , idPart, tabPart] = path.split("/");
     const id = Number(idPart);
     const tab = siteTabs.some((t) => t.id === tabPart) ? tabPart! : "overview";
     title = "Website";
-    subtitle = undefined;
     action = (
       <Button variant="secondary" onClick={() => navigate("/sites")}>
         <ArrowLeft size={16} aria-hidden /> All sites
@@ -82,24 +74,19 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   } else if (/^\/security(\/[a-z0-9]+)?$/.test(path) && isAdmin) {
     const sub = path.split("/")[2] ?? "overview";
     title = "Security";
-    subtitle = "Firewall, blocked attackers, SSH, updates and malware scans";
     page = <ServerSecurity tab={securityTabs.some((t) => t.id === sub) ? sub : "overview"} />;
   } else if (/^\/backups(\/[a-z]+)?$/.test(path) && isAdmin) {
     const sub = path.split("/")[2] ?? "plans";
     title = "Backups";
-    subtitle = "Scheduled, encrypted backups of your websites and databases, and restores";
     page = <Backups tab={backupTabs.some((t) => t.id === sub) ? sub : "plans"} />;
   } else if (path === "/terminal" && isAdmin) {
     title = "Terminal";
-    subtitle = "A command line on the server, in your browser";
     page = <ServerTerminal />;
   } else if (path === "/help") {
     title = "Help";
-    subtitle = "Short guides for everyday tasks";
     page = <Help />;
   } else if (path === "/updates" && isAdmin) {
     title = "Updates";
-    subtitle = "Signed panel updates with automatic rollback";
     page = <Updates />;
   }
 

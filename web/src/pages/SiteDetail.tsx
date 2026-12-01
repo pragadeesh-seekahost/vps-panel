@@ -79,7 +79,7 @@ function PHPLimits({ site, onJob }: { site: Site; onJob: (id: string) => void })
   return (
     <Card
       title="PHP settings"
-      description="Limits for this website's PHP. The web server's upload limit and timeouts follow them."
+      info="Limits for this website's PHP. The web server's upload limit and timeouts follow them."
       actions={!isDefault && <Button size="sm" variant="ghost" disabled={save.isPending || site.busy} onClick={() => save.mutate(phpDefaults)}>Reset to defaults</Button>}
     >
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -119,7 +119,7 @@ function Settings({ site, onJob }: { site: Site; onJob: (id: string) => void }) 
   const installed = stack.data?.stack.php.filter((p) => p.installed || p.version === site.php) ?? [];
 
   return (
-    <Card title="Settings" description="Changes are checked before they go live; if the web server rejects them, nothing changes.">
+    <Card title="Settings" info="Changes are checked before they go live; if the web server rejects them, nothing changes.">
       <div className="space-y-5">
         <div className="grid gap-5 md:grid-cols-2">
           <Select label="www address" value={www} onChange={(v) => setWWW(v as WWWMode)} options={wwwOptions(site.display_domain)} />
@@ -156,7 +156,7 @@ function HTTPS({ site, onJob, readOnly }: { site: Site; onJob: (id: string) => v
   return (
     <Card
       title="HTTPS"
-      description={
+      info={
         custom
           ? "This site uses your own certificate. It is not renewed automatically: upload a new one before it expires, or switch to a free Let's Encrypt certificate."
           : "Free certificates from Let's Encrypt, renewed automatically 30 days before they expire. You can also upload your own."
@@ -280,7 +280,7 @@ function DeleteSite({ site, onJob }: { site: Site; onJob: (id: string) => void }
   return (
     <Card
       title="Delete site"
-      description={`Removes the site's web server settings, ${site.kind === "php" ? "PHP process, " : site.kind === "node" || site.kind === "python" ? "app and its service, " : ""}certificate, system user and every file in its folder.`}
+      info={`Removes the site's web server settings, ${site.kind === "php" ? "PHP process, " : site.kind === "node" || site.kind === "python" ? "app and its service, " : ""}certificate, system user and every file in its folder.`}
     >
       {!open ? (
         <Button variant="danger" disabled={site.busy} onClick={() => setOpen(true)}>
@@ -315,7 +315,7 @@ function Configuration({ site, onJob }: { site: Site; onJob: (id: string) => voi
   return (
     <Card
       title="Configuration"
-      description="This site's files on the server (web server, PHP or app, cron jobs, SSH access), compared with its settings in the panel."
+      info="This site's files on the server (web server, PHP or app, cron jobs, SSH access), compared with its settings in the panel."
       actions={q.data && (broken ? <Badge tone="bad">Needs repair</Badge> : <Badge tone="good">In order</Badge>)}
     >
       <div className="space-y-4">

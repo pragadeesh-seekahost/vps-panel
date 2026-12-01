@@ -68,10 +68,7 @@ function PhpMyAdminCard({ pma }: { pma: ReturnType<typeof usePhpMyAdmin> }) {
   } else if (st.ready) {
     body = (
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-xl text-sm text-ink-muted">
-          Browse tables, run SQL and edit rows in your browser. You are signed in automatically with a temporary login that can reach only this
-          site's databases, and it is removed when you sign out.
-        </p>
+        <p className="max-w-xl text-sm text-ink">Browse tables, run SQL and edit rows in your browser.</p>
         <Button disabled={pma.opening} onClick={() => void pma.open()}>
           <ExternalLink size={16} aria-hidden /> {pma.opening ? "Opening…" : "Open phpMyAdmin"}
         </Button>
@@ -104,7 +101,7 @@ function PhpMyAdminCard({ pma }: { pma: ReturnType<typeof usePhpMyAdmin> }) {
   }
 
   return (
-    <Card title="phpMyAdmin" description="A full database manager, one click away">
+    <Card title="phpMyAdmin" info="A full database manager, one click away. You are signed in automatically with a temporary login that can reach only this site's databases; it is removed when you sign out.">
       <div className="space-y-3">
         {setupError && <Alert>{setupError}</Alert>}
         {pma.error && <Alert>{pma.error}</Alert>}
@@ -444,7 +441,7 @@ export default function Databases({ site }: { site: Site }) {
 
       <Card
         title="Database users"
-        description="Apps sign in to MariaDB with one of these users."
+        info="Apps sign in to MariaDB with one of these users."
         actions={
           canEdit && (
             <Button variant="secondary" onClick={() => setDialog({ kind: "user" })}>

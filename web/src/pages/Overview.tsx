@@ -523,16 +523,14 @@ export default function Overview({ me }: { me: Me }) {
           className="xl:col-span-2 xl:h-[460px]"
           fill
           title={series === "memory" ? "Memory in use" : "CPU usage"}
+          info="The last 4 minutes, one bar every 10 seconds."
           description={
-            <>
-              The last 4 minutes, one bar every 10 seconds.{" "}
-              <button
-                className="font-medium text-accent-strong hover:underline"
-                onClick={() => navigate("/monitoring")}
-              >
-                See full history
-              </button>
-            </>
+            <button
+              className="font-medium text-accent-strong hover:underline"
+              onClick={() => navigate("/monitoring")}
+            >
+              See full history
+            </button>
           }
           actions={
             <Segmented<Series>
@@ -556,8 +554,11 @@ export default function Overview({ me }: { me: Me }) {
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        {/* As tall as the two cards beside it (contain: size keeps its own
+            list from setting the row's height); the list scrolls inside. */}
         <Card
-          className="xl:col-span-2"
+          className="xl:col-span-2 xl:min-h-[360px] xl:[contain:size]"
+          fill
           title="Services"
           description={
             services.data
@@ -568,7 +569,7 @@ export default function Overview({ me }: { me: Me }) {
           }
           padded={false}
         >
-          <div className="px-5 pb-5 pt-3">
+          <div className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-3">
             {services.isError && <Alert>{errorMessage(services.error)}</Alert>}
             {services.data && total === 0 && (
               <p className="text-sm text-ink-muted">
@@ -577,7 +578,7 @@ export default function Overview({ me }: { me: Me }) {
               </p>
             )}
             {services.data && total > 0 && (
-              <ul className="space-y-2">
+              <ul className="-mr-2 min-h-0 flex-1 space-y-2 overflow-y-auto pr-2">
                 {services.data.services.map((s) => (
                   <li
                     key={s.unit}
@@ -740,14 +741,10 @@ function SupportCard() {
   return (
     <Card
       title="Need help?"
-      description="Send SeekaHost support a file that shows what is going on with this server"
+      info="The support file holds health checks, service states, versions and recent logs, for SeekaHost support. Passwords, keys and tokens are removed; your website files, databases and backups are never included."
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-xl text-sm text-ink-muted">
-          The support file holds health checks, service states, versions and
-          recent logs. Passwords, keys and tokens are removed, and your website
-          files, databases and backups are never included.
-        </p>
+        <p className="max-w-xl text-sm text-ink">Send SeekaHost support a file that shows what is going on with this server.</p>
         <Button
           variant="secondary"
           disabled={busy}

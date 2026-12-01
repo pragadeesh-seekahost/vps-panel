@@ -24,8 +24,8 @@
   --line-strong: 199 209 195;  /* #C7D1C3 control borders on hover */
 
   --ink: 23 32 27;             /* #17201B text and primary buttons */
-  --ink-muted: 91 102 96;      /* #5B6660 secondary text */
-  --ink-faint: 133 143 137;    /* #858F89 hints, axis labels */
+  --ink-muted: 70 79 74;       /* #464F4A secondary text, used sparingly */
+  --ink-faint: 112 121 116;    /* #707974 axis labels and tiny hints only */
 
   --accent: 93 154 78;         /* #5D9A4E sage green: progress, meters, focus */
   --accent-strong: 63 117 51;  /* #3F7533 green text on white (5.4:1) */
@@ -64,6 +64,28 @@
   :focus-visible {
     outline: 2px solid rgb(var(--accent));
     outline-offset: 2px;
+  }
+  /* Thin green scrollbars everywhere: the page and every scrolling box. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--accent) / 0.55) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--accent) / 0.55);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--accent) / 0.85);
+  }
+  ::-webkit-scrollbar-button {
+    display: none;
   }
 }
 

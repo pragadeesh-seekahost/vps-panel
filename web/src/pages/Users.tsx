@@ -130,7 +130,7 @@ export default function Users() {
       )}
       <Card
         title="Users"
-        description="Everyone who can sign in to this panel."
+        info="Everyone who can sign in to this panel."
         actions={
           <Button onClick={() => setDialog({ kind: "edit" })}>
             <UserPlus size={16} aria-hidden /> Add user

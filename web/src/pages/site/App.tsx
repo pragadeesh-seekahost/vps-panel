@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Play, Plus, RefreshCw, RotateCcw, Square, Trash2 } from "lucide-react";
 import { api, AppSettings, AppStatus, errorMessage, Job, Site } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Badge, Button, Card, Field, Select, Tile } from "../../components/ui";
+import { Alert, Badge, Button, Card, Field, InfoTip, Select, Tile } from "../../components/ui";
 import { formatBytes, timeAgo } from "../../format";
 import { useCanEdit } from "../../session";
 
@@ -40,7 +40,7 @@ function StatusCard({ site, status }: { site: Site; status: AppStatus }) {
   return (
     <Card
       title="App"
-      description={`${runtimeName(site)} app in the app folder, reached through ${site.display_domain}`}
+      info={`${runtimeName(site)} app in the app folder, reached through ${site.display_domain}`}
       actions={stateBadge(status)}
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -111,7 +111,7 @@ function SettingsCard({ site, app, nodeVersions, onJob }: { site: Site; app: App
   const setRow = (i: number, r: Partial<Row>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...r } : x)));
 
   return (
-    <Card title="Settings" description="Saving restarts the app with the new settings.">
+    <Card title="Settings" info="Saving restarts the app with the new settings.">
       <div className="space-y-5">
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
           {site.kind === "node" ? (
@@ -135,10 +135,10 @@ function SettingsCard({ site, app, nodeVersions, onJob }: { site: Site; app: App
         />
         <div className="space-y-3">
           <div>
-            <div className="text-sm font-medium">Environment variables</div>
-            <p className="mt-1 text-xs text-ink-muted">
-              Settings your app reads, such as database passwords or API keys. They are stored encrypted. PORT, HOST and HOME are set by the panel.
-            </p>
+            <div className="flex items-center gap-1 text-sm font-medium">
+              Environment variables
+              <InfoTip>Settings your app reads, such as database passwords or API keys. They are stored encrypted. PORT, HOST and HOME are set by the panel.</InfoTip>
+            </div>
           </div>
           {rows.length === 0 && <p className="text-sm text-ink-muted">No variables yet.</p>}
           {rows.map((r, i) => (
@@ -219,7 +219,7 @@ function LogCard({ site }: { site: Site }) {
   return (
     <Card
       title="Log"
-      description="What the app printed (console.log, print, errors), updated every few seconds"
+      info="What the app printed (console.log, print, errors), updated every few seconds"
       actions={
         <Button size="sm" variant="ghost" onClick={() => void q.refetch()} aria-label="Refresh the log">
           <RefreshCw size={14} aria-hidden />

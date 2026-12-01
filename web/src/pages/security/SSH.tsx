@@ -69,7 +69,7 @@ export default function SSHServer() {
         </Tile>
       </div>
 
-      <Card title="SSH settings" description="Server-wide settings for SSH. Website users' SFTP access is set per website and is not affected.">
+      <Card title="SSH settings" info="Server-wide settings for SSH. Website users' SFTP access is set per website and is not affected.">
         <div className="grid gap-4 md:grid-cols-3">
           <Select
             label="Root can log in with"
@@ -126,7 +126,7 @@ export default function SSHServer() {
         </div>
       </Card>
 
-      <Card title="Who is connected" description="SSH sessions open right now." padded={false}>
+      <Card title="Who is connected" info="SSH sessions open right now." padded={false}>
         {st.sessions.length === 0 ? (
           <p className="px-5 pb-5 text-sm text-ink-muted">Nobody is connected over SSH.</p>
         ) : (

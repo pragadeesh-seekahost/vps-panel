@@ -209,7 +209,7 @@ export default function Cron({ site }: { site: Site }) {
     <div className="space-y-6">
       <Card
         title="Cron jobs"
-        description={`Commands that run on a schedule as ${site.system_user}, from the site's public folder.`}
+        info={`Commands that run on a schedule as ${site.system_user}, from the site's public folder.`}
         actions={
           canEdit && (
             <Button onClick={() => setDialog({ kind: "edit" })}>

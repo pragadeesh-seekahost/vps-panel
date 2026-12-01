@@ -27,7 +27,7 @@ export default function ServerTerminal() {
   return (
     <Card
       title="Server terminal"
-      description="A command line as root: full control of the whole server, the same as logging in with SSH as root."
+      info="A command line as root: full control of the whole server, the same as logging in with SSH as root."
     >
       {open ? (
         <Suspense

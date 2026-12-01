@@ -10,7 +10,7 @@ function ActiveAlerts() {
   const active = q.data?.active ?? [];
   const recent = (q.data?.recent ?? []).filter((e) => e.state === "resolved").slice(0, 10);
   return (
-    <Card title="Active alerts" description="Checked every 30 seconds against live data.">
+    <Card title="Active alerts" info="Checked every 30 seconds against live data.">
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
       {q.data && active.length === 0 && (
         <p className="flex items-center gap-2 text-sm text-ink-muted">
@@ -101,9 +101,10 @@ function RuleRow({ rule }: { rule: AlertRule }) {
 function Rules() {
   const q = useQuery({ queryKey: ["alert-rules"], queryFn: api.alertRules });
   return (
-    <Card title="Alert rules" description="When an alert starts or ends, every notification channel below is told.">
+    // As tall as the two cards beside it; the rules scroll inside.
+    <Card title="Alert rules" info="When an alert starts or ends, every notification channel is told." fill className="xl:min-h-[420px] xl:[contain:size]">
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-      <ul className="space-y-2">
+      <ul className="-mr-2 min-h-0 flex-1 space-y-2 overflow-y-auto pr-2">
         {q.data?.rules.map((r) => (
           <RuleRow key={`${r.id}-${r.threshold}-${r.for_seconds}-${r.enabled}`} rule={r} />
         ))}
@@ -236,7 +237,7 @@ function Channels() {
   return (
     <Card
       title="Notification channels"
-      description="Where alerts are sent. Passwords and tokens are stored encrypted."
+      info="Where alerts are sent. Passwords and tokens are stored encrypted."
       actions={
         !adding && (
           <Button size="sm" onClick={() => setAdding(true)}>

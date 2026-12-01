@@ -120,7 +120,7 @@ function AddRule({
   return (
     <Card
       title="Add a rule"
-      description="Rules apply to incoming connections. Allow what should be reachable; everything else stays closed."
+      info="Rules apply to incoming connections. Allow what should be reachable; everything else stays closed."
     >
       {locked && (
         <p className="mb-4 text-sm text-ink-muted">

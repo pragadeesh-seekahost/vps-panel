@@ -62,7 +62,7 @@ export default function SiteBackups({ site }: { site: Site }) {
     <div className="space-y-6">
       <Card
         title="Backups of this website"
-        description="Each backup holds the website's files and its databases. Restoring always takes a safety backup first."
+        info="Each backup holds the website's files and its databases. Restoring always takes a safety backup first."
         actions={
           canEdit && (
             <Button disabled={!dest || backupNow.isPending || !!active} onClick={() => backupNow.mutate()}>
