@@ -217,6 +217,8 @@ func main() {
 		err = apps(c)
 	case "apps-backup":
 		err = appsBackup(c)
+	case "postgres":
+		err = postgres(c, *domain)
 	case "apps-final":
 		err = appsFinal(c)
 	case "no-space":

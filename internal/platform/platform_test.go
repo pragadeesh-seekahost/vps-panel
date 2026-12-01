@@ -88,7 +88,7 @@ func TestProfilesIndependent(t *testing.T) {
 // Every profile must answer everything features ask; a new distribution
 // fails here before it can ship half described.
 func TestProfileContract(t *testing.T) {
-	comps := []Component{CompNginx, CompMariaDB, CompPythonApps, CompFirewall, CompFail2ban, CompClamAV, CompAutoUpdates, CompOpenSSH, CompAppGuard}
+	comps := []Component{CompNginx, CompMariaDB, CompPythonApps, CompFirewall, CompFail2ban, CompClamAV, CompAutoUpdates, CompOpenSSH, CompAppGuard, CompPostgreSQL}
 	keys := map[string]bool{}
 	for _, p := range All() {
 		t.Run(p.Key, func(t *testing.T) {

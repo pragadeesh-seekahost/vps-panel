@@ -315,13 +315,14 @@ type StackStatus struct {
 	ExtraPHP string      `json:"extra_php"`
 	Nginx    Package     `json:"nginx"`
 	MariaDB  Package     `json:"mariadb"`
+	Postgres Package     `json:"postgres"`
 	PHP      []PHPStatus `json:"php"`
 	// Configured is true once the panel's base Nginx config is in place.
 	Configured bool `json:"configured"`
 }
 
 // StackInstallParams installs one component. Component is "nginx",
-// "mariadb" or "php" (with PHP set to a managed version).
+// "mariadb", "postgresql" or "php" (with PHP set to a managed version).
 type StackInstallParams struct {
 	Component string `json:"component"`
 	PHP       string `json:"php,omitempty"`
@@ -417,13 +418,21 @@ type ACMEClearParams struct {
 	Token string `json:"token"`
 }
 
+// DB engines: MariaDB ("", the default) and PostgreSQL.
+const (
+	EngineMariaDB  = ""
+	EnginePostgres = "postgres"
+)
+
 type DBSiteParams struct {
-	Slug string `json:"slug"`
+	Slug   string `json:"slug"`
+	Engine string `json:"engine,omitempty"`
 }
 
 type DBNameParams struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
+	Slug   string `json:"slug"`
+	Name   string `json:"name"`
+	Engine string `json:"engine,omitempty"`
 	// Size is an import's size when the panel knows it (checked against free space).
 	Size int64 `json:"size,omitempty"`
 }
@@ -432,6 +441,7 @@ type DBNameParams struct {
 // keeps the current one (it is required for a new user). DBs lists every
 // database of the site the user may use; access to others is removed.
 type DBUserApplyParams struct {
+	Engine   string   `json:"engine,omitempty"`
 	Slug     string   `json:"slug"`
 	Name     string   `json:"name"`
 	Password string   `json:"password,omitempty"`

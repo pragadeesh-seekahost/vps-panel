@@ -161,17 +161,19 @@ not when a file is uploaded.
       again unless they change.
 - [x] Findings show on Security → Malware and raise an alert.
 
-### 6.2 PostgreSQL for websites
+### 6.2 PostgreSQL for websites (built 1 December)
 
 Today websites can use only MariaDB (MySQL-compatible). cPanel offers MySQL
 or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
 
-- [ ] Install PostgreSQL in one click next to MariaDB (Ubuntu's own
-      package), listening on localhost only.
-- [ ] Per site: create databases and users with generated passwords,
-      import and export, each site limited to its own databases.
-- [ ] Included in backups and restores, the security score, the Services
-      card and the integration tests.
+- [x] Install PostgreSQL in one click next to MariaDB (Ubuntu's own
+      package: 14 on 22.04, 16 on 24.04), listening on localhost only.
+- [x] Per site: create databases and users with generated passwords,
+      import and export, each site limited to its own databases (each
+      database has an owner role; its users join it and share its tables;
+      CONNECT is closed to everyone else, the shared postgres database too).
+- [x] Included in backups and restores, the security score, the Services
+      card, automatic restart, the server repair and the integration tests.
 
 ### 6.3 Staging copy of a site
 

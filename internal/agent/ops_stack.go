@@ -120,7 +120,20 @@ func (w *WebStack) Status(ctx context.Context) agentproto.StackStatus {
 	}
 	_, err := os.Stat(w.path(stack.PanelConf))
 	st.Configured = st.Nginx.Installed && err == nil
+	if w.pgInstalled() {
+		st.Postgres = agentproto.Package{Installed: true, Version: w.OS.Postgres.Version}
+	} else {
+		st.Postgres = agentproto.Package{}
+	}
 	return st
+}
+
+func (w *WebStack) pgInstalled() bool {
+	if w.OS.Postgres.Version == "" {
+		return false
+	}
+	_, err := os.Stat(w.path(w.OS.Postgres.BinDir() + "/postgres"))
+	return err == nil
 }
 
 func (w *WebStack) phpInstalled(v string) bool {
@@ -152,7 +165,7 @@ type stackInstallParams agentproto.StackInstallParams
 
 func (p stackInstallParams) Validate() error {
 	switch p.Component {
-	case "nginx", "mariadb":
+	case "nginx", "mariadb", "postgresql":
 		if p.PHP != "" {
 			return errors.New("php version only applies to the php component")
 		}
@@ -160,12 +173,12 @@ func (p stackInstallParams) Validate() error {
 	case "php":
 		return stack.ValidPHP(p.PHP)
 	}
-	return fmt.Errorf("component %q: want nginx, mariadb or php", p.Component)
+	return fmt.Errorf("component %q: want nginx, mariadb, postgresql or php", p.Component)
 }
 
 // Install installs one component and applies the panel's configuration.
 func (w *WebStack) Install(ctx context.Context, p agentproto.StackInstallParams) (agentproto.CommandOutput, error) {
-	need := map[string]uint64{"nginx": spaceNginx, "mariadb": spaceMariaDB, "php": spacePHP}[p.Component]
+	need := map[string]uint64{"nginx": spaceNginx, "mariadb": spaceMariaDB, "postgresql": spaceMariaDB, "php": spacePHP}[p.Component]
 	if err := w.requireFree("/", need, "install "+p.Component); err != nil {
 		return agentproto.CommandOutput{}, err
 	}
@@ -184,6 +197,8 @@ func (w *WebStack) Install(ctx context.Context, p agentproto.StackInstallParams)
 		pkgs = w.OS.Packages(platform.CompNginx)
 	case "mariadb":
 		pkgs = w.OS.Packages(platform.CompMariaDB)
+	case "postgresql":
+		pkgs = w.OS.Packages(platform.CompPostgreSQL)
 	case "php":
 		pkgs = w.OS.PHP.Packages(p.PHP)
 		if !w.OS.PHP.IsNative(p.PHP) && !pm.HasRepo(w.OS.PHP.Extra) {
@@ -213,13 +228,18 @@ func (w *WebStack) Install(ctx context.Context, p agentproto.StackInstallParams)
 		if err == nil {
 			log.WriteString("Tuned MariaDB for this server's memory.\n")
 		}
+	case "postgresql":
+		_, err = w.DB.pg().configure(ctx)
+		if err == nil {
+			log.WriteString("PostgreSQL listens on this server only; websites cannot reach each other's databases.\n")
+		}
 	case "php":
 		unit := w.OS.PHP.FPMUnit(p.PHP)
 		out, rerr := w.run(ctx, "systemctl", "enable", "--now", unit+".service")
 		err = step("systemctl enable --now "+unit, out, rerr)
 	}
 	if err == nil {
-		unit := map[string]string{"nginx": w.OS.Services.WebServer, "mariadb": w.OS.Services.Database, "php": w.OS.PHP.FPMUnit(p.PHP)}[p.Component]
+		unit := map[string]string{"nginx": w.OS.Services.WebServer, "mariadb": w.OS.Services.Database, "postgresql": w.OS.Services.PostgreSQL, "php": w.OS.PHP.FPMUnit(p.PHP)}[p.Component]
 		if _, err = w.ensureRestart(ctx, unit); err == nil {
 			log.WriteString("It starts again by itself if it ever stops or cannot start.\n")
 		}

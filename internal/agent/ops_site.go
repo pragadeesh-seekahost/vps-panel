@@ -267,6 +267,9 @@ func (w *WebStack) Delete(ctx context.Context, slug string) error {
 		if err := w.DB.dropSite(ctx, slug); err != nil {
 			return err
 		}
+		if err := w.DB.pg().dropSite(ctx, slug); err != nil {
+			return err
+		}
 	}
 	// The log rule goes first: it names the site's user, removed below.
 	if err := os.Remove(w.path(w.siteLogrotate(slug).Path)); err != nil && !errors.Is(err, fs.ErrNotExist) {

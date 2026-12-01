@@ -45,6 +45,10 @@ func (s *SecurityOps) RepairServer(ctx context.Context) agentproto.ServerRepairR
 		changed, err := w.tuneMariaDB(ctx)
 		add("Database (MariaDB) memory settings", changed, err)
 	}
+	if w.pgInstalled() && w.DB != nil {
+		changed, err := w.DB.pg().configure(ctx)
+		add("Database (PostgreSQL) local-only settings", changed, err)
+	}
 	if _, err := os.Stat(w.path(w.sshdDropIn())); err == nil {
 		changed, err := w.repairSSHBase(ctx)
 		add("SSH and SFTP settings", changed, err)

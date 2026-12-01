@@ -35,6 +35,43 @@ export const data: Article[] = [
     related: ["db-users", "db-connect-app", "phpmyadmin"],
   },
   {
+    id: "db-postgres",
+    title: "Use a PostgreSQL database",
+    category: "Databases",
+    summary:
+      "Add PostgreSQL to the server and give a site its own PostgreSQL databases and users.",
+    keywords: [
+      "postgresql",
+      "postgres",
+      "psql",
+      "pg_dump",
+      "django",
+      "rails",
+      "database",
+    ],
+    body: [
+      {
+        steps: [
+          "On the **Websites** page, under **Web stack**, choose **PostgreSQL** to install it (once per server). It answers on this server only.",
+          "Open the website, go to the **Databases** tab and switch to **PostgreSQL** at the top.",
+          "Choose **New database**; a user with the same name is made with it. Copy the password: it is shown only once.",
+        ],
+      },
+      {
+        p: "Your app connects with host `127.0.0.1`, port `5432`, that database name, user and password.",
+      },
+      {
+        list: [
+          "Every user you give a database shares its tables: what one creates, the others can use.",
+          "Other websites on the server cannot connect to this site's databases.",
+          "Imports take a `.sql` or `.sql.gz` file. Dumps made with `pg_dump --no-owner --no-privileges` load best; that is what **Export** makes.",
+          "Backups of the site include its PostgreSQL databases, and you can restore them on their own.",
+        ],
+      },
+    ],
+    related: ["db-create", "db-users", "db-import"],
+  },
+  {
     id: "db-users",
     title: "Database users and passwords",
     category: "Databases",

@@ -27,7 +27,7 @@ func ManagedUnits(p *platform.Profile) []string {
 	for _, v := range stack.PHPVersions {
 		units = append(units, p.PHP.FPMUnit(v))
 	}
-	return append(units, s.Database, s.Redis, s.Fail2ban, s.SSH, s.Cron, s.ClamDaemon, s.FreshClam)
+	return append(units, s.Database, s.PostgreSQL, s.Redis, s.Fail2ban, s.SSH, s.Cron, s.ClamDaemon, s.FreshClam)
 }
 
 // protectedUnit reports whether stopping the unit would cut the customer

@@ -98,7 +98,7 @@ export default function RestoreDialog({
               <p className="text-sm text-ink-muted">This backup has no databases.</p>
             ) : (
               allDBs.map((d) => (
-                <Checkbox key={d} label={d} checked={chosenDBs.includes(d)} onChange={(v) => setDBs(v ? [...chosenDBs, d] : chosenDBs.filter((x) => x !== d))} />
+                <Checkbox key={d} label={d.startsWith("pg:") ? `${d.slice(3)} (PostgreSQL)` : d} checked={chosenDBs.includes(d)} onChange={(v) => setDBs(v ? [...chosenDBs, d] : chosenDBs.filter((x) => x !== d))} />
               ))
             )}
           </div>

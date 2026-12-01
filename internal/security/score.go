@@ -176,11 +176,12 @@ func Evaluate(a agentproto.SecurityAudit, list []sites.Site, mal MalwareSummary,
 	add(rb)
 
 	db := Check{ID: "mariadb_public", Title: "Databases are not open to the internet", Weight: 10}
-	db.Status, db.Detail = Pass, "MariaDB only listens on this server."
+	db.Status, db.Detail = Pass, "MariaDB and PostgreSQL only listen on this server."
+	dbNames := map[int]string{3306: "MariaDB", 5432: "PostgreSQL"}
 	for _, l := range a.Listening {
-		if l.Proto == "tcp" && l.Port == 3306 && l.Public {
+		if name := dbNames[l.Port]; l.Proto == "tcp" && name != "" && l.Public {
 			db.Status = Fail
-			db.Detail = "MariaDB listens on " + l.Address + ":3306, reachable from outside. Keep it on 127.0.0.1 unless you need remote access, and then allow only your addresses in the firewall."
+			db.Detail = fmt.Sprintf("%s listens on %s:%d, reachable from outside. Keep it on this server unless you need remote access, and then allow only your addresses in the firewall.", name, l.Address, l.Port)
 			if a.FirewallActive {
 				db.Status = Warn
 				db.Detail += " The firewall decides who can actually reach it."
@@ -193,7 +194,7 @@ func Evaluate(a agentproto.SecurityAudit, list []sites.Site, mal MalwareSummary,
 	known := map[int]bool{80: true, 443: true, a.SSH.Port: true, panelPort: true}
 	var extra []string
 	for _, l := range a.Listening {
-		if !l.Public || known[l.Port] || l.Port == 3306 || (l.Proto == "udp" && (l.Port == 68 || l.Port == 546 || l.Port == 323)) {
+		if !l.Public || known[l.Port] || l.Port == 3306 || l.Port == 5432 || (l.Proto == "udp" && (l.Port == 68 || l.Port == 546 || l.Port == 323)) {
 			continue // DHCP and chrony are client sockets
 		}
 		name := l.Proto + "/" + strconv.Itoa(l.Port)

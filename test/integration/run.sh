@@ -314,6 +314,9 @@ expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SIT
 log "phase 7: backups and restore"
 "$WORK/apiclient" backups --state "$STATE" --domain "$SITE"
 "$WORK/apiclient" apps-backup --state "$STATE"
+
+log "PostgreSQL: install, a site's databases and users, isolation, export/import, backup/restore"
+"$WORK/apiclient" postgres --state "$STATE" --domain "$SITE"
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 
 log "phase 7: offsite backups (S3-compatible server and SFTP)"

@@ -43,6 +43,9 @@ func (w *WebStack) coreUnits(ctx context.Context) []string {
 	if w.packages(ctx, db)[db].Installed {
 		units = append(units, w.OS.Services.Database)
 	}
+	if w.pgInstalled() {
+		units = append(units, w.OS.Services.PostgreSQL)
+	}
 	for _, v := range stack.PHPVersions {
 		if w.phpInstalled(v) {
 			units = append(units, w.OS.PHP.FPMUnit(v))

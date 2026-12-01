@@ -34,6 +34,7 @@ const (
 	CompAutoUpdates Component = "auto-updates"
 	CompOpenSSH     Component = "openssh"
 	CompAppGuard    Component = "app-guard" // nftables, for the app port guard
+	CompPostgreSQL  Component = "postgresql"
 )
 
 // Profile describes one supported release.
@@ -49,6 +50,7 @@ type Profile struct {
 	PHP      PHP
 	Web      WebServer
 	Database Database
+	Postgres PostgreSQL
 	SSH      SSH
 	Services Services
 	// Firewall is the firewall tool the panel drives: "ufw".
@@ -159,16 +161,35 @@ type SSH struct {
 type Services struct {
 	WebServer string
 	Database  string
-	SSH       string
-	Cron      string
-	Fail2ban  string
-	Redis     string
+	// PostgreSQL is the main cluster's unit ("postgresql@16-main"); the
+	// distribution's postgresql.service only starts clusters and always
+	// looks active.
+	PostgreSQL string
+	SSH        string
+	Cron       string
+	Fail2ban   string
+	Redis      string
 	// ClamDaemon is ClamAV's scanner daemon (the panel scans with
 	// clamscan, but the daemon may be installed); FreshClam updates
 	// signatures.
 	ClamDaemon string
 	FreshClam  string
 }
+
+// PostgreSQL is the release's PostgreSQL: one cluster, "main", of the
+// version the release ships.
+type PostgreSQL struct {
+	Version string // major version: "16"
+}
+
+// BinDir holds the server's programs (postgres, pg_ctl).
+func (p PostgreSQL) BinDir() string { return "/usr/lib/postgresql/" + p.Version + "/bin" }
+
+// ConfDir is the main cluster's drop-in folder (postgresql.conf includes it).
+func (p PostgreSQL) ConfDir() string { return "/etc/postgresql/" + p.Version + "/main/conf.d" }
+
+// DataDir is the main cluster's data.
+func (p PostgreSQL) DataDir() string { return "/var/lib/postgresql/" + p.Version + "/main" }
 
 // UnsupportedError is returned for a system without a Profile.
 type UnsupportedError struct{ OS OS }
@@ -179,8 +200,8 @@ func (e *UnsupportedError) Error() string {
 
 // supported lists every release skpanel runs on.
 var supported = []Profile{
-	ubuntu("22.04", "Ubuntu 22.04 LTS", "8.1"),
-	ubuntu("24.04", "Ubuntu 24.04 LTS", "8.3"),
+	ubuntu("22.04", "Ubuntu 22.04 LTS", "8.1", "14"),
+	ubuntu("24.04", "Ubuntu 24.04 LTS", "8.3", "16"),
 }
 
 // Detect reads the server's os-release under root and returns its Profile,

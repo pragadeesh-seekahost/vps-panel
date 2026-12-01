@@ -238,6 +238,8 @@ export interface StackStatus {
   extra_php: string;
   nginx: PackageStatus;
   mariadb: PackageStatus;
+  /** PostgreSQL; version is its major release ("16"). */
+  postgres: PackageStatus;
   php: PHPStatus[];
   configured: boolean;
 }
@@ -774,6 +776,11 @@ export interface RestoreRequest {
   dbs: string[];
 }
 
+/** A database server: MariaDB ("") or PostgreSQL ("postgres"). */
+export type DBEngine = "" | "postgres";
+
+const engineQuery = (e: DBEngine) => (e ? `?engine=${e}` : "");
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -979,7 +986,7 @@ export const api = {
   jobs: (limit = 50) => request<{ jobs: Job[] }>("GET", `/api/v1/jobs?limit=${limit}`),
   job: (id: string) => request<{ job: Job }>("GET", `/api/v1/jobs/${encodeURIComponent(id)}`),
   stack: () => request<{ stack: StackStatus; busy: boolean; node_versions: string[]; default_node: string }>("GET", "/api/v1/stack"),
-  installStack: (b: { nginx: boolean; mariadb: boolean; php: string[] }) => request<JobStarted>("POST", "/api/v1/stack/install", b),
+  installStack: (b: { nginx: boolean; mariadb: boolean; postgres?: boolean; php: string[] }) => request<JobStarted>("POST", "/api/v1/stack/install", b),
   siteCheck: (site: number) => request<{ problems: ConfigProblem[] }>("GET", `/api/v1/sites/${site}/check`),
   repairSite: (site: number) => request<JobStarted>("POST", `/api/v1/sites/${site}/repair`),
   repairStatus: () => request<RepairStatus>("GET", "/api/v1/repair"),
@@ -995,15 +1002,17 @@ export const api = {
   uploadCert: (site: number, b: { certificate: string; private_key: string; chain: string; allow_untrusted: boolean }) =>
     request<{ job: Job; covers: string[]; missing: string[]; expires: string }>("POST", `/api/v1/sites/${site}/ssl/upload`, b),
 
-  databases: (site: number) => request<DBList>("GET", `/api/v1/sites/${site}/databases`),
-  createDatabase: (site: number, name: string, user: string) =>
-    request<{ name: string; user?: string; password?: string }>("POST", `/api/v1/sites/${site}/databases`, { name, user }),
-  dropDatabase: (site: number, name: string) => request<void>("DELETE", `/api/v1/sites/${site}/databases/${encodeURIComponent(name)}`, { confirm: name }),
-  createDatabaseUser: (site: number, name: string, dbs: string[]) =>
-    request<{ name: string; password: string }>("POST", `/api/v1/sites/${site}/database-users`, { name, dbs }),
-  updateDatabaseUser: (site: number, name: string, b: { dbs: string[]; generate_password?: boolean }) =>
-    request<{ name: string; password: string }>("PUT", `/api/v1/sites/${site}/database-users/${encodeURIComponent(name)}`, b),
-  dropDatabaseUser: (site: number, name: string) => request<void>("DELETE", `/api/v1/sites/${site}/database-users/${encodeURIComponent(name)}`),
+  databases: (site: number, engine: DBEngine = "") => request<DBList>("GET", `/api/v1/sites/${site}/databases${engineQuery(engine)}`),
+  createDatabase: (site: number, name: string, user: string, engine: DBEngine = "") =>
+    request<{ name: string; user?: string; password?: string }>("POST", `/api/v1/sites/${site}/databases${engineQuery(engine)}`, { name, user }),
+  dropDatabase: (site: number, name: string, engine: DBEngine = "") =>
+    request<void>("DELETE", `/api/v1/sites/${site}/databases/${encodeURIComponent(name)}${engineQuery(engine)}`, { confirm: name }),
+  createDatabaseUser: (site: number, name: string, dbs: string[], engine: DBEngine = "") =>
+    request<{ name: string; password: string }>("POST", `/api/v1/sites/${site}/database-users${engineQuery(engine)}`, { name, dbs }),
+  updateDatabaseUser: (site: number, name: string, b: { dbs: string[]; generate_password?: boolean }, engine: DBEngine = "") =>
+    request<{ name: string; password: string }>("PUT", `/api/v1/sites/${site}/database-users/${encodeURIComponent(name)}${engineQuery(engine)}`, b),
+  dropDatabaseUser: (site: number, name: string, engine: DBEngine = "") =>
+    request<void>("DELETE", `/api/v1/sites/${site}/database-users/${encodeURIComponent(name)}${engineQuery(engine)}`),
   cronJobs: (site: number) => request<{ jobs: CronJob[] }>("GET", `/api/v1/sites/${site}/cron`),
   addCronJob: (site: number, j: CronInput) => request<{ id: number }>("POST", `/api/v1/sites/${site}/cron`, j),
   updateCronJob: (site: number, id: number, j: CronInput) => request<void>("PUT", `/api/v1/sites/${site}/cron/${id}`, j),
@@ -1047,9 +1056,10 @@ export const api = {
   phpMyAdmin: () => request<PMAStatus>("GET", "/api/v1/phpmyadmin"),
   phpMyAdminInstall: () => request<JobStarted>("POST", "/api/v1/phpmyadmin/install"),
   openPhpMyAdmin: (site: number, db?: string) => request<{ url: string }>("POST", `/api/v1/sites/${site}/phpmyadmin`, { db: db ?? "" }),
-  databaseExportURL: (site: number, name: string) => `/api/v1/sites/${site}/databases/${encodeURIComponent(name)}/export`,
-  importDatabase: (site: number, name: string, file: File, onProgress?: (f: number) => void) =>
-    upload<{ bytes: number }>(`/api/v1/sites/${site}/databases/${encodeURIComponent(name)}/import`, file, onProgress),
+  databaseExportURL: (site: number, name: string, engine: DBEngine = "") =>
+    `/api/v1/sites/${site}/databases/${encodeURIComponent(name)}/export${engineQuery(engine)}`,
+  importDatabase: (site: number, name: string, file: File, onProgress?: (f: number) => void, engine: DBEngine = "") =>
+    upload<{ bytes: number }>(`/api/v1/sites/${site}/databases/${encodeURIComponent(name)}/import${engineQuery(engine)}`, file, onProgress),
 
   updates: () => request<UpdateInfo>("GET", "/api/v1/updates"),
   updateCheck: () => request<UpdateInfo>("POST", "/api/v1/updates/check"),

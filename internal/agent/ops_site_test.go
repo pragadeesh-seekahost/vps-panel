@@ -74,6 +74,9 @@ func newTestStack(t *testing.T) (*WebStack, *fakeSystem) {
 			if name == testOS.Web.User {
 				return 33, 33, nil
 			}
+			if name == "postgres" {
+				return 114, 114, nil
+			}
 			fs.mu.Lock()
 			defer fs.mu.Unlock()
 			if !fs.users[name] {

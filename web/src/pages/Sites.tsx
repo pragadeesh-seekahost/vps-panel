@@ -39,9 +39,10 @@ function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
   const native = stack.php.find((p) => p.native)?.version ?? "8.3";
   const [php, setPHP] = useState<string[]>([native]);
   const [mariadb, setMariaDB] = useState(true);
+  const [postgres, setPostgres] = useState(false);
   const [jobId, setJobId] = useState<string>();
   const install = useMutation({
-    mutationFn: () => api.installStack({ nginx: true, mariadb, php }),
+    mutationFn: () => api.installStack({ nginx: true, mariadb, postgres, php }),
     onSuccess: (r) => setJobId(r.job.id),
   });
   const toggle = (v: string, on: boolean) => setPHP(on ? [...php, v].sort() : php.filter((x) => x !== v));
@@ -54,7 +55,7 @@ function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
         <Alert tone="info">An installation is already running. This page updates when it finishes.</Alert>
       ) : (
         <div className="space-y-5">
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <Tile>
               <div className="flex items-center gap-1 text-sm font-medium">Nginx <InfoTip>The web server that answers visitors. Always installed.</InfoTip></div>
             </Tile>
@@ -70,6 +71,12 @@ function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
               <div className="flex items-center gap-1 text-sm font-medium">MariaDB <InfoTip>The database most sites need, including WordPress.</InfoTip></div>
               <div className="mt-3">
                 <Checkbox label="Install MariaDB" checked={mariadb} onChange={setMariaDB} />
+              </div>
+            </Tile>
+            <Tile>
+              <div className="flex items-center gap-1 text-sm font-medium">PostgreSQL <InfoTip>A second database server, for apps built on PostgreSQL (many Python and Node.js apps). You can add it later too.</InfoTip></div>
+              <div className="mt-3">
+                <Checkbox label="Install PostgreSQL" checked={postgres} onChange={setPostgres} />
               </div>
             </Tile>
           </div>
@@ -92,7 +99,7 @@ function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolean }) {
   const qc = useQueryClient();
   const [jobId, setJobId] = useState<string>();
   const install = useMutation({
-    mutationFn: (b: { php: string[]; mariadb: boolean }) => api.installStack({ nginx: false, ...b }),
+    mutationFn: (b: { php: string[]; mariadb: boolean; postgres?: boolean }) => api.installStack({ nginx: false, ...b }),
     onSuccess: (r) => setJobId(r.job.id),
   });
   const missing = stack.php.filter((p) => !p.installed);
@@ -108,6 +115,7 @@ function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolean }) {
             </Badge>
           ))}
         {stack.mariadb.installed ? <Badge tone="good">MariaDB {shortVersion(stack.mariadb.version)}</Badge> : <Badge>MariaDB not installed</Badge>}
+        {stack.postgres?.installed && <Badge tone="good">PostgreSQL {stack.postgres.version}</Badge>}
       </div>
       {jobId ? (
         <div className="mt-4">
@@ -123,6 +131,11 @@ function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolean }) {
           {!stack.mariadb.installed && (
             <Button size="sm" variant="secondary" disabled={busy || install.isPending} onClick={() => install.mutate({ php: [], mariadb: true })}>
               <Plus size={14} aria-hidden /> MariaDB
+            </Button>
+          )}
+          {stack.postgres && !stack.postgres.installed && (
+            <Button size="sm" variant="secondary" disabled={busy || install.isPending} onClick={() => install.mutate({ php: [], mariadb: false, postgres: true })}>
+              <Plus size={14} aria-hidden /> PostgreSQL
             </Button>
           )}
         </div>

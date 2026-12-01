@@ -58,7 +58,7 @@ func (s *Server) stackInstall(w http.ResponseWriter, r *http.Request) {
 	}
 	job, err := s.sites.InstallStack(r.Context(), req, sessionFrom(r).User.ID)
 	s.auditAction(r, "stack.install", "stack", map[string]string{
-		"nginx": boolString(req.Nginx), "mariadb": boolString(req.MariaDB), "php": strings.Join(req.PHP, ","),
+		"nginx": boolString(req.Nginx), "mariadb": boolString(req.MariaDB), "postgresql": boolString(req.Postgres), "php": strings.Join(req.PHP, ","),
 	}, err)
 	if err != nil {
 		s.sitesError(w, err)

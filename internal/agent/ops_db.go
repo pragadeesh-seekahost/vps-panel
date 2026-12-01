@@ -34,6 +34,9 @@ type DBOps struct {
 	Stack *WebStack
 	// Run executes a program; tests replace it.
 	Run func(ctx context.Context, p Proc) ([]byte, error)
+	// PG is the PostgreSQL side (made on first use).
+	PG     *PGOps
+	pgOnce sync.Once
 
 	sandboxOnce sync.Once
 	sandbox     bool
@@ -81,17 +84,37 @@ func grantName(db string) string { return strings.ReplaceAll(db, "_", `\_`) }
 // likePrefix is a LIKE pattern for every name of the site.
 func likePrefix(slug string) string { return slug + `\_%` }
 
+func validEngine(e string) error {
+	if e != agentproto.EngineMariaDB && e != agentproto.EnginePostgres {
+		return fmt.Errorf("unknown database engine %q", e)
+	}
+	return nil
+}
+
 type dbSiteParams agentproto.DBSiteParams
 
-func (p dbSiteParams) Validate() error { return stack.ValidSlug(p.Slug) }
+func (p dbSiteParams) Validate() error {
+	if err := validEngine(p.Engine); err != nil {
+		return err
+	}
+	return stack.ValidSlug(p.Slug)
+}
 
 type dbNameParams agentproto.DBNameParams
 
-func (p dbNameParams) Validate() error { return validDBName(p.Slug, p.Name) }
+func (p dbNameParams) Validate() error {
+	if err := validEngine(p.Engine); err != nil {
+		return err
+	}
+	return validDBName(p.Slug, p.Name)
+}
 
 type dbUserApplyParams agentproto.DBUserApplyParams
 
 func (p dbUserApplyParams) Validate() error {
+	if err := validEngine(p.Engine); err != nil {
+		return err
+	}
 	if err := validDBName(p.Slug, p.Name); err != nil {
 		return err
 	}
@@ -500,31 +523,60 @@ func (d *DBOps) sweepImports(ctx context.Context) {
 	}
 }
 
+// registerDBOps serves both engines through the same operations: the
+// request's Engine picks MariaDB (empty) or PostgreSQL.
 func registerDBOps(s *Server, d *DBOps) {
 	go d.sweepImports(context.Background())
+	go d.pg().sweepImports(context.Background())
+	pg := func(e string) bool { return e == agentproto.EnginePostgres }
 	s.Register(Op{Name: agentproto.OpDBList, Handle: Typed(func(ctx context.Context, p dbSiteParams) (agentproto.DBListResult, error) {
+		if pg(p.Engine) {
+			return d.pg().List(ctx, p.Slug)
+		}
 		return d.List(ctx, p.Slug)
 	})})
 	s.Register(Op{Name: agentproto.OpDBCreate, Handle: Typed(func(ctx context.Context, p dbNameParams) (struct{}, error) {
+		if pg(p.Engine) {
+			return struct{}{}, d.pg().Create(ctx, p.Slug, p.Name)
+		}
 		return struct{}{}, d.Create(ctx, p.Slug, p.Name)
 	})})
 	s.Register(Op{Name: agentproto.OpDBDrop, Handle: Typed(func(ctx context.Context, p dbNameParams) (struct{}, error) {
+		if pg(p.Engine) {
+			return struct{}{}, d.pg().Drop(ctx, p.Slug, p.Name)
+		}
 		return struct{}{}, d.Drop(ctx, p.Slug, p.Name)
 	})})
 	s.Register(Op{Name: agentproto.OpDBUserApply, Handle: Typed(func(ctx context.Context, p dbUserApplyParams) (struct{}, error) {
+		if pg(p.Engine) {
+			return struct{}{}, d.pg().ApplyUser(ctx, agentproto.DBUserApplyParams(p))
+		}
 		return struct{}{}, d.ApplyUser(ctx, agentproto.DBUserApplyParams(p))
 	})})
 	s.Register(Op{Name: agentproto.OpDBUserDrop, Handle: Typed(func(ctx context.Context, p dbNameParams) (struct{}, error) {
+		if pg(p.Engine) {
+			return struct{}{}, d.pg().DropUser(ctx, p.Name)
+		}
 		return struct{}{}, d.DropUser(ctx, p.Name)
 	})})
 	s.Register(Op{Name: agentproto.OpDBExport, Timeout: 2 * time.Hour, Download: TypedDownload(func(ctx context.Context, p dbNameParams, w io.Writer) (struct{}, error) {
+		if pg(p.Engine) {
+			return struct{}{}, d.pg().Export(ctx, p.Slug, p.Name, w)
+		}
 		return struct{}{}, d.Export(ctx, p.Slug, p.Name, w)
 	})})
 	s.Register(Op{Name: agentproto.OpDBImport, Timeout: 2 * time.Hour, Upload: TypedUpload(func(ctx context.Context, p dbNameParams, r io.Reader) (agentproto.DBImportResult, error) {
+		dataDir := d.Stack.OS.Database.DataDir
+		if pg(p.Engine) {
+			dataDir = d.Stack.OS.Postgres.DataDir()
+		}
 		if p.Size > 0 {
-			if err := d.Stack.requireFree(d.Stack.OS.Database.DataDir, uint64(p.Size)*importExpansion, "import this database"); err != nil {
+			if err := d.Stack.requireFree(dataDir, uint64(p.Size)*importExpansion, "import this database"); err != nil {
 				return agentproto.DBImportResult{}, err
 			}
+		}
+		if pg(p.Engine) {
+			return d.pg().Import(ctx, p.Slug, p.Name, r)
 		}
 		return d.Import(ctx, p.Slug, p.Name, r)
 	})})

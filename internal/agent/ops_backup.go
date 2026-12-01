@@ -217,7 +217,7 @@ func (p backupRunParams) Validate() error {
 		if p.System {
 			return errors.New("the system snapshot has no databases")
 		}
-		if err := validDBName(p.Slug, db); err != nil {
+		if err := validDBName(p.Slug, strings.TrimPrefix(db, pgPrefix)); err != nil {
 			return err
 		}
 	}
@@ -316,7 +316,7 @@ func (p backupRestoreParams) Validate() error {
 		}
 	}
 	for _, db := range p.DBs {
-		if err := validDBName(p.Slug, db); err != nil {
+		if err := validDBName(p.Slug, strings.TrimPrefix(db, pgPrefix)); err != nil {
 			return err
 		}
 	}
@@ -563,12 +563,44 @@ func (b *BackupOps) stagingDir(name string) string {
 	return filepath.Join(b.Stack.path(b.StateDir), backupStaging, name)
 }
 
+// In backups, PostgreSQL databases are named "pg:<db>" and dumped to
+// <db>.pgsql; MariaDB's are plain names, dumped to <db>.sql.
+const (
+	pgPrefix  = "pg:"
+	pgDumpExt = ".pgsql"
+)
+
+// dumpFile is the file a database's dump is kept in, in a snapshot.
+func dumpFile(db string) string {
+	if name, ok := strings.CutPrefix(db, pgPrefix); ok {
+		return name + pgDumpExt
+	}
+	return db + ".sql"
+}
+
 // dumpDatabases writes a plain SQL dump of each database into dir.
 func (b *BackupOps) dumpDatabases(ctx context.Context, slug string, dbs []string, dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	for _, db := range dbs {
+		if name, ok := strings.CutPrefix(db, pgPrefix); ok {
+			if err := b.DB.pg().exists(ctx, slug, name); err != nil {
+				return err
+			}
+			f, err := os.OpenFile(filepath.Join(dir, name+pgDumpExt), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+			if err != nil {
+				return err
+			}
+			err = b.DB.pg().dump(ctx, name, f)
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+			if err != nil {
+				return err
+			}
+			continue
+		}
 		if err := b.DB.exists(ctx, slug, db); err != nil {
 			return err
 		}
@@ -604,14 +636,19 @@ func rollbackErr(cause, undo error) error {
 // requireDumpSpace checks the staging folder has room for the databases'
 // dumps (about the size of their data).
 func (b *BackupOps) requireDumpSpace(ctx context.Context, slug string, dbs []string) error {
-	list, err := b.DB.List(ctx, slug)
-	if err != nil {
-		return nil // the dump itself reports a database problem
-	}
 	var need uint64
-	for _, d := range list.DBs {
-		if slices.Contains(dbs, d.Name) {
-			need += uint64(d.Bytes)
+	if list, err := b.DB.List(ctx, slug); err == nil {
+		for _, d := range list.DBs {
+			if slices.Contains(dbs, d.Name) {
+				need += uint64(d.Bytes)
+			}
+		}
+	}
+	if list, err := b.DB.pg().List(ctx, slug); err == nil {
+		for _, d := range list.DBs {
+			if slices.Contains(dbs, pgPrefix+d.Name) {
+				need += uint64(d.Bytes)
+			}
 		}
 	}
 	return b.Stack.requireFree(b.StateDir, need, "back up the databases")
@@ -817,6 +854,9 @@ func (b *BackupOps) Ls(ctx context.Context, p agentproto.BackupLsParams) (agentp
 			if db, ok := strings.CutSuffix(n.Name, ".sql"); ok && n.Type == "file" {
 				res.Databases = append(res.Databases, db)
 			}
+			if db, ok := strings.CutSuffix(n.Name, pgDumpExt); ok && n.Type == "file" {
+				res.Databases = append(res.Databases, pgPrefix+db)
+			}
 		}
 	}
 	slices.SortFunc(res.Entries, func(a, b agentproto.BackupEntry) int {
@@ -876,7 +916,7 @@ func (b *BackupOps) Restore(ctx context.Context, p agentproto.BackupRestoreParam
 	}
 	dbDir := path.Join(b.StateDir, backupStaging, p.Slug, "databases")
 	for _, db := range p.DBs {
-		includes = append(includes, b.Stack.path(path.Join(dbDir, db+".sql")))
+		includes = append(includes, b.Stack.path(path.Join(dbDir, dumpFile(db))))
 	}
 	args := []string{"restore", snap.ID, "--target", stage}
 	for _, inc := range includes {
@@ -890,7 +930,7 @@ func (b *BackupOps) Restore(ctx context.Context, p agentproto.BackupRestoreParam
 
 	// Databases first: their dumps stay root-only.
 	for _, db := range p.DBs {
-		f, err := os.Open(filepath.Join(stagedRoot, dbDir, db+".sql"))
+		f, err := os.Open(filepath.Join(stagedRoot, dbDir, dumpFile(db)))
 		if err != nil {
 			return res, &agentproto.Error{Code: agentproto.CodeNotFound, Message: "the snapshot has no dump of database " + db}
 		}
@@ -1021,6 +1061,9 @@ func cleanStaleRestores(home string) {
 // on the database survive (MariaDB keeps database-level privileges when a
 // database is dropped).
 func (b *BackupOps) restoreDatabase(ctx context.Context, slug, db string, r io.Reader) error {
+	if name, ok := strings.CutPrefix(db, pgPrefix); ok {
+		return b.DB.pg().restore(ctx, slug, name, r)
+	}
 	if _, err := b.DB.sql(ctx, fmt.Sprintf("DROP DATABASE IF EXISTS `%s`;\nCREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;", db, db)); err != nil {
 		return err
 	}

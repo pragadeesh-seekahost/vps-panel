@@ -1,14 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FormEvent, useRef, useState } from "react";
+import { createContext, FormEvent, useContext, useRef, useState } from "react";
 import { Database, Download, ExternalLink, KeyRound, Plus, Table2, Trash2, Upload, UserRound, Users } from "lucide-react";
-import { api, DBInfo, DBUser, errorMessage, Job, Site } from "../../api";
+import { api, DBEngine, DBInfo, DBUser, errorMessage, Job, Site } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Modal, Secrets } from "../../components/ui";
+import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Modal, Secrets, Segmented } from "../../components/ui";
 import { formatBytes } from "../../format";
 import { navigate } from "../../router";
 import { useCanEdit, useIsAdmin } from "../../session";
 
 type Shown = { title: string; items: { label: string; value: string; secret?: boolean }[] };
+
+/** The database server the tab shows: MariaDB or PostgreSQL. */
+const EngineContext = createContext<DBEngine>("");
+const engineName = (e: DBEngine) => (e === "postgres" ? "PostgreSQL" : "MariaDB");
 
 /**
  * usePhpMyAdmin opens phpMyAdmin in a new tab, signed in with a temporary
@@ -136,10 +140,11 @@ function PrefixedInput({ label, prefix, value, onChange, hint, autoFocus }: { la
 
 function CreateDatabase({ site, onCreated, onClose }: { site: Site; onCreated: (s: Shown) => void; onClose: () => void }) {
   const qc = useQueryClient();
+  const engine = useContext(EngineContext);
   const [name, setName] = useState("");
   const [withUser, setWithUser] = useState(true);
   const create = useMutation({
-    mutationFn: () => api.createDatabase(site.id, name, withUser ? name : ""),
+    mutationFn: () => api.createDatabase(site.id, name, withUser ? name : "", engine),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ["databases", site.id] });
       if (r.user && r.password) {
@@ -181,11 +186,12 @@ function CreateDatabase({ site, onCreated, onClose }: { site: Site; onCreated: (
 
 function ImportDatabase({ site, db, onClose }: { site: Site; db: string; onClose: () => void }) {
   const qc = useQueryClient();
+  const engine = useContext(EngineContext);
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
   const [progress, setProgress] = useState(0);
   const run = useMutation({
-    mutationFn: (f: File) => api.importDatabase(site.id, db, f, setProgress),
+    mutationFn: (f: File) => api.importDatabase(site.id, db, f, setProgress, engine),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["databases", site.id] }),
   });
   const pct = Math.round(progress * 100);
@@ -249,9 +255,10 @@ function ImportDatabase({ site, db, onClose }: { site: Site; db: string; onClose
 
 function DropDatabase({ site, db, onClose }: { site: Site; db: string; onClose: () => void }) {
   const qc = useQueryClient();
+  const engine = useContext(EngineContext);
   const [confirm, setConfirm] = useState("");
   const drop = useMutation({
-    mutationFn: () => api.dropDatabase(site.id, db),
+    mutationFn: () => api.dropDatabase(site.id, db, engine),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["databases", site.id] });
       onClose();
@@ -277,10 +284,11 @@ function DropDatabase({ site, db, onClose }: { site: Site; db: string; onClose: 
 
 function UserEditor({ site, dbs, user, onSaved, onClose }: { site: Site; dbs: DBInfo[]; user?: DBUser; onSaved: (s?: Shown) => void; onClose: () => void }) {
   const qc = useQueryClient();
+  const engine = useContext(EngineContext);
   const [name, setName] = useState("");
   const [access, setAccess] = useState<string[]>(user?.dbs ?? (dbs.length === 1 ? [dbs[0]!.name] : []));
   const save = useMutation({
-    mutationFn: () => (user ? api.updateDatabaseUser(site.id, user.name, { dbs: access }) : api.createDatabaseUser(site.id, name, access)),
+    mutationFn: () => (user ? api.updateDatabaseUser(site.id, user.name, { dbs: access }, engine) : api.createDatabaseUser(site.id, name, access, engine)),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ["databases", site.id] });
       onSaved(
@@ -325,25 +333,55 @@ type Dialog =
   | { kind: "reset"; user: DBUser }
   | { kind: "dropUser"; user: DBUser };
 
+/**
+ * Databases is the site's Databases tab: MariaDB, and PostgreSQL once it is
+ * installed on the server (a switch picks which one the tab shows).
+ */
 export default function Databases({ site }: { site: Site }) {
+  const stack = useQuery({ queryKey: ["stack"], queryFn: api.stack });
+  const [engine, setEngine] = useState<DBEngine>("");
+  const hasPostgres = !!stack.data?.stack.postgres?.installed;
+  return (
+    <div className="space-y-6">
+      {hasPostgres && (
+        <Segmented<DBEngine>
+          label="Database server"
+          value={engine}
+          onChange={setEngine}
+          options={[
+            { value: "", label: "MariaDB" },
+            { value: "postgres", label: "PostgreSQL" },
+          ]}
+        />
+      )}
+      <EngineContext.Provider value={hasPostgres ? engine : ""}>
+        <EngineDatabases key={hasPostgres ? engine : ""} site={site} />
+      </EngineContext.Provider>
+    </div>
+  );
+}
+
+function EngineDatabases({ site }: { site: Site }) {
   const qc = useQueryClient();
   const canEdit = useCanEdit();
-  const q = useQuery({ queryKey: ["databases", site.id], queryFn: () => api.databases(site.id) });
-  const pmaStatus = useQuery({ queryKey: ["phpmyadmin"], queryFn: api.phpMyAdmin, enabled: canEdit });
+  const engine = useContext(EngineContext);
+  const name = engineName(engine);
+  const q = useQuery({ queryKey: ["databases", site.id, engine], queryFn: () => api.databases(site.id, engine) });
+  const pmaStatus = useQuery({ queryKey: ["phpmyadmin"], queryFn: api.phpMyAdmin, enabled: canEdit && engine === "" });
   const pma = usePhpMyAdmin(site);
   const [dialog, setDialog] = useState<Dialog>();
   const [shown, setShown] = useState<Shown>();
   const close = () => setDialog(undefined);
 
   const reset = useMutation({
-    mutationFn: (u: DBUser) => api.updateDatabaseUser(site.id, u.name, { dbs: u.dbs, generate_password: true }),
+    mutationFn: (u: DBUser) => api.updateDatabaseUser(site.id, u.name, { dbs: u.dbs, generate_password: true }, engine),
     onSuccess: (r) => {
       setShown({ title: `New password for ${r.name}`, items: [{ label: "User", value: r.name }, { label: "Password", value: r.password, secret: true }] });
       close();
     },
   });
   const dropUser = useMutation({
-    mutationFn: (u: DBUser) => api.dropDatabaseUser(site.id, u.name),
+    mutationFn: (u: DBUser) => api.dropDatabaseUser(site.id, u.name, engine),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["databases", site.id] });
       close();
@@ -357,7 +395,7 @@ export default function Databases({ site }: { site: Site }) {
   if (!data.installed) {
     return (
       <Card>
-        <EmptyState icon={<Database size={22} aria-hidden />} title="MariaDB is not installed">
+        <EmptyState icon={<Database size={22} aria-hidden />} title={`${name} is not installed`}>
           <p>Install it on the Websites page to give your sites databases.</p>
           <div className="mt-4">
             <Button onClick={() => navigate("/sites")}>Go to Websites</Button>
@@ -367,7 +405,7 @@ export default function Databases({ site }: { site: Site }) {
     );
   }
   if (!data.running) {
-    return <Alert>MariaDB is installed but not running. Start it under Services on the Overview page.</Alert>;
+    return <Alert>{name} is installed but not running. Start it under Services on the Overview page.</Alert>;
   }
 
   return (
@@ -376,7 +414,7 @@ export default function Databases({ site }: { site: Site }) {
 
       <Card
         title="Databases"
-        description={`MariaDB ${data.version ?? ""} · connect from the site with host localhost`}
+        description={engine === "postgres" ? `PostgreSQL ${data.version ?? ""} · connect from the site with host 127.0.0.1, port 5432` : `MariaDB ${data.version ?? ""} · connect from the site with host localhost`}
         actions={
           canEdit && (
             <Button onClick={() => setDialog({ kind: "create" })}>
@@ -409,7 +447,7 @@ export default function Databases({ site }: { site: Site }) {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <a
-                      href={api.databaseExportURL(site.id, d.name)}
+                      href={api.databaseExportURL(site.id, d.name, engine)}
                       className="inline-flex h-8 items-center gap-2 rounded-control border border-line bg-surface-raised px-3 text-xs font-medium text-ink hover:border-line-strong"
                     >
                       <Download size={14} aria-hidden /> Export
@@ -437,11 +475,11 @@ export default function Databases({ site }: { site: Site }) {
         )}
       </Card>
 
-      {canEdit && <PhpMyAdminCard pma={pma} />}
+      {canEdit && engine === "" && <PhpMyAdminCard pma={pma} />}
 
       <Card
         title="Database users"
-        info="Apps sign in to MariaDB with one of these users."
+        info={`Apps sign in to ${name} with one of these users.`}
         actions={
           canEdit && (
             <Button variant="secondary" onClick={() => setDialog({ kind: "user" })}>

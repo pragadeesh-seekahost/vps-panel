@@ -768,6 +768,17 @@ func (svc *Service) backupTarget(ctx context.Context, repo agentproto.BackupRepo
 		for _, d := range dbs.DBs {
 			params.DBs = append(params.DBs, d.Name)
 		}
+		// PostgreSQL databases go in as "pg:<name>" (dumped to <name>.pgsql).
+		pg, err := svc.sites.DBs(agentproto.EnginePostgres).List(ctx, *t.site)
+		switch {
+		case err != nil:
+			return res, fmt.Errorf("listing the site's PostgreSQL databases: %w", err)
+		case pg.Installed && !pg.Running:
+			return res, errors.New("PostgreSQL is not running, so the site's databases cannot be backed up")
+		}
+		for _, d := range pg.DBs {
+			params.DBs = append(params.DBs, "pg:"+d.Name)
+		}
 	}
 	err := svc.agent.Call(ctx, agentproto.OpBackupRun, params, &res)
 	return res, err
@@ -924,7 +935,7 @@ func (svc *Service) StartRestore(ctx context.Context, actorID int64, site sites.
 		}
 	}
 	for _, db := range req.DBs {
-		if !strings.HasPrefix(db, site.Slug+"_") {
+		if !strings.HasPrefix(strings.TrimPrefix(db, "pg:"), site.Slug+"_") {
 			return jobs.Job{}, Invalid("database " + db + " does not belong to this website")
 		}
 	}

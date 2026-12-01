@@ -38,7 +38,7 @@ func validSSHD(st agentproto.SSHDSettings, panelPort int) error {
 		if st.Port < 1 || st.Port > 65535 {
 			return errors.New("the SSH port must be between 1 and 65535")
 		}
-		if slices.Contains([]int{80, 443, 3306, 25, 53}, st.Port) || (panelPort > 0 && st.Port == panelPort) {
+		if slices.Contains([]int{80, 443, 3306, 5432, 25, 53}, st.Port) || (panelPort > 0 && st.Port == panelPort) {
 			return errors.New("that port is used by another service")
 		}
 	}

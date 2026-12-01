@@ -58,17 +58,20 @@ func debianBase() Profile {
 			CompAutoUpdates: {"unattended-upgrades"},
 			CompOpenSSH:     {"openssh-server"},
 			CompAppGuard:    {"nftables"},
+			CompPostgreSQL:  {"postgresql"},
 		},
 	}
 }
 
 // ubuntu is an Ubuntu LTS release; PHP versions other than the native one
 // come from the ondrej/php PPA.
-func ubuntu(version, name, nativePHP string) Profile {
+func ubuntu(version, name, nativePHP, postgres string) Profile {
 	p := debianBase()
 	p.Key = "ubuntu-" + version
 	p.Name = name
 	p.PHP.Native = nativePHP
+	p.Postgres = PostgreSQL{Version: postgres}
+	p.Services.PostgreSQL = "postgresql@" + postgres + "-main"
 	p.PHP.Extra = Repo{Name: "ppa:ondrej/php", Marker: "/etc/apt/sources.list.d/ondrej-ubuntu-php*"}
 	p.match = func(o OS) bool { return o.ID == "ubuntu" && o.VersionID == version }
 	return p

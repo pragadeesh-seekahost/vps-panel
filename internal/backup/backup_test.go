@@ -51,6 +51,10 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 		set(agentproto.BackupForgetResult{Removed: 1})
 	case agentproto.OpDBList:
 		p := params.(agentproto.DBSiteParams)
+		if p.Engine == agentproto.EnginePostgres {
+			set(agentproto.DBListResult{Installed: true, Running: true, DBs: []agentproto.DBInfo{{Name: p.Slug + "_app"}}})
+			break
+		}
 		set(agentproto.DBListResult{Installed: true, Running: true, DBs: []agentproto.DBInfo{{Name: p.Slug + "_wp"}}})
 	case agentproto.OpBackupSnapshots:
 		set(agentproto.BackupSnapshotsResult{Snapshots: []agentproto.BackupSnapshot{
@@ -220,7 +224,8 @@ func TestRunsAndRetention(t *testing.T) {
 	// Sites' databases go into their snapshots.
 	found := false
 	for _, c := range ag.calls {
-		if strings.HasPrefix(c, agentproto.OpBackupRun) && strings.Contains(c, `"dbs":["shopexample_wp"]`) {
+		// MariaDB's databases by name, PostgreSQL's as "pg:<name>".
+		if strings.HasPrefix(c, agentproto.OpBackupRun) && strings.Contains(c, `"dbs":["shopexample_wp","pg:shopexample_app"]`) {
 			found = true
 		}
 	}

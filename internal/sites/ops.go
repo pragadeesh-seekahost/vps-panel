@@ -316,9 +316,10 @@ func (svc *Service) Delete(ctx context.Context, id int64, confirm string, actorI
 }
 
 type StackRequest struct {
-	Nginx   bool     `json:"nginx"`
-	MariaDB bool     `json:"mariadb"`
-	PHP     []string `json:"php"`
+	Nginx    bool     `json:"nginx"`
+	MariaDB  bool     `json:"mariadb"`
+	Postgres bool     `json:"postgres"`
+	PHP      []string `json:"php"`
 }
 
 // InstallStack installs the requested components in one job.
@@ -339,6 +340,10 @@ func (svc *Service) InstallStack(ctx context.Context, req StackRequest, actorID 
 	if req.MariaDB {
 		comps = append(comps, agentproto.StackInstallParams{Component: "mariadb"})
 		names = append(names, "MariaDB")
+	}
+	if req.Postgres {
+		comps = append(comps, agentproto.StackInstallParams{Component: "postgresql"})
+		names = append(names, "PostgreSQL")
 	}
 	if len(comps) == 0 {
 		return jobs.Job{}, Invalid("choose at least one component to install")

@@ -7,14 +7,35 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 )
 
 // maxImportBytes bounds one database import upload.
 const maxImportBytes = 8 << 30
 
+// engineDBs is the request's database engine: ?engine=postgres for
+// PostgreSQL, none for MariaDB. It answers the request when the engine is
+// unknown.
+func (s *Server) engineDBs(w http.ResponseWriter, r *http.Request) (sites.DBs, map[string]string, bool) {
+	e := r.URL.Query().Get("engine")
+	if err := sites.ValidEngine(e); err != nil {
+		s.sitesError(w, err)
+		return sites.DBs{}, nil, false
+	}
+	details := map[string]string{"site": siteFrom(r).Domain}
+	if e == agentproto.EnginePostgres {
+		details["engine"] = "postgresql"
+	}
+	return s.sites.DBs(e), details, true
+}
+
 func (s *Server) listDatabases(w http.ResponseWriter, r *http.Request) {
-	res, err := s.sites.Databases(r.Context(), siteFrom(r))
+	dbs, _, ok := s.engineDBs(w, r)
+	if !ok {
+		return
+	}
+	res, err := dbs.List(r.Context(), siteFrom(r))
 	if err != nil {
 		s.sitesError(w, err)
 		return
@@ -32,9 +53,13 @@ func (s *Server) createDatabase(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	dbs, details, ok := s.engineDBs(w, r)
+	if !ok {
+		return
+	}
 	site := siteFrom(r)
-	name, err := s.sites.CreateDatabase(r.Context(), site, req.Name)
-	s.auditAction(r, "db.create", name, map[string]string{"site": site.Domain}, err)
+	name, err := dbs.Create(r.Context(), site, req.Name)
+	s.auditAction(r, "db.create", name, details, err)
 	if err != nil {
 		s.sitesError(w, err)
 		return
@@ -44,10 +69,11 @@ func (s *Server) createDatabase(w http.ResponseWriter, r *http.Request) {
 		user, err := sites.DBName(site, req.User)
 		if err == nil {
 			var pw string
-			pw, err = s.sites.ApplyDatabaseUser(r.Context(), site, user, "", true, []string{name})
+			pw, err = dbs.ApplyUser(r.Context(), site, user, "", true, []string{name})
 			resp["user"], resp["password"] = user, pw
 		}
-		s.auditAction(r, "db.user_create", user, map[string]string{"site": site.Domain, "dbs": name}, err)
+		details["dbs"] = name
+		s.auditAction(r, "db.user_create", user, details, err)
 		if err != nil {
 			s.sitesError(w, err)
 			return
@@ -68,9 +94,12 @@ func (s *Server) dropDatabase(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "invalid", "Type the database name to confirm.")
 		return
 	}
-	site := siteFrom(r)
-	err := s.sites.DropDatabase(r.Context(), site, name)
-	s.auditAction(r, "db.drop", name, map[string]string{"site": site.Domain}, err)
+	dbs, details, ok := s.engineDBs(w, r)
+	if !ok {
+		return
+	}
+	err := dbs.Drop(r.Context(), siteFrom(r), name)
+	s.auditAction(r, "db.drop", name, details, err)
 	if err != nil {
 		s.sitesError(w, err)
 		return
@@ -92,6 +121,10 @@ func (s *Server) applyDatabaseUser(create bool) http.HandlerFunc {
 		if !decodeJSON(w, r, &req) {
 			return
 		}
+		dbs, details, ok := s.engineDBs(w, r)
+		if !ok {
+			return
+		}
 		site := siteFrom(r)
 		name := chi.URLParam(r, "name")
 		if create {
@@ -104,15 +137,14 @@ func (s *Server) applyDatabaseUser(create bool) http.HandlerFunc {
 				req.GeneratePassword = true
 			}
 		}
-		pw, err := s.sites.ApplyDatabaseUser(r.Context(), site, name, req.Password, req.GeneratePassword, req.DBs)
+		pw, err := dbs.ApplyUser(r.Context(), site, name, req.Password, req.GeneratePassword, req.DBs)
 		action := "db.user_update"
 		if create {
 			action = "db.user_create"
 		}
-		s.auditAction(r, action, name, map[string]string{
-			"site": site.Domain, "dbs": truncateRunes(joinComma(req.DBs), 500),
-			"password_changed": boolString(req.Password != "" || req.GeneratePassword),
-		}, err)
+		details["dbs"] = truncateRunes(joinComma(req.DBs), 500)
+		details["password_changed"] = boolString(req.Password != "" || req.GeneratePassword)
+		s.auditAction(r, action, name, details, err)
 		if err != nil {
 			s.sitesError(w, err)
 			return
@@ -133,10 +165,13 @@ func joinComma(v []string) string {
 }
 
 func (s *Server) dropDatabaseUser(w http.ResponseWriter, r *http.Request) {
-	site := siteFrom(r)
+	dbs, details, ok := s.engineDBs(w, r)
+	if !ok {
+		return
+	}
 	name := chi.URLParam(r, "name")
-	err := s.sites.DropDatabaseUser(r.Context(), site, name)
-	s.auditAction(r, "db.user_drop", name, map[string]string{"site": site.Domain}, err)
+	err := dbs.DropUser(r.Context(), siteFrom(r), name)
+	s.auditAction(r, "db.user_drop", name, details, err)
 	if err != nil {
 		s.sitesError(w, err)
 		return
@@ -153,6 +188,10 @@ func streaming(w http.ResponseWriter) {
 }
 
 func (s *Server) exportDatabase(w http.ResponseWriter, r *http.Request) {
+	dbs, details, ok := s.engineDBs(w, r)
+	if !ok {
+		return
+	}
 	site := siteFrom(r)
 	name := chi.URLParam(r, "name")
 	streaming(w)
@@ -160,8 +199,8 @@ func (s *Server) exportDatabase(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/gzip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	hw := &headerWriter{w: w}
-	err := s.sites.ExportDatabase(r.Context(), site, name, hw)
-	s.auditAction(r, "db.export", name, map[string]string{"site": site.Domain}, err)
+	err := dbs.Export(r.Context(), site, name, hw)
+	s.auditAction(r, "db.export", name, details, err)
 	if err != nil && !hw.wrote {
 		w.Header().Del("Content-Disposition")
 		s.sitesError(w, err)
@@ -187,12 +226,17 @@ func (h *headerWriter) Write(p []byte) (int, error) {
 }
 
 func (s *Server) importDatabase(w http.ResponseWriter, r *http.Request) {
+	dbs, details, ok := s.engineDBs(w, r)
+	if !ok {
+		return
+	}
 	site := siteFrom(r)
 	name := chi.URLParam(r, "name")
 	streaming(w)
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportBytes)
-	res, err := s.sites.ImportDatabase(r.Context(), site, name, r.ContentLength, r.Body)
-	s.auditAction(r, "db.import", name, map[string]string{"site": site.Domain, "bytes": strconv.FormatInt(res.Bytes, 10)}, err)
+	res, err := dbs.Import(r.Context(), site, name, r.ContentLength, r.Body)
+	details["bytes"] = strconv.FormatInt(res.Bytes, 10)
+	s.auditAction(r, "db.import", name, details, err)
 	if err != nil {
 		s.sitesError(w, err)
 		return
