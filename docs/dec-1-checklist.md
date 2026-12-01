@@ -4,8 +4,9 @@ GitHub Actions stopped on 16 November: the free minutes for the month were
 used up and the budget is $0, so CI jobs do not start. The repository stays
 private. Everything below waits for the reset.
 
-The last commit that passed full CI is `1ae3a06` (run #107, 1 December, all
-11 jobs green). Release 0.9.27 (malware checks on arrival) was built from it.
+The last commit that passed full CI is `359d278` (run #113, 1 December, all
+11 jobs green). Release 0.9.28 (UI fixes and PostgreSQL) was built from it.
+Before that: `1ae3a06` (run #107), release 0.9.27 (malware checks on arrival).
 Before that: `9e14325` (run #103), release 0.9.26; `1925ffa` (run #99),
 release 0.9.25. Before that: `3c1cd95`
 (run #81), release 0.9.21.
@@ -161,7 +162,7 @@ not when a file is uploaded.
       again unless they change.
 - [x] Findings show on Security → Malware and raise an alert.
 
-### 6.2 PostgreSQL for websites (built 1 December)
+### 6.2 PostgreSQL for websites (done: 0.9.28, run #113)
 
 Today websites can use only MariaDB (MySQL-compatible). cPanel offers MySQL
 or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
