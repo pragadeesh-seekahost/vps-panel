@@ -104,10 +104,11 @@ sign-in and role (`8590ff6`).
 
 Still to do:
 
-- [ ] Websites managed by different people: one site's app must not be able
-      to take over or reach another site's app port (systemd `SocketBind`
-      rules for the site user slices; site terminals run inside the site's
-      slice).
+- [x] Websites managed by different people: one site's app must not be able
+      to take over or reach another site's app port. Done with an nftables
+      guard keyed on the sending user (covers apps, PHP, cron, SSH and
+      terminals alike, which per-unit `SocketBind` rules could not), loaded
+      at boot and by the agent; tested on real servers and after a reboot.
 - [ ] Stopping a core service: a clearer warning ("All your websites will go
       offline") and a "Stopped by you" label, so a stop is not mistaken for
       a crash.

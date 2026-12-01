@@ -124,7 +124,7 @@ func TestNodeApp(t *testing.T) {
 	if err := w.Apply(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
-	if sys.ran("systemctl restart skp-app") || sys.ran("systemctl start skp-app") || sys.ran("systemctl enable") {
+	if sys.ran("systemctl restart skp-app") || sys.ran("systemctl start skp-app") || sys.ran("systemctl enable --now skp-app") {
 		t.Fatalf("a stopped app was started: %v", sys.cmds)
 	}
 

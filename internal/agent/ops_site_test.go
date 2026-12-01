@@ -71,6 +71,9 @@ func newTestStack(t *testing.T) (*WebStack, *fakeSystem) {
 		OS:   testOS,
 		Root: root, Run: fs.run, MemBytes: 4 << 30, rootUID: uid, socketWait: time.Millisecond,
 		LookupUser: func(name string) (int, int, error) {
+			if name == testOS.Web.User {
+				return 33, 33, nil
+			}
 			fs.mu.Lock()
 			defer fs.mu.Unlock()
 			if !fs.users[name] {
@@ -79,7 +82,7 @@ func newTestStack(t *testing.T) (*WebStack, *fakeSystem) {
 			return uid, gid, nil
 		},
 	}
-	for _, f := range []string{"/usr/sbin/nginx", "/usr/sbin/php-fpm8.3", "/usr/sbin/php-fpm8.1"} {
+	for _, f := range []string{"/usr/sbin/nginx", "/usr/sbin/php-fpm8.3", "/usr/sbin/php-fpm8.1", stack.NftBinary} {
 		mustWrite(t, filepath.Join(root, f), "")
 	}
 	mustWrite(t, filepath.Join(root, "/etc/os-release"), "NAME=Ubuntu\nVERSION_CODENAME=noble\n")

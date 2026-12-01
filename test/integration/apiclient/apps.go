@@ -325,6 +325,8 @@ func apps(c *client) error {
 	expect(err == nil, "restart agent: %v %s", err, out)
 	expect(getAppStatus(c, node.ID).Active == "active" && mainPID(unit) == pid, "the app restarted with the agent")
 
+	appIsolation(c, node, py)
+
 	fmt.Println("ok: Node.js (npm, WebSockets, HTTPS, 22 -> 24, memory limit) and Python (Flask/gunicorn, crash restarts) apps run as their site users; stop, start and boot behave; terminals use the app's runtime")
 	return nil
 }
@@ -416,6 +418,7 @@ func appsFinal(c *client) error {
 			expect(!fileExists(p), "%s: %s left behind", d, p)
 		}
 		expect(systemctlOut("is-active", "skp-app-"+s.Slug+".service") != "active", "%s: app still running", d)
+		expect(!strings.Contains(guardRules(), fmt.Sprintf(" %d meta skuid", appPort(s))), "%s: its port's rules left behind", d)
 	}
 	fmt.Println("ok: apps survive panel updates; deleting the sites removes their services and files")
 	return nil

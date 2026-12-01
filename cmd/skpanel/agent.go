@@ -95,6 +95,16 @@ func runAgent(args []string) error {
 
 	ctx, stop := signalContext()
 	defer stop()
+	if profile != nil {
+		// The app port guard is loaded again (a rule set flushed by hand,
+		// or a server updated from before the guard existed). In the
+		// background: it may install nftables first.
+		go func() {
+			if err := sec.Stack.SyncAppGuard(ctx); err != nil {
+				log.Warn("app port guard", "err", err)
+			}
+		}()
+	}
 	log.Info("agent listening", "socket", cfg.AgentSocket, "version", version.Version)
 	return srv.Serve(ctx, ln)
 }

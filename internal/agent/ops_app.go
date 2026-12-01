@@ -211,6 +211,12 @@ func (w *WebStack) appEnabled(ctx context.Context, slug string) bool {
 // ensureRuntime installs the app's Node.js or Python. It runs before the
 // configuration lock is taken (it may download or use apt for minutes).
 func (w *WebStack) ensureRuntime(ctx context.Context, s agentproto.SiteSpec) error {
+	if !stack.IsAppKind(s.Kind) {
+		return nil
+	}
+	if err := w.ensureAppGuardTool(ctx); err != nil {
+		return err
+	}
 	switch s.Kind {
 	case "node":
 		return w.ensureNode(ctx, s.App.Version)
@@ -298,6 +304,12 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 			return err
 		}
 	}
+	// The guard covers the app's port before the app first listens on it.
+	// Another site left out of it (its user is gone) does not stop this one;
+	// the server repair reports it.
+	if _, err, _ := w.loadAppGuard(ctx); err != nil {
+		return err
+	}
 	unitName := stack.AppUnit(s.Slug) + ".service"
 	switch {
 	case !unitExisted:
@@ -348,6 +360,9 @@ func (w *WebStack) removeApp(ctx context.Context, slug string) {
 	_ = os.Remove(w.path(stack.AppStartFile(slug)))
 	_ = os.Remove(w.path(stack.AppShellFile(slug)))
 	_, _ = w.systemctl(ctx, "daemon-reload")
+	// The port's rules go with the app; a rule left behind would be
+	// harmless (ports are never reused), so a failure is not fatal here.
+	_, _ = w.syncAppGuard(ctx)
 }
 
 type appParams agentproto.AppParams

@@ -57,6 +57,7 @@ func debianBase() Profile {
 			CompClamAV:      {"clamav", "clamav-freshclam"},
 			CompAutoUpdates: {"unattended-upgrades"},
 			CompOpenSSH:     {"openssh-server"},
+			CompAppGuard:    {"nftables"},
 		},
 	}
 }

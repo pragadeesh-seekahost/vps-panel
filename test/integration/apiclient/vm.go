@@ -102,6 +102,13 @@ func vmCheck(c *client, domain string) error {
 				fail("%s is %s", d, s.State)
 			}
 		}
+		// The app port guard is loaded, by its boot unit before the apps.
+		if s := findSite(c, "py."+domain); !strings.Contains(guardRules(), fmt.Sprintf("tcp sport %d meta skuid != ", appPort(s))) {
+			fail("the app port guard is not loaded")
+		}
+		if out := systemctlOut("is-active", "skpanel-app-guard.service"); out != "active" {
+			fail("the app port guard's boot unit is %s", out)
+		}
 	}
 	if len(fails) > 0 {
 		return fmt.Errorf("%s", strings.Join(fails, "; "))

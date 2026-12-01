@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/user"
+	"path/filepath"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
@@ -51,6 +52,16 @@ func (s *SecurityOps) RepairServer(ctx context.Context) agentproto.ServerRepairR
 	if _, err := os.Stat(w.path(f2bJailFile)); err == nil && s.f2bInstalled() {
 		changed, err := s.applyFail2ban(ctx, s.fail2banSettings())
 		add("Fail2ban jails", changed, err)
+	}
+	if apps, _ := filepath.Glob(w.path(stack.AppUnitFile("*"))); len(apps) > 0 {
+		if err := w.ensureAppGuardTool(ctx); err != nil {
+			add("Each app's port answers only its own website", false, err)
+		} else {
+			w.cfgMu.Lock()
+			changed, err := w.syncAppGuard(ctx)
+			w.cfgMu.Unlock()
+			add("Each app's port answers only its own website", changed, err)
+		}
 	}
 	units := w.coreUnits(ctx)
 	if _, err := os.Stat(w.path(f2bJailFile)); err == nil && s.f2bInstalled() {

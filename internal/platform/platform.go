@@ -33,6 +33,7 @@ const (
 	CompClamAV      Component = "clamav"
 	CompAutoUpdates Component = "auto-updates"
 	CompOpenSSH     Component = "openssh"
+	CompAppGuard    Component = "app-guard" // nftables, for the app port guard
 )
 
 // Profile describes one supported release.
