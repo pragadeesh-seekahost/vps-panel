@@ -4,9 +4,10 @@ GitHub Actions stopped on 16 November: the free minutes for the month were
 used up and the budget is $0, so CI jobs do not start. The repository stays
 private. Everything below waits for the reset.
 
-The last commit that passed full CI is `9e14325` (run #103, 1 December, all
-11 jobs green). Release 0.9.26 (Step 6) was built from it. Before that:
-`1925ffa` (run #99), release 0.9.25. Before that: `3c1cd95`
+The last commit that passed full CI is `1ae3a06` (run #107, 1 December, all
+11 jobs green). Release 0.9.27 (malware checks on arrival) was built from it.
+Before that: `9e14325` (run #103), release 0.9.26; `1925ffa` (run #99),
+release 0.9.25. Before that: `3c1cd95`
 (run #81), release 0.9.21.
 
 Every new feature below follows `docs/feature-checklist.md` (the production
@@ -140,7 +141,7 @@ Still to do:
 Built after the testing (sections 1 to 3) and Step 6, one at a time, in this
 order. Each one passes `docs/feature-checklist.md` before the next starts.
 
-### 6.1 Malware scan at upload time
+### 6.1 Malware scan at upload time (done: 0.9.27, run #107)
 
 Today malware is found by the nightly scan (2 AM by default) or "Scan now",
 not when a file is uploaded.
