@@ -4,8 +4,9 @@ GitHub Actions stopped on 16 November: the free minutes for the month were
 used up and the budget is $0, so CI jobs do not start. The repository stays
 private. Everything below waits for the reset.
 
-The last commit that passed full CI is `3c1cd95` (run #81, all jobs green).
-Release 0.9.21 was built from it.
+The last commit that passed full CI is `1925ffa` (run #99, 1 December, all
+11 jobs green). Release 0.9.25 was built from it. Before that: `3c1cd95`
+(run #81), release 0.9.21.
 
 Every new feature below follows `docs/feature-checklist.md` (the production
 checklist) before it counts as done. `docs/cpanel-comparison.md` lists the
@@ -45,11 +46,12 @@ pushes.
 
    Until it is in, every push (documents too) costs a full run of about
    54 minutes.
-2. [ ] Confirm Actions runs again: the first run's jobs get a machine (in #82
+2. [x] Confirm Actions runs again: the first run's jobs get a machine (in #82
        to #94 no job started at all).
-3. [ ] One full run on the newest commit. It tests every commit in section 2
+3. [x] One full run on the newest commit (run #99 on `1925ffa`, 1 December:
+       all 11 jobs green). It tests every commit in section 2
        together, so there is no need to run them one by one.
-4. [ ] Green: build 0.9.25 from that exact commit. It is the first SeekaDock
+4. [x] Green: build 0.9.25 from that exact commit. It is the first SeekaDock
        version that passed full CI. The owner installs it on the VPS and does
        the checks in section 3.
 5. [ ] Red: find the cause, fix it, test locally first, push once, and run
@@ -75,7 +77,7 @@ commit tests all of them together:
 | `7740557` | DM Sans font again; chart and Needs attention the same height; back button on the title line | `web` job (build) |
 | `1171bdb` | The SeekaDock name in the logo is a drawing, not selectable text | `web` job (build) |
 
-- [ ] Every job green: web, go, integration (22.04 and 24.04), upgrade, vm
+- [x] Every job green (run #99): web, go, integration (22.04 and 24.04), upgrade, vm
       (jammy and noble), shell, image-template.
 - [ ] If a job fails, fix the cause (no skipped or disabled tests) and run
       again.
