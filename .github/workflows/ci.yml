@@ -216,5 +216,9 @@ jobs:
       - uses: hashicorp/setup-packer@v3
         with:
           version: "1.11.2"
+      # Packer fetches its QEMU plugin through GitHub's API; without a token
+      # the runner's shared address hits the anonymous rate limit (run #104).
       - run: packer init image/
+        env:
+          PACKER_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: touch /tmp/placeholder.tar.gz && packer validate -var panel_tarball=/tmp/placeholder.tar.gz image/
