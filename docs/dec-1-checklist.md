@@ -127,8 +127,13 @@ Still to do:
 
 - [x] Release the version with Step 6 (only from a commit with full CI green):
       0.9.26.
-- [ ] Install it on the VPS with the usual upgrade steps.
+- [x] Install it on the VPS with the usual upgrade steps (owner, 1 December:
+      "all good").
 - [ ] Run the remaining Node.js app tests on the VPS with a real domain.
+      On hold at the owner's request (1 December): it is testing done by the
+      owner, no code. CI already runs Node.js and Python apps end to end on
+      Ubuntu 22.04 and 24.04; what only this test adds is a real domain, real
+      DNS and a real Let's Encrypt certificate.
 
 ## 6. Features chosen by the owner (30 November)
 
