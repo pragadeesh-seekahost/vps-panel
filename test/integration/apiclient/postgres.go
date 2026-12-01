@@ -22,10 +22,16 @@ func psqlAs(user, password, db, sql string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// psqlRoot runs SQL as the postgres superuser.
+// psqlRoot runs SQL as the postgres superuser. It starts in / (psql warns
+// when the postgres user cannot enter the current folder) and returns only
+// the answer, not warnings.
 func psqlRoot(db, sql string) string {
-	out, err := exec.Command("runuser", "-u", "postgres", "--", "psql", "-X", "-q", "-A", "-t", "-d", db, "-c", sql).CombinedOutput()
-	expect(err == nil, "psql as postgres: %v %s", err, out)
+	cmd := exec.Command("runuser", "-u", "postgres", "--", "psql", "-X", "-q", "-A", "-t", "-d", db, "-c", sql)
+	cmd.Dir = "/"
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	expect(err == nil, "psql as postgres: %v %s%s", err, out, stderr.String())
 	return strings.TrimSpace(string(out))
 }
 
@@ -127,7 +133,8 @@ func postgres(c *client, domain string) error {
 	expect(err == nil && got == "kept", "imported data: %v %q", err, got)
 	code, body, _ = c.raw("POST", base+"/"+cp.Name+"/import?engine=postgres", strings.NewReader("CREATE TABLE broken(;"), "application/octet-stream")
 	expect(code >= 400 && strings.Contains(string(body), "The import stopped there"), "a broken import: %d %s", code, body)
-	expect(psqlRoot("postgres", `SELECT count(*) FROM pg_roles WHERE rolname LIKE 'skpimp\_%'`) == "0", "an import's temporary role was left behind")
+	left := psqlRoot("postgres", `SELECT string_agg(rolname, ', ') FROM pg_roles WHERE rolname LIKE 'skpimp\_%'`)
+	expect(left == "", "an import's temporary role was left behind: %s", left)
 
 	// ---- Backed up with the site, and restored.
 	dest := localDestination(c)
