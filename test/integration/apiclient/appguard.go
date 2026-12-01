@@ -3,7 +3,10 @@ package main
 import (
 	"fmt"
 	"os/exec"
+	"os/user"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -59,9 +62,25 @@ func appIsolation(c *client, node, py site) {
 	appControl(c, node.ID, "stop")
 	unit := "skp-app-" + node.Slug + ".service"
 	waitFor(unit+" to stop", 30*time.Second, func() bool { return systemctlOut("is-active", unit) != "active" })
-	h := exec.Command("runuser", "-u", "s_"+py.Slug, "--", "python3", "-c", hijacker, fmt.Sprint(nodePort))
+	// Started directly as the other site's user (not through runuser,
+	// whose child would outlive a kill and keep the port).
+	u, err := user.Lookup("s_" + py.Slug)
+	expect(err == nil, "user of %s: %v", py.Domain, err)
+	uid, _ := strconv.Atoi(u.Uid)
+	gid, _ := strconv.Atoi(u.Gid)
+	h := exec.Command("python3", "-c", hijacker, fmt.Sprint(nodePort))
+	h.Dir = "/"
+	h.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid), Groups: []uint32{}}}
 	expect(h.Start() == nil, "start the listener")
-	defer func() { _ = h.Process.Kill(); _ = h.Wait() }()
+	stopped := false
+	stop := func() {
+		if !stopped {
+			stopped = true
+			_ = h.Process.Kill()
+			_ = h.Wait()
+		}
+	}
+	defer stop()
 	waitFor("the other website to listen", 20*time.Second, func() bool {
 		out, _ := exec.Command("ss", "-Hltn", fmt.Sprintf("sport = :%d", nodePort)).Output()
 		return strings.Contains(string(out), "LISTEN")
@@ -74,8 +93,11 @@ func appIsolation(c *client, node, py site) {
 		resp.Body.Close()
 		expect(!strings.Contains(string(b[:n]), "hijacked"), "Nginx served another website's answer for %s", nodeHost)
 	}
-	_ = h.Process.Kill()
-	_ = h.Wait()
+	stop()
+	waitFor("the other website's listener to go", 20*time.Second, func() bool {
+		out, _ := exec.Command("ss", "-Hltn", fmt.Sprintf("sport = :%d", nodePort)).Output()
+		return !strings.Contains(string(out), "LISTEN")
+	})
 	appControl(c, node.ID, "start")
 	code, body := appGet(nodeHost, "ci-node hello-ci")
 	expect(code == 200, "the app after the test: %d %q", code, body)
