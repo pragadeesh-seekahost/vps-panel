@@ -319,6 +319,11 @@ log "PostgreSQL: install, a site's databases and users, isolation, export/import
 "$WORK/apiclient" postgres --state "$STATE" --domain "$SITE"
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 
+log "staging copy: files and databases copied, hidden from search engines, pushed back after a safety backup"
+grep -q "staging.$SITE" /etc/hosts || echo "127.0.0.1 staging.$SITE" >>/etc/hosts
+"$WORK/apiclient" staging --state "$STATE" --domain "$SITE"
+expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+
 log "phase 7: offsite backups (S3-compatible server and SFTP)"
 # A throwaway S3 server with its own certificate, trusted system-wide like
 # a real provider's; and an SFTP account on this machine's sshd.

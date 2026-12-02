@@ -143,3 +143,13 @@ func TestWatcher(t *testing.T) {
 		t.Fatalf("still watching without a scanner: %+v", st)
 	}
 }
+
+// A staging copy is checked once, when it becomes the public folder, not
+// while it is unpacked.
+func TestWatchSkipsStagingFolders(t *testing.T) {
+	for rel, want := range map[string]bool{".skp-copy-ab12": true, ".skp-old-ab12": true, "public": false, "public/.skp-copy-x": false, "logs": true} {
+		if got := skipDir(rel); got != want {
+			t.Errorf("skipDir(%q) = %v, want %v", rel, got, want)
+		}
+	}
+}

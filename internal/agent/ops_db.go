@@ -479,6 +479,17 @@ func (d *DBOps) Import(ctx context.Context, slug, name string, r io.Reader) (age
 	return res, nil
 }
 
+// Replace empties a database (making it if missing) and loads a dump into
+// it. The users' grants stay: MariaDB keeps database-level privileges when
+// a database is dropped.
+func (d *DBOps) Replace(ctx context.Context, slug, db string, r io.Reader) error {
+	if _, err := d.sql(ctx, fmt.Sprintf("DROP DATABASE IF EXISTS `%s`;\nCREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;", db, db)); err != nil {
+		return err
+	}
+	_, err := d.Import(ctx, slug, db, r)
+	return err
+}
+
 // importUserPrefix names the temporary MariaDB users imports run as.
 const importUserPrefix = "skpimp_"
 
@@ -579,5 +590,22 @@ func registerDBOps(s *Server, d *DBOps) {
 			return d.pg().Import(ctx, p.Slug, p.Name, r)
 		}
 		return d.Import(ctx, p.Slug, p.Name, r)
+	})})
+	// db.replace empties a database (making it if missing) and loads a dump
+	// into it; its users keep their access (a staging copy pushed to live).
+	s.Register(Op{Name: agentproto.OpDBReplace, Timeout: 2 * time.Hour, Upload: TypedUpload(func(ctx context.Context, p dbNameParams, r io.Reader) (struct{}, error) {
+		dataDir := d.Stack.OS.Database.DataDir
+		if pg(p.Engine) {
+			dataDir = d.Stack.OS.Postgres.DataDir()
+		}
+		if p.Size > 0 {
+			if err := d.Stack.requireFree(dataDir, uint64(p.Size)*importExpansion, "load this database"); err != nil {
+				return struct{}{}, err
+			}
+		}
+		if pg(p.Engine) {
+			return struct{}{}, d.pg().restore(ctx, p.Slug, p.Name, r)
+		}
+		return struct{}{}, d.Replace(ctx, p.Slug, p.Name, r)
 	})})
 }

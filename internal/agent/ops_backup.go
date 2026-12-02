@@ -1064,11 +1064,7 @@ func (b *BackupOps) restoreDatabase(ctx context.Context, slug, db string, r io.R
 	if name, ok := strings.CutPrefix(db, pgPrefix); ok {
 		return b.DB.pg().restore(ctx, slug, name, r)
 	}
-	if _, err := b.DB.sql(ctx, fmt.Sprintf("DROP DATABASE IF EXISTS `%s`;\nCREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;", db, db)); err != nil {
-		return err
-	}
-	_, err := b.DB.Import(ctx, slug, db, r)
-	return err
+	return b.DB.Replace(ctx, slug, db, r)
 }
 
 // lchownTree gives every entry under dir to uid:gid without following links.

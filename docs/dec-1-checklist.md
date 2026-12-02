@@ -176,15 +176,28 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
 - [x] Included in backups and restores, the security score, the Services
       card, automatic restart, the server repair and the integration tests.
 
-### 6.3 Staging copy of a site
+### 6.3 Staging copy of a site (built 2 December; waiting for full CI)
 
-- [ ] Copy a site (files and databases) to a staging address, such as
-      `staging.example.com`, with its own system user, isolated like any
-      site.
-- [ ] Push the staging copy back to live (files, databases or both), always
-      after an automatic safety backup of the live site.
-- [ ] WordPress: the site address is changed in the copy and back again.
-- [ ] Staging is hidden from search engines.
+- [x] Copy a PHP or static site (files, MariaDB and PostgreSQL databases)
+      to a staging address, `staging.example.com` by default, as a site of
+      its own: own system user, PHP pool and databases (`<copy>_<name>`).
+      Files are read as the live site's user and written as the copy's, so
+      neither can reach the other's files. Owners and admins only.
+- [x] Push the copy back to live (files, databases or both), always after
+      an automatic safety backup of the live site (the push stops if it
+      fails). The live site keeps its own `wp-config.php`; each database
+      replaces the live one of the same name, whose users keep access.
+- [x] WordPress: database name, user and password set in the copy; the
+      address changed to the copy's and back on push; search setting
+      restored.
+- [x] Hidden from search engines: `X-Robots-Tag: noindex`, a closed
+      `robots.txt` and WordPress's own setting.
+- [x] A live site with a staging copy cannot be deleted; deleting the copy
+      removes its databases. Help article "Try changes on a staging copy".
+- [x] Tests: agent unit test (copy, kept files, swap), panel unit tests
+      (create, push order, safety backup failure, files only), integration
+      step "staging" on Ubuntu 22.04 and 24.04.
+- [ ] Full CI green, then release 0.9.29.
 
 ### 6.4 Redirects
 

@@ -78,6 +78,8 @@ type Site struct {
 	CreatedAt time.Time `json:"created_at"`
 	// Busy is true while a job is working on the site.
 	Busy bool `json:"busy"`
+	// StagingOf is the live site this one is a staging copy of (0: none).
+	StagingOf int64 `json:"staging_of,omitempty"`
 
 	appEnvSealed []byte
 	appEnv       map[string]string // opened by the service
@@ -98,6 +100,7 @@ func (s Site) spec() agentproto.SiteSpec {
 		TLS: s.SSLState == SSLActive || (s.SSLState == SSLError && !s.SSLExpires.IsZero()), ForceHTTPS: s.ForceHTTPS,
 		PHPSettings: s.PHPSettings,
 		App:         s.appSpec(),
+		NoIndex:     s.StagingOf != 0,
 	}
 }
 
@@ -173,7 +176,7 @@ func display(ascii string) string {
 	return ascii
 }
 
-const siteCols = `id, domain, slug, system_user, kind, php_version, www, state, ssl_state, ssl_expires, ssl_error, ssl_hosts, force_https, ssh_mode, ssh_password, php_settings, ssl_source, app, app_env, created_at`
+const siteCols = `id, domain, slug, system_user, kind, php_version, www, state, ssl_state, ssl_expires, ssl_error, ssl_hosts, force_https, ssh_mode, ssh_password, php_settings, ssl_source, app, app_env, created_at, COALESCE(staging_of, 0)`
 
 func scanSite(sc interface{ Scan(...any) error }) (Site, error) {
 	var s Site
@@ -181,7 +184,7 @@ func scanSite(sc interface{ Scan(...any) error }) (Site, error) {
 	var force, sshPW int
 	var hosts, phpJSON, appJSON string
 	if err := sc.Scan(&s.ID, &s.Domain, &s.Slug, &s.SystemUser, &s.Kind, &s.PHP, &s.WWW, &s.State,
-		&s.SSLState, &sslExp, &s.SSLError, &hosts, &force, &s.SSHMode, &sshPW, &phpJSON, &s.SSLSource, &appJSON, &s.appEnvSealed, &created); err != nil {
+		&s.SSLState, &sslExp, &s.SSLError, &hosts, &force, &s.SSHMode, &sshPW, &phpJSON, &s.SSLSource, &appJSON, &s.appEnvSealed, &created, &s.StagingOf); err != nil {
 		return s, err
 	}
 	if stack.IsAppKind(s.Kind) {

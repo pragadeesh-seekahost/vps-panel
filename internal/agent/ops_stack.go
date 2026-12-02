@@ -30,6 +30,9 @@ type WebStack struct {
 	Root string
 	// Run executes a command and returns its combined output; tests replace it.
 	Run func(ctx context.Context, name string, args ...string) ([]byte, error)
+	// Proc runs a program as a site's user (copies between sites); tests
+	// replace it.
+	Proc func(ctx context.Context, p Proc) ([]byte, error)
 	// LookupUser returns a system user's uid and gid; tests replace it.
 	LookupUser func(name string) (uid, gid int, err error)
 	// FetchURL downloads a file (Node.js); tests replace it.
@@ -406,4 +409,5 @@ func registerStackOps(s *Server, w *WebStack) {
 	})
 	registerSiteOps(s, w)
 	registerAppOps(s, w)
+	registerStagingOps(s, w)
 }

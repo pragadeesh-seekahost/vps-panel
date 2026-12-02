@@ -309,6 +309,70 @@ export const websites: Article[] = [
     related: ["upload-too-large", "php-version"],
   },
   {
+    id: "staging-copy",
+    title: "Try changes on a staging copy",
+    category: "Websites",
+    summary:
+      "Copy a site to a private address such as staging.example.com, try changes there, then push them back to the live site.",
+    keywords: [
+      "staging",
+      "test site",
+      "copy",
+      "clone",
+      "duplicate",
+      "push to live",
+      "development",
+    ],
+    body: [
+      {
+        p: "A staging copy is a full copy of a PHP or static website: its files and its MariaDB and PostgreSQL databases. It runs as a separate website with its own system user and databases, so a mistake there cannot touch the live site.",
+      },
+      {
+        h: "Make a copy",
+      },
+      {
+        steps: [
+          "Point the copy's address (for example `staging.example.com`) at this server in your DNS, like the site's own address. See [Point your domain to this server](#point-domain).",
+          "Open the live website. On its **Overview** tab, under **Staging copy**, choose **Create staging copy**.",
+          "Keep the suggested address or type another, then choose **Create copy**. The copy opens and shows its progress.",
+          "Get a free certificate for the copy on its **Overview** tab if you want HTTPS there.",
+        ],
+      },
+      {
+        list: [
+          "WordPress is moved to the copy's address and its own database user automatically.",
+          "Search engines are asked not to index the copy (a `noindex` header, a closed `robots.txt` and WordPress's own setting).",
+          "Other code that names its databases (a `.env` or config file) still names the live ones: change them in the copy's settings and make users on its **Databases** tab.",
+          "Cron jobs are not copied, except WordPress's own scheduled tasks.",
+        ],
+      },
+      {
+        h: "Push the changes to live",
+      },
+      {
+        steps: [
+          "Open the staging copy and choose **Push to live** under **Staging copy**.",
+          "Choose **Website files**, **Databases** or both, and where the safety backup of the live site goes.",
+          "Tick **I understand** and choose **Push to live**.",
+        ],
+      },
+      {
+        list: [
+          "A safety backup of the live site is made first; if it fails, nothing is changed. Restore it to undo the push. See [Restore a website](#restore-website).",
+          "Each database replaces the live database of the same name. The live site keeps its own `wp-config.php` and database passwords.",
+          "WordPress's address and search engine setting are put back to the live site's.",
+        ],
+      },
+      {
+        warn: "Pushing databases replaces everything that changed on the live site since the copy was made: orders, comments, sign-ups. For a shop, push files only, or push at a quiet time.",
+      },
+      {
+        tip: "Delete the copy when you are done (Overview → Delete site). The live site cannot be deleted while it has a staging copy.",
+      },
+    ],
+    related: ["add-website", "backups-explained", "restore-website"],
+  },
+  {
     id: "delete-website",
     title: "Delete a website",
     category: "Websites",

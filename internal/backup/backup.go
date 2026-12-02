@@ -911,6 +911,43 @@ type RestoreRequest struct {
 // StartRestore restores a site from one of its snapshots. A safety backup
 // of the site as it is now goes to the same destination first, so a
 // restore can always be undone; if that fails, nothing is restored.
+// SafetyStep is a job step that backs a site up before something replaces
+// it (a staging copy pushed to live); the job stops if the backup fails.
+func (svc *Service) SafetyStep(ctx context.Context, site sites.Site, destinationID int64, doing, undo string) (jobs.Step, error) {
+	repo, destName, err := svc.repo(ctx, destinationID)
+	if err != nil {
+		return jobs.Step{}, Invalid("choose where the safety backup goes")
+	}
+	return svc.safetyStep(repo, destinationID, destName, site, doing, undo), nil
+}
+
+// safetyStep backs the site up, tagged pre-restore, as part of a job that
+// is about to replace its files or databases. doing names what replaces
+// them ("restoring"), undo what the snapshot undoes ("restore").
+func (svc *Service) safetyStep(repo agentproto.BackupRepo, destID int64, destName string, site sites.Site, doing, undo string) jobs.Step {
+	t := target{site: &site}
+	return jobs.Step{Name: "Safety backup of the site as it is now", Run: func(ctx context.Context, p *jobs.Progress) error {
+		r, err := svc.db.ExecContext(ctx, `INSERT INTO backup_runs (destination_id, destination_name, title, origin, state, started_at) VALUES (?, ?, ?, 'pre_restore', 'running', ?)`,
+			destID, destName, "Safety backup before "+doing+" "+site.Display, svc.now().Unix())
+		if err != nil {
+			return err
+		}
+		runID, _ := r.LastInsertId()
+		res, err := svc.backupTarget(ctx, repo, t, []string{"pre-restore"})
+		state, msg, n := "done", "", 1
+		if err != nil {
+			state, msg, n = "failed", err.Error(), 0
+		}
+		svc.execLogged(context.WithoutCancel(ctx), `UPDATE backup_runs SET state = ?, snapshots = ?, failures = ?, bytes = ?, added = ?, error = ?, finished_at = ? WHERE id = ?`,
+			state, n, 1-n, res.Bytes, res.Added, truncate(msg, 2000), svc.now().Unix(), runID)
+		if err != nil {
+			return fmt.Errorf("the safety backup failed, so nothing was changed: %w", err)
+		}
+		p.Logf("Safety snapshot %s (restore it to undo this %s)", short(res.SnapshotID), undo)
+		return nil
+	}}
+}
+
 func (svc *Service) StartRestore(ctx context.Context, actorID int64, site sites.Site, req RestoreRequest) (jobs.Job, error) {
 	repo, destName, err := svc.repo(ctx, req.DestinationID)
 	if err != nil {
@@ -948,28 +985,8 @@ func (svc *Service) StartRestore(ctx context.Context, actorID int64, site sites.
 	case len(req.DBs) == 0:
 		what = "files"
 	}
-	t := target{site: &site}
 	steps := []jobs.Step{
-		{Name: "Safety backup of the site as it is now", Run: func(ctx context.Context, p *jobs.Progress) error {
-			r, err := svc.db.ExecContext(ctx, `INSERT INTO backup_runs (destination_id, destination_name, title, origin, state, started_at) VALUES (?, ?, ?, 'pre_restore', 'running', ?)`,
-				req.DestinationID, destName, "Safety backup before restoring "+site.Display, svc.now().Unix())
-			if err != nil {
-				return err
-			}
-			runID, _ := r.LastInsertId()
-			res, err := svc.backupTarget(ctx, repo, t, []string{"pre-restore"})
-			state, msg, n := "done", "", 1
-			if err != nil {
-				state, msg, n = "failed", err.Error(), 0
-			}
-			svc.execLogged(context.WithoutCancel(ctx), `UPDATE backup_runs SET state = ?, snapshots = ?, failures = ?, bytes = ?, added = ?, error = ?, finished_at = ? WHERE id = ?`,
-				state, n, 1-n, res.Bytes, res.Added, truncate(msg, 2000), svc.now().Unix(), runID)
-			if err != nil {
-				return fmt.Errorf("the safety backup failed, so nothing was restored: %w", err)
-			}
-			p.Logf("Safety snapshot %s (restore it to undo this restore)", short(res.SnapshotID))
-			return nil
-		}},
+		svc.safetyStep(repo, req.DestinationID, destName, site, "restoring", "restore"),
 		{Name: "Restore " + what + " from " + short(req.Snapshot), Run: func(ctx context.Context, p *jobs.Progress) error {
 			var res agentproto.BackupRestoreResult
 			err := svc.agent.Call(ctx, agentproto.OpBackupRestore, agentproto.BackupRestoreParams{

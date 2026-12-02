@@ -313,7 +313,7 @@ func TestSnapshotsAndRestore(t *testing.T) {
 	j, _ = svc.StartRestore(ctx, 1, shop, RestoreRequest{DestinationID: d.Destination.ID, Snapshot: "aaaaaaaa11111111", Files: true})
 	r.Wait()
 	got, _ := r.Get(ctx, j.ID)
-	if got.State != jobs.StateFailed || !strings.Contains(got.Error, "nothing was restored") || ag.count(agentproto.OpBackupRestore) != 1 {
+	if got.State != jobs.StateFailed || !strings.Contains(got.Error, "nothing was changed") || ag.count(agentproto.OpBackupRestore) != 1 {
 		t.Fatalf("restore after a failed safety backup: %+v", got)
 	}
 }

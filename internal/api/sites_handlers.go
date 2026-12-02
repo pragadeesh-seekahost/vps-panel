@@ -274,3 +274,75 @@ func truncateRunes(s string, n int) string {
 func isWPError(err error) bool {
 	return err != nil && strings.HasPrefix(err.Error(), "WP-CLI ")
 }
+
+// createStaging makes a staging copy of a live site (owners and admins).
+func (s *Server) createStaging(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "Not found.")
+		return
+	}
+	var req sites.StagingRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	live, err := s.sites.Get(r.Context(), id)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	stg, job, err := s.sites.CreateStaging(r.Context(), live, req, sessionFrom(r).User.ID)
+	s.auditAction(r, "site.staging", live.Domain, map[string]string{"copy": truncateRunes(firstNonEmpty(stg.Domain, req.Domain), 253)}, err)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, jobResponse{Job: job, Site: &stg})
+}
+
+// pushStaging copies a staging copy over its live site, after a safety
+// backup of the live site.
+func (s *Server) pushStaging(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "Not found.")
+		return
+	}
+	var req sites.PushRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	stg, err := s.sites.Get(r.Context(), id)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	if stg.StagingOf == 0 {
+		writeError(w, http.StatusUnprocessableEntity, "invalid", "This site is not a staging copy.")
+		return
+	}
+	live, err := s.sites.Get(r.Context(), stg.StagingOf)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	safety, err := s.backups.SafetyStep(r.Context(), live, req.DestinationID, "pushing the staging copy to", "push")
+	if err != nil {
+		s.backupError(w, err)
+		return
+	}
+	job, err := s.sites.PushStaging(r.Context(), stg, req, sessionFrom(r).User.ID, safety)
+	s.auditAction(r, "site.staging_push", live.Domain, map[string]string{"from": stg.Domain, "files": boolString(req.Files), "databases": boolString(req.Databases)}, err)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}

@@ -403,6 +403,7 @@ export default function Sites() {
                 </div>
                 <div className="flex items-center gap-2">
                   {sslBadge(s)}
+                  {s.staging_of ? <Badge tone="warn">Staging</Badge> : null}
                   {siteStateBadge(s)}
                   <ChevronRight size={16} className="text-ink-faint" aria-hidden />
                 </div>

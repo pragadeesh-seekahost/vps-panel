@@ -30,6 +30,19 @@ type CreateRequest struct {
 func (svc *Service) Create(ctx context.Context, req CreateRequest, actorID int64) (Site, jobs.Job, error) {
 	svc.changeMu.Lock()
 	defer svc.changeMu.Unlock()
+	return svc.create(ctx, req, actorID, createOpts{})
+}
+
+// createOpts are what a staging copy adds to a new site.
+type createOpts struct {
+	stagingOf int64
+	php       *agentproto.PHPSettings
+	// steps run after the site is set up.
+	steps func(Site) []jobs.Step
+}
+
+// create is Create with changeMu held.
+func (svc *Service) create(ctx context.Context, req CreateRequest, actorID int64, o createOpts) (Site, jobs.Job, error) {
 	domain, err := NormalizeDomain(req.Domain)
 	if err != nil {
 		return Site{}, jobs.Job{}, err
@@ -58,7 +71,7 @@ func (svc *Service) Create(ctx context.Context, req CreateRequest, actorID int64
 	if err != nil {
 		return Site{}, jobs.Job{}, err
 	}
-	spec := agentproto.SiteSpec{Slug: slug, Domain: domain, Aliases: aliases, Kind: req.Kind, PHP: req.PHP, WWW: req.WWW}
+	spec := agentproto.SiteSpec{Slug: slug, Domain: domain, Aliases: aliases, Kind: req.Kind, PHP: req.PHP, WWW: req.WWW, PHPSettings: o.php, NoIndex: o.stagingOf != 0}
 	if stack.IsAppKind(req.Kind) {
 		version := ""
 		if req.Kind == "node" {
@@ -90,6 +103,17 @@ func (svc *Service) Create(ctx context.Context, req CreateRequest, actorID int64
 		if id, err = res.LastInsertId(); err != nil {
 			return err
 		}
+		if o.stagingOf != 0 {
+			if _, err := tx.ExecContext(ctx, `UPDATE sites SET staging_of = ? WHERE id = ?`, o.stagingOf, id); err != nil {
+				return err
+			}
+		}
+		if o.php != nil && *o.php != stack.DefaultPHPSettings() {
+			b, _ := json.Marshal(o.php)
+			if _, err := tx.ExecContext(ctx, `UPDATE sites SET php_settings = ? WHERE id = ?`, string(b), id); err != nil {
+				return err
+			}
+		}
 		if spec.App != nil {
 			app := *spec.App
 			app.Port = stack.AppPort(id)
@@ -105,7 +129,11 @@ func (svc *Service) Create(ctx context.Context, req CreateRequest, actorID int64
 	site, err := svc.Get(ctx, id)
 	if err == nil {
 		var job jobs.Job
-		if job, err = svc.applyJob(ctx, site, "site.create", "Create "+site.Display, actorID); err == nil {
+		kind, title, steps := "site.create", "Create "+site.Display, []jobs.Step(nil)
+		if o.steps != nil {
+			kind, title, steps = "site.staging", "Create the staging copy "+site.Display, o.steps(site)
+		}
+		if job, err = svc.applyJob(ctx, site, kind, title, actorID, steps...); err == nil {
 			return site, job, nil
 		}
 	}
@@ -291,6 +319,11 @@ func (svc *Service) Delete(ctx context.Context, id int64, confirm string, actorI
 	}
 	if site.Busy {
 		return jobs.Job{}, ErrBusy
+	}
+	if stg, err := svc.StagingOf(ctx, site.ID); err != nil {
+		return jobs.Job{}, err
+	} else if stg != nil {
+		return jobs.Job{}, Invalid("this site has a staging copy (" + stg.Display + "); delete the staging copy first")
 	}
 	svc.setState(ctx, id, StateDeleting)
 	steps := []jobs.Step{{

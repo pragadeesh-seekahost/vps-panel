@@ -188,6 +188,14 @@ var vhostTmpl = template.Must(template.New("vhost").Parse(`# Managed by skpanel 
     # Serve a symlink only when it and its target have the same owner, so a
     # link cannot expose another site's files through Nginx.
     disable_symlinks if_not_owner from=$document_root;
+{{- if .NoIndex}}
+    # A staging copy: search engines must not list it.
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    location = /robots.txt {
+        default_type text/plain;
+        return 200 "User-agent: *\nDisallow: /\n";
+    }
+{{- end}}
 
     location ~ /\.(?!well-known/) {
         deny all;

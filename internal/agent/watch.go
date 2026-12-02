@@ -188,6 +188,12 @@ func skipDir(rel string) bool {
 	if len(parts) == 1 && slices.Contains(watchSkipTop, parts[0]) {
 		return true
 	}
+	// A staging copy being unpacked or an old public folder being removed
+	// (ops_staging.go): the copy is checked when it becomes the public
+	// folder.
+	if strings.HasPrefix(parts[0], ".skp-copy-") || strings.HasPrefix(parts[0], ".skp-old-") {
+		return true
+	}
 	return slices.Contains(watchSkipAnywhere, parts[len(parts)-1])
 }
 

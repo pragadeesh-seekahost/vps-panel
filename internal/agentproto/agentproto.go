@@ -83,6 +83,8 @@ const (
 
 	// Databases (MariaDB). Names always start with the site's slug and "_".
 	OpDBList      = "db.list"
+	OpDBReplace   = "db.replace"
+	OpSiteCopy    = "site.copy_files"
 	OpDBCreate    = "db.create"
 	OpDBDrop      = "db.drop"
 	OpDBUserApply = "db.user_apply"
@@ -350,6 +352,9 @@ type SiteSpec struct {
 	PHPSettings *PHPSettings `json:"php_settings,omitempty"`
 	// App runs a Node.js or Python app (kind node or python).
 	App *AppSpec `json:"app,omitempty"`
+	// NoIndex keeps search engines away (a staging copy): every answer
+	// carries X-Robots-Tag and robots.txt disallows everything.
+	NoIndex bool `json:"no_index,omitempty"`
 }
 
 // AppSpec is a Node.js or Python app: its program runs as the site's user
@@ -416,6 +421,19 @@ type ACMEPutParams struct {
 
 type ACMEClearParams struct {
 	Token string `json:"token"`
+}
+
+// SiteCopyParams makes To's public folder a copy of From's (a staging copy,
+// or a staging copy pushed back). Keep names files in To's public folder
+// that stay as they are (its wp-config.php).
+type SiteCopyParams struct {
+	From string   `json:"from"`
+	To   string   `json:"to"`
+	Keep []string `json:"keep,omitempty"`
+}
+
+type SiteCopyResult struct {
+	Bytes int64 `json:"bytes"`
 }
 
 // DB engines: MariaDB ("", the default) and PostgreSQL.

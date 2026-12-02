@@ -302,6 +302,8 @@ export interface Site {
   created_at: string;
   busy: boolean;
   app?: AppInfo;
+  /** The live site this one is a staging copy of. */
+  staging_of?: number;
 }
 
 export interface DBInfo {
@@ -997,6 +999,8 @@ export const api = {
     request<JobStarted>("POST", "/api/v1/sites", b),
   updateSite: (id: number, b: { php: string; www: WWWMode; aliases: string[]; force_https: boolean; php_settings?: PHPSettings }) =>
     request<JobStarted>("PUT", `/api/v1/sites/${id}`, b),
+  createStaging: (id: number, domain: string) => request<JobStarted>("POST", `/api/v1/sites/${id}/staging`, { domain }),
+  pushStaging: (id: number, b: { files: boolean; databases: boolean; destination_id: number }) => request<JobStarted>("POST", `/api/v1/sites/${id}/staging/push`, b),
   deleteSite: (id: number, confirm: string) => request<JobStarted>("DELETE", `/api/v1/sites/${id}`, { confirm }),
   issueCert: (id: number) => request<JobStarted>("POST", `/api/v1/sites/${id}/ssl`),
   uploadCert: (site: number, b: { certificate: string; private_key: string; chain: string; allow_untrusted: boolean }) =>

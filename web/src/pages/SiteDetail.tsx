@@ -15,6 +15,7 @@ import WordPress from "./site/WordPress";
 import Databases from "./site/Databases";
 import TerminalTab from "./site/TerminalTab";
 import AppTab from "./site/App";
+import Staging from "./site/Staging";
 import { useCanEdit, useIsAdmin } from "../session";
 
 export const siteTabs = [
@@ -399,6 +400,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
               <h2 className="truncate text-xl font-semibold">{site.display_domain}</h2>
               {siteStateBadge(site)}
               {sslBadge(site)}
+              {site.staging_of ? <Badge tone="warn">Staging copy</Badge> : null}
             </div>
             <div className="mt-1 text-sm text-ink-muted">
               {siteKindLabel(site)} · created {formatDateTime(site.created_at)}
@@ -454,6 +456,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
               {canEdit && <Settings key={`${site.php}-${site.www}-${site.aliases.join()}`} site={site} onJob={setJobId} />}
               {canEdit && site.kind === "php" && site.php_settings && <PHPLimits key={JSON.stringify(site.php_settings)} site={site} onJob={setJobId} />}
               {canEdit && <Configuration site={site} onJob={setJobId} />}
+              {admin && (site.state === "active" || site.state === "error") && <Staging site={site} onJob={setJobId} />}
               <History jobs={jobs.data ?? []} />
               {admin && <DeleteSite site={site} onJob={setJobId} />}
             </>

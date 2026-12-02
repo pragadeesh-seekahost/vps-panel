@@ -206,6 +206,8 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/repair", s.repairAll)
 					r.Post("/sites", s.createSite)
 					r.With(s.requireConfirmed).Delete("/sites/{id}", s.deleteSite)
+					r.Post("/sites/{id}/staging", s.createStaging)
+					r.With(s.requireConfirmed).Post("/sites/{id}/staging/push", s.pushStaging)
 					r.Get("/users", s.listUsers)
 					r.With(s.requireConfirmed).Post("/users", s.createUser)
 					r.With(s.requireConfirmed).Put("/users/{id}", s.updateUser)
