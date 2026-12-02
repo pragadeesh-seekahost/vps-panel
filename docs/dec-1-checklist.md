@@ -4,8 +4,9 @@ GitHub Actions stopped on 16 November: the free minutes for the month were
 used up and the budget is $0, so CI jobs do not start. The repository stays
 private. Everything below waits for the reset.
 
-The last commit that passed full CI is `359d278` (run #113, 1 December, all
-11 jobs green). Release 0.9.28 (UI fixes and PostgreSQL) was built from it.
+The last commit that passed full CI is `0e8cf45` (run #117, 2 December, all
+11 jobs green). Release 0.9.29 (staging copies) was built from it.
+Before that: `359d278` (run #113), release 0.9.28 (UI fixes and PostgreSQL).
 Before that: `1ae3a06` (run #107), release 0.9.27 (malware checks on arrival).
 Before that: `9e14325` (run #103), release 0.9.26; `1925ffa` (run #99),
 release 0.9.25. Before that: `3c1cd95`
@@ -176,7 +177,7 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
 - [x] Included in backups and restores, the security score, the Services
       card, automatic restart, the server repair and the integration tests.
 
-### 6.3 Staging copy of a site (built 2 December; waiting for full CI)
+### 6.3 Staging copy of a site (done: 0.9.29, run #117)
 
 - [x] Copy a PHP or static site (files, MariaDB and PostgreSQL databases)
       to a staging address, `staging.example.com` by default, as a site of
@@ -197,7 +198,7 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
 - [x] Tests: agent unit test (copy, kept files, swap), panel unit tests
       (create, push order, safety backup failure, files only), integration
       step "staging" on Ubuntu 22.04 and 24.04.
-- [ ] Full CI green, then release 0.9.29.
+- [x] Full CI green (run #117 on `0e8cf45`, all 11 jobs), release 0.9.29.
 
 ### 6.4 Redirects
 
