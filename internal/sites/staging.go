@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
@@ -135,6 +136,48 @@ func (svc *Service) wpReplaceURL(ctx context.Context, site Site, old, new string
 	return err
 }
 
+// wpDefineRe matches define( 'NAME', 'value' ) in wp-config.php, with
+// either quote style; %s is the constant's name.
+const wpDefineRe = `define\(\s*['"]%s['"]\s*,\s*(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")\s*\)`
+
+// setWPConfig changes string constants in the site's wp-config.php. It is
+// read and written through the site's own user by the file operations, so
+// the database password never appears on a command line. Values must not
+// need quoting (database names, users and generated passwords never do).
+func (svc *Service) setWPConfig(ctx context.Context, site Site, values map[string]string) error {
+	const path = "public/wp-config.php"
+	fc, err := svc.ReadText(ctx, site, path)
+	if err != nil {
+		return err
+	}
+	if fc.Binary || fc.Content == "" {
+		return errors.New("wp-config.php could not be read as text")
+	}
+	content := fc.Content
+	for name, v := range values {
+		if strings.ContainsAny(v, `'\`) {
+			return fmt.Errorf("invalid value for %s", name)
+		}
+		re := regexp.MustCompile(fmt.Sprintf(wpDefineRe, regexp.QuoteMeta(name)))
+		if !re.MatchString(content) {
+			return fmt.Errorf("wp-config.php does not set %s", name)
+		}
+		content = re.ReplaceAllLiteralString(content, fmt.Sprintf("define( '%s', '%s' )", name, v))
+	}
+	res, err := svc.WriteText(ctx, site, path, content, fc.ModTime, false)
+	if err == nil && !res.OK {
+		err = fmt.Errorf("saving wp-config.php: %s", firstNonEmpty(res.Error, res.Code))
+	}
+	return err
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
 // otherScheme turns http://x into https://x and back.
 func otherScheme(u string) string {
 	if rest, ok := strings.CutPrefix(u, "https://"); ok {
@@ -239,12 +282,7 @@ func (svc *Service) CreateStaging(ctx context.Context, live Site, req StagingReq
 				if _, err := svc.DBs("").applyUser(ctx, stg, user, pass, false, []string{db}); err != nil {
 					return err
 				}
-				for _, kv := range [][2]string{{"DB_NAME", db}, {"DB_USER", user}} {
-					if _, err := svc.wp(ctx, stg, "", 0, "config", "set", kv[0], kv[1], "--type=constant"); err != nil {
-						return err
-					}
-				}
-				if _, err := svc.wp(ctx, stg, pass+"\n", 0, "config", "set", "DB_PASSWORD", "--type=constant", "--prompt=value"); err != nil {
+				if err := svc.setWPConfig(ctx, stg, map[string]string{"DB_NAME": db, "DB_USER": user, "DB_PASSWORD": pass}); err != nil {
 					return err
 				}
 				p.Logf("WordPress uses database %s as user %s", db, user)

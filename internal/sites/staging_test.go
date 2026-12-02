@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -27,7 +28,17 @@ type stagingAgent struct {
 	loaded map[string]string   // database -> the dump loaded into it
 	wpArgs [][]string
 	stdin  []string
+	config map[string]string // slug -> wp-config.php
 }
+
+// wpConfigSample is how WP-CLI writes the database settings.
+const wpConfigSample = `<?php
+define( 'DB_NAME', 'acom_wp' );
+define( 'DB_USER', "acom_wp" );
+define( 'DB_PASSWORD', 'old-pass\'word' );
+define( 'DB_HOST', 'localhost' );
+$table_prefix = 'wpx_';
+`
 
 func (a *stagingAgent) record(s string) {
 	a.mu.Lock()
@@ -87,13 +98,35 @@ func (a *stagingAgent) Call(ctx context.Context, op string, params, result any) 
 	return a.fakeAgent.Call(ctx, op, params, result)
 }
 
-func (a *stagingAgent) Download(_ context.Context, op string, params any, w io.Writer, _ any) error {
+func (a *stagingAgent) Download(_ context.Context, op string, params any, w io.Writer, result any) error {
+	if op == agentproto.OpFSRead {
+		p := params.(agentproto.FSRequest)
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		cfg, ok := a.config[p.Slug]
+		if !ok {
+			cfg = wpConfigSample // copied from live
+		}
+		*result.(*agentproto.FSResponse) = agentproto.FSResponse{OK: true, Entry: &agentproto.FSEntry{Name: "wp-config.php", ModTime: 42}}
+		_, err := io.WriteString(w, cfg)
+		return err
+	}
 	p := params.(agentproto.DBNameParams)
 	_, err := io.WriteString(w, "dump of "+p.Name)
 	return err
 }
 
-func (a *stagingAgent) Upload(_ context.Context, op string, params any, r io.Reader, _ any) error {
+func (a *stagingAgent) Upload(_ context.Context, op string, params any, r io.Reader, result any) error {
+	if op == agentproto.OpFSWrite {
+		p := params.(agentproto.FSRequest)
+		b, _ := io.ReadAll(r)
+		a.mu.Lock()
+		a.config[p.Slug] = string(b)
+		a.mu.Unlock()
+		a.record(fmt.Sprintf("write %s %s mtime=%d", p.Slug, p.Path, p.ExpectMtime))
+		*result.(*agentproto.FSResponse) = agentproto.FSResponse{OK: true}
+		return nil
+	}
 	p := params.(agentproto.DBNameParams)
 	b, _ := io.ReadAll(r)
 	a.mu.Lock()
@@ -114,7 +147,7 @@ func (a *stagingAgent) has(s string) bool { return a.index(s) >= 0 }
 func newStagingService(t *testing.T) (*Service, *stagingAgent, *jobs.Runner, Site) {
 	t.Helper()
 	svc, base, r := newService(t)
-	ag := &stagingAgent{fakeAgent: base, dbs: map[string][]string{}, loaded: map[string]string{}}
+	ag := &stagingAgent{fakeAgent: base, dbs: map[string][]string{}, loaded: map[string]string{}, config: map[string]string{}}
 	svc.agent = ag
 	ctx := context.Background()
 	live, _, err := svc.Create(ctx, CreateRequest{Domain: "a.com", Kind: "php", PHP: "8.3", WWW: "apex"}, 1)
@@ -170,9 +203,7 @@ func TestCreateStaging(t *testing.T) {
 	// at the copy's address, hidden from search engines.
 	for _, want := range []string{
 		"db.user stagingacom_wp [stagingacom_wp] pw=true",
-		"wp stagingacom config set DB_NAME stagingacom_wp",
-		"wp stagingacom config set DB_USER stagingacom_wp",
-		"wp stagingacom config set DB_PASSWORD --type=constant --prompt=value",
+		"write stagingacom public/wp-config.php mtime=42",
 		"wp stagingacom search-replace https://a.com http://staging.a.com",
 		"wp stagingacom search-replace http://a.com http://staging.a.com",
 		"wp stagingacom option update blog_public 0",
@@ -184,10 +215,17 @@ func TestCreateStaging(t *testing.T) {
 	if ag.has("wp acom ") {
 		t.Errorf("the live WordPress was changed:\n%s", strings.Join(ag.log, "\n"))
 	}
-	for i, a := range ag.wpArgs {
-		if slices.Contains(a, "--prompt=value") && len(ag.stdin[i]) < 20 {
-			t.Errorf("the database password was not given on stdin: %q", ag.stdin[i])
+	cfg := ag.config["stagingacom"]
+	for _, want := range []string{"define( 'DB_NAME', 'stagingacom_wp' )", "define( 'DB_USER', 'stagingacom_wp' )", "define( 'DB_HOST', 'localhost' );", "$table_prefix = 'wpx_';"} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("the copy's wp-config.php lacks %q:\n%s", want, cfg)
 		}
+	}
+	if strings.Contains(cfg, "old-pass") || !regexp.MustCompile(`define\( 'DB_PASSWORD', '[A-Za-z0-9_-]{24}' \)`).MatchString(cfg) {
+		t.Errorf("the copy's database password:\n%s", cfg)
+	}
+	if ag.has("write acom ") {
+		t.Error("the live wp-config.php was written")
 	}
 	app, _ := svc.app(ctx, stg.ID)
 	if app == nil || app.DBName != "stagingacom_wp" || app.DBUser != "stagingacom_wp" || app.CronJobID == 0 {
