@@ -3,7 +3,7 @@ import { FormEvent, useState } from "react";
 import { ChevronRight, Globe, Lock, LockOpen, Plus, RefreshCw, Server } from "lucide-react";
 import { api, errorMessage, Site, SiteKind, StackStatus, WWWMode } from "../api";
 import { siteKindLabel } from "./SiteDetail";
-import { formatDateTime } from "../format";
+import { formatBytes, formatDateTime } from "../format";
 import JobProgress from "../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, InfoTip, Segmented, Select, TextArea, Tile } from "../components/ui";
 import { navigate } from "../router";
@@ -354,12 +354,15 @@ export default function Sites() {
   }
 
   const list = sitesQ.data?.sites ?? [];
+  const sizes = sitesQ.data?.usage ?? {};
+  const measured = list.filter((s) => sizes[s.id]);
+  const allSpace = measured.reduce((a, s) => a + sizes[s.id]!.total, 0);
   return (
     <div className="space-y-6">
       {adding && <AddSite stack={stack} nodeVersions={stackQ.data.node_versions} defaultNode={stackQ.data.default_node} onClose={() => setAdding(false)} />}
       <Card
         title="Sites"
-        description={list.length ? `${list.length} site${list.length === 1 ? "" : "s"} on this server` : undefined}
+        description={list.length ? `${list.length} site${list.length === 1 ? "" : "s"} on this server${measured.length ? ` · ${formatBytes(allSpace)} of disk` : ""}` : undefined}
         actions={
           admin &&
           !adding && (
@@ -402,6 +405,11 @@ export default function Sites() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
+                  {sizes[s.id] && (
+                    <span className="mr-1 text-xs tabular-nums text-ink-muted" title="Disk space on this server: files, databases and backups kept here">
+                      {formatBytes(sizes[s.id]!.total)}
+                    </span>
+                  )}
                   {sslBadge(s)}
                   {s.staging_of ? <Badge tone="warn">Staging</Badge> : null}
                   {siteStateBadge(s)}

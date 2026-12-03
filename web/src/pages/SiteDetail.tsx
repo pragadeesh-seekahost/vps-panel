@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChangeEvent, useState } from "react";
-import { ArchiveRestore, BarChart3, CornerUpRight, Cpu, SquareTerminal, Boxes, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
+import { ArchiveRestore, BarChart3, HardDrive, CornerUpRight, Cpu, SquareTerminal, Boxes, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
 import { api, errorMessage, Job, PHPSettings, Site, WWWMode } from "../api";
 import JobProgress from "../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, Field, Modal, Select, Tabs, TextArea, Tile } from "../components/ui";
@@ -18,6 +18,7 @@ import AppTab from "./site/App";
 import Staging from "./site/Staging";
 import Redirects from "./site/Redirects";
 import Stats from "./site/Stats";
+import Usage from "./site/Usage";
 import { useCanEdit, useIsAdmin } from "../session";
 
 export const siteTabs = [
@@ -25,6 +26,7 @@ export const siteTabs = [
   { id: "app", label: "App", icon: <Cpu size={16} aria-hidden /> },
   { id: "wordpress", label: "WordPress", icon: <Boxes size={16} aria-hidden /> },
   { id: "stats", label: "Stats", icon: <BarChart3 size={16} aria-hidden /> },
+  { id: "usage", label: "Disk usage", icon: <HardDrive size={16} aria-hidden /> },
   { id: "files", label: "Files", icon: <FolderIcon size={16} aria-hidden /> },
   { id: "databases", label: "Databases", icon: <Database size={16} aria-hidden /> },
   { id: "redirects", label: "Redirects", icon: <CornerUpRight size={16} aria-hidden /> },
@@ -469,6 +471,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
           {tab === "app" && site.app && (site.state === "active" || site.state === "error") && <AppTab site={site} onJob={setJobId} />}
           {tab === "wordpress" && site.kind === "php" && (site.state === "active" || site.state === "error") && <WordPress site={site} />}
           {tab === "stats" && (site.state === "active" || site.state === "error") && <Stats site={site} />}
+          {tab === "usage" && (site.state === "active" || site.state === "error") && <Usage site={site} />}
           {tab === "files" && (site.state === "active" || site.state === "error") && <Files site={site} />}
           {tab === "databases" && (site.state === "active" || site.state === "error") && <Databases site={site} />}
           {tab === "redirects" && (site.state === "active" || site.state === "error") && <Redirects key={JSON.stringify(site.redirects)} site={site} onJob={setJobId} />}

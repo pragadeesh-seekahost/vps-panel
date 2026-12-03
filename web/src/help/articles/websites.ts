@@ -390,7 +390,47 @@ export const websites: Article[] = [
         tip: "Countries need the free DB-IP country database, which the server downloads once a month. If the server has no internet access, everything else still works.",
       },
     ],
-    related: ["redirects"],
+    related: ["redirects", "disk-usage"],
+  },
+  {
+    id: "disk-usage",
+    title: "See how much space a website takes",
+    category: "Websites",
+    summary:
+      "The space a website's files, databases and backups take, its largest folders and files, and how it grew over the last year.",
+    keywords: [
+      "disk usage",
+      "disk space",
+      "storage",
+      "size",
+      "quota",
+      "largest files",
+      "full disk",
+      "space",
+    ],
+    body: [
+      {
+        steps: [
+          "Open the website and go to the **Disk usage** tab.",
+          "**On this server** is the space the site takes here: its files, its databases and the backups kept on this server. Backups on S3 or SFTP are shown apart, because they do not use this server's disk.",
+          "Look at **Largest folders** and **Largest files** to see where the space goes.",
+          "Click **Measure now** to measure again after you deleted or uploaded files.",
+        ],
+      },
+      {
+        list: [
+          "Every website is measured every 6 hours. The **Websites** list shows each site's size.",
+          "Sizes are the space used on disk. A file with several names (a hard link) is counted once, and shortcuts (symbolic links) are not followed.",
+          "The chart keeps one point a day for a year.",
+          "When a website's files and databases grow by more than 1 GB and by half in a day, you get a **Website growing fast** notice on your alert channels.",
+          "Backups only store what changed since the last one, so a site's backups are the space its snapshots added.",
+        ],
+      },
+      {
+        tip: "Large `.zip` or `.sql` files left in the website folder are often old backups. Download them if you need them, then delete them in the **Files** tab. Old log files and caches are other common causes.",
+      },
+    ],
+    related: ["visitor-stats"],
   },
   {
     id: "staging-copy",

@@ -176,7 +176,23 @@ func (f *FileOps) call(ctx context.Context, req agentproto.FSRequest, body io.Re
 	return res, nil
 }
 
+type siteUsageParams agentproto.SiteUsageParams
+
+func (p siteUsageParams) Validate() error { return stack.ValidSlug(p.Slug) }
+
 func registerFileOps(s *Server, f *FileOps) {
+	// The disk space of a site's home, measured by a file worker running
+	// as the site's user: it sees only what the site itself can.
+	s.Register(Op{Name: agentproto.OpSiteUsage, Timeout: 30 * time.Minute, Handle: Typed(func(ctx context.Context, p siteUsageParams) (agentproto.FSUsage, error) {
+		res, err := f.call(ctx, agentproto.FSRequest{Slug: p.Slug, Op: "usage"}, nil, nil)
+		if err != nil {
+			return agentproto.FSUsage{}, err
+		}
+		if res.Usage == nil {
+			return agentproto.FSUsage{}, errors.New("the file worker did not measure the folder")
+		}
+		return *res.Usage, nil
+	})})
 	s.Register(Op{Name: agentproto.OpFS, Timeout: 30 * time.Minute, Handle: Typed(func(ctx context.Context, p fsParams) (agentproto.FSResponse, error) {
 		if !slices.Contains(fsOps, p.Op) {
 			return agentproto.FSResponse{}, invalidParams("unknown file operation")

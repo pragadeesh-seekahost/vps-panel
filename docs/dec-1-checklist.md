@@ -244,11 +244,22 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
 
 ### 6.6 Disk usage per site
 
-- [ ] Size of each site's files, its databases, its backups and the
-      total, shown on the Websites list and the site page.
-- [ ] Measured in the background (not on every page view) and kept as
-      history, with the largest folders listed.
-- [ ] An alert when a site grows fast or the disk is nearly full.
+- [x] Size of each site's files (on disk, hard links once, links not
+      followed, walked as the site's own user), its MariaDB and PostgreSQL
+      databases, its backups (on this server and elsewhere) and the total
+      on this server, shown on the Websites list and a "Disk usage" tab.
+- [x] Measured every 6 hours and on "Measure now" (a job), kept as one
+      point a day for 13 months, with the 10 largest folders and files. A
+      stopped database server keeps its last known size and is reported.
+- [x] "Website growing fast" notice (1 GB and half its size in a day, once
+      a day); the disk nearly full is the existing server alert.
+- [x] Tests: the walk (hard links, links, folders picked), the service
+      (summary, history, problems, failed walk saves nothing, alert once a
+      day, removed with the site, the job), backup sizes per site, API
+      roles, integration step "usage" on Ubuntu 22.04 and 24.04. Help
+      article "See how much space a website takes". Screenshots on desktop
+      and phone.
+- [ ] Full CI green, release 0.9.32.
 
 ### 6.7 Password-protected folders
 

@@ -62,8 +62,8 @@ What a cPanel user expects, and where SeekaDock stands.
 |---|---|
 | Backup wizard / JetBackup | **Have**: encrypted, scheduled, to this server, S3 or SFTP |
 | Restore into a different site | **Later** |
-| Visitor stats (AWStats), bandwidth per site | **Planned** |
-| Disk usage per site | **Planned** |
+| Visitor stats (AWStats), bandwidth per site | **Have**: visitor stats from the site's own log |
+| Disk usage per site | **Have**: files, databases, backups, largest folders and files, a year of history |
 | Error and access logs | **Have**: logs viewer |
 | Resource usage | **Have**: monitoring and alerts |
 

@@ -863,6 +863,8 @@ func (w *Worker) Serve(in io.Reader, out io.Writer) error {
 		res, err = w.List(req.Path)
 	case "stat":
 		res, err = w.Stat(req.Path)
+	case "usage":
+		res, err = w.Usage()
 	case "write":
 		res, err = w.Write(req.Path, br, req.Overwrite, req.ExpectMtime)
 	case "mkdir":
@@ -919,5 +921,5 @@ func writeResp(out io.Writer, res Response, err error) error {
 
 // ValidOp reports whether op is a worker operation.
 func ValidOp(op string) bool {
-	return slices.Contains([]string{"list", "stat", "read", "write", "mkdir", "rename", "copy", "delete", "chmod", "extract", "compress", "zip"}, op)
+	return slices.Contains([]string{"list", "stat", "read", "write", "mkdir", "rename", "copy", "delete", "chmod", "extract", "compress", "zip", "usage"}, op)
 }

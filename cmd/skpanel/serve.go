@@ -32,6 +32,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stats"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/tlsutil"
+	diskusage "github.com/pragadeesh-seekahost/vps-panel/internal/usage"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
 	"github.com/pragadeesh-seekahost/vps-panel/web"
 )
@@ -268,10 +269,35 @@ func runServe(args []string) error {
 	})
 	go statsSvc.Run(ctx)
 
+	usageSvc := diskusage.New(diskusage.Config{
+		DB: p.db, Agent: agentc, Jobs: runner, Alerts: engine, Log: log.With("component", "usage"),
+		Sites: func(ctx context.Context) ([]diskusage.Site, error) {
+			list, err := sitesSvc.List(ctx)
+			out := []diskusage.Site{}
+			for _, s := range list {
+				if s.State == sites.StateActive || s.State == sites.StateError {
+					out = append(out, api.UsageSite(s))
+				}
+			}
+			return out, err
+		},
+		Backups: func(ctx context.Context) (map[string][]diskusage.BackupSize, error) {
+			all, err := backupSvc.SiteSizes(ctx)
+			out := make(map[string][]diskusage.BackupSize, len(all))
+			for slug, list := range all {
+				for _, b := range list {
+					out[slug] = append(out[slug], diskusage.BackupSize(b))
+				}
+			}
+			return out, err
+		},
+	})
+	go usageSvc.Run(ctx)
+
 	apiSrv := api.New(api.Deps{
 		Sites: sitesSvc, Jobs: runner, Security: secSvc, Backups: backupSvc, PanelPort: panelPort,
 		Log: log, Agent: agentc, UI: web.Dist(), Auth: p.auth, Audit: p.audit, Metrics: msvc, Alerts: engine,
-		AuthLogPath: filepath.Join(cfg.LogDir, "auth.log"), Stats: statsSvc,
+		AuthLogPath: filepath.Join(cfg.LogDir, "auth.log"), Stats: statsSvc, Usage: usageSvc,
 	})
 	go apiSrv.RunPMASweeper(ctx)
 	handler := apiSrv.Handler()

@@ -351,6 +351,55 @@ export interface SiteStats {
   since: string;
 }
 
+export interface UsageItem {
+  path: string; // relative to the website's home folder
+  bytes: number;
+}
+
+export interface UsageBackup {
+  destination_id: number;
+  name: string;
+  kind: "local" | "s3" | "sftp";
+  bytes: number;
+  snapshots: number;
+}
+
+export interface UsageDetail {
+  measured_at: string;
+  files: number;
+  file_count: number;
+  databases: { name: string; engine: "mariadb" | "postgres"; bytes: number }[];
+  backups: UsageBackup[];
+  folders: UsageItem[];
+  largest: UsageItem[];
+  skipped: number;
+  truncated?: boolean;
+  problems?: string[];
+}
+
+export interface UsageSummary {
+  files: number;
+  databases: number;
+  backups_here: number;
+  backups_elsewhere: number;
+  total: number; // on this server: files, databases and the backups kept here
+  measured_at: string;
+}
+
+export interface UsageDay {
+  day: string;
+  files: number;
+  databases: number;
+  backups_here: number;
+  backups_elsewhere: number;
+}
+
+export interface SiteUsage {
+  detail: UsageDetail | null;
+  summary: UsageSummary | null;
+  history: UsageDay[];
+}
+
 export interface DBInfo {
   name: string;
   bytes: number;
@@ -1038,13 +1087,15 @@ export const api = {
   repairSite: (site: number) => request<JobStarted>("POST", `/api/v1/sites/${site}/repair`),
   repairStatus: () => request<RepairStatus>("GET", "/api/v1/repair"),
   repairAll: () => request<JobStarted>("POST", "/api/v1/repair"),
-  sites: () => request<{ sites: Site[] }>("GET", "/api/v1/sites"),
+  sites: () => request<{ sites: Site[]; usage: Record<string, UsageSummary> }>("GET", "/api/v1/sites"),
   site: (id: number) => request<{ site: Site }>("GET", `/api/v1/sites/${id}`),
   createSite: (b: { domain: string; kind: SiteKind; php: string; node?: string; www: WWWMode; aliases: string[] }) =>
     request<JobStarted>("POST", "/api/v1/sites", b),
   updateSite: (id: number, b: { php: string; www: WWWMode; aliases: string[]; force_https: boolean; php_settings?: PHPSettings }) =>
     request<JobStarted>("PUT", `/api/v1/sites/${id}`, b),
   siteStats: (id: number, range: StatsRange) => request<SiteStats>("GET", `/api/v1/sites/${id}/stats?range=${range}`),
+  siteUsage: (id: number) => request<SiteUsage>("GET", `/api/v1/sites/${id}/usage`),
+  siteUsageMeasure: (id: number) => request<JobStarted>("POST", `/api/v1/sites/${id}/usage/measure`),
   updateRedirects: (id: number, redirects: Redirect[]) => request<JobStarted>("PUT", `/api/v1/sites/${id}/redirects`, { redirects }),
   createStaging: (id: number, domain: string) => request<JobStarted>("POST", `/api/v1/sites/${id}/staging`, { domain }),
   pushStaging: (id: number, b: { files: boolean; databases: boolean; destination_id: number }) => request<JobStarted>("POST", `/api/v1/sites/${id}/staging/push`, b),

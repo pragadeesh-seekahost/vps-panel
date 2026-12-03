@@ -762,6 +762,7 @@ type resticSnapshot struct {
 		TotalFiles int64 `json:"total_files_processed"`
 		TotalBytes int64 `json:"total_bytes_processed"`
 		DataAdded  int64 `json:"data_added"`
+		Packed     int64 `json:"data_added_packed"`
 	} `json:"summary"`
 }
 
@@ -782,7 +783,7 @@ func (b *BackupOps) snapshots(ctx context.Context, r agentproto.BackupRepo, filt
 			snap.Tags = []string{}
 		}
 		if s.Summary != nil {
-			snap.Files, snap.Bytes, snap.Added = s.Summary.TotalFiles, s.Summary.TotalBytes, s.Summary.DataAdded
+			snap.Files, snap.Bytes, snap.Added, snap.Stored = s.Summary.TotalFiles, s.Summary.TotalBytes, s.Summary.DataAdded, s.Summary.Packed
 		}
 		list = append(list, snap)
 	}

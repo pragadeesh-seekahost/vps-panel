@@ -59,7 +59,7 @@ counts() {
 	python3 - "$DB" <<'PY'
 import sqlite3, sys
 db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
-volatile = ("session", "audit", "job", "metric", "alert", "login", "notification", "setting", "schema", "sqlite_", "goose", "migration", "rate", "site_stats")
+volatile = ("session", "audit", "job", "metric", "alert", "login", "notification", "setting", "schema", "sqlite_", "goose", "migration", "rate", "site_stats", "site_usage")
 for (t,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
     if not t.startswith(volatile):
         print(t, db.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0])

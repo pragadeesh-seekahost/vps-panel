@@ -1140,3 +1140,63 @@ func firstWords(q string) string {
 	}
 	return q
 }
+
+// SiteBackupSize is the space one site's snapshots take at a destination.
+type SiteBackupSize struct {
+	DestinationID int64  `json:"destination_id"`
+	Name          string `json:"name"`
+	Kind          string `json:"kind"` // local (this server), s3 or sftp
+	Bytes         int64  `json:"bytes"`
+	Snapshots     int    `json:"snapshots"`
+}
+
+// SiteSizes adds up, per site slug, the space each site's snapshots added
+// at each destination (after compression when restic recorded it).
+// Repositories share data between snapshots, so this is what the site's
+// backups brought in, not what deleting them would free exactly. A
+// destination that cannot be read is left out and its error returned
+// with the rest.
+func (svc *Service) SiteSizes(ctx context.Context) (map[string][]SiteBackupSize, error) {
+	dests, err := svc.Destinations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]SiteBackupSize{}
+	var errs []error
+	for _, d := range dests {
+		repo, _, err := svc.repo(ctx, d.ID)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", d.Name, err))
+			continue
+		}
+		var res agentproto.BackupSnapshotsResult
+		if err := svc.agent.Call(ctx, agentproto.OpBackupSnapshots, agentproto.BackupSnapshotsParams{Repo: repo}, &res); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", d.Name, err))
+			continue
+		}
+		per := map[string]*SiteBackupSize{}
+		for _, s := range res.Snapshots {
+			for _, t := range s.Tags {
+				slug, ok := strings.CutPrefix(t, "site:")
+				if !ok {
+					continue
+				}
+				b := per[slug]
+				if b == nil {
+					b = &SiteBackupSize{DestinationID: d.ID, Name: d.Name, Kind: d.Kind}
+					per[slug] = b
+				}
+				b.Snapshots++
+				if s.Stored > 0 {
+					b.Bytes += s.Stored
+				} else {
+					b.Bytes += s.Added
+				}
+			}
+		}
+		for slug, b := range per {
+			out[slug] = append(out[slug], *b)
+		}
+	}
+	return out, errors.Join(errs...)
+}

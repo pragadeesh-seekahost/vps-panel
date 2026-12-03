@@ -223,6 +223,8 @@ func main() {
 		err = redirects(c, *domain)
 	case "stats":
 		err = visitorStats(c, *domain)
+	case "usage":
+		err = diskUsage(c, *domain)
 	case "staging":
 		err = staging(c, *domain)
 	case "apps-final":

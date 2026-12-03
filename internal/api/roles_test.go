@@ -55,7 +55,7 @@ func TestSiteScopedRoles(t *testing.T) {
 		t.Fatalf("site list %+v", list)
 	}
 	for _, p := range []string{"/api/v1/sites/2", "/api/v1/sites/2/files?path=public", "/api/v1/sites/2/cron", "/api/v1/sites/2/databases",
-		"/api/v1/sites/2/backups?destination=1", "/api/v1/sites/2/backup-destinations", "/api/v1/sites/2/backups/browse?destination=1&snapshot=abcdef12", "/api/v1/sites/2/stats"} {
+		"/api/v1/sites/2/backups?destination=1", "/api/v1/sites/2/backup-destinations", "/api/v1/sites/2/backups/browse?destination=1&snapshot=abcdef12", "/api/v1/sites/2/stats", "/api/v1/sites/2/usage"} {
 		if rec := dev.do("GET", p, nil); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: %d", p, rec.Code)
 		}
@@ -91,6 +91,22 @@ func TestSiteScopedRoles(t *testing.T) {
 	}
 	if rec := viewer.do("GET", "/api/v1/sites/1/stats?range=forever", nil); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("unknown stats range: %d", rec.Code)
+	}
+	if rec := viewer.do("GET", "/api/v1/sites/1/usage", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"history":[]`) {
+		t.Errorf("viewer read the disk usage: %d %s", rec.Code, rec.Body)
+	}
+	if rec := viewer.do("POST", "/api/v1/sites/1/usage/measure", nil); rec.Code != http.StatusForbidden {
+		t.Errorf("viewer started a measure: %d", rec.Code)
+	}
+	if rec := dev.do("POST", "/api/v1/sites/2/usage/measure", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("measured another site: %d", rec.Code)
+	}
+	if rec := dev.do("POST", "/api/v1/sites/1/usage/measure", nil); rec.Code != http.StatusAccepted {
+		t.Errorf("site manager measured their site: %d %s", rec.Code, rec.Body)
+	}
+	e.server.jobs.Wait()
+	if rec := dev.do("GET", "/api/v1/sites", nil); !strings.Contains(rec.Body.String(), `"usage":{"1":{`) {
+		t.Errorf("the site list has no sizes: %s", rec.Body)
 	}
 	if rec := viewer.do("POST", "/api/v1/sites/1/cron", map[string]any{"schedule": "* * * * *", "command": "id", "enabled": true}); rec.Code != http.StatusForbidden {
 		t.Errorf("viewer added a cron job: %d", rec.Code)

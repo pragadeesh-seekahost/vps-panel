@@ -57,10 +57,13 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 		}
 		set(agentproto.DBListResult{Installed: true, Running: true, DBs: []agentproto.DBInfo{{Name: p.Slug + "_wp"}}})
 	case agentproto.OpBackupSnapshots:
+		if strings.Contains(string(b), "unreachable") {
+			return &agentproto.Error{Code: agentproto.CodeInternal, Message: "connection refused"}
+		}
 		set(agentproto.BackupSnapshotsResult{Snapshots: []agentproto.BackupSnapshot{
-			{ID: "aaaaaaaa11111111", Tags: []string{"skpanel", "site:shopexample"}},
+			{ID: "aaaaaaaa11111111", Tags: []string{"skpanel", "site:shopexample"}, Added: 5000, Stored: 3000},
 			{ID: "bbbbbbbb22222222", Tags: []string{"skpanel", "system"}},
-			{ID: "cccccccc33333333", Tags: []string{"skpanel", "site:goneexample", "pre-restore"}},
+			{ID: "cccccccc33333333", Tags: []string{"skpanel", "site:goneexample", "pre-restore"}, Added: 700},
 			{ID: "dddddddd44444444", Tags: []string{"made-by-hand"}},
 		}})
 	case agentproto.OpBackupRestore:
@@ -393,5 +396,31 @@ func TestScheduledRunThatCannotStartIsRecorded(t *testing.T) {
 	runs, err := svc.Runs(ctx, 10)
 	if err != nil || len(runs) != 1 || runs[0].State != "failed" || !strings.Contains(runs[0].Error, "websites were deleted") || runs[0].Title != "Back up: "+p.Name {
 		t.Fatalf("runs: %+v %v", runs, err)
+	}
+}
+
+func TestSiteSizes(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, _ := newTest(t)
+	if _, err := svc.CreateDestination(ctx, DestinationInput{Name: "This server", Kind: "local", Path: "/var/backups/skpanel"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateDestination(ctx, DestinationInput{Name: "Away", Kind: "local", Path: "/var/backups/unreachable"}); err != nil {
+		t.Fatal(err)
+	}
+	sizes, err := svc.SiteSizes(ctx)
+	if err == nil || !strings.Contains(err.Error(), "Away") {
+		t.Errorf("the unreadable destination was not reported: %v", err)
+	}
+	// Compressed size when restic recorded it, else what was added.
+	shop := sizes["shopexample"]
+	if len(shop) != 1 || shop[0].Name != "This server" || shop[0].Kind != "local" || shop[0].Snapshots != 1 || shop[0].Bytes != 3000 {
+		t.Errorf("shop: %+v", shop)
+	}
+	if g := sizes["goneexample"]; len(g) != 1 || g[0].Snapshots != 1 || g[0].Bytes != 700 {
+		t.Errorf("a site's pre-restore snapshot: %+v", g)
+	}
+	if len(sizes) != 2 {
+		t.Errorf("snapshots without a site were counted: %+v", sizes)
 	}
 }

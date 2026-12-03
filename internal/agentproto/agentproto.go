@@ -166,6 +166,9 @@ const (
 	// Visitor stats, read from the sites' own web server logs.
 	OpSiteStats = "site.stats" // the log lines added since the last read, summed up
 	OpStatsGeo  = "stats.geo"  // fetch or refresh the free country database
+
+	// Disk space of a site's home, measured as the site's user.
+	OpSiteUsage = "site.usage"
 )
 
 type PingResult struct {
@@ -622,6 +625,28 @@ type FSResponse struct {
 	Entry     *FSEntry  `json:"entry,omitempty"`
 	Truncated bool      `json:"truncated,omitempty"`
 	Count     int       `json:"count,omitempty"`
+	Usage     *FSUsage  `json:"usage,omitempty"`
+}
+
+// FSUsage is the disk space a site's home takes, measured by the file
+// worker as the site's user.
+type FSUsage struct {
+	Bytes     int64         `json:"bytes"` // on disk, each hard-linked file once
+	Files     int64         `json:"files"`
+	Folders   []FSUsageItem `json:"folders"` // the largest folders, most explaining first
+	Largest   []FSUsageItem `json:"largest"` // the largest files
+	Skipped   int64         `json:"skipped"` // folders the site's user cannot read
+	Truncated bool          `json:"truncated,omitempty"`
+}
+
+type FSUsageItem struct {
+	Path  string `json:"path"` // relative to the site's home
+	Bytes int64  `json:"bytes"`
+}
+
+// SiteUsageParams asks for the disk space of a site's home.
+type SiteUsageParams struct {
+	Slug string `json:"slug"`
 }
 
 // WPRunParams runs one allow-listed WP-CLI command in the site's public
@@ -947,6 +972,9 @@ type BackupSnapshot struct {
 	Files int64     `json:"files"`
 	Bytes int64     `json:"bytes"`
 	Added int64     `json:"added"`
+	// Stored is the space the snapshot added to the repository after
+	// compression (0 when restic did not record it).
+	Stored int64 `json:"stored,omitempty"`
 }
 
 type BackupSnapshotsResult struct {

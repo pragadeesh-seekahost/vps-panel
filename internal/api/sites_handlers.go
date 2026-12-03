@@ -15,6 +15,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/usage"
 )
 
 // sitesError maps site and job errors onto responses.
@@ -127,7 +128,19 @@ func (s *Server) listSites(w http.ResponseWriter, r *http.Request) {
 		}
 		list = visible
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sites": list})
+	sizes := map[int64]usage.Summary{}
+	if s.usage != nil {
+		all, err := s.usage.Latest(r.Context())
+		if err != nil {
+			s.log.Warn("disk usage for the site list", "err", err)
+		}
+		for _, site := range list {
+			if sum, ok := all[site.ID]; ok {
+				sizes[site.ID] = sum
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sites": list, "usage": sizes})
 }
 
 // scopedSite loads the site named by {id} if the user may see it (and, with

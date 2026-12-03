@@ -27,6 +27,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stats"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/usage"
 )
 
 type fakeAgent struct {
@@ -108,7 +109,8 @@ func newEnv(t *testing.T, agent *fakeAgent) *env {
 	runner := jobs.NewRunner(db, log)
 	sitesSvc := sites.New(sites.Config{DB: db, Agent: agent, Jobs: runner, Log: log})
 	s := New(Deps{Log: log, Agent: agent, UI: testUI, Auth: svc, Audit: al, Metrics: msvc, AuthLogPath: filepath.Join(dir, "auth.log"), Alerts: engine, Sites: sitesSvc, Jobs: runner,
-		Stats: stats.New(stats.Config{DB: db, Agent: agent, Log: log})})
+		Stats: stats.New(stats.Config{DB: db, Agent: agent, Log: log}),
+		Usage: usage.New(usage.Config{DB: db, Agent: agent, Jobs: runner, Log: log})})
 	s.procRoot = "../sysinfo/testdata/root"
 	return &env{db: db, t: t, h: s.Handler(), svc: svc, audit: al, agent: agent, metrics: msvc, server: s}
 }
