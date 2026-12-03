@@ -4,8 +4,9 @@ GitHub Actions stopped on 16 November: the free minutes for the month were
 used up and the budget is $0, so CI jobs do not start. The repository stays
 private. Everything below waits for the reset.
 
-The last commit that passed full CI is `31bd464` (run #126, 3 December, all
-11 jobs green). Release 0.9.31 (visitor stats) was built from it.
+The last commit that passed full CI is `482cdd7` (run #130, 3 December, all
+11 jobs green). Release 0.9.32 (disk usage) was built from it.
+Before that: `31bd464` (run #126), release 0.9.31 (visitor stats).
 Before that: `94654ee` (run #124), release 0.9.30 (redirects).
 Before that: `0e8cf45` (run #117), release 0.9.29 (staging copies).
 Before that: `359d278` (run #113), release 0.9.28 (UI fixes and PostgreSQL).
@@ -242,7 +243,7 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
       visit a website". Screenshots on desktop and phone.
 - [x] Full CI green (run #126 on `31bd464`, all 11 jobs), release 0.9.31.
 
-### 6.6 Disk usage per site
+### 6.6 Disk usage per site (done: 0.9.32, run #130)
 
 - [x] Size of each site's files (on disk, hard links once, links not
       followed, walked as the site's own user), its MariaDB and PostgreSQL
@@ -259,7 +260,9 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
       roles, integration step "usage" on Ubuntu 22.04 and 24.04. Help
       article "See how much space a website takes". Screenshots on desktop
       and phone.
-- [ ] Full CI green, release 0.9.32.
+- [x] Full CI green (run #130 on `482cdd7`, all 11 jobs), release 0.9.32.
+      Run #128 found that Ubuntu images ship PostgreSQL installed but
+      stopped: a stopped server the site never used is now skipped.
 
 ### 6.7 Password-protected folders
 
