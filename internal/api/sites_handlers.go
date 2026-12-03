@@ -346,3 +346,25 @@ func firstNonEmpty(a, b string) string {
 	}
 	return b
 }
+
+// updateRedirects replaces a site's redirects (anyone who may change the
+// site's settings).
+func (s *Server) updateRedirects(w http.ResponseWriter, r *http.Request) {
+	cur, ok := s.scopedSite(w, r, true)
+	if !ok {
+		return
+	}
+	var req struct {
+		Redirects []agentproto.Redirect `json:"redirects"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	site, job, err := s.sites.SetRedirects(r.Context(), cur.ID, req.Redirects, sessionFrom(r).User.ID)
+	s.auditAction(r, "site.redirects", cur.Domain, map[string]string{"count": strconv.Itoa(len(req.Redirects))}, err)
+	if err != nil {
+		s.sitesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, jobResponse{Job: job, Site: &site})
+}

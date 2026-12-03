@@ -309,6 +309,47 @@ export const websites: Article[] = [
     related: ["upload-too-large", "php-version"],
   },
   {
+    id: "redirects",
+    title: "Redirect an old address to a new one",
+    category: "Websites",
+    summary:
+      "Send visitors from an old page of your site, such as /old-page, to a new page or another website.",
+    keywords: [
+      "redirect",
+      "301",
+      "302",
+      "moved",
+      "forward",
+      "old url",
+      "seo",
+    ],
+    body: [
+      {
+        steps: [
+          "Open the website and go to the **Redirects** tab.",
+          "Choose **Add redirect**.",
+          "In **From**, type the path on this site, such as `/old-page`.",
+          "In **To**, type a path on this site, such as `/new-page`, or a full address, such as `https://example.com/page`.",
+          "Choose **301 permanent** for a page that moved for good (search engines move to the new address), or **302 temporary** for a short time.",
+          "Choose **Save redirects**.",
+        ],
+      },
+      {
+        list: [
+          "The path matches with or without a trailing slash: `/old-page` also covers `/old-page/`.",
+          "Only that exact path is redirected, not the pages under it.",
+          "The visitor's `?query` is kept, unless the **To** address has its own.",
+          "Redirects work on every address of the site, with and without www.",
+          "The web server checks the change before it is used; if it is rejected, nothing changes.",
+        ],
+      },
+      {
+        tip: "Write a space as `%20` in the **To** address. A path with special letters, such as `/café`, can be typed as it is.",
+      },
+    ],
+    related: ["www-and-extra-domains", "staging-copy"],
+  },
+  {
     id: "staging-copy",
     title: "Try changes on a staging copy",
     category: "Websites",

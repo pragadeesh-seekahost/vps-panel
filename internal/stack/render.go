@@ -65,6 +65,9 @@ func ValidateSite(s agentproto.SiteSpec) error {
 	if s.ForceHTTPS && !s.TLS {
 		return Invalid("HTTPS can only be forced once the site has a certificate")
 	}
+	if err := ValidRedirects(s.Redirects, s.NoIndex); err != nil {
+		return err
+	}
 	if len(s.Aliases) > MaxAliases {
 		return Invalid(fmt.Sprintf("a site can have at most %d extra domains", MaxAliases))
 	}
@@ -176,6 +179,7 @@ type vhostData struct {
 	LogDir    string
 	BodyMB    int // client_max_body_size
 	Timeout   int // fastcgi_read_timeout, seconds
+	Rules     []redirectRule
 }
 
 var vhostTmpl = template.Must(template.New("vhost").Parse(`# Managed by skpanel for site {{.Slug}}. Changes here are overwritten.
@@ -188,6 +192,14 @@ var vhostTmpl = template.Must(template.New("vhost").Parse(`# Managed by skpanel 
     # Serve a symlink only when it and its target have the same owner, so a
     # link cannot expose another site's files through Nginx.
     disable_symlinks if_not_owner from=$document_root;
+{{- if .Rules}}
+    # Redirects set in the panel (exact paths; checked before anything else).
+{{- range .Rules}}{{$r := .}}{{range .Paths}}
+    location = "{{.}}" {
+        return {{$r.Code}} "{{$r.To}}";
+    }
+{{- end}}{{end}}
+{{- end}}
 {{- if .NoIndex}}
     # A staging copy: search engines must not list it.
     add_header X-Robots-Tag "noindex, nofollow" always;
@@ -318,6 +330,7 @@ func RenderVhost(s agentproto.SiteSpec, h Host) ([]byte, error) {
 		LogDir:    NginxLogDir,
 		BodyMB:    128,
 		Timeout:   300,
+		Rules:     redirectRules(s.Redirects),
 	}
 	if s.Kind == "php" {
 		php := EffectivePHP(s)

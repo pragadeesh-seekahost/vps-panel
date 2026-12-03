@@ -1,0 +1,96 @@
+package sites
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+)
+
+func TestSetRedirects(t *testing.T) {
+	svc, ag, r := newService(t)
+	ctx := context.Background()
+	site, _, err := svc.Create(ctx, CreateRequest{Domain: "a.com", Kind: "php", PHP: "8.3", WWW: "apex"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+
+	in := []agentproto.Redirect{{From: " /old ", To: "/new"}, {From: "/caf%C3%A9", To: "https://b.com/x", Code: 302}}
+	_, job, err := svc.SetRedirects(ctx, site.ID, in, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if j, _ := r.Get(ctx, job.ID); j.State != jobs.StateSucceeded {
+		t.Fatalf("job: %+v", j)
+	}
+	want := []agentproto.Redirect{{From: "/old", To: "/new", Code: 301}, {From: "/café", To: "https://b.com/x", Code: 302}}
+	got, _ := svc.Get(ctx, site.ID)
+	if len(got.Redirects) != 2 || got.Redirects[0] != want[0] || got.Redirects[1] != want[1] {
+		t.Fatalf("stored: %+v", got.Redirects)
+	}
+	ag.mu.Lock()
+	spec := ag.specs[len(ag.specs)-1]
+	ag.mu.Unlock()
+	if len(spec.Redirects) != 2 || spec.Redirects[1] != want[1] {
+		t.Fatalf("applied: %+v", spec.Redirects)
+	}
+	// Every later change to the site keeps them (the spec carries them).
+	if _, _, err := svc.Update(ctx, site.ID, UpdateRequest{PHP: "8.3", WWW: "apex"}, 1); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	ag.mu.Lock()
+	spec = ag.specs[len(ag.specs)-1]
+	ag.mu.Unlock()
+	if len(spec.Redirects) != 2 {
+		t.Fatalf("an update dropped the redirects: %+v", spec)
+	}
+
+	// Refused before anything is saved.
+	for _, bad := range [][]agentproto.Redirect{
+		{{From: "/x", To: `/y"; return 200 "z`}},
+		{{From: "/a", To: "/b"}, {From: "/a/", To: "/c"}},
+		{{From: "/a", To: "/a"}},
+	} {
+		if _, _, err := svc.SetRedirects(ctx, site.ID, bad, 1); err == nil {
+			t.Errorf("%+v accepted", bad)
+		}
+	}
+	if got, _ := svc.Get(ctx, site.ID); len(got.Redirects) != 2 {
+		t.Fatalf("a refused list was saved: %+v", got.Redirects)
+	}
+
+	// The server rejects the change: the panel keeps the previous list.
+	ag.mu.Lock()
+	ag.fail[agentproto.OpSiteApply] = errors.New("nginx: [emerg] something")
+	ag.mu.Unlock()
+	_, job, err = svc.SetRedirects(ctx, site.ID, []agentproto.Redirect{{From: "/z", To: "/y"}}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	j, _ := r.Get(ctx, job.ID)
+	got, _ = svc.Get(ctx, site.ID)
+	if j.State != jobs.StateFailed || len(got.Redirects) != 2 || got.Redirects[0].From != "/old" {
+		t.Fatalf("after a failed apply: %+v %+v", j.State, got.Redirects)
+	}
+
+	// Clearing the list.
+	ag.mu.Lock()
+	delete(ag.fail, agentproto.OpSiteApply)
+	ag.mu.Unlock()
+	if _, _, err := svc.SetRedirects(ctx, site.ID, nil, 1); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	got, _ = svc.Get(ctx, site.ID)
+	if b, _ := json.Marshal(got); len(got.Redirects) != 0 || !strings.Contains(string(b), `"redirects":[]`) {
+		t.Fatalf("cleared: %+v", got.Redirects)
+	}
+}

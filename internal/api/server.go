@@ -116,6 +116,7 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/sites", s.listSites)
 				r.Get("/sites/{id}", s.getSite)
 				r.Put("/sites/{id}", s.updateSite)
+				r.Put("/sites/{id}/redirects", s.updateRedirects)
 				r.Post("/sites/{id}/ssl", s.issueCert)
 				r.Post("/sites/{id}/ssl/upload", s.uploadCert)
 				r.Get("/sites/{id}/check", s.checkSite)

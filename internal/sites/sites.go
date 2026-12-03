@@ -80,6 +80,8 @@ type Site struct {
 	Busy bool `json:"busy"`
 	// StagingOf is the live site this one is a staging copy of (0: none).
 	StagingOf int64 `json:"staging_of,omitempty"`
+	// Redirects send paths of the site elsewhere, in the order shown.
+	Redirects []agentproto.Redirect `json:"redirects"`
 
 	appEnvSealed []byte
 	appEnv       map[string]string // opened by the service
@@ -101,6 +103,7 @@ func (s Site) spec() agentproto.SiteSpec {
 		PHPSettings: s.PHPSettings,
 		App:         s.appSpec(),
 		NoIndex:     s.StagingOf != 0,
+		Redirects:   slices.Clone(s.Redirects),
 	}
 }
 
@@ -241,6 +244,31 @@ func (svc *Service) aliases(ctx context.Context) (map[int64][]string, error) {
 	return out, rows.Err()
 }
 
+// redirects returns the redirects of one site, or of every site (siteID 0).
+func (svc *Service) redirects(ctx context.Context, siteID int64) (map[int64][]agentproto.Redirect, error) {
+	q := `SELECT site_id, source, target, code FROM site_redirects`
+	args := []any{}
+	if siteID != 0 {
+		q += ` WHERE site_id = ?`
+		args = append(args, siteID)
+	}
+	rows, err := svc.db.QueryContext(ctx, q+` ORDER BY site_id, position`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]agentproto.Redirect{}
+	for rows.Next() {
+		var id int64
+		var r agentproto.Redirect
+		if err := rows.Scan(&id, &r.From, &r.To, &r.Code); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], r)
+	}
+	return out, rows.Err()
+}
+
 // List returns every site, ordered by domain.
 func (svc *Service) List(ctx context.Context) ([]Site, error) {
 	rows, err := svc.db.QueryContext(ctx, `SELECT `+siteCols+` FROM sites ORDER BY domain`)
@@ -264,9 +292,17 @@ func (svc *Service) List(ctx context.Context) ([]Site, error) {
 	if err != nil {
 		return nil, err
 	}
+	rd, err := svc.redirects(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
 	for i := range out {
 		if a := al[out[i].ID]; a != nil {
 			out[i].Aliases = a
+		}
+		out[i].Redirects = rd[out[i].ID]
+		if out[i].Redirects == nil {
+			out[i].Redirects = []agentproto.Redirect{}
 		}
 		if err := svc.openAppEnv(&out[i]); err != nil {
 			return nil, err
@@ -299,6 +335,17 @@ func (svc *Service) Get(ctx context.Context, id int64) (Site, error) {
 			return s, err
 		}
 		s.Aliases = append(s.Aliases, n)
+	}
+	if err := rows.Err(); err != nil {
+		return s, err
+	}
+	rd, err := svc.redirects(ctx, id)
+	if err != nil {
+		return s, err
+	}
+	s.Redirects = rd[id]
+	if s.Redirects == nil {
+		s.Redirects = []agentproto.Redirect{}
 	}
 	s.Busy = svc.jobs.Busy(s.target())
 	if err := svc.openAppEnv(&s); err != nil {

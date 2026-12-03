@@ -176,6 +176,12 @@ func (svc *Service) freeSlug(ctx context.Context, base string) (string, error) {
 // applyJob runs site.apply for the site's current spec and records the outcome.
 // extra steps run after a successful apply.
 func (svc *Service) applyJob(ctx context.Context, site Site, kind, title string, actorID int64, extra ...jobs.Step) (jobs.Job, error) {
+	return svc.applyJobThen(ctx, site, kind, title, actorID, nil, extra...)
+}
+
+// applyJobThen is applyJob with a function run after the job, before the
+// site's state is recorded.
+func (svc *Service) applyJobThen(ctx context.Context, site Site, kind, title string, actorID int64, then func(context.Context, error), extra ...jobs.Step) (jobs.Job, error) {
 	spec := site.spec()
 	steps := []jobs.Step{{
 		Name: "Set up the site user, files, PHP or app, and Nginx",
@@ -197,6 +203,9 @@ func (svc *Service) applyJob(ctx context.Context, site Site, kind, title string,
 	}}
 	steps = append(steps, extra...)
 	return svc.jobs.Submit(ctx, kind, site.target(), title, actorID, steps, func(ctx context.Context, err error) {
+		if then != nil {
+			then(ctx, err)
+		}
 		state := StateActive
 		if err != nil {
 			state = StateError

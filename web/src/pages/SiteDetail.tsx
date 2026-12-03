@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChangeEvent, useState } from "react";
-import { ArchiveRestore, Cpu, SquareTerminal, Boxes, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
+import { ArchiveRestore, CornerUpRight, Cpu, SquareTerminal, Boxes, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
 import { api, errorMessage, Job, PHPSettings, Site, WWWMode } from "../api";
 import JobProgress from "../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, Field, Modal, Select, Tabs, TextArea, Tile } from "../components/ui";
@@ -16,6 +16,7 @@ import Databases from "./site/Databases";
 import TerminalTab from "./site/TerminalTab";
 import AppTab from "./site/App";
 import Staging from "./site/Staging";
+import Redirects from "./site/Redirects";
 import { useCanEdit, useIsAdmin } from "../session";
 
 export const siteTabs = [
@@ -24,6 +25,7 @@ export const siteTabs = [
   { id: "wordpress", label: "WordPress", icon: <Boxes size={16} aria-hidden /> },
   { id: "files", label: "Files", icon: <FolderIcon size={16} aria-hidden /> },
   { id: "databases", label: "Databases", icon: <Database size={16} aria-hidden /> },
+  { id: "redirects", label: "Redirects", icon: <CornerUpRight size={16} aria-hidden /> },
   { id: "cron", label: "Cron jobs", icon: <Clock size={16} aria-hidden /> },
   { id: "access", label: "SSH & SFTP", icon: <KeyRound size={16} aria-hidden /> },
   { id: "terminal", label: "Terminal", icon: <SquareTerminal size={16} aria-hidden /> },
@@ -466,6 +468,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
           {tab === "wordpress" && site.kind === "php" && (site.state === "active" || site.state === "error") && <WordPress site={site} />}
           {tab === "files" && (site.state === "active" || site.state === "error") && <Files site={site} />}
           {tab === "databases" && (site.state === "active" || site.state === "error") && <Databases site={site} />}
+          {tab === "redirects" && (site.state === "active" || site.state === "error") && <Redirects key={JSON.stringify(site.redirects)} site={site} onJob={setJobId} />}
           {tab === "cron" && (site.state === "active" || site.state === "error") && <Cron site={site} />}
           {tab === "access" && (site.state === "active" || site.state === "error") && <Access site={site} />}
           {tab === "terminal" && (site.state === "active" || site.state === "error") && <TerminalTab site={site} />}

@@ -304,6 +304,13 @@ export interface Site {
   app?: AppInfo;
   /** The live site this one is a staging copy of. */
   staging_of?: number;
+  redirects: Redirect[];
+}
+
+export interface Redirect {
+  from: string;
+  to: string;
+  code: number;
 }
 
 export interface DBInfo {
@@ -999,6 +1006,7 @@ export const api = {
     request<JobStarted>("POST", "/api/v1/sites", b),
   updateSite: (id: number, b: { php: string; www: WWWMode; aliases: string[]; force_https: boolean; php_settings?: PHPSettings }) =>
     request<JobStarted>("PUT", `/api/v1/sites/${id}`, b),
+  updateRedirects: (id: number, redirects: Redirect[]) => request<JobStarted>("PUT", `/api/v1/sites/${id}/redirects`, { redirects }),
   createStaging: (id: number, domain: string) => request<JobStarted>("POST", `/api/v1/sites/${id}/staging`, { domain }),
   pushStaging: (id: number, b: { files: boolean; databases: boolean; destination_id: number }) => request<JobStarted>("POST", `/api/v1/sites/${id}/staging/push`, b),
   deleteSite: (id: number, confirm: string) => request<JobStarted>("DELETE", `/api/v1/sites/${id}`, { confirm }),

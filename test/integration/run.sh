@@ -241,6 +241,9 @@ chown "$U1:$U1" "/home/$U1/public/wp-content/uploads/2026/evil.php"
 [ "$(curl -s -o /dev/null -w '%{http_code}' --cacert "$WORK/pebble-root.pem" "https://$SITE/wp-content/uploads/2026/evil.php")" = 403 ] || fail "PHP in uploads was executed"
 rm -f "/home/$U1/public/wp-content/uploads/2026/evil.php"
 
+log "redirects per site"
+"$WORK/apiclient" redirects --state "$STATE" --domain "$SITE"
+
 log "PHP settings per site"
 "$WORK/apiclient" php-settings --state "$STATE" --domain "$SITE"
 rm -f "/home/$U1/public/ci-ini.php"

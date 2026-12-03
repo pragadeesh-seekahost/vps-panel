@@ -355,6 +355,17 @@ type SiteSpec struct {
 	// NoIndex keeps search engines away (a staging copy): every answer
 	// carries X-Robots-Tag and robots.txt disallows everything.
 	NoIndex bool `json:"no_index,omitempty"`
+	// Redirects send one path of the site elsewhere.
+	Redirects []Redirect `json:"redirects,omitempty"`
+}
+
+// Redirect sends requests for one path (From, decoded, as Nginx matches
+// it; with or without a trailing slash) to To: a path on the site or a full
+// http(s) URL. Code is 301 (permanent) or 302 (temporary).
+type Redirect struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Code int    `json:"code"`
 }
 
 // AppSpec is a Node.js or Python app: its program runs as the site's user

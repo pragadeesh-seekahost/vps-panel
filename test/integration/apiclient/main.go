@@ -219,6 +219,8 @@ func main() {
 		err = appsBackup(c)
 	case "postgres":
 		err = postgres(c, *domain)
+	case "redirects":
+		err = redirects(c, *domain)
 	case "staging":
 		err = staging(c, *domain)
 	case "apps-final":

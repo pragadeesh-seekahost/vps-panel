@@ -200,12 +200,23 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
       step "staging" on Ubuntu 22.04 and 24.04.
 - [x] Full CI green (run #117 on `0e8cf45`, all 11 jobs), release 0.9.29.
 
-### 6.4 Redirects
+### 6.4 Redirects (built 3 December; waiting for full CI)
 
-- [ ] Per site: old path to new path or full URL, 301 or 302, a list to
-      add, edit and remove.
-- [ ] Written into the site's Nginx config, tested with `nginx -t`, and
-      undone if rejected.
+- [x] Per site (Redirects tab): an exact path, matched with or without a
+      trailing slash, to a path of the site or a full http(s) address; 301
+      or 302; the visitor's query kept unless the target has its own; a
+      list to add, edit and remove (up to 500). Anyone who may change the
+      site's settings.
+- [x] Written into the site's Nginx config as exact-match locations,
+      checked with `nginx -t`; if rejected the server keeps its config and
+      the panel its previous list. Input that could change the config
+      (quotes, `$` variables, braces in a target, control characters) and
+      `/.well-known/` are refused, in the panel and again by the agent.
+- [x] Tests: validation and rendering (with a real `nginx -t`), the panel
+      service (saved, kept by later changes, refused input, rollback), and
+      integration step "redirects" on Ubuntu 22.04 and 24.04. Help article
+      "Redirect an old address to a new one".
+- [ ] Full CI green, then release 0.9.30.
 
 ### 6.5 Visitor stats per site
 
