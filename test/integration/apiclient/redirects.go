@@ -82,7 +82,8 @@ func redirects(c *client, domain string) error {
 	for _, bad := range []map[string]any{
 		{"from": "/x", "to": `/y"; return 200 "owned`, "code": 301},
 		{"from": "/x", "to": "/y$request_uri", "code": 301},
-		{"from": "/x { }", "to": "/y", "code": 301},
+		{"from": `/x"; return 200 "owned`, "to": "/y", "code": 301},
+		{"from": "/x", "to": "/y{ }", "code": 301},
 		{"from": "/.well-known/acme-challenge/t", "to": "/y", "code": 301},
 	} {
 		code, body := setRedirects(c, s.ID, []map[string]any{bad})

@@ -75,6 +75,9 @@ func TestRenderRedirects(t *testing.T) {
 		{From: "/old.php", To: "/new", Code: 301},
 		{From: "/shop/", To: "https://shop.example.net/?ref=old", Code: 302},
 		{From: "/my page", To: "/a%20b", Code: 301},
+		// Braces, semicolons and quotes of the other kind stay inside the
+		// quoted path.
+		{From: "/x { } ;'", To: "/y", Code: 301},
 	}}
 	out, err := RenderVhost(s, Host{OS: ubuntu(t)})
 	if err != nil {
