@@ -204,6 +204,17 @@ func TestMeasure(t *testing.T) {
 	}
 }
 
+// A database server that is installed but stopped, on which the site never
+// had databases, is not a problem (Ubuntu images ship PostgreSQL stopped).
+func TestStoppedServerWithoutDatabases(t *testing.T) {
+	f := newFixture(t)
+	f.agent.mariaStopped = true
+	d, err := f.svc.Measure(context.Background(), f.site, nil)
+	if err != nil || len(d.Problems) != 0 || len(d.Databases) != 1 || d.Databases[0].Engine != "postgres" {
+		t.Errorf("first measure with MariaDB stopped: %+v %v", d, err)
+	}
+}
+
 func TestStartMeasure(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

@@ -159,21 +159,28 @@ func (s *Service) Measure(ctx context.Context, site Site, backups map[string][]B
 	}
 	for _, e := range []struct{ engine, name, label string }{{agentproto.EngineMariaDB, "mariadb", "MariaDB"}, {agentproto.EnginePostgres, "postgres", "PostgreSQL"}} {
 		var res agentproto.DBListResult
+		var known []Database
+		if prev != nil {
+			for _, db := range prev.Databases {
+				if db.Engine == e.name {
+					known = append(known, db)
+				}
+			}
+		}
 		err := s.c.Agent.Call(ctx, agentproto.OpDBList, agentproto.DBSiteParams{Slug: site.Slug, Engine: e.engine}, &res)
 		if err == nil && res.Installed && !res.Running {
+			if len(known) == 0 {
+				// Installed but stopped, and the site had no databases
+				// there: nothing to measure, nothing to report.
+				continue
+			}
 			err = errors.New("it is not running")
 		}
 		if err != nil {
 			// Keep the last known sizes, so a stopped server does not read
 			// as the databases gone (and then as sudden growth).
 			d.Problems = append(d.Problems, fmt.Sprintf("the %s databases could not be measured (%v): their last known size is counted", e.label, err))
-			if prev != nil {
-				for _, db := range prev.Databases {
-					if db.Engine == e.name {
-						d.Databases = append(d.Databases, db)
-					}
-				}
-			}
+			d.Databases = append(d.Databases, known...)
 			continue
 		}
 		for _, db := range res.DBs {
