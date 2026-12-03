@@ -347,7 +347,50 @@ export const websites: Article[] = [
         tip: "Write a space as `%20` in the **To** address. A path with special letters, such as `/café`, can be typed as it is.",
       },
     ],
-    related: ["www-and-extra-domains", "staging-copy"],
+    related: ["www-and-extra-domains", "staging-copy", "visitor-stats"],
+  },
+  {
+    id: "visitor-stats",
+    title: "See how many people visit a website",
+    category: "Websites",
+    summary:
+      "Visitors, page views, top pages, where visitors came from, their countries and missing pages, without adding any tracking code to your site.",
+    keywords: [
+      "stats",
+      "statistics",
+      "analytics",
+      "visitors",
+      "traffic",
+      "page views",
+      "referrer",
+      "country",
+      "404",
+      "bandwidth",
+    ],
+    body: [
+      {
+        steps: [
+          "Open the website and go to the **Stats** tab.",
+          "Choose the period: **Today**, **7 days**, **30 days** or **12 months**.",
+          "Switch the chart between **Visitors**, **Page views** and **Requests**, and point at a bar to see its numbers.",
+        ],
+      },
+      {
+        list: [
+          "The numbers come from the site's own web server log, read every few minutes. Nothing is added to your pages, so there is no cookie banner to show for it.",
+          "No visitor's address is stored. A visitor is told apart by a code that changes every day and is deleted when the day is over, so a visitor is counted once a day.",
+          "**Page views** are pages people opened, not images, scripts or WordPress admin calls.",
+          "Search engines, uptime monitors and other bots are counted apart, under **Bots**.",
+          "**Came from** lists the other websites that linked to yours. Visitors who typed the address or used a bookmark or an app are not listed.",
+          "**Pages not found** lists addresses that answered 404: fix a broken link, or add a redirect for an old page.",
+          "Stats are kept for 12 months; daily top lists for 5 weeks, then by month.",
+        ],
+      },
+      {
+        tip: "Countries need the free DB-IP country database, which the server downloads once a month. If the server has no internet access, everything else still works.",
+      },
+    ],
+    related: ["redirects"],
   },
   {
     id: "staging-copy",

@@ -55,7 +55,7 @@ func TestSiteScopedRoles(t *testing.T) {
 		t.Fatalf("site list %+v", list)
 	}
 	for _, p := range []string{"/api/v1/sites/2", "/api/v1/sites/2/files?path=public", "/api/v1/sites/2/cron", "/api/v1/sites/2/databases",
-		"/api/v1/sites/2/backups?destination=1", "/api/v1/sites/2/backup-destinations", "/api/v1/sites/2/backups/browse?destination=1&snapshot=abcdef12"} {
+		"/api/v1/sites/2/backups?destination=1", "/api/v1/sites/2/backup-destinations", "/api/v1/sites/2/backups/browse?destination=1&snapshot=abcdef12", "/api/v1/sites/2/stats"} {
 		if rec := dev.do("GET", p, nil); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: %d", p, rec.Code)
 		}
@@ -85,6 +85,12 @@ func TestSiteScopedRoles(t *testing.T) {
 	viewer.do("POST", "/api/v1/account/password", map[string]string{"current_password": viewerTemp, "new_password": "viewer-own-passphrase-44"})
 	if rec := viewer.do("GET", "/api/v1/sites/1/cron", nil); rec.Code != http.StatusOK {
 		t.Errorf("viewer read: %d", rec.Code)
+	}
+	if rec := viewer.do("GET", "/api/v1/sites/1/stats?range=30d", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"range":"30d"`) {
+		t.Errorf("viewer read the visitor stats: %d %s", rec.Code, rec.Body)
+	}
+	if rec := viewer.do("GET", "/api/v1/sites/1/stats?range=forever", nil); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("unknown stats range: %d", rec.Code)
 	}
 	if rec := viewer.do("POST", "/api/v1/sites/1/cron", map[string]any{"schedule": "* * * * *", "command": "id", "enabled": true}); rec.Code != http.StatusForbidden {
 		t.Errorf("viewer added a cron job: %d", rec.Code)

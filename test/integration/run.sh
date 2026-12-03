@@ -244,6 +244,9 @@ rm -f "/home/$U1/public/wp-content/uploads/2026/evil.php"
 log "redirects per site"
 "$WORK/apiclient" redirects --state "$STATE" --domain "$SITE"
 
+log "visitor stats per site, from its own web server log"
+"$WORK/apiclient" stats --state "$STATE" --domain "$SITE"
+
 log "PHP settings per site"
 "$WORK/apiclient" php-settings --state "$STATE" --domain "$SITE"
 rm -f "/home/$U1/public/ci-ini.php"

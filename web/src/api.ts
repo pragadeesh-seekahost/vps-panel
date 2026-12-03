@@ -313,6 +313,44 @@ export interface Redirect {
   code: number;
 }
 
+export type StatsRange = "today" | "7d" | "30d" | "12m";
+
+export interface StatsCounts {
+  visitors: number;
+  page_views: number;
+  requests: number;
+  bytes: number;
+  bots: number;
+  s2xx: number;
+  s3xx: number;
+  s4xx: number;
+  s5xx: number;
+}
+
+export interface StatsPoint {
+  label: string; // "10:00", "2026-12-03" or "2026-12"
+  visitors: number;
+  page_views: number;
+  requests: number;
+}
+
+export interface StatsEntry {
+  key: string;
+  count: number;
+}
+
+export interface SiteStats {
+  range: StatsRange;
+  from: string;
+  to: string;
+  totals: StatsCounts;
+  series: StatsPoint[];
+  top: { pages: StatsEntry[]; referrers: StatsEntry[]; countries: StatsEntry[]; not_found: StatsEntry[] };
+  geo: boolean;
+  collected_at?: string;
+  since: string;
+}
+
 export interface DBInfo {
   name: string;
   bytes: number;
@@ -1006,6 +1044,7 @@ export const api = {
     request<JobStarted>("POST", "/api/v1/sites", b),
   updateSite: (id: number, b: { php: string; www: WWWMode; aliases: string[]; force_https: boolean; php_settings?: PHPSettings }) =>
     request<JobStarted>("PUT", `/api/v1/sites/${id}`, b),
+  siteStats: (id: number, range: StatsRange) => request<SiteStats>("GET", `/api/v1/sites/${id}/stats?range=${range}`),
   updateRedirects: (id: number, redirects: Redirect[]) => request<JobStarted>("PUT", `/api/v1/sites/${id}/redirects`, { redirects }),
   createStaging: (id: number, domain: string) => request<JobStarted>("POST", `/api/v1/sites/${id}/staging`, { domain }),
   pushStaging: (id: number, b: { files: boolean; databases: boolean; destination_id: number }) => request<JobStarted>("POST", `/api/v1/sites/${id}/staging/push`, b),

@@ -220,13 +220,26 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
 - [x] Full CI green (run #124 on `94654ee`, all 11 jobs), release 0.9.30.
       The upgrade test now also accepts a new table if it starts empty.
 
-### 6.5 Visitor stats per site
+### 6.5 Visitor stats per site (built; release pending full CI)
 
-- [ ] Visitors, page views, top pages, referrers, countries (if a free
-      offline database allows it), status codes and bandwidth, read from the
-      site's own Nginx logs.
-- [ ] Day, week and month views; kept for a year; no tracking code in the
-      customer's pages.
+- [x] Visitors (once a day), page views, requests, data sent, bots apart,
+      answers by status class, top pages, referrers (other sites only),
+      countries (free DB-IP Lite database, CC BY 4.0, downloaded monthly;
+      the rest works without it) and missing pages (404), read from the
+      site's own Nginx log by the agent every 5 minutes and when the Stats
+      tab is opened. Anyone who can see the site.
+- [x] Today (by hour), 7 days, 30 days (by day) and 12 months (by month);
+      daily totals kept 13 months; no tracking code in the customer's
+      pages; no visitor address stored (day-keyed hashes, deleted after a
+      day). Rotation, truncation and half-written lines handled.
+- [x] Tests: the log reader (rotation, truncation, parts, links refused,
+      bots, pages, referrers, countries with a test database, the database
+      download refusing damaged or wrong files), the panel service through
+      the real reader (no double counting, hours adding up, caps,
+      clean-up, removed with the site), API roles, integration step
+      "stats" on Ubuntu 22.04 and 24.04. Help article "See how many people
+      visit a website". Screenshots on desktop and phone.
+- [ ] Full CI green, release 0.9.31.
 
 ### 6.6 Disk usage per site
 

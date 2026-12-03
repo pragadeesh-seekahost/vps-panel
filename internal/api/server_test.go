@@ -25,6 +25,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stats"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
@@ -106,7 +107,8 @@ func newEnv(t *testing.T, agent *fakeAgent) *env {
 	engine := alerts.NewEngine(alerts.Config{DB: db, Box: box, Log: log, Server: "test", Latest: msvc.Latest, Sender: &recordingSender{}})
 	runner := jobs.NewRunner(db, log)
 	sitesSvc := sites.New(sites.Config{DB: db, Agent: agent, Jobs: runner, Log: log})
-	s := New(Deps{Log: log, Agent: agent, UI: testUI, Auth: svc, Audit: al, Metrics: msvc, AuthLogPath: filepath.Join(dir, "auth.log"), Alerts: engine, Sites: sitesSvc, Jobs: runner})
+	s := New(Deps{Log: log, Agent: agent, UI: testUI, Auth: svc, Audit: al, Metrics: msvc, AuthLogPath: filepath.Join(dir, "auth.log"), Alerts: engine, Sites: sitesSvc, Jobs: runner,
+		Stats: stats.New(stats.Config{DB: db, Agent: agent, Log: log})})
 	s.procRoot = "../sysinfo/testdata/root"
 	return &env{db: db, t: t, h: s.Handler(), svc: svc, audit: al, agent: agent, metrics: msvc, server: s}
 }

@@ -29,6 +29,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stats"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/tlsutil"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
@@ -252,10 +253,25 @@ func runServe(args []string) error {
 		}
 	}
 
+	statsSvc := stats.New(stats.Config{
+		DB: p.db, Agent: agentc, Log: log.With("component", "stats"),
+		Sites: func(ctx context.Context) ([]stats.Site, error) {
+			list, err := sitesSvc.List(ctx)
+			out := []stats.Site{}
+			for _, s := range list {
+				if s.State == sites.StateActive || s.State == sites.StateError {
+					out = append(out, api.StatsSite(s))
+				}
+			}
+			return out, err
+		},
+	})
+	go statsSvc.Run(ctx)
+
 	apiSrv := api.New(api.Deps{
 		Sites: sitesSvc, Jobs: runner, Security: secSvc, Backups: backupSvc, PanelPort: panelPort,
 		Log: log, Agent: agentc, UI: web.Dist(), Auth: p.auth, Audit: p.audit, Metrics: msvc, Alerts: engine,
-		AuthLogPath: filepath.Join(cfg.LogDir, "auth.log"),
+		AuthLogPath: filepath.Join(cfg.LogDir, "auth.log"), Stats: statsSvc,
 	})
 	go apiSrv.RunPMASweeper(ctx)
 	handler := apiSrv.Handler()

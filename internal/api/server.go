@@ -21,6 +21,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stats"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sysinfo"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
 )
@@ -46,6 +47,7 @@ type Deps struct {
 	Backups     *backup.Service
 	// PanelPort is the panel's HTTPS port (the security score expects it open).
 	PanelPort int
+	Stats     *stats.Service
 }
 
 type Server struct {
@@ -61,6 +63,7 @@ type Server struct {
 	jobs        *jobs.Runner
 	security    *security.Service
 	backups     *backup.Service
+	stats       *stats.Service
 	panelPort   int
 	procRoot    string
 	pma         pmaGateway
@@ -68,7 +71,7 @@ type Server struct {
 }
 
 func New(d Deps) *Server {
-	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, sites: d.Sites, jobs: d.Jobs, security: d.Security, backups: d.Backups, panelPort: d.PanelPort, procRoot: "/", terms: make(chan struct{}, maxTerminal)}
+	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, sites: d.Sites, jobs: d.Jobs, security: d.Security, backups: d.Backups, stats: d.Stats, panelPort: d.PanelPort, procRoot: "/", terms: make(chan struct{}, maxTerminal)}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -128,6 +131,7 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/phpmyadmin", s.phpMyAdminStatus)
 				r.Route("/sites/{id}/", func(r chi.Router) {
 					r.Use(s.withSite)
+					r.Get("/stats", s.siteStats)
 					r.Get("/databases", s.listDatabases)
 					r.Post("/databases", s.createDatabase)
 					r.With(s.requireConfirmed).Delete("/databases/{name}", s.dropDatabase)

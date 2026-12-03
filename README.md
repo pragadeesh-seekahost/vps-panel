@@ -47,6 +47,7 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
   - Databases: create databases and users with generated passwords, choose access, import `.sql`/`.sql.gz`, export.
   - Cron jobs: presets, live schedule preview, run now with output, last-run log.
   - SSH/SFTP: SFTP locked to the site's folder or a shell as the site user, SSH keys, optional password.
+  - Visitor stats from the site's own web server log (no tracking code, no addresses kept): visitors, page views, top pages, referrers, countries, missing pages, answers and data sent; today, 7 days, 30 days and 12 months.
 - **One-click WordPress:** installs with its own database, verified files and hardened defaults; updates for core, plugins and themes; file integrity check; one-click wp-admin sign-in; admin password reset; maintenance mode; plugin auto-updates; automatic switch to HTTPS.
 - **Security:**
   - Security score (0–100) with one-click fixes.

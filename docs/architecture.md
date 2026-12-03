@@ -184,6 +184,12 @@ Firing and resolving are recorded in `alert_events`, and every enabled channel i
 
 **Panel** (`internal/backup`): `backup_destinations` (configuration sealed with `secret.key`, keyed by row id), `backup_plans`, `backup_runs`. Plan runs are jobs on the `backup` target, one step per site and one for the panel's settings; a failing site does not stop the others and the run ends *partial*. A single site's "Back up now" and restores run on the site's job target, so its managers can follow them. The scheduler starts a plan once per day after its time (late if another backup still runs; a plan created or changed after today's time first runs at its next time) and checks each used destination weekly (`restic check --read-data-subset=5%`). Failures of scheduled runs and checks are announced on every alert channel.
 
+## Visitor stats (`internal/stats`, `internal/agent/ops_stats.go`)
+
+**Agent.** `site.stats` reads a site's Nginx access log (`/var/log/nginx/skp-<slug>.access.log`, the panel's JSON `skpanel` format) from a cursor (inode, offset) the panel keeps, at most 8 MB per call (`more` asks for the next part). After logrotate renamed the log, the rest of the old one (`.1`, matched by inode) is read first; a log emptied in place is read from the start; a line still being written waits for the next read. Lines are summed per day and hour of the server's clock: requests, bytes, status classes, bots (by browser name), page views (successful `GET`s of pages, not files or WordPress admin calls), top pages, external referrers and 404s. A visitor is HMAC-SHA256(key, day, address, browser), cut to 12 bytes, with its country from the DB-IP Lite country database (`/var/lib/skpanel-geo/`, root's, fetched monthly by `stats.geo`, CC BY 4.0). Addresses never leave the agent.
+
+**Panel.** Every 5 minutes (and when someone opens the Stats tab) the panel reads each site's new lines and adds them, with the new cursor, in one transaction: `site_stats_daily` (13 months), `site_stats_hourly` (a week), `site_stats_seen` (visitor hashes of today and yesterday, so a visitor counts once a day) and `site_stats_top` (per day for 5 weeks and per month for 13 months; at most 1,000 entries per list and period, the rest added up under `''`). Everything is removed with the site. `GET /sites/{id}/stats?range=today|7d|30d|12m` reports totals, a chart series and the top 10 of each list to anyone who can see the site.
+
 ## Signed updates (`internal/updater`, `internal/release`)
 
 The update server is a static TUF repository (see `docs/runbooks/update-server.md`):
@@ -248,6 +254,7 @@ The panel reaches the updater through the agent:
 | `/var/lib/skpanel/update/` | root 0750 | Updater status, metadata cache, DB backups, lock |
 | `/var/lib/skpanel/.initialized` | root 0644 | First boot done |
 | `/var/lib/skpanel/acme-account.key` | skpanel 0600 | Let's Encrypt account key |
+| `/var/lib/skpanel-geo/dbip-country-lite.mmdb` | root 0644 | DB-IP Lite country database for visitor stats (refreshed monthly) |
 | `/etc/nginx/conf.d/skpanel.conf` | root 0644 | Panel log format, includes for the default server and site vhosts |
 | `/etc/nginx/skpanel/` | root 0755 | `acme.conf`, `default.conf`, `sites/<slug>.conf` |
 | `/etc/php/<v>/fpm/pool.d/skp-<slug>.conf` | root 0644 | Per-site PHP-FPM pool |

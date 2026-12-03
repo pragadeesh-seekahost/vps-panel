@@ -410,4 +410,5 @@ func registerStackOps(s *Server, w *WebStack) {
 	registerSiteOps(s, w)
 	registerAppOps(s, w)
 	registerStagingOps(s, w)
+	registerStatsOps(s, w)
 }

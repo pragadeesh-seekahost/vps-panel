@@ -221,6 +221,8 @@ func main() {
 		err = postgres(c, *domain)
 	case "redirects":
 		err = redirects(c, *domain)
+	case "stats":
+		err = visitorStats(c, *domain)
 	case "staging":
 		err = staging(c, *domain)
 	case "apps-final":
