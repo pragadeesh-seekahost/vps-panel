@@ -4,8 +4,9 @@ GitHub Actions stopped on 16 November: the free minutes for the month were
 used up and the budget is $0, so CI jobs do not start. The repository stays
 private. Everything below waits for the reset.
 
-The last commit that passed full CI is `0e8cf45` (run #117, 2 December, all
-11 jobs green). Release 0.9.29 (staging copies) was built from it.
+The last commit that passed full CI is `94654ee` (run #124, 3 December, all
+11 jobs green). Release 0.9.30 (redirects) was built from it.
+Before that: `0e8cf45` (run #117), release 0.9.29 (staging copies).
 Before that: `359d278` (run #113), release 0.9.28 (UI fixes and PostgreSQL).
 Before that: `1ae3a06` (run #107), release 0.9.27 (malware checks on arrival).
 Before that: `9e14325` (run #103), release 0.9.26; `1925ffa` (run #99),
@@ -200,7 +201,7 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
       step "staging" on Ubuntu 22.04 and 24.04.
 - [x] Full CI green (run #117 on `0e8cf45`, all 11 jobs), release 0.9.29.
 
-### 6.4 Redirects (built 3 December; waiting for full CI)
+### 6.4 Redirects (done: 0.9.30, run #124)
 
 - [x] Per site (Redirects tab): an exact path, matched with or without a
       trailing slash, to a path of the site or a full http(s) address; 301
@@ -216,7 +217,8 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
       service (saved, kept by later changes, refused input, rollback), and
       integration step "redirects" on Ubuntu 22.04 and 24.04. Help article
       "Redirect an old address to a new one".
-- [ ] Full CI green, then release 0.9.30.
+- [x] Full CI green (run #124 on `94654ee`, all 11 jobs), release 0.9.30.
+      The upgrade test now also accepts a new table if it starts empty.
 
 ### 6.5 Visitor stats per site
 
