@@ -119,7 +119,12 @@ wait_healthy "$NEW_VERSION"
 
 log "nothing was lost"
 counts >"$WORK/after.txt"
-diff -u "$WORK/before.txt" "$WORK/after.txt" || fail "rows changed during the upgrade"
+# Every table that was there keeps exactly its rows; a table the upgrade
+# adds (a new feature's) starts empty.
+awk 'NR==FNR { seen[$1] = 1; next } seen[$1]' "$WORK/before.txt" "$WORK/after.txt" >"$WORK/after-known.txt"
+diff -u "$WORK/before.txt" "$WORK/after-known.txt" || fail "rows changed during the upgrade"
+awk 'NR==FNR { seen[$1] = 1; next } !seen[$1] && $2 != 0' "$WORK/before.txt" "$WORK/after.txt" >"$WORK/added.txt"
+[ ! -s "$WORK/added.txt" ] || fail "tables added by the upgrade are not empty: $(cat "$WORK/added.txt")"
 python3 - "$DB" <<'PY' || fail "database checks"
 import sqlite3, sys
 db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
