@@ -4,8 +4,9 @@ GitHub Actions stopped on 16 November: the free minutes for the month were
 used up and the budget is $0, so CI jobs do not start. The repository stays
 private. Everything below waits for the reset.
 
-The last commit that passed full CI is `94654ee` (run #124, 3 December, all
-11 jobs green). Release 0.9.30 (redirects) was built from it.
+The last commit that passed full CI is `31bd464` (run #126, 3 December, all
+11 jobs green). Release 0.9.31 (visitor stats) was built from it.
+Before that: `94654ee` (run #124), release 0.9.30 (redirects).
 Before that: `0e8cf45` (run #117), release 0.9.29 (staging copies).
 Before that: `359d278` (run #113), release 0.9.28 (UI fixes and PostgreSQL).
 Before that: `1ae3a06` (run #107), release 0.9.27 (malware checks on arrival).
@@ -220,7 +221,7 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
 - [x] Full CI green (run #124 on `94654ee`, all 11 jobs), release 0.9.30.
       The upgrade test now also accepts a new table if it starts empty.
 
-### 6.5 Visitor stats per site (built; release pending full CI)
+### 6.5 Visitor stats per site (done: 0.9.31, run #126)
 
 - [x] Visitors (once a day), page views, requests, data sent, bots apart,
       answers by status class, top pages, referrers (other sites only),
@@ -239,7 +240,7 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
       clean-up, removed with the site), API roles, integration step
       "stats" on Ubuntu 22.04 and 24.04. Help article "See how many people
       visit a website". Screenshots on desktop and phone.
-- [ ] Full CI green, release 0.9.31.
+- [x] Full CI green (run #126 on `31bd464`, all 11 jobs), release 0.9.31.
 
 ### 6.6 Disk usage per site
 
