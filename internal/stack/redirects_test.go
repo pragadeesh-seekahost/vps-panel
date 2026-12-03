@@ -1,6 +1,8 @@
 package stack
 
 import (
+	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,7 +117,16 @@ func nginxCheck(t *testing.T, vhost []byte) {
 		return
 	}
 	dir := t.TempDir()
-	conf := strings.NewReplacer(ACMESnippet, filepath.Join(dir, "acme.conf"), NginxLogDir, dir).Replace(string(vhost))
+	// nginx -t opens the listening sockets: a free high port, so the test
+	// runs without root.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	conf := strings.NewReplacer(ACMESnippet, filepath.Join(dir, "acme.conf"), NginxLogDir, dir,
+		"listen 80;", fmt.Sprintf("listen 127.0.0.1:%d;", port)).Replace(string(vhost))
 	files := map[string]string{
 		"fastcgi_params": "",
 		"acme.conf":      "location ^~ /.well-known/acme-challenge/ { root " + dir + "; }\n",
