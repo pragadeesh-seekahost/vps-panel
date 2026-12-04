@@ -1,6 +1,7 @@
 package release
 
 import (
+	"cmp"
 	"crypto"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -11,10 +12,12 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -192,6 +195,44 @@ type PublishOptions struct {
 // Publish adds a release to a channel and re-signs targets, snapshot and
 // timestamp.
 func Publish(dir, keysDir string, o PublishOptions, now time.Time) error {
+	if err := o.validate(); err != nil {
+		return err
+	}
+	tp, err := latest(dir, "targets")
+	if err != nil {
+		return err
+	}
+	targets, err := metadata.Targets().FromFile(tp)
+	if err != nil {
+		return err
+	}
+	prev, err := readManifest(dir, targets, o.Channel)
+	if err != nil {
+		return err
+	}
+	m, err := newManifest(o, prev, now)
+	if err != nil {
+		return err
+	}
+	if err := addArtifacts(dir, targets, o, &m); err != nil {
+		return err
+	}
+	mb, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := addTarget(dir, targets, ChannelTarget(o.Channel), mb, nil); err != nil {
+		return err
+	}
+	targets.Signed.Version++
+	targets.Signed.Expires = now.Add(DefaultTargetsExpiry).UTC()
+	if err := signAndWrite(dir, keysDir, "targets", targets, fmt.Sprintf("%d.targets.json", targets.Signed.Version)); err != nil {
+		return err
+	}
+	return resignSnapshotAndTimestamp(dir, keysDir, targets.Signed.Version, now)
+}
+
+func (o PublishOptions) validate() error {
 	if !ValidChannel(o.Channel) {
 		return fmt.Errorf("invalid channel %q", o.Channel)
 	}
@@ -200,6 +241,11 @@ func Publish(dir, keysDir string, o PublishOptions, now time.Time) error {
 	}
 	if len(o.Artifacts) == 0 {
 		return errors.New("at least one artifact is required")
+	}
+	for arch := range o.Artifacts {
+		if arch != "amd64" && arch != "arm64" {
+			return fmt.Errorf("unsupported arch %q", arch)
+		}
 	}
 	for _, r := range o.Revoke {
 		if _, err := ParseVersion(r); err != nil {
@@ -211,31 +257,20 @@ func Publish(dir, keysDir string, o PublishOptions, now time.Time) error {
 			return fmt.Errorf("min version: %w", err)
 		}
 	}
+	return nil
+}
 
-	tp, err := latest(dir, "targets")
-	if err != nil {
-		return err
-	}
-	targets, err := metadata.Targets().FromFile(tp)
-	if err != nil {
-		return err
-	}
-
-	prev, err := readManifest(dir, targets, o.Channel)
-	if err != nil {
-		return err
-	}
-	if prev != nil && !o.AllowDowngrade && !Newer(o.Version, prev.Latest) {
-		return fmt.Errorf("version %s is not newer than %s on %s (use AllowDowngrade to force)", o.Version, prev.Latest, o.Channel)
-	}
-
+// newManifest is the channel's new manifest; revocations and the minimum
+// version carry over from the previous one (nil: none).
+func newManifest(o PublishOptions, prev *Manifest, now time.Time) (Manifest, error) {
 	m := Manifest{Schema: 1, Channel: o.Channel, Latest: o.Version, Artifacts: map[string]string{},
 		MinVersion: o.MinVersion, NotesURL: o.NotesURL, ReleasedAt: now.UTC().Format(time.RFC3339)}
 	if prev != nil {
-		m.Revoked = append(m.Revoked, prev.Revoked...)
-		if m.MinVersion == "" {
-			m.MinVersion = prev.MinVersion
+		if !o.AllowDowngrade && !Newer(o.Version, prev.Latest) {
+			return m, fmt.Errorf("version %s is not newer than %s on %s (use AllowDowngrade to force)", o.Version, prev.Latest, o.Channel)
 		}
+		m.Revoked = append(m.Revoked, prev.Revoked...)
+		m.MinVersion = cmp.Or(m.MinVersion, prev.MinVersion)
 	}
 	for _, r := range o.Revoke {
 		if !m.IsRevoked(r) {
@@ -243,19 +278,14 @@ func Publish(dir, keysDir string, o PublishOptions, now time.Time) error {
 		}
 	}
 	if m.IsRevoked(o.Version) {
-		return fmt.Errorf("version %s is revoked on %s", o.Version, o.Channel)
+		return m, fmt.Errorf("version %s is revoked on %s", o.Version, o.Channel)
 	}
 	sort.Strings(m.Revoked)
+	return m, nil
+}
 
-	arches := make([]string, 0, len(o.Artifacts))
-	for a := range o.Artifacts {
-		arches = append(arches, a)
-	}
-	sort.Strings(arches)
-	for _, arch := range arches {
-		if arch != "amd64" && arch != "arm64" {
-			return fmt.Errorf("unsupported arch %q", arch)
-		}
+func addArtifacts(dir string, targets *metadata.Metadata[metadata.TargetsType], o PublishOptions, m *Manifest) error {
+	for _, arch := range slices.Sorted(maps.Keys(o.Artifacts)) {
 		data, err := os.ReadFile(o.Artifacts[arch])
 		if err != nil {
 			return err
@@ -267,20 +297,7 @@ func Publish(dir, keysDir string, o PublishOptions, now time.Time) error {
 		}
 		m.Artifacts[arch] = name
 	}
-	mb, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := addTarget(dir, targets, ChannelTarget(o.Channel), mb, nil); err != nil {
-		return err
-	}
-
-	targets.Signed.Version++
-	targets.Signed.Expires = now.Add(DefaultTargetsExpiry).UTC()
-	if err := signAndWrite(dir, keysDir, "targets", targets, fmt.Sprintf("%d.targets.json", targets.Signed.Version)); err != nil {
-		return err
-	}
-	return resignSnapshotAndTimestamp(dir, keysDir, targets.Signed.Version, now)
+	return nil
 }
 
 func addTarget(dir string, targets *metadata.Metadata[metadata.TargetsType], name string, data, custom []byte) error {
