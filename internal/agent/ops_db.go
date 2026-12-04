@@ -196,14 +196,22 @@ func (d *DBOps) List(ctx context.Context, slug string) (agentproto.DBListResult,
 	if len(ver) > 0 {
 		res.Version = strings.SplitN(ver[0][0], "-", 2)[0]
 	}
+	if res.DBs, err = d.listDBs(ctx, slug); err != nil {
+		return res, err
+	}
+	res.Users, err = d.listUsers(ctx, slug)
+	return res, err
+}
+
+func (d *DBOps) listDBs(ctx context.Context, slug string) ([]agentproto.DBInfo, error) {
 	like := likePrefix(slug)
 	schemas, err := d.sql(ctx, fmt.Sprintf("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME LIKE '%s' ORDER BY 1;", like))
 	if err != nil {
-		return res, err
+		return nil, err
 	}
 	sizes, err := d.sql(ctx, fmt.Sprintf("SELECT TABLE_SCHEMA, COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0), COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA LIKE '%s' GROUP BY TABLE_SCHEMA;", like))
 	if err != nil {
-		return res, err
+		return nil, err
 	}
 	bySchema := map[string][2]int64{}
 	for _, r := range sizes {
@@ -213,20 +221,25 @@ func (d *DBOps) List(ctx context.Context, slug string) (agentproto.DBListResult,
 			bySchema[r[0]] = [2]int64{b, n}
 		}
 	}
+	dbs := []agentproto.DBInfo{}
 	for _, r := range schemas {
-		if validDBName(slug, r[0]) != nil {
-			continue
+		if validDBName(slug, r[0]) == nil {
+			s := bySchema[r[0]]
+			dbs = append(dbs, agentproto.DBInfo{Name: r[0], Bytes: s[0], Tables: int(s[1])})
 		}
-		s := bySchema[r[0]]
-		res.DBs = append(res.DBs, agentproto.DBInfo{Name: r[0], Bytes: s[0], Tables: int(s[1])})
 	}
+	return dbs, nil
+}
+
+func (d *DBOps) listUsers(ctx context.Context, slug string) ([]agentproto.DBUser, error) {
+	like := likePrefix(slug)
 	users, err := d.sql(ctx, fmt.Sprintf("SELECT User FROM mysql.user WHERE Host = 'localhost' AND User LIKE '%s' ORDER BY 1;", like))
 	if err != nil {
-		return res, err
+		return nil, err
 	}
 	grants, err := d.sql(ctx, fmt.Sprintf("SELECT User, Db FROM mysql.db WHERE Host = 'localhost' AND User LIKE '%s' ORDER BY 2;", like))
 	if err != nil {
-		return res, err
+		return nil, err
 	}
 	dbsOf := map[string][]string{}
 	for _, g := range grants {
@@ -234,17 +247,13 @@ func (d *DBOps) List(ctx context.Context, slug string) (agentproto.DBListResult,
 			dbsOf[g[0]] = append(dbsOf[g[0]], strings.ReplaceAll(g[1], `\_`, "_"))
 		}
 	}
+	out := []agentproto.DBUser{}
 	for _, u := range users {
-		if validDBName(slug, u[0]) != nil {
-			continue
+		if validDBName(slug, u[0]) == nil {
+			out = append(out, agentproto.DBUser{Name: u[0], DBs: append([]string{}, dbsOf[u[0]]...)})
 		}
-		dbs := dbsOf[u[0]]
-		if dbs == nil {
-			dbs = []string{}
-		}
-		res.Users = append(res.Users, agentproto.DBUser{Name: u[0], DBs: dbs})
 	}
-	return res, nil
+	return out, nil
 }
 
 func (d *DBOps) Create(ctx context.Context, slug, name string) error {
@@ -373,78 +382,75 @@ func randomHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// registerDBOps serves both engines through the same operations: the
-// request's Engine picks MariaDB (empty) or PostgreSQL.
+// dbEngine is MariaDB or PostgreSQL behind the same operations.
+type dbEngine interface {
+	List(ctx context.Context, slug string) (agentproto.DBListResult, error)
+	Create(ctx context.Context, slug, name string) error
+	Drop(ctx context.Context, slug, name string) error
+	ApplyUser(ctx context.Context, p agentproto.DBUserApplyParams) error
+	DropUser(ctx context.Context, name string) error
+	Export(ctx context.Context, slug, name string, w io.Writer) error
+	Import(ctx context.Context, slug, name string, r io.Reader) (agentproto.DBImportResult, error)
+	Replace(ctx context.Context, slug, db string, r io.Reader) error
+	dataDir() string
+}
+
+func (d *DBOps) dataDir() string { return d.Stack.OS.Database.DataDir }
+
+func (g *PGOps) dataDir() string { return g.Stack.OS.Postgres.DataDir() }
+
+// engine picks MariaDB (empty) or PostgreSQL.
+func (d *DBOps) engine(name string) dbEngine {
+	if name == agentproto.EnginePostgres {
+		return d.pg()
+	}
+	return d
+}
+
+// loadSpace checks there is room for a dump of size bytes to load.
+func (d *DBOps) loadSpace(e dbEngine, size int64, what string) error {
+	if size <= 0 {
+		return nil
+	}
+	return d.Stack.requireFree(e.dataDir(), uint64(size)*importExpansion, what)
+}
+
+// registerDBOps serves both engines through the same operations.
 func registerDBOps(s *Server, d *DBOps) {
 	go d.sweepImports(context.Background())
 	go d.pg().sweepImports(context.Background())
-	pg := func(e string) bool { return e == agentproto.EnginePostgres }
 	s.Register(Op{Name: agentproto.OpDBList, Handle: Typed(func(ctx context.Context, p dbSiteParams) (agentproto.DBListResult, error) {
-		if pg(p.Engine) {
-			return d.pg().List(ctx, p.Slug)
-		}
-		return d.List(ctx, p.Slug)
+		return d.engine(p.Engine).List(ctx, p.Slug)
 	})})
 	s.Register(Op{Name: agentproto.OpDBCreate, Handle: Typed(func(ctx context.Context, p dbNameParams) (struct{}, error) {
-		if pg(p.Engine) {
-			return struct{}{}, d.pg().Create(ctx, p.Slug, p.Name)
-		}
-		return struct{}{}, d.Create(ctx, p.Slug, p.Name)
+		return struct{}{}, d.engine(p.Engine).Create(ctx, p.Slug, p.Name)
 	})})
 	s.Register(Op{Name: agentproto.OpDBDrop, Handle: Typed(func(ctx context.Context, p dbNameParams) (struct{}, error) {
-		if pg(p.Engine) {
-			return struct{}{}, d.pg().Drop(ctx, p.Slug, p.Name)
-		}
-		return struct{}{}, d.Drop(ctx, p.Slug, p.Name)
+		return struct{}{}, d.engine(p.Engine).Drop(ctx, p.Slug, p.Name)
 	})})
 	s.Register(Op{Name: agentproto.OpDBUserApply, Handle: Typed(func(ctx context.Context, p dbUserApplyParams) (struct{}, error) {
-		if pg(p.Engine) {
-			return struct{}{}, d.pg().ApplyUser(ctx, agentproto.DBUserApplyParams(p))
-		}
-		return struct{}{}, d.ApplyUser(ctx, agentproto.DBUserApplyParams(p))
+		return struct{}{}, d.engine(p.Engine).ApplyUser(ctx, agentproto.DBUserApplyParams(p))
 	})})
 	s.Register(Op{Name: agentproto.OpDBUserDrop, Handle: Typed(func(ctx context.Context, p dbNameParams) (struct{}, error) {
-		if pg(p.Engine) {
-			return struct{}{}, d.pg().DropUser(ctx, p.Name)
-		}
-		return struct{}{}, d.DropUser(ctx, p.Name)
+		return struct{}{}, d.engine(p.Engine).DropUser(ctx, p.Name)
 	})})
 	s.Register(Op{Name: agentproto.OpDBExport, Timeout: 2 * time.Hour, Download: TypedDownload(func(ctx context.Context, p dbNameParams, w io.Writer) (struct{}, error) {
-		if pg(p.Engine) {
-			return struct{}{}, d.pg().Export(ctx, p.Slug, p.Name, w)
-		}
-		return struct{}{}, d.Export(ctx, p.Slug, p.Name, w)
+		return struct{}{}, d.engine(p.Engine).Export(ctx, p.Slug, p.Name, w)
 	})})
 	s.Register(Op{Name: agentproto.OpDBImport, Timeout: 2 * time.Hour, Upload: TypedUpload(func(ctx context.Context, p dbNameParams, r io.Reader) (agentproto.DBImportResult, error) {
-		dataDir := d.Stack.OS.Database.DataDir
-		if pg(p.Engine) {
-			dataDir = d.Stack.OS.Postgres.DataDir()
+		e := d.engine(p.Engine)
+		if err := d.loadSpace(e, p.Size, "import this database"); err != nil {
+			return agentproto.DBImportResult{}, err
 		}
-		if p.Size > 0 {
-			if err := d.Stack.requireFree(dataDir, uint64(p.Size)*importExpansion, "import this database"); err != nil {
-				return agentproto.DBImportResult{}, err
-			}
-		}
-		if pg(p.Engine) {
-			return d.pg().Import(ctx, p.Slug, p.Name, r)
-		}
-		return d.Import(ctx, p.Slug, p.Name, r)
+		return e.Import(ctx, p.Slug, p.Name, r)
 	})})
 	// db.replace empties a database (making it if missing) and loads a dump
 	// into it; its users keep their access (a staging copy pushed to live).
 	s.Register(Op{Name: agentproto.OpDBReplace, Timeout: 2 * time.Hour, Upload: TypedUpload(func(ctx context.Context, p dbNameParams, r io.Reader) (struct{}, error) {
-		dataDir := d.Stack.OS.Database.DataDir
-		if pg(p.Engine) {
-			dataDir = d.Stack.OS.Postgres.DataDir()
+		e := d.engine(p.Engine)
+		if err := d.loadSpace(e, p.Size, "load this database"); err != nil {
+			return struct{}{}, err
 		}
-		if p.Size > 0 {
-			if err := d.Stack.requireFree(dataDir, uint64(p.Size)*importExpansion, "load this database"); err != nil {
-				return struct{}{}, err
-			}
-		}
-		if pg(p.Engine) {
-			return struct{}{}, d.pg().restore(ctx, p.Slug, p.Name, r)
-		}
-		return struct{}{}, d.Replace(ctx, p.Slug, p.Name, r)
+		return struct{}{}, e.Replace(ctx, p.Slug, p.Name, r)
 	})})
 }

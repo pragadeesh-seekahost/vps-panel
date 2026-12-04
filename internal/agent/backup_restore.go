@@ -271,7 +271,7 @@ func cleanStaleRestores(home string) {
 // database is dropped).
 func (b *BackupOps) restoreDatabase(ctx context.Context, slug, db string, r io.Reader) error {
 	if name, ok := strings.CutPrefix(db, pgPrefix); ok {
-		return b.DB.pg().restore(ctx, slug, name, r)
+		return b.DB.pg().Replace(ctx, slug, name, r)
 	}
 	return b.DB.Replace(ctx, slug, db, r)
 }

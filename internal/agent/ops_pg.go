@@ -353,10 +353,10 @@ func (g *PGOps) Export(ctx context.Context, slug, name string, w io.Writer) erro
 	return zw.Close()
 }
 
-// restore empties a database and loads a dump into it. The owner role and
+// Replace empties a database and loads a dump into it. The owner role and
 // its members stay; their switch to it is set again (dropping a database
 // drops its per-database settings).
-func (g *PGOps) restore(ctx context.Context, slug, db string, r io.Reader) error {
+func (g *PGOps) Replace(ctx context.Context, slug, db string, r io.Reader) error {
 	members, err := g.sql(ctx, "postgres", fmt.Sprintf(`SELECT m.rolname FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles m ON m.oid = a.member WHERE g.rolname = '%s';`, ownerRole(db)))
 	if err != nil {
 		return err
