@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"slices"
@@ -278,7 +279,7 @@ func (s *Server) createStaging(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stg, job, err := s.sites.CreateStaging(r.Context(), live, req, sessionFrom(r).User.ID)
-	s.auditAction(r, "site.staging", live.Domain, map[string]string{"copy": truncateRunes(firstNonEmpty(stg.Domain, req.Domain), 253)}, err)
+	s.auditAction(r, "site.staging", live.Domain, map[string]string{"copy": truncateRunes(cmp.Or(stg.Domain, req.Domain), 253)}, err)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -324,13 +325,6 @@ func (s *Server) pushStaging(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
-}
-
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // updateRedirects replaces a site's redirects (anyone who may change the

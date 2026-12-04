@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 )
 
 // The firewall is UFW, Ubuntu's own. The panel never keeps a separate copy
@@ -555,7 +556,7 @@ func (s *SecurityOps) restoreUFW(ctx context.Context, dir string, wasOn bool) er
 		if fi, err := os.Stat(s.Stack.path(f)); err == nil {
 			mode = fi.Mode().Perm()
 		}
-		if err := writeAtomic(s.Stack.path(f), b, mode); err != nil {
+		if err := atomicfile.Write(s.Stack.path(f), b, mode); err != nil {
 			return err
 		}
 	}
@@ -582,7 +583,7 @@ func (s *SecurityOps) armRevert(snapshot string, wasOn bool, summary string) (*a
 	p := &fwPending{ID: hex.EncodeToString(id), Summary: summary, Expires: time.Now().Add(s.window()).Unix(), WasOn: wasOn, Snapshot: snapshot}
 	b, err := json.Marshal(p)
 	if err == nil {
-		err = writeAtomic(filepath.Join(s.Stack.path(s.StateDir), fwPendingFile), b, 0o600)
+		err = atomicfile.Write(filepath.Join(s.Stack.path(s.StateDir), fwPendingFile), b, 0o600)
 	}
 	if err != nil {
 		return nil, &agentproto.Error{Code: agentproto.CodeInternal, Message: "the change was undone because its automatic undo could not be recorded: " + err.Error()}

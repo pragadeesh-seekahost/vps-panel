@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sshkeys"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
@@ -199,7 +200,7 @@ func (w *WebStack) ApplySSH(ctx context.Context, p agentproto.SSHApplyParams) er
 			keys.WriteString("no-agent-forwarding,no-port-forwarding,no-X11-forwarding " + key.Line + "\n")
 		}
 	}
-	if err := writeAtomic(w.path(sshKeyFile(p.Slug)), keys.Bytes(), 0o644); err != nil {
+	if err := atomicfile.Write(w.path(sshKeyFile(p.Slug)), keys.Bytes(), 0o644); err != nil {
 		return err
 	}
 

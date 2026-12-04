@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
@@ -292,7 +293,7 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 		if f.restarts {
 			continue
 		}
-		if err := writeAtomic(w.path(f.Path), f.Data, f.Mode); err != nil {
+		if err := atomicfile.Write(w.path(f.Path), f.Data, f.Mode); err != nil {
 			return err
 		}
 	}

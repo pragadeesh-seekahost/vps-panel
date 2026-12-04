@@ -38,6 +38,7 @@ import (
 	tufupdater "github.com/theupdateframework/go-tuf/v2/metadata/updater"
 	"golang.org/x/sys/unix"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/release"
 )
 
@@ -122,7 +123,7 @@ func (u *Updater) loadStatus() Status {
 
 func (u *Updater) saveStatus(s Status) {
 	b, _ := json.MarshalIndent(s, "", "  ")
-	if err := writeFileAtomic(u.statusPath(), append(b, '\n'), 0o644); err != nil {
+	if err := atomicfile.Write(u.statusPath(), append(b, '\n'), 0o644); err != nil {
 		u.cfg.Log.Error("write update status", "err", err)
 	}
 }

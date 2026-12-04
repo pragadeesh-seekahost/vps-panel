@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/release"
 )
 
@@ -111,16 +112,5 @@ func SavePolicy(path string, p Policy) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, append(b, '\n'), 0o644)
-}
-
-func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp, mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return atomicfile.Write(path, append(b, '\n'), 0o644)
 }

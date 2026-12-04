@@ -21,6 +21,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -395,7 +396,7 @@ func (w *Watcher) writeEvents(ev watchEvents) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(w.statePath(watchEventFile), b, 0o600)
+	return atomicfile.Write(w.statePath(watchEventFile), b, 0o600)
 }
 
 func (w *Watcher) addEvent(e agentproto.MalwareWatchEvent) error {
@@ -495,7 +496,7 @@ func (w *Watcher) Allow(slug, rel string) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(w.statePath(watchAllowFile), b, 0o600)
+	return atomicfile.Write(w.statePath(watchAllowFile), b, 0o600)
 }
 
 // checkFiles runs the fast check on files of one site, as the site's user.

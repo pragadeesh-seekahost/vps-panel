@@ -27,6 +27,7 @@ import (
 	"github.com/oschwald/maxminddb-golang/v2"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -478,7 +479,7 @@ func (w *WebStack) UpdateGeo(ctx context.Context, p agentproto.StatsGeoParams) (
 	if fi, err := os.Lstat(filepath.Dir(file)); err != nil || !fi.IsDir() {
 		return agentproto.StatsGeoResult{Available: have}, fmt.Errorf("%s is not a folder", filepath.Dir(file))
 	}
-	if err := writeAtomic(file, data, 0o644); err != nil {
+	if err := atomicfile.Write(file, data, 0o644); err != nil {
 		return agentproto.StatsGeoResult{Available: have}, err
 	}
 	return agentproto.StatsGeoResult{Available: true, Updated: true, Built: geoBuilt(db)}, nil

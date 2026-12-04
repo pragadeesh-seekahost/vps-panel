@@ -13,6 +13,7 @@ import (
 	"github.com/creack/pty"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -68,7 +69,7 @@ func (t *TerminalOps) ensureWP() {
 	if cur, err := os.ReadFile(p); err == nil && string(cur) == script {
 		return
 	}
-	_ = writeAtomic(p, []byte(script), 0o755)
+	_ = atomicfile.Write(p, []byte(script), 0o755)
 }
 
 func baseTermEnv() []string {

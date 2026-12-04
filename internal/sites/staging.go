@@ -1,6 +1,7 @@
 package sites
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -168,16 +169,9 @@ func (svc *Service) setWPConfig(ctx context.Context, site Site, values map[strin
 	}
 	res, err := svc.WriteText(ctx, site, path, content, fc.ModTime, false)
 	if err == nil && !res.OK {
-		err = fmt.Errorf("saving wp-config.php: %s", firstNonEmpty(res.Error, res.Code))
+		err = fmt.Errorf("saving wp-config.php: %s", cmp.Or(res.Error, res.Code))
 	}
 	return err
-}
-
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // otherScheme turns http://x into https://x and back.

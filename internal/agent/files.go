@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 )
 
 // fileTxn writes configuration files so they can all be put back if a later
@@ -66,7 +68,7 @@ func (t *fileTxn) Write(path string, data []byte, mode fs.FileMode) (bool, error
 	if err := t.save(path); err != nil {
 		return false, err
 	}
-	return true, writeAtomic(t.abs(path), data, mode)
+	return true, atomicfile.Write(t.abs(path), data, mode)
 }
 
 // Remove deletes path if it exists and reports whether it did.
@@ -89,42 +91,13 @@ func (t *fileTxn) Rollback() error {
 			_ = os.Remove(t.abs(s.path))
 			errs = append(errs, os.Symlink(s.link, t.abs(s.path)))
 		} else if s.existed {
-			errs = append(errs, writeAtomic(t.abs(s.path), s.data, s.mode))
+			errs = append(errs, atomicfile.Write(t.abs(s.path), s.data, s.mode))
 		} else if err := os.Remove(t.abs(s.path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 		}
 	}
 	t.saved = nil
 	return errors.Join(errs...)
-}
-
-func writeAtomic(path string, data []byte, mode fs.FileMode) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, ".skpanel-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Chmod(mode); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
 }
 
 // ensureDir makes path a real directory (never a symlink) with the given

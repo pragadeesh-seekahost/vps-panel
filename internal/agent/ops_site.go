@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -222,7 +223,7 @@ func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 	}
 	// The site's own logs rotate, so they never fill the disk.
 	rot := w.siteLogrotate(s.Slug)
-	if err := writeAtomic(w.path(rot.Path), rot.Data, rot.Mode); err != nil {
+	if err := atomicfile.Write(w.path(rot.Path), rot.Data, rot.Mode); err != nil {
 		return err
 	}
 	for _, v := range stale {
@@ -451,7 +452,7 @@ func registerSiteOps(s *Server, w *WebStack) {
 	s.Register(Op{
 		Name: agentproto.OpACMEPut,
 		Handle: Typed(func(_ context.Context, p acmePutParams) (struct{}, error) {
-			return struct{}{}, writeAtomic(w.challengePath(p.Token), []byte(p.KeyAuth), 0o644)
+			return struct{}{}, atomicfile.Write(w.challengePath(p.Token), []byte(p.KeyAuth), 0o644)
 		}),
 	})
 	s.Register(Op{

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -118,7 +119,7 @@ func (o *WPOps) ensureWPCLI(ctx context.Context) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", err
 	}
-	if err := writeAtomic(path, body, 0o644); err != nil {
+	if err := atomicfile.Write(path, body, 0o644); err != nil {
 		return "", err
 	}
 	return path, nil

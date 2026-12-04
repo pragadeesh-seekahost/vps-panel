@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 )
 
 // Runner executes a command and returns its combined output.
@@ -182,40 +184,10 @@ func (a *apt) SetAutoUpdates(ctx context.Context, step Step, on bool) error {
 		v = "1"
 	}
 	conf := "// Managed by skpanel (Security > Updates).\nAPT::Periodic::Update-Package-Lists \"" + v + "\";\nAPT::Periodic::Unattended-Upgrade \"" + v + "\";\n"
-	return writeFileAtomic(a.path(aptAutoUpgradesFile), []byte(conf), 0o644)
+	return atomicfile.Write(a.path(aptAutoUpgradesFile), []byte(conf), 0o644)
 }
 
 func (a *apt) RebootRequired() bool {
 	_, err := os.Stat(a.path(aptRebootFile))
 	return err == nil
-}
-
-// writeFileAtomic replaces a file through a temporary file in the same folder.
-func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, ".skpanel-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Chmod(mode); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
 }

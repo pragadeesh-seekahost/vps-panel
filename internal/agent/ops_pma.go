@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -375,13 +376,13 @@ func (p *PMAOps) writeConfig(gid int) error {
 			secret = string(m[1]) // keep phpMyAdmin's cookies valid
 		}
 	}
-	if err := writeAtomic(cfgPath, pmaConfig(secret), 0o640); err != nil {
+	if err := atomicfile.Write(cfgPath, pmaConfig(secret), 0o640); err != nil {
 		return err
 	}
 	if err := os.Chown(cfgPath, p.Stack.rootUID, gid); err != nil && p.Stack.rootUID == 0 {
 		return err
 	}
-	return writeAtomic(p.Stack.path(pmaSignon), []byte(pmaSignonScript), 0o644)
+	return atomicfile.Write(p.Stack.path(pmaSignon), []byte(pmaSignonScript), 0o644)
 }
 
 // pmaPool is phpMyAdmin's PHP-FPM pool. Its socket belongs to the panel's

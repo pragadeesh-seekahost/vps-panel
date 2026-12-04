@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -353,7 +354,7 @@ func (b *BackupOps) ensureRestic(ctx context.Context) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return "", err
 	}
-	if err := writeAtomic(p, bin, 0o755); err != nil {
+	if err := atomicfile.Write(p, bin, 0o755); err != nil {
 		return "", err
 	}
 	return p, nil
