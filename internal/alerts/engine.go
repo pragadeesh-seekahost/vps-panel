@@ -113,76 +113,108 @@ func (e *Engine) Evaluate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	sample := e.latest()
-	var services []agentproto.ServiceStatus
-	servicesOK := false
-	now := e.now()
-
+	ev := &evaluation{e: e, firing: firing, sample: e.latest(), now: e.now()}
 	for _, r := range rules {
 		if !r.Enabled {
 			e.clearPending(r.ID)
 			continue
 		}
-		var obs []observation
-		switch r.Kind {
-		case "metric":
-			if sample.Time.IsZero() || now.Sub(sample.Time) > 2*time.Minute {
-				continue // no fresh data: neither fire nor resolve
-			}
-			obs = metricObservations(r, sample)
-		case "service":
-			if !servicesOK {
-				if e.services == nil {
-					continue
-				}
-				if services, err = e.services(ctx); err != nil {
-					e.log.Warn("alerts: list services", "err", err)
-					continue
-				}
-				servicesOK = true
-			}
-			obs = serviceObservations(services)
+		obs, fresh := ev.observe(ctx, r)
+		if !fresh {
+			continue
 		}
-		seen := map[string]bool{}
-		for _, o := range obs {
-			seen[o.subject] = true
-			key := pendingKey(r.ID, o.subject)
-			ev, isFiring := firing[key]
-			switch {
-			case o.active && !isFiring:
-				e.mu.Lock()
-				since, ok := e.pending[key]
-				if !ok {
-					since = now
-					e.pending[key] = now
-				}
-				e.mu.Unlock()
-				if now.Sub(since) >= time.Duration(r.ForSeconds)*time.Second {
-					if err := e.fire(ctx, r, o, now); err != nil {
-						return err
-					}
-				}
-			case !o.active:
-				e.mu.Lock()
-				delete(e.pending, key)
-				e.mu.Unlock()
-				if isFiring && o.clear {
-					if err := e.resolve(ctx, r, ev, o, now); err != nil {
-						return err
-					}
-				}
-			}
+		if err := ev.apply(ctx, r, obs); err != nil {
+			return err
 		}
-		// A subject that disappeared (unmounted disk, removed service) resolves.
-		for key, ev := range firing {
-			if ev.RuleID == r.ID && !seen[ev.Subject] && strings.HasPrefix(key, strconv.FormatInt(r.ID, 10)+":") {
-				if err := e.resolve(ctx, r, ev, observation{subject: ev.Subject, text: "no longer present"}, now); err != nil {
-					return err
-				}
+	}
+	return nil
+}
+
+// evaluation is one pass over the rules.
+type evaluation struct {
+	e            *Engine
+	firing       map[string]Event
+	sample       metrics.Sample
+	now          time.Time
+	services     []agentproto.ServiceStatus
+	servicesRead bool
+}
+
+// observe reads what a rule watches; without fresh data a rule neither
+// fires nor resolves.
+func (ev *evaluation) observe(ctx context.Context, r Rule) ([]observation, bool) {
+	switch r.Kind {
+	case "metric":
+		if ev.sample.Time.IsZero() || ev.now.Sub(ev.sample.Time) > 2*time.Minute {
+			return nil, false
+		}
+		return metricObservations(r, ev.sample), true
+	case "service":
+		if !ev.servicesRead {
+			if ev.e.services == nil {
+				return nil, false
+			}
+			services, err := ev.e.services(ctx)
+			if err != nil {
+				ev.e.log.Warn("alerts: list services", "err", err)
+				return nil, false
+			}
+			ev.services, ev.servicesRead = services, true
+		}
+		return serviceObservations(ev.services), true
+	}
+	return nil, true
+}
+
+func (ev *evaluation) apply(ctx context.Context, r Rule, obs []observation) error {
+	seen := map[string]bool{}
+	for _, o := range obs {
+		seen[o.subject] = true
+		if err := ev.update(ctx, r, o); err != nil {
+			return err
+		}
+	}
+	// A subject that disappeared (unmounted disk, removed service) resolves.
+	for key, fe := range ev.firing {
+		if fe.RuleID == r.ID && !seen[fe.Subject] && strings.HasPrefix(key, strconv.FormatInt(r.ID, 10)+":") {
+			if err := ev.e.resolve(ctx, r, fe, observation{subject: fe.Subject, text: "no longer present"}, ev.now); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
+}
+
+// update fires a subject once it has been active for the rule's time, and
+// resolves it once it is clear.
+func (ev *evaluation) update(ctx context.Context, r Rule, o observation) error {
+	key := pendingKey(r.ID, o.subject)
+	fe, isFiring := ev.firing[key]
+	switch {
+	case o.active && !isFiring:
+		if ev.now.Sub(ev.e.pendingSince(key, ev.now)) >= time.Duration(r.ForSeconds)*time.Second {
+			return ev.e.fire(ctx, r, o, ev.now)
+		}
+	case !o.active:
+		ev.e.mu.Lock()
+		delete(ev.e.pending, key)
+		ev.e.mu.Unlock()
+		if isFiring && o.clear {
+			return ev.e.resolve(ctx, r, fe, o, ev.now)
+		}
+	}
+	return nil
+}
+
+func (e *Engine) pendingSince(key string, now time.Time) time.Time {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	since, ok := e.pending[key]
+	if !ok {
+		since = now
+		e.pending[key] = now
+	}
+	return since
 }
 
 func pendingKey(ruleID int64, subject string) string {
