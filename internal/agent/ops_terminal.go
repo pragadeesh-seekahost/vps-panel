@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
 	"os"
@@ -125,104 +126,114 @@ func runTerminal(ctx context.Context, cmd *exec.Cmd, cols, rows int, open func()
 		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "could not start the shell: " + err.Error()}
 	}
 	defer ptmx.Close()
-	var once sync.Once
-	stop := func() {
-		once.Do(func() {
-			// The shell leads its own session: hang up its whole group.
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGHUP)
-			go func() {
-				time.Sleep(3 * time.Second)
-				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-			}()
-		})
-	}
-	waited := make(chan int, 1)
-	go func() {
-		code := 0
-		if err := cmd.Wait(); err != nil {
-			var ee *exec.ExitError
-			if errors.As(err, &ee) {
-				code = ee.ExitCode()
-			} else {
-				code = -1
-			}
-		}
-		waited <- code
-	}()
-
+	sh := &shell{cmd: cmd, ptmx: ptmx, exited: make(chan int, 1)}
+	go sh.wait()
 	rw, err := open()
 	if err != nil {
-		stop()
-		<-waited
+		sh.stop()
+		<-sh.exited
 		return err
 	}
-	var wmu sync.Mutex
-	send := func(typ byte, p []byte) error {
-		wmu.Lock()
-		defer wmu.Unlock()
-		return agentproto.WriteTermFrame(rw, typ, p)
-	}
-
-	// Screen output → panel. It ends when the shell (and everything it
-	// started) has closed the terminal.
+	sh.rw = rw
 	outDone := make(chan struct{})
 	go func() {
 		defer close(outDone)
-		buf := make([]byte, 16<<10)
-		for {
-			n, err := ptmx.Read(buf)
-			if n > 0 {
-				if send(agentproto.TermData, buf[:n]) != nil {
-					stop()
-					return
-				}
-			}
-			if err != nil {
+		sh.output()
+	}()
+	go sh.input()
+	sh.until(ctx, outDone)
+	return nil
+}
+
+type shell struct {
+	cmd    *exec.Cmd
+	ptmx   *os.File
+	rw     io.ReadWriter
+	wmu    sync.Mutex
+	once   sync.Once
+	exited chan int
+}
+
+// stop hangs up the shell's whole process group (it leads its own session).
+func (sh *shell) stop() {
+	sh.once.Do(func() {
+		_ = syscall.Kill(-sh.cmd.Process.Pid, syscall.SIGHUP)
+		time.AfterFunc(3*time.Second, func() { _ = syscall.Kill(-sh.cmd.Process.Pid, syscall.SIGKILL) })
+	})
+}
+
+func (sh *shell) wait() {
+	err := sh.cmd.Wait()
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		sh.exited <- 0
+	case errors.As(err, &ee):
+		sh.exited <- ee.ExitCode()
+	default:
+		sh.exited <- -1
+	}
+}
+
+func (sh *shell) send(typ byte, p []byte) error {
+	sh.wmu.Lock()
+	defer sh.wmu.Unlock()
+	return agentproto.WriteTermFrame(sh.rw, typ, p)
+}
+
+// output ends once the shell and everything it started closed the terminal.
+func (sh *shell) output() {
+	buf := make([]byte, 16<<10)
+	for {
+		n, err := sh.ptmx.Read(buf)
+		if n > 0 && sh.send(agentproto.TermData, buf[:n]) != nil {
+			sh.stop()
+			return
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+// input ends when the panel hangs up.
+func (sh *shell) input() {
+	for {
+		typ, p, err := agentproto.ReadTermFrame(sh.rw)
+		if err != nil {
+			sh.stop()
+			return
+		}
+		switch typ {
+		case agentproto.TermData:
+			if _, err := sh.ptmx.Write(p); err != nil {
+				sh.stop()
 				return
 			}
-		}
-	}()
-	// Keystrokes and resizes ← panel. An error means the panel hung up.
-	go func() {
-		for {
-			typ, p, err := agentproto.ReadTermFrame(rw)
-			if err != nil {
-				stop()
-				return
-			}
-			switch typ {
-			case agentproto.TermData:
-				if _, err := ptmx.Write(p); err != nil {
-					stop()
-					return
-				}
-			case agentproto.TermResize:
-				if c, r, err := agentproto.ParseResize(p); err == nil && agentproto.ValidSize(c, r) == nil {
-					_ = pty.Setsize(ptmx, &pty.Winsize{Cols: uint16(c), Rows: uint16(r)})
-				}
+		case agentproto.TermResize:
+			if c, r, err := agentproto.ParseResize(p); err == nil && agentproto.ValidSize(c, r) == nil {
+				_ = pty.Setsize(sh.ptmx, &pty.Winsize{Cols: uint16(c), Rows: uint16(r)})
 			}
 		}
-	}()
+	}
+}
+
+func (sh *shell) until(ctx context.Context, outDone <-chan struct{}) {
 	limit := time.NewTimer(termMaxTime)
 	defer limit.Stop()
-
 	select {
-	case code := <-waited:
-		// Let the last output through before saying goodbye.
+	case code := <-sh.exited:
 		select {
 		case <-outDone:
 		case <-time.After(500 * time.Millisecond):
 		}
-		var b [4]byte
-		b[0], b[1], b[2], b[3] = byte(code>>24), byte(code>>16), byte(code>>8), byte(code)
-		_ = send(agentproto.TermExit, b[:])
-		return nil
+		_ = sh.send(agentproto.TermExit, binary.BigEndian.AppendUint32(nil, uint32(code)))
+		return
 	case <-ctx.Done():
 	case <-limit.C:
 	}
-	stop()
-	<-waited
-	return nil
+	sh.stop()
+	<-sh.exited
 }
 
 func registerTerminalOps(s *Server, t *TerminalOps) {
