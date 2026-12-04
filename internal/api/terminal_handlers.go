@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
@@ -82,11 +83,6 @@ func (s *Server) runTerminal(w http.ResponseWriter, r *http.Request, op, slug, t
 		writeError(w, http.StatusNotImplemented, "unavailable", "Terminals are not available.")
 		return
 	}
-	cols, _ := strconv.Atoi(r.URL.Query().Get("cols"))
-	rows, _ := strconv.Atoi(r.URL.Query().Get("rows"))
-	if agentproto.ValidSize(cols, rows) != nil {
-		cols, rows = 100, 30
-	}
 	select {
 	case s.terms <- struct{}{}:
 		defer func() { <-s.terms }()
@@ -94,6 +90,7 @@ func (s *Server) runTerminal(w http.ResponseWriter, r *http.Request, op, slug, t
 		writeError(w, http.StatusTooManyRequests, "busy", "Too many terminals are open. Close one and try again.")
 		return
 	}
+	cols, rows := termSize(r)
 	streaming(w)
 	// Accept checks that the page asking is the panel itself (Origin).
 	ws, err := websocket.Accept(w, r, nil)
@@ -102,126 +99,161 @@ func (s *Server) runTerminal(w http.ResponseWriter, r *http.Request, op, slug, t
 	}
 	defer ws.CloseNow()
 	ws.SetReadLimit(64 << 10)
-	ctx := r.Context()
-
-	sendCtl := func(c termControl) {
-		b, _ := json.Marshal(c)
-		wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		_ = ws.Write(wctx, websocket.MessageText, b)
-	}
-
-	sess, err := ia.Interactive(ctx, op, agentproto.TerminalParams{Slug: slug, Cols: cols, Rows: rows})
+	t := &terminal{ctx: r.Context(), ws: ws, exitCode: -1}
+	sess, err := ia.Interactive(t.ctx, op, agentproto.TerminalParams{Slug: slug, Cols: cols, Rows: rows})
 	s.auditAction(r, "terminal.open", target, nil, err)
 	if err != nil {
-		msg := "The terminal could not start."
-		var ae *agentproto.Error
-		if errors.As(err, &ae) {
-			msg = ae.Message
-		}
-		sendCtl(termControl{Type: "error", Message: msg})
-		_ = ws.Close(websocket.StatusNormalClosure, "")
+		t.fail(err)
 		return
 	}
 	defer sess.Close()
+	t.sess = sess
 	start := time.Now()
-	exitCode := -1
+	t.relay(func() bool { return s.stillAllowed(r, allowed) })
+	s.auditAction(r, "terminal.close", target, t.details(start), nil)
+}
 
-	// Shell → browser.
-	agentDone := make(chan struct{})
-	go func() {
-		defer close(agentDone)
-		for {
-			typ, p, err := agentproto.ReadTermFrame(sess)
-			if err != nil {
-				return
-			}
-			switch typ {
-			case agentproto.TermData:
-				wctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-				err = ws.Write(wctx, websocket.MessageBinary, p)
-				cancel()
-				if err != nil {
-					return
-				}
-			case agentproto.TermExit:
-				if len(p) == 4 {
-					exitCode = int(int32(uint32(p[0])<<24 | uint32(p[1])<<16 | uint32(p[2])<<8 | uint32(p[3])))
-				}
-				code := exitCode
-				sendCtl(termControl{Type: "exit", Code: &code})
-				return
-			}
-		}
-	}()
-
-	// Browser → shell. A read waits at most termIdle for a keystroke.
-	reason := ""
-	readLoop := func() {
-		for {
-			rctx, cancel := context.WithTimeout(ctx, termIdle)
-			typ, data, err := ws.Read(rctx)
-			cancel()
-			if err != nil {
-				if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-					reason = "idle"
-				}
-				return
-			}
-			if typ == websocket.MessageBinary {
-				if agentproto.WriteTermFrame(sess, agentproto.TermData, data) != nil {
-					return
-				}
-				continue
-			}
-			var c termControl
-			if json.Unmarshal(data, &c) == nil && c.Type == "resize" && agentproto.ValidSize(c.Cols, c.Rows) == nil {
-				if agentproto.WriteTermFrame(sess, agentproto.TermResize, agentproto.ResizePayload(c.Cols, c.Rows)) != nil {
-					return
-				}
-			}
-		}
+func termSize(r *http.Request) (cols, rows int) {
+	cols, _ = strconv.Atoi(r.URL.Query().Get("cols"))
+	rows, _ = strconv.Atoi(r.URL.Query().Get("rows"))
+	if agentproto.ValidSize(cols, rows) != nil {
+		return 100, 30
 	}
-	readDone := make(chan struct{})
+	return cols, rows
+}
+
+type terminal struct {
+	ctx      context.Context
+	ws       *websocket.Conn
+	sess     io.ReadWriteCloser
+	exitCode int
+	idle     bool
+	revoked  bool
+}
+
+func (t *terminal) send(c termControl) {
+	b, _ := json.Marshal(c)
+	_ = t.write(websocket.MessageText, b, 5*time.Second)
+}
+
+func (t *terminal) write(typ websocket.MessageType, b []byte, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(t.ctx, timeout)
+	defer cancel()
+	return t.ws.Write(ctx, typ, b)
+}
+
+func (t *terminal) fail(err error) {
+	msg := "The terminal could not start."
+	var ae *agentproto.Error
+	if errors.As(err, &ae) {
+		msg = ae.Message
+	}
+	t.send(termControl{Type: "error", Message: msg})
+	_ = t.ws.Close(websocket.StatusNormalClosure, "")
+}
+
+// relay copies both ways until the shell exits, the browser goes away or
+// idles, or the person is no longer allowed in.
+func (t *terminal) relay(allowed func() bool) {
+	shellDone := runDone(t.toBrowser)
+	browserDone := runDone(t.fromBrowser)
+	t.wait(shellDone, browserDone, allowed)
+	_ = t.sess.Close()
+	_ = t.ws.Close(websocket.StatusNormalClosure, "")
+	<-shellDone
+	<-browserDone
+}
+
+func runDone(fn func()) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
-		defer close(readDone)
-		readLoop()
+		defer close(done)
+		fn()
 	}()
+	return done
+}
+
+func (t *terminal) wait(shellDone, browserDone <-chan struct{}, allowed func() bool) {
 	recheck := time.NewTicker(termRecheck)
 	defer recheck.Stop()
-	revoked := false
-wait:
 	for {
 		select {
-		case <-agentDone:
-			break wait
-		case <-readDone:
-			if reason == "idle" {
-				sendCtl(termControl{Type: "closed", Reason: "idle"})
+		case <-shellDone:
+			return
+		case <-browserDone:
+			if t.idle {
+				t.send(termControl{Type: "closed", Reason: "idle"})
 			}
-			break wait
+			return
 		case <-recheck.C:
-			if !s.stillAllowed(r, allowed) {
-				revoked = true
-				sendCtl(termControl{Type: "closed", Reason: "signed_out"})
-				break wait
+			if !allowed() {
+				t.revoked = true
+				t.send(termControl{Type: "closed", Reason: "signed_out"})
+				return
 			}
 		}
 	}
-	_ = sess.Close()
-	_ = ws.Close(websocket.StatusNormalClosure, "")
-	// Both relays have stopped before their results are read.
-	<-agentDone
-	<-readDone
-	details := map[string]string{"duration": time.Since(start).Round(time.Second).String()}
-	if exitCode >= 0 {
-		details["exit_code"] = strconv.Itoa(exitCode)
+}
+
+func (t *terminal) toBrowser() {
+	for {
+		typ, p, err := agentproto.ReadTermFrame(t.sess)
+		if err != nil {
+			return
+		}
+		switch typ {
+		case agentproto.TermData:
+			if t.write(websocket.MessageBinary, p, 30*time.Second) != nil {
+				return
+			}
+		case agentproto.TermExit:
+			if len(p) == 4 {
+				t.exitCode = int(int32(binary.BigEndian.Uint32(p)))
+			}
+			code := t.exitCode
+			t.send(termControl{Type: "exit", Code: &code})
+			return
+		}
 	}
-	if revoked {
-		reason = "signed_out"
+}
+
+// fromBrowser waits at most termIdle for each keystroke.
+func (t *terminal) fromBrowser() {
+	for {
+		ctx, cancel := context.WithTimeout(t.ctx, termIdle)
+		typ, data, err := t.ws.Read(ctx)
+		cancel()
+		if err != nil {
+			t.idle = errors.Is(err, context.DeadlineExceeded) && t.ctx.Err() == nil
+			return
+		}
+		if t.forward(typ, data) != nil {
+			return
+		}
 	}
-	if reason != "" {
-		details["closed"] = reason
+}
+
+func (t *terminal) forward(typ websocket.MessageType, data []byte) error {
+	if typ == websocket.MessageBinary {
+		return agentproto.WriteTermFrame(t.sess, agentproto.TermData, data)
 	}
-	s.auditAction(r, "terminal.close", target, details, nil)
+	var c termControl
+	if json.Unmarshal(data, &c) != nil || c.Type != "resize" || agentproto.ValidSize(c.Cols, c.Rows) != nil {
+		return nil
+	}
+	return agentproto.WriteTermFrame(t.sess, agentproto.TermResize, agentproto.ResizePayload(c.Cols, c.Rows))
+}
+
+func (t *terminal) details(start time.Time) map[string]string {
+	d := map[string]string{"duration": time.Since(start).Round(time.Second).String()}
+	if t.exitCode >= 0 {
+		d["exit_code"] = strconv.Itoa(t.exitCode)
+	}
+	switch {
+	case t.revoked:
+		d["closed"] = "signed_out"
+	case t.idle:
+		d["closed"] = "idle"
+	}
+	return d
 }
