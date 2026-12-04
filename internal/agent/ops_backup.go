@@ -867,169 +867,223 @@ func (b *BackupOps) Ls(ctx context.Context, p agentproto.BackupLsParams) (agentp
 // Restore puts a site's files and/or databases back from a snapshot of
 // that same site.
 func (b *BackupOps) Restore(ctx context.Context, p agentproto.BackupRestoreParams) (agentproto.BackupRestoreResult, error) {
-	res := agentproto.BackupRestoreResult{DBs: []string{}}
+	r, err := b.newRestore(ctx, p)
+	if err != nil {
+		return agentproto.BackupRestoreResult{DBs: []string{}}, err
+	}
+	defer os.RemoveAll(r.stage) // RemoveAll never follows symlinks
+	if err := r.extract(ctx); err != nil {
+		return r.res, err
+	}
+	if err := r.databases(ctx); err != nil {
+		return r.res, err
+	}
+	switch {
+	case !p.Files:
+	case len(p.Paths) == 0:
+		err = r.swapWholeSite(ctx)
+	default:
+		err = r.moveChosen(ctx)
+	}
+	return r.res, err
+}
+
+// restore is one restore of a site from a snapshot.
+type restore struct {
+	b          *BackupOps
+	p          agentproto.BackupRestoreParams
+	snapID     string
+	uid, gid   int
+	homeRel    string
+	home       string
+	stageName  string
+	stage      string
+	stagedRoot string
+	res        agentproto.BackupRestoreResult
+}
+
+// newRestore makes the staging folder. It sits in the site's home, which
+// only root can change, so the site cannot interfere while restic writes
+// as root.
+func (b *BackupOps) newRestore(ctx context.Context, p agentproto.BackupRestoreParams) (*restore, error) {
 	uid, gid, err := b.Stack.siteUser(p.Slug)
 	if err != nil {
-		return res, err
+		return nil, err
 	}
 	snap, err := b.siteSnapshot(ctx, p.Repo, p.Snapshot, p.Slug)
 	if err != nil {
-		return res, err
+		return nil, err
 	}
-	homeRel := stack.HomeDir(p.Slug)
-	home := b.Stack.path(homeRel)
-
-	cleanStaleRestores(home)
+	r := &restore{b: b, p: p, snapID: snap.ID, uid: uid, gid: gid, homeRel: stack.HomeDir(p.Slug),
+		stageName: restorePrefix + randomHex(6), res: agentproto.BackupRestoreResult{DBs: []string{}}}
+	r.home = b.Stack.path(r.homeRel)
+	r.stage = filepath.Join(r.home, r.stageName)
+	cleanStaleRestores(r.home)
 	// A whole-site restore stages the snapshot next to the live files first.
 	if p.Files && len(p.Paths) == 0 && snap.Bytes > 0 {
-		if err := b.Stack.requireFree(homeRel, uint64(snap.Bytes), "restore this backup"); err != nil {
-			return res, err
+		if err := b.Stack.requireFree(r.homeRel, uint64(snap.Bytes), "restore this backup"); err != nil {
+			return nil, err
 		}
 	}
-	// The staging folder sits in the site's home, which only root can
-	// change, so the site cannot interfere while restic writes as root.
-	stageName := restorePrefix + randomHex(6)
-	stage := filepath.Join(home, stageName)
-	if err := os.Mkdir(stage, 0o700); err != nil {
-		return res, err
+	if err := os.Mkdir(r.stage, 0o700); err != nil {
+		return nil, err
 	}
-	defer os.RemoveAll(stage) // RemoveAll never follows symlinks
+	return r, nil
+}
 
+func (r *restore) dumpDir() string { return path.Join(r.b.StateDir, backupStaging, r.p.Slug, "databases") }
+
+func (r *restore) publicInSnapshot() string { return path.Join(r.homeRel, "public") }
+
+// extract has restic write what is asked for into the staging folder.
+func (r *restore) extract(ctx context.Context) error {
 	var includes []string
-	pubInSnap := path.Join(homeRel, "public")
-	if p.Files {
-		if len(p.Paths) == 0 {
-			// A Node.js or Python site's code lives in app/.
-			includes = append(includes, b.Stack.path(pubInSnap), b.Stack.path(path.Join(homeRel, "app")))
-		}
-		for _, x := range p.Paths {
+	if r.p.Files && len(r.p.Paths) == 0 {
+		// A Node.js or Python site's code lives in app/.
+		includes = append(includes, r.b.Stack.path(r.publicInSnapshot()), r.b.Stack.path(path.Join(r.homeRel, "app")))
+	}
+	if r.p.Files {
+		for _, x := range r.p.Paths {
 			c, _ := relInPublic(x)
-			includes = append(includes, b.Stack.path(path.Join(pubInSnap, c)))
+			includes = append(includes, r.b.Stack.path(path.Join(r.publicInSnapshot(), c)))
 		}
 	}
-	dbDir := path.Join(b.StateDir, backupStaging, p.Slug, "databases")
-	for _, db := range p.DBs {
-		includes = append(includes, b.Stack.path(path.Join(dbDir, dumpFile(db))))
+	for _, db := range r.p.DBs {
+		includes = append(includes, r.b.Stack.path(path.Join(r.dumpDir(), dumpFile(db))))
 	}
-	args := []string{"restore", snap.ID, "--target", stage}
+	args := []string{"restore", r.snapID, "--target", r.stage}
 	for _, inc := range includes {
 		args = append(args, "--include", inc)
 	}
-	run, err := b.restic(ctx, p.Repo, nil, args...)
-	if err != nil {
-		return res, resticError("restoring from the snapshot", run, err)
+	if run, err := r.b.restic(ctx, r.p.Repo, nil, args...); err != nil {
+		return resticError("restoring from the snapshot", run, err)
 	}
-	stagedRoot := filepath.Join(stage, b.Stack.Root) // restic recreates the full path under --target
+	r.stagedRoot = filepath.Join(r.stage, r.b.Stack.Root) // restic recreates the full path under --target
+	return nil
+}
 
-	// Databases first: their dumps stay root-only.
-	for _, db := range p.DBs {
-		f, err := os.Open(filepath.Join(stagedRoot, dbDir, dumpFile(db)))
+// databases are restored first, while their dumps are still root-only.
+func (r *restore) databases(ctx context.Context) error {
+	for _, db := range r.p.DBs {
+		f, err := os.Open(filepath.Join(r.stagedRoot, r.dumpDir(), dumpFile(db)))
 		if err != nil {
-			return res, &agentproto.Error{Code: agentproto.CodeNotFound, Message: "the snapshot has no dump of database " + db}
+			return &agentproto.Error{Code: agentproto.CodeNotFound, Message: "the snapshot has no dump of database " + db}
 		}
-		err = b.restoreDatabase(ctx, p.Slug, db, f)
+		err = r.b.restoreDatabase(ctx, r.p.Slug, db, f)
 		f.Close()
 		if err != nil {
-			return res, err
+			return err
 		}
-		res.DBs = append(res.DBs, db)
+		r.res.DBs = append(r.res.DBs, db)
 	}
-	_ = os.RemoveAll(filepath.Join(stagedRoot, strings.TrimPrefix(b.StateDir, "/")))
-	if !p.Files {
-		return res, nil
-	}
+	_ = os.RemoveAll(filepath.Join(r.stagedRoot, strings.TrimPrefix(r.b.StateDir, "/")))
+	return nil
+}
 
-	stagedPub := filepath.Join(stagedRoot, pubInSnap)
-	if len(p.Paths) == 0 {
-		// The whole folder. The site cannot rename public itself (its home
-		// belongs to root), so root swaps it, while the staging folder is
-		// still root-only and the site has no way into it.
-		if _, err := os.Lstat(stagedPub); err != nil {
-			return res, &agentproto.Error{Code: agentproto.CodeNotFound, Message: "the snapshot has no website files"}
-		}
-		if err := lchownTree(stagedPub, uid, gid); err != nil {
-			return res, err
-		}
-		pub := filepath.Join(home, "public")
-		old := filepath.Join(stage, "previous-public")
-		if err := os.Rename(pub, old); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return res, err
-		}
-		if err := os.Rename(stagedPub, pub); err != nil {
-			return res, rollbackErr(err, os.Rename(old, pub))
-		}
-		// From here on, a failure puts the previous public folder back too,
-		// so a restore is all or nothing.
-		undoPublic := func(cause error) error {
-			failed := filepath.Join(stage, "failed-public")
-			undo := os.Rename(pub, failed)
-			if undo == nil {
-				undo = os.Rename(old, pub)
-			}
-			return rollbackErr(cause, undo)
-		}
-		res.Files = 1
-		// An app's code is swapped the same way, then the app restarted.
-		stagedApp := filepath.Join(stagedRoot, homeRel, "app")
-		if _, err := os.Lstat(stagedApp); err == nil {
-			if err := lchownTree(stagedApp, uid, gid); err != nil {
-				return res, undoPublic(err)
-			}
-			app := filepath.Join(home, "app")
-			oldApp := filepath.Join(stage, "previous-app")
-			if err := os.Rename(app, oldApp); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return res, undoPublic(err)
-			}
-			if err := os.Rename(stagedApp, app); err != nil {
-				return res, undoPublic(rollbackErr(err, os.Rename(oldApp, app)))
-			}
-			res.Files++
-			if _, err := os.Stat(b.Stack.path(stack.AppUnitFile(p.Slug))); err == nil {
-				if out, err := b.Stack.run(ctx, "systemctl", "try-restart", stack.AppUnit(p.Slug)+".service"); err != nil {
-					res.Warning = "the app's code was put back but the app did not restart: " + tail(out, 500, err) + ". Start it from the App tab"
-				}
-			}
-		}
-		return res, nil
+// swapWholeSite puts the restored public folder, and an app's code, in
+// place. The site cannot rename them itself (its home belongs to root), so
+// root swaps them while the staging folder is still root-only. A failure
+// puts the previous folders back: a restore is all or nothing.
+func (r *restore) swapWholeSite(ctx context.Context) error {
+	stagedPub := filepath.Join(r.stagedRoot, r.publicInSnapshot())
+	if _, err := os.Lstat(stagedPub); err != nil {
+		return &agentproto.Error{Code: agentproto.CodeNotFound, Message: "the snapshot has no website files"}
 	}
+	if err := r.swap(stagedPub, filepath.Join(r.home, "public"), "previous-public"); err != nil {
+		return err
+	}
+	r.res.Files = 1
+	stagedApp := filepath.Join(r.stagedRoot, r.homeRel, "app")
+	if _, err := os.Lstat(stagedApp); err != nil {
+		return nil
+	}
+	if err := r.swap(stagedApp, filepath.Join(r.home, "app"), "previous-app"); err != nil {
+		return r.undoPublic(err)
+	}
+	r.res.Files++
+	r.restartApp(ctx)
+	return nil
+}
 
-	// Chosen items: hand the restored files to the site, then let its file
-	// worker move them into place with the site's own permissions, so
-	// nothing is written through a link inside the site.
-	if err := lchownTree(stage, uid, gid); err != nil {
-		return res, err
+// swap gives staged to the site and puts it in place of live, which moves
+// into the staging folder under the name keep.
+func (r *restore) swap(staged, live, keep string) error {
+	if err := lchownTree(staged, r.uid, r.gid); err != nil {
+		return err
 	}
-	rel := func(abs string) string { return strings.TrimPrefix(strings.TrimPrefix(abs, home), "/") }
-	fsop := func(req agentproto.FSRequest) (agentproto.FSResponse, error) {
-		req.Slug = p.Slug
-		return b.Files.call(ctx, req, nil, nil)
+	old := filepath.Join(r.stage, keep)
+	if err := os.Rename(live, old); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
-	for i, x := range p.Paths {
+	if err := os.Rename(staged, live); err != nil {
+		return rollbackErr(err, os.Rename(old, live))
+	}
+	return nil
+}
+
+func (r *restore) undoPublic(cause error) error {
+	pub := filepath.Join(r.home, "public")
+	undo := os.Rename(pub, filepath.Join(r.stage, "failed-public"))
+	if undo == nil {
+		undo = os.Rename(filepath.Join(r.stage, "previous-public"), pub)
+	}
+	return rollbackErr(cause, undo)
+}
+
+func (r *restore) restartApp(ctx context.Context) {
+	if _, err := os.Stat(r.b.Stack.path(stack.AppUnitFile(r.p.Slug))); err != nil {
+		return
+	}
+	if out, err := r.b.Stack.run(ctx, "systemctl", "try-restart", stack.AppUnit(r.p.Slug)+".service"); err != nil {
+		r.res.Warning = "the app's code was put back but the app did not restart: " + tail(out, 500, err) + ". Start it from the App tab"
+	}
+}
+
+// moveChosen hands the restored items to the site, then lets its file
+// worker move them into place with the site's own permissions, so nothing
+// is written through a link inside the site.
+func (r *restore) moveChosen(ctx context.Context) error {
+	if err := lchownTree(r.stage, r.uid, r.gid); err != nil {
+		return err
+	}
+	stagedPub := filepath.Join(r.stagedRoot, r.publicInSnapshot())
+	for i, x := range r.p.Paths {
 		c, _ := relInPublic(x)
 		src := filepath.Join(stagedPub, c)
 		if _, err := os.Lstat(src); err != nil {
-			return res, &agentproto.Error{Code: agentproto.CodeNotFound, Message: "the snapshot has no public/" + c}
+			return &agentproto.Error{Code: agentproto.CodeNotFound, Message: "the snapshot has no public/" + c}
 		}
-		dst := "public/" + c
-		// Move what is there now out of the way; it is removed with the staging folder.
-		if _, err := fsop(agentproto.FSRequest{Op: "stat", Path: dst}); err == nil {
-			if _, err := fsop(agentproto.FSRequest{Op: "rename", Path: dst, To: fmt.Sprintf("%s/replaced-%d", stageName, i)}); err != nil {
-				return res, err
-			}
+		rel := strings.TrimPrefix(strings.TrimPrefix(src, r.home), "/")
+		if err := r.moveInto(ctx, rel, "public/"+c, fmt.Sprintf("%s/replaced-%d", r.stageName, i)); err != nil {
+			return err
 		}
-		if parent := path.Dir(dst); parent != "public" {
-			if _, err := fsop(agentproto.FSRequest{Op: "stat", Path: parent}); err != nil {
-				if _, err := fsop(agentproto.FSRequest{Op: "mkdir", Path: parent}); err != nil {
-					return res, err
-				}
-			}
-		}
-		if _, err := fsop(agentproto.FSRequest{Op: "rename", Path: rel(src), To: dst}); err != nil {
-			return res, err
-		}
-		res.Files++
+		r.res.Files++
 	}
-	return res, nil
+	return nil
+}
+
+// moveInto moves src to dst as the site. What is at dst now moves aside,
+// into the staging folder, and goes with it.
+func (r *restore) moveInto(ctx context.Context, src, dst, aside string) error {
+	if _, err := r.fileOp(ctx, agentproto.FSRequest{Op: "stat", Path: dst}); err == nil {
+		if _, err := r.fileOp(ctx, agentproto.FSRequest{Op: "rename", Path: dst, To: aside}); err != nil {
+			return err
+		}
+	}
+	if parent := path.Dir(dst); parent != "public" {
+		if _, err := r.fileOp(ctx, agentproto.FSRequest{Op: "stat", Path: parent}); err != nil {
+			if _, err := r.fileOp(ctx, agentproto.FSRequest{Op: "mkdir", Path: parent}); err != nil {
+				return err
+			}
+		}
+	}
+	_, err := r.fileOp(ctx, agentproto.FSRequest{Op: "rename", Path: src, To: dst})
+	return err
+}
+
+func (r *restore) fileOp(ctx context.Context, req agentproto.FSRequest) (agentproto.FSResponse, error) {
+	req.Slug = r.p.Slug
+	return r.b.Files.call(ctx, req, nil, nil)
 }
 
 // cleanStaleRestores removes staging folders an interrupted restore left
