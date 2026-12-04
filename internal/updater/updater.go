@@ -250,7 +250,6 @@ func (u *Updater) Apply(ctx context.Context) (CheckResult, error) {
 		return CheckResult{}, err
 	}
 	defer unlock()
-
 	res, err := u.Check(ctx)
 	if err != nil {
 		return res, err
@@ -261,62 +260,85 @@ func (u *Updater) Apply(ctx context.Context) (CheckResult, error) {
 	st := u.loadStatus()
 	st.State = StateApplying
 	u.saveStatus(st)
-
-	from, to := u.cfg.CurrentVersion, res.Latest
-	log := u.cfg.Log.With("from", from, "to", to)
-	fail := func(result, detail string, err error) (CheckResult, error) {
-		st := u.loadStatus()
-		st.State, st.LastError = result, detail
-		if result == StateRolledBack && !st.isBad(to) {
-			st.BadVersions = append(st.BadVersions, to)
-		}
-		st.addEvent(Event{Time: u.cfg.Now().UTC(), From: from, To: to, Result: result, Detail: detail})
-		u.saveStatus(st)
+	a := &applyRun{u: u, from: u.cfg.CurrentVersion, to: res.Latest}
+	a.log = u.cfg.Log.With("from", a.from, "to", a.to)
+	newDir, prevDir, backup, err := a.prepare(ctx, res)
+	if err != nil {
 		return res, err
 	}
-
-	newDir, err := u.stage(ctx, res, to)
-	if err != nil {
-		log.Error("stage release", "err", err)
-		return fail(StateFailed, "could not prepare the release: "+err.Error(), err)
-	}
-	prevDir, err := u.currentDir()
-	if err != nil {
-		return fail(StateFailed, err.Error(), err)
-	}
-	backup := filepath.Join(u.cfg.StateDir, "backups", fmt.Sprintf("state-%s-%d.db", from, u.cfg.Now().Unix()))
-	if err := u.cfg.DB.Backup(ctx, backup); err != nil {
-		log.Error("database backup", "err", err)
-		return fail(StateFailed, "could not back up the database: "+err.Error(), err)
-	}
-
-	log.Info("switching release")
+	a.log.Info("switching release")
 	if err := u.switchTo(newDir); err != nil {
-		return fail(StateFailed, "could not switch release: "+err.Error(), err)
+		return res, a.fail(StateFailed, "could not switch release: "+err.Error(), err)
 	}
-	healthErr := u.cfg.Services.Activate(ctx, newDir)
+	healthErr := a.health(ctx, newDir)
 	if healthErr == nil {
-		hctx, cancel := context.WithTimeout(ctx, u.cfg.HealthTimeout)
-		healthErr = u.cfg.Health(hctx, to)
-		cancel()
-	}
-	if healthErr == nil {
-		log.Info("update healthy")
-		st := u.loadStatus()
-		st.Current, st.State, st.LastError, st.Available, st.Forced, st.Reason = to, StateUpdated, "", false, false, "up to date"
-		st.addEvent(Event{Time: u.cfg.Now().UTC(), From: from, To: to, Result: StateUpdated})
-		u.saveStatus(st)
-		u.prune(newDir, prevDir)
-		u.pruneBackups()
+		a.succeeded(newDir, prevDir)
 		return res, nil
 	}
-
-	log.Error("update unhealthy; rolling back", "err", healthErr)
-	if err := u.rollbackTo(ctx, prevDir, backup, from); err != nil {
-		log.Error("ROLLBACK FAILED", "err", err)
-		return fail(StateFailed, fmt.Sprintf("update failed (%v) and rollback failed (%v)", healthErr, err), err)
+	a.log.Error("update unhealthy; rolling back", "err", healthErr)
+	if err := u.rollbackTo(ctx, prevDir, backup, a.from); err != nil {
+		a.log.Error("ROLLBACK FAILED", "err", err)
+		return res, a.fail(StateFailed, fmt.Sprintf("update failed (%v) and rollback failed (%v)", healthErr, err), err)
 	}
-	return fail(StateRolledBack, "the new version failed its health check: "+healthErr.Error(), fmt.Errorf("rolled back to %s: %w", from, healthErr))
+	return res, a.fail(StateRolledBack, "the new version failed its health check: "+healthErr.Error(), fmt.Errorf("rolled back to %s: %w", a.from, healthErr))
+}
+
+// applyRun is one update from one version to another.
+type applyRun struct {
+	u        *Updater
+	from, to string
+	log      *slog.Logger
+}
+
+// fail records how the update ended; a version that was rolled back is
+// not offered again.
+func (a *applyRun) fail(result, detail string, err error) error {
+	st := a.u.loadStatus()
+	st.State, st.LastError = result, detail
+	if result == StateRolledBack && !st.isBad(a.to) {
+		st.BadVersions = append(st.BadVersions, a.to)
+	}
+	st.addEvent(Event{Time: a.u.cfg.Now().UTC(), From: a.from, To: a.to, Result: result, Detail: detail})
+	a.u.saveStatus(st)
+	return err
+}
+
+// prepare stages the new release and backs the database up.
+func (a *applyRun) prepare(ctx context.Context, res CheckResult) (newDir, prevDir, backup string, err error) {
+	newDir, err = a.u.stage(ctx, res, a.to)
+	if err != nil {
+		a.log.Error("stage release", "err", err)
+		return "", "", "", a.fail(StateFailed, "could not prepare the release: "+err.Error(), err)
+	}
+	prevDir, err = a.u.currentDir()
+	if err != nil {
+		return "", "", "", a.fail(StateFailed, err.Error(), err)
+	}
+	backup = filepath.Join(a.u.cfg.StateDir, "backups", fmt.Sprintf("state-%s-%d.db", a.from, a.u.cfg.Now().Unix()))
+	if err := a.u.cfg.DB.Backup(ctx, backup); err != nil {
+		a.log.Error("database backup", "err", err)
+		return "", "", "", a.fail(StateFailed, "could not back up the database: "+err.Error(), err)
+	}
+	return newDir, prevDir, backup, nil
+}
+
+func (a *applyRun) health(ctx context.Context, newDir string) error {
+	if err := a.u.cfg.Services.Activate(ctx, newDir); err != nil {
+		return err
+	}
+	hctx, cancel := context.WithTimeout(ctx, a.u.cfg.HealthTimeout)
+	defer cancel()
+	return a.u.cfg.Health(hctx, a.to)
+}
+
+func (a *applyRun) succeeded(newDir, prevDir string) {
+	a.log.Info("update healthy")
+	st := a.u.loadStatus()
+	st.Current, st.State, st.LastError, st.Available, st.Forced, st.Reason = a.to, StateUpdated, "", false, false, "up to date"
+	st.addEvent(Event{Time: a.u.cfg.Now().UTC(), From: a.from, To: a.to, Result: StateUpdated})
+	a.u.saveStatus(st)
+	a.u.prune(newDir, prevDir)
+	a.u.pruneBackups()
 }
 
 func (u *Updater) rollbackTo(ctx context.Context, prevDir, backup, version string) error {
@@ -445,54 +467,57 @@ func extract(tarball, dest string) error {
 		if err != nil {
 			return err
 		}
-		name := path.Clean(h.Name)
-		if path.IsAbs(name) || strings.HasPrefix(name, "../") || name == ".." {
-			return fmt.Errorf("unsafe path %q in release", h.Name)
-		}
-		_, rel, ok := strings.Cut(name, "/") // strip skpanel_<v>_linux_<arch>/
-		if !ok || rel == "" {
-			continue
-		}
-		target := filepath.Join(dest, filepath.FromSlash(rel))
-		if !strings.HasPrefix(target, filepath.Clean(dest)+string(os.PathSeparator)) {
-			return fmt.Errorf("unsafe path %q in release", h.Name)
-		}
-		switch h.Typeflag {
-		case tar.TypeDir:
-			if err := os.MkdirAll(target, 0o755); err != nil {
-				return err
-			}
-		case tar.TypeReg:
-			total += h.Size
-			if total > maxReleaseBytes {
-				return errors.New("release is too large")
-			}
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
-			}
-			mode := os.FileMode(0o644)
-			if h.Mode&0o111 != 0 {
-				mode = 0o755
-			}
-			out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
-			if err != nil {
-				return err
-			}
-			if _, err := io.Copy(out, io.LimitReader(tr, h.Size)); err != nil {
-				out.Close()
-				return err
-			}
-			if err := out.Close(); err != nil {
-				return err
-			}
-		default:
-			return fmt.Errorf("release contains unsupported entry %q", h.Name)
+		if err := extractEntry(tr, h, dest, &total); err != nil {
+			return err
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dest, "skpanel")); err != nil {
 		return errors.New("release has no skpanel binary")
 	}
 	return nil
+}
+
+// extractEntry writes one entry under dest, without its top folder
+// (skpanel_<v>_linux_<arch>/).
+func extractEntry(tr *tar.Reader, h *tar.Header, dest string, total *int64) error {
+	name := path.Clean(h.Name)
+	if path.IsAbs(name) || strings.HasPrefix(name, "../") || name == ".." {
+		return fmt.Errorf("unsafe path %q in release", h.Name)
+	}
+	_, rel, ok := strings.Cut(name, "/")
+	if !ok || rel == "" {
+		return nil
+	}
+	target := filepath.Join(dest, filepath.FromSlash(rel))
+	if !strings.HasPrefix(target, filepath.Clean(dest)+string(os.PathSeparator)) {
+		return fmt.Errorf("unsafe path %q in release", h.Name)
+	}
+	switch h.Typeflag {
+	case tar.TypeDir:
+		return os.MkdirAll(target, 0o755)
+	case tar.TypeReg:
+	default:
+		return fmt.Errorf("release contains unsupported entry %q", h.Name)
+	}
+	if *total += h.Size; *total > maxReleaseBytes {
+		return errors.New("release is too large")
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	mode := os.FileMode(0o644)
+	if h.Mode&0o111 != 0 {
+		mode = 0o755
+	}
+	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, io.LimitReader(tr, h.Size)); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 // verifyBinary runs the new binary's `version` command and checks it reports
