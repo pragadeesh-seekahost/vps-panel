@@ -131,81 +131,100 @@ func (svc *Service) RepairAll(ctx context.Context, actorID int64, reason string,
 	if err != nil {
 		return jobs.Job{}, err
 	}
-	var failed []string
-	steps := []jobs.Step{{Name: "Server-wide settings", Run: func(ctx context.Context, p *jobs.Progress) error {
-		var res agentproto.ServerRepairResult
-		if err := svc.agent.Call(ctx, agentproto.OpServerRepair, struct{}{}, &res); err != nil {
-			return err
-		}
-		for _, it := range res.Items {
-			switch it.Result {
-			case agentproto.RepairOK:
-				p.Logf("%s: in order", it.Name)
-			case agentproto.RepairRepaired:
-				p.Logf("%s: put back", it.Name)
-			default:
-				p.Logf("%s: FAILED: %s", it.Name, it.Detail)
-				failed = append(failed, it.Name)
-			}
-		}
-		var pma agentproto.PMAStatus
-		if err := svc.agent.Call(ctx, agentproto.OpPMAStatus, struct{}{}, &pma); err == nil && pma.Installed {
-			var out agentproto.CommandOutput
-			if err := svc.agent.Call(ctx, agentproto.OpPMAInstall, struct{}{}, &out); err != nil {
-				p.Logf("phpMyAdmin: FAILED: %v", err)
-				failed = append(failed, "phpMyAdmin")
-			} else {
-				p.Logf("phpMyAdmin: in order")
-			}
-		}
-		return nil
-	}}}
+	ra := &repairAll{svc: svc, sites: len(list)}
+	steps := []jobs.Step{{Name: "Server-wide settings", Run: ra.server}}
 	for _, s := range list {
 		if s.State == StateCreating || s.State == StateDeleting {
 			continue
 		}
-		id, label := s.ID, s.Display
-		siteSteps := svc.repairSteps(id, label)
-		steps = append(steps, jobs.Step{Name: "Repair " + label, Run: func(ctx context.Context, p *jobs.Progress) error {
-			if svc.jobs.Busy(s.target()) {
-				p.Logf("Skipped: another change to %s is running; it applies the latest settings itself.", label)
-				return nil
-			}
-			cur, err := svc.Get(ctx, id)
-			if errors.Is(err, fault.ErrNotFound) {
-				p.Logf("Skipped: %s was deleted.", label)
-				return nil
-			}
-			if err == nil && (cur.State == StateCreating || cur.State == StateDeleting) {
-				p.Logf("Skipped: %s is being set up or deleted.", label)
-				return nil
-			}
-			for _, st := range siteSteps {
-				if err := st.Run(ctx, p); err != nil {
-					p.Logf("FAILED (%s): %v", st.Name, err)
-					failed = append(failed, label)
-					svc.setState(ctx, id, StateError)
-					return nil
-				}
-			}
-			if cur, err := svc.Get(ctx, id); err == nil && cur.State == StateError {
-				svc.setState(ctx, id, StateActive)
-			}
-			return nil
-		}})
+		steps = append(steps, jobs.Step{Name: "Repair " + s.Display, Run: ra.site(s)})
 	}
-	steps = append(steps, jobs.Step{Name: "Summary", Run: func(ctx context.Context, p *jobs.Progress) error {
-		if len(failed) > 0 {
-			return fmt.Errorf("could not repair: %s", strings.Join(failed, ", "))
-		}
-		p.Logf("The server and all %d sites match the panel's settings.", len(list))
-		return nil
-	}})
+	steps = append(steps, jobs.Step{Name: "Summary", Run: ra.summary})
 	title := "Repair the server and every site"
 	if reason != "" {
 		title += " " + reason
 	}
 	return svc.jobs.SubmitTimeout(ctx, 2*time.Hour, "repair.all", RepairAllTarget, title, actorID, steps, done)
+}
+
+// repairAll repairs the server and every site, carrying on past failures
+// and listing them at the end.
+type repairAll struct {
+	svc    *Service
+	sites  int
+	failed []string
+}
+
+func (ra *repairAll) server(ctx context.Context, p *jobs.Progress) error {
+	var res agentproto.ServerRepairResult
+	if err := ra.svc.agent.Call(ctx, agentproto.OpServerRepair, struct{}{}, &res); err != nil {
+		return err
+	}
+	for _, it := range res.Items {
+		switch it.Result {
+		case agentproto.RepairOK:
+			p.Logf("%s: in order", it.Name)
+		case agentproto.RepairRepaired:
+			p.Logf("%s: put back", it.Name)
+		default:
+			p.Logf("%s: FAILED: %s", it.Name, it.Detail)
+			ra.failed = append(ra.failed, it.Name)
+		}
+	}
+	var pma agentproto.PMAStatus
+	if err := ra.svc.agent.Call(ctx, agentproto.OpPMAStatus, struct{}{}, &pma); err != nil || !pma.Installed {
+		return nil
+	}
+	var out agentproto.CommandOutput
+	if err := ra.svc.agent.Call(ctx, agentproto.OpPMAInstall, struct{}{}, &out); err != nil {
+		p.Logf("phpMyAdmin: FAILED: %v", err)
+		ra.failed = append(ra.failed, "phpMyAdmin")
+	} else {
+		p.Logf("phpMyAdmin: in order")
+	}
+	return nil
+}
+
+// site repairs one site unless it changed since the job started: another
+// change to it applies the latest settings itself.
+func (ra *repairAll) site(s Site) func(context.Context, *jobs.Progress) error {
+	svc, id, label := ra.svc, s.ID, s.Display
+	siteSteps := svc.repairSteps(id, label)
+	return func(ctx context.Context, p *jobs.Progress) error {
+		if svc.jobs.Busy(s.target()) {
+			p.Logf("Skipped: another change to %s is running; it applies the latest settings itself.", label)
+			return nil
+		}
+		cur, err := svc.Get(ctx, id)
+		if errors.Is(err, fault.ErrNotFound) {
+			p.Logf("Skipped: %s was deleted.", label)
+			return nil
+		}
+		if err == nil && (cur.State == StateCreating || cur.State == StateDeleting) {
+			p.Logf("Skipped: %s is being set up or deleted.", label)
+			return nil
+		}
+		for _, st := range siteSteps {
+			if err := st.Run(ctx, p); err != nil {
+				p.Logf("FAILED (%s): %v", st.Name, err)
+				ra.failed = append(ra.failed, label)
+				svc.setState(ctx, id, StateError)
+				return nil
+			}
+		}
+		if cur, err := svc.Get(ctx, id); err == nil && cur.State == StateError {
+			svc.setState(ctx, id, StateActive)
+		}
+		return nil
+	}
+}
+
+func (ra *repairAll) summary(_ context.Context, p *jobs.Progress) error {
+	if len(ra.failed) > 0 {
+		return fmt.Errorf("could not repair: %s", strings.Join(ra.failed, ", "))
+	}
+	p.Logf("The server and all %d sites match the panel's settings.", ra.sites)
+	return nil
 }
 
 // RepairAfterUpdate runs RepairAll once per panel version, so improvements
