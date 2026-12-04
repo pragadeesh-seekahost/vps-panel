@@ -223,23 +223,8 @@ func (w *WebStack) ensureRuntime(ctx context.Context, s agentproto.SiteSpec) err
 // environment, start script, environment file and service. A changed
 // service is restarted; one the owner stopped stays stopped.
 func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid int) error {
-	dir := w.path(stack.AppDir(s.Slug))
-	created, err := ensureDir(dir, uid, gid, 0o750)
-	if err != nil {
+	if err := w.prepareAppDir(ctx, s, uid, gid); err != nil {
 		return err
-	}
-	if created {
-		if err := writeStarter(dir, s.Kind, s.Slug, uid, gid); err != nil {
-			return err
-		}
-	}
-	if s.Kind == "python" {
-		if _, err := os.Stat(filepath.Join(dir, ".venv", "bin", "python")); err != nil {
-			if out, err := runProc(ctx, Proc{Name: "python3", Args: []string{"-m", "venv", ".venv"}, UID: uid, GID: gid, Dir: dir,
-				Env: []string{"PATH=/usr/bin:/bin", "HOME=" + stack.HomeDir(s.Slug), "LANG=C.UTF-8"}}); err != nil {
-				return cmdError("creating the Python virtual environment", out, err)
-			}
-		}
 	}
 	files, err := w.appFiles(s)
 	if err != nil {
@@ -257,36 +242,10 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 	_, statErr := os.Stat(w.path(stack.AppUnitFile(s.Slug)))
 	unitExisted := statErr == nil
 	txn := &fileTxn{root: w.Root}
-	changed := false
-	for _, f := range files {
-		if !f.restarts {
-			continue
-		}
-		c, err := txn.Write(f.Path, f.Data, f.Mode)
-		if err != nil {
-			_ = txn.Rollback()
-			return err
-		}
-		changed = changed || c
-	}
-	// Ownership and modes are set every time: an unchanged file is not rewritten.
-	if err := os.Chown(w.path(stack.AppStartFile(s.Slug)), w.rootUID, gid); err != nil {
+	changed, err := w.writeAppUnit(ctx, txn, s.Slug, gid, files)
+	if err != nil {
 		_ = txn.Rollback()
 		return err
-	}
-	if err := os.Chmod(w.path(stack.AppStartFile(s.Slug)), 0o640); err != nil {
-		_ = txn.Rollback()
-		return err
-	}
-	if err := os.Chmod(w.path(stack.AppEnvFile(s.Slug)), 0o600); err != nil {
-		_ = txn.Rollback()
-		return err
-	}
-	if changed {
-		if out, err := w.systemctl(ctx, "daemon-reload"); err != nil {
-			_ = txn.Rollback()
-			return cmdError("reloading systemd", out, err)
-		}
 	}
 	// Shells of the website (SSH, browser terminal) use the app's runtime.
 	for _, f := range files {
@@ -303,22 +262,81 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 	if _, err, _ := w.loadAppGuard(ctx); err != nil {
 		return err
 	}
-	unitName := stack.AppUnit(s.Slug) + ".service"
+	return w.startApp(ctx, s.Slug, unitExisted, changed)
+}
+
+func (w *WebStack) prepareAppDir(ctx context.Context, s agentproto.SiteSpec, uid, gid int) error {
+	dir := w.path(stack.AppDir(s.Slug))
+	created, err := ensureDir(dir, uid, gid, 0o750)
+	if err != nil {
+		return err
+	}
+	if created {
+		if err := writeStarter(dir, s.Kind, s.Slug, uid, gid); err != nil {
+			return err
+		}
+	}
+	if s.Kind != "python" {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".venv", "bin", "python")); err == nil {
+		return nil
+	}
+	if out, err := runProc(ctx, Proc{Name: "python3", Args: []string{"-m", "venv", ".venv"}, UID: uid, GID: gid, Dir: dir,
+		Env: []string{"PATH=/usr/bin:/bin", "HOME=" + stack.HomeDir(s.Slug), "LANG=C.UTF-8"}}); err != nil {
+		return cmdError("creating the Python virtual environment", out, err)
+	}
+	return nil
+}
+
+// writeAppUnit writes the files that need a restart when they change.
+// Ownership and modes are set every time: an unchanged file is not
+// rewritten.
+func (w *WebStack) writeAppUnit(ctx context.Context, txn *fileTxn, slug string, gid int, files []desiredFile) (bool, error) {
+	changed := false
+	for _, f := range files {
+		if !f.restarts {
+			continue
+		}
+		c, err := txn.Write(f.Path, f.Data, f.Mode)
+		if err != nil {
+			return false, err
+		}
+		changed = changed || c
+	}
+	if err := os.Chown(w.path(stack.AppStartFile(slug)), w.rootUID, gid); err != nil {
+		return false, err
+	}
+	if err := os.Chmod(w.path(stack.AppStartFile(slug)), 0o640); err != nil {
+		return false, err
+	}
+	if err := os.Chmod(w.path(stack.AppEnvFile(slug)), 0o600); err != nil {
+		return false, err
+	}
+	if changed {
+		if out, err := w.systemctl(ctx, "daemon-reload"); err != nil {
+			return false, cmdError("reloading systemd", out, err)
+		}
+	}
+	return changed, nil
+}
+
+// startApp starts a new app (and after every reboot), keeps one the owner
+// stopped stopped, restarts a changed one and makes sure any other runs.
+func (w *WebStack) startApp(ctx context.Context, slug string, existed, changed bool) error {
+	unit := stack.AppUnit(slug) + ".service"
 	switch {
-	case !unitExisted:
-		// A new app starts and starts again after a reboot.
-		if out, err := w.systemctl(ctx, "enable", "--now", unitName); err != nil {
+	case !existed:
+		if out, err := w.systemctl(ctx, "enable", "--now", unit); err != nil {
 			return cmdError("starting the app", out, err)
 		}
-	case !w.appEnabled(ctx, s.Slug):
-		// The owner stopped it: keep it stopped.
+	case !w.appEnabled(ctx, slug):
 	case changed:
-		if out, err := w.systemctl(ctx, "restart", unitName); err != nil {
+		if out, err := w.systemctl(ctx, "restart", unit); err != nil {
 			return cmdError("restarting the app", out, err)
 		}
 	default:
-		// Unchanged and switched on: make sure it runs.
-		if out, err := w.systemctl(ctx, "start", unitName); err != nil {
+		if out, err := w.systemctl(ctx, "start", unit); err != nil {
 			return cmdError("starting the app", out, err)
 		}
 	}
