@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -217,64 +218,28 @@ func (p *PMAOps) Install(ctx context.Context) (agentproto.CommandOutput, error) 
 // download fetches, verifies and unpacks the pinned release, then swaps it
 // into place.
 func (p *PMAOps) download(ctx context.Context, log *strings.Builder) error {
-	fmt.Fprintf(log, "Downloading phpMyAdmin %s…\n", PMAVersion)
-	body, err := p.Stack.fetch(ctx, pmaURL(), pmaMaxSize)
+	body, err := p.fetchVerified(ctx, log)
 	if err != nil {
-		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "downloading phpMyAdmin failed: " + err.Error()}
+		return err
 	}
-	want := PMASHA256
-	if p.SHA256 != "" {
-		want = p.SHA256
-	}
-	sum := sha256.Sum256(body)
-	if hex.EncodeToString(sum[:]) != want {
-		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "the downloaded phpMyAdmin did not match its published checksum, so it was not used"}
-	}
-	log.WriteString("Checksum verified.\n")
-
 	base := p.Stack.path(pmaBase)
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		return err
 	}
 	// Leftovers of an interrupted install.
-	if old, _ := filepath.Glob(filepath.Join(base, ".new-*")); len(old) > 0 {
-		for _, o := range old {
-			_ = os.RemoveAll(o)
-		}
+	old, _ := filepath.Glob(filepath.Join(base, ".new-*"))
+	for _, o := range old {
+		_ = os.RemoveAll(o)
 	}
 	tmp, err := os.MkdirTemp(base, ".new-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	archive := filepath.Join(tmp, "phpMyAdmin.tar.xz")
-	if err := os.WriteFile(archive, body, 0o600); err != nil {
+	app, err := p.unpack(ctx, tmp, body)
+	if err != nil {
 		return err
 	}
-	app := filepath.Join(tmp, "pma")
-	if err := os.Mkdir(app, 0o755); err != nil {
-		return err
-	}
-	if o, err := p.Stack.run(ctx, "tar", "-xJf", archive, "-C", app, "--strip-components=1", "--no-same-owner", "--no-same-permissions"); err != nil {
-		return cmdError("unpacking phpMyAdmin", o, err)
-	}
-	if _, err := os.Stat(filepath.Join(app, "index.php")); err != nil {
-		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "the phpMyAdmin archive has no index.php"}
-	}
-	// The setup wizard writes configuration and the examples are not
-	// needed; neither should ever be reachable.
-	for _, d := range []string{"setup", "examples", "test", "config.inc.php"} {
-		if err := os.RemoveAll(filepath.Join(app, d)); err != nil {
-			return err
-		}
-	}
-	if err := normalizeTree(app, p.Stack.rootUID); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(app, ".skpanel-version"), []byte(PMAVersion+"\n"), 0o644); err != nil {
-		return err
-	}
-
 	cur := p.Stack.path(pmaApp)
 	retired := filepath.Join(tmp, "old")
 	if _, err := os.Lstat(cur); err == nil {
@@ -288,6 +253,49 @@ func (p *PMAOps) download(ctx context.Context, log *strings.Builder) error {
 	}
 	fmt.Fprintf(log, "Installed phpMyAdmin %s.\n", PMAVersion)
 	return nil
+}
+
+func (p *PMAOps) fetchVerified(ctx context.Context, log *strings.Builder) ([]byte, error) {
+	fmt.Fprintf(log, "Downloading phpMyAdmin %s…\n", PMAVersion)
+	body, err := p.Stack.fetch(ctx, pmaURL(), pmaMaxSize)
+	if err != nil {
+		return nil, &agentproto.Error{Code: agentproto.CodeInternal, Message: "downloading phpMyAdmin failed: " + err.Error()}
+	}
+	sum := sha256.Sum256(body)
+	if hex.EncodeToString(sum[:]) != cmp.Or(p.SHA256, PMASHA256) {
+		return nil, &agentproto.Error{Code: agentproto.CodeInternal, Message: "the downloaded phpMyAdmin did not match its published checksum, so it was not used"}
+	}
+	log.WriteString("Checksum verified.\n")
+	return body, nil
+}
+
+// unpack unpacks the release into tmp/pma without the setup wizard (it
+// writes configuration) and the examples; neither should ever be
+// reachable.
+func (p *PMAOps) unpack(ctx context.Context, tmp string, body []byte) (string, error) {
+	archive := filepath.Join(tmp, "phpMyAdmin.tar.xz")
+	if err := os.WriteFile(archive, body, 0o600); err != nil {
+		return "", err
+	}
+	app := filepath.Join(tmp, "pma")
+	if err := os.Mkdir(app, 0o755); err != nil {
+		return "", err
+	}
+	if o, err := p.Stack.run(ctx, "tar", "-xJf", archive, "-C", app, "--strip-components=1", "--no-same-owner", "--no-same-permissions"); err != nil {
+		return "", cmdError("unpacking phpMyAdmin", o, err)
+	}
+	if _, err := os.Stat(filepath.Join(app, "index.php")); err != nil {
+		return "", &agentproto.Error{Code: agentproto.CodeInternal, Message: "the phpMyAdmin archive has no index.php"}
+	}
+	for _, d := range []string{"setup", "examples", "test", "config.inc.php"} {
+		if err := os.RemoveAll(filepath.Join(app, d)); err != nil {
+			return "", err
+		}
+	}
+	if err := normalizeTree(app, p.Stack.rootUID); err != nil {
+		return "", err
+	}
+	return app, os.WriteFile(filepath.Join(app, ".skpanel-version"), []byte(PMAVersion+"\n"), 0o644)
 }
 
 // normalizeTree makes an unpacked tree root-owned and read-only for
