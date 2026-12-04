@@ -3,7 +3,6 @@ package sites
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -219,15 +218,8 @@ func (svc *Service) RepairAfterUpdate(ctx context.Context, panelVersion string) 
 		return nil
 	}
 	var last string
-	err := svc.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, repairedVersionKey).Scan(&last)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if _, err := svc.db.Setting(ctx, repairedVersionKey, &last); err != nil || last == panelVersion {
 		return err
-	}
-	if last != "" {
-		_ = json.Unmarshal([]byte(last), &last)
-	}
-	if last == panelVersion {
-		return nil
 	}
 	st, err := svc.Stack(ctx)
 	var ae *agentproto.Error
@@ -254,8 +246,7 @@ func (svc *Service) RepairAfterUpdate(ctx context.Context, panelVersion string) 
 }
 
 func (svc *Service) markRepaired(ctx context.Context, panelVersion string) {
-	b, _ := json.Marshal(panelVersion)
-	if _, err := svc.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, repairedVersionKey, string(b)); err != nil {
+	if err := svc.db.SetSetting(context.WithoutCancel(ctx), repairedVersionKey, panelVersion); err != nil {
 		svc.log.Error("recording the repair", "err", err)
 	}
 }

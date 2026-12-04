@@ -5,9 +5,6 @@ package security
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -54,29 +51,6 @@ type Config struct {
 
 func New(c Config) *Service {
 	return &Service{db: c.DB, agent: c.Agent, jobs: c.Jobs, sites: c.Sites, alerts: c.Alerts, log: c.Log, now: time.Now}
-}
-
-// ------------------------------------------------------------ settings
-
-func (svc *Service) getSetting(ctx context.Context, key string, v any) (bool, error) {
-	var raw string
-	err := svc.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, json.Unmarshal([]byte(raw), v)
-}
-
-func (svc *Service) setSetting(ctx context.Context, key string, v any) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	_, err = svc.db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, string(b))
-	return err
 }
 
 // ------------------------------------------------------------ tools and updates

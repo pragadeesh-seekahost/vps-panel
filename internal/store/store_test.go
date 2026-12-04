@@ -66,3 +66,24 @@ func TestDatabaseFilesArePrivate(t *testing.T) {
 		}
 	}
 }
+
+func TestSettings(t *testing.T) {
+	ctx := context.Background()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var v struct{ Hour int }
+	if ok, err := db.Setting(ctx, "k", &v); ok || err != nil {
+		t.Fatalf("unset key: %v %v", ok, err)
+	}
+	for _, hour := range []int{3, 4} {
+		if err := db.SetSetting(ctx, "k", struct{ Hour int }{hour}); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := db.Setting(ctx, "k", &v); !ok || err != nil || v.Hour != hour {
+			t.Fatalf("got %+v %v %v, want %d", v, ok, err, hour)
+		}
+	}
+}
