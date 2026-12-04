@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
 // Redirects are written into the site's Nginx config as exact-match
@@ -85,68 +86,68 @@ func ValidRedirect(r agentproto.Redirect, noIndex bool) error {
 	f := r.From
 	switch {
 	case f == "":
-		return Invalid("enter the path to redirect, such as /old-page")
+		return fault.Invalid("enter the path to redirect, such as /old-page")
 	case !strings.HasPrefix(f, "/"):
-		return Invalid(fmt.Sprintf("%s: the path to redirect starts with /", f))
+		return fault.Invalid(fmt.Sprintf("%s: the path to redirect starts with /", f))
 	case len(f) > maxRedirectFrom:
-		return Invalid("the path to redirect is too long")
+		return fault.Invalid("the path to redirect is too long")
 	case !utf8.ValidString(f):
-		return Invalid("the path to redirect is not valid text")
+		return fault.Invalid("the path to redirect is not valid text")
 	case strings.ContainsAny(f, "?#"):
-		return Invalid(fmt.Sprintf("%s: only the path can be redirected, not the part after ? or #", f))
+		return fault.Invalid(fmt.Sprintf("%s: only the path can be redirected, not the part after ? or #", f))
 	case strings.ContainsAny(f, `"\$`):
-		return Invalid(fmt.Sprintf("%s: the path to redirect cannot contain \", \\ or $", f))
+		return fault.Invalid(fmt.Sprintf("%s: the path to redirect cannot contain \", \\ or $", f))
 	case strings.Contains(f, "//") || strings.Contains(f+"/", "/./") || strings.Contains(f+"/", "/../"):
-		return Invalid(fmt.Sprintf("%s: the path cannot contain //, /./ or /../", f))
+		return fault.Invalid(fmt.Sprintf("%s: the path cannot contain //, /./ or /../", f))
 	case strings.HasPrefix(f, "/.well-known/"):
-		return Invalid("/.well-known/ is needed for certificates and cannot be redirected")
+		return fault.Invalid("/.well-known/ is needed for certificates and cannot be redirected")
 	case noIndex && redirectKey(f) == "/robots.txt":
-		return Invalid("a staging copy serves its own robots.txt")
+		return fault.Invalid("a staging copy serves its own robots.txt")
 	}
 	for _, c := range f {
 		if unicode.IsControl(c) {
-			return Invalid("the path to redirect cannot contain control characters")
+			return fault.Invalid("the path to redirect cannot contain control characters")
 		}
 	}
 
 	t := r.To
 	switch {
 	case t == "":
-		return Invalid(fmt.Sprintf("%s: enter where it goes: a path such as /new-page or a full address such as https://example.com/page", f))
+		return fault.Invalid(fmt.Sprintf("%s: enter where it goes: a path such as /new-page or a full address such as https://example.com/page", f))
 	case len(t) > maxRedirectTo:
-		return Invalid("the address to redirect to is too long")
+		return fault.Invalid("the address to redirect to is too long")
 	case strings.Contains(t, "$"):
-		return Invalid(fmt.Sprintf("%s: write $ as %%24 in the address to redirect to", t))
+		return fault.Invalid(fmt.Sprintf("%s: write $ as %%24 in the address to redirect to", t))
 	case !redirectToRe.MatchString(t):
-		return Invalid(fmt.Sprintf("%s: the address to redirect to has spaces or characters an address cannot hold (write a space as %%20)", t))
+		return fault.Invalid(fmt.Sprintf("%s: the address to redirect to has spaces or characters an address cannot hold (write a space as %%20)", t))
 	}
 	for _, m := range pctRe.FindAllString(t, -1) {
 		if len(m) != 3 {
-			return Invalid(fmt.Sprintf("%s: %% must be followed by two hex digits", t))
+			return fault.Invalid(fmt.Sprintf("%s: %% must be followed by two hex digits", t))
 		}
 	}
 	switch {
 	case strings.HasPrefix(t, "/"):
 		if strings.HasPrefix(t, "//") {
-			return Invalid(fmt.Sprintf("%s: start a full address with https://", t))
+			return fault.Invalid(fmt.Sprintf("%s: start a full address with https://", t))
 		}
 		p := t
 		if i := strings.IndexAny(p, "?#"); i >= 0 {
 			p = p[:i]
 		}
 		if dec, err := url.PathUnescape(p); err == nil && redirectKey(dec) == redirectKey(f) {
-			return Invalid(fmt.Sprintf("%s would redirect to itself", f))
+			return fault.Invalid(fmt.Sprintf("%s would redirect to itself", f))
 		}
 	case strings.HasPrefix(t, "http://") || strings.HasPrefix(t, "https://"):
 		u, err := url.Parse(t)
 		if err != nil || u.Host == "" || u.User != nil {
-			return Invalid(fmt.Sprintf("%s is not a valid address", t))
+			return fault.Invalid(fmt.Sprintf("%s is not a valid address", t))
 		}
 	default:
-		return Invalid(fmt.Sprintf("%s: start with / for a page of this site, or https:// for another address", t))
+		return fault.Invalid(fmt.Sprintf("%s: start with / for a page of this site, or https:// for another address", t))
 	}
 	if r.Code != 301 && r.Code != 302 {
-		return Invalid("a redirect is 301 (permanent) or 302 (temporary)")
+		return fault.Invalid("a redirect is 301 (permanent) or 302 (temporary)")
 	}
 	return nil
 }
@@ -155,7 +156,7 @@ func ValidRedirect(r agentproto.Redirect, noIndex bool) error {
 // that no two answer the same path.
 func ValidRedirects(rs []agentproto.Redirect, noIndex bool) error {
 	if len(rs) > MaxRedirects {
-		return Invalid(fmt.Sprintf("a site can have at most %d redirects", MaxRedirects))
+		return fault.Invalid(fmt.Sprintf("a site can have at most %d redirects", MaxRedirects))
 	}
 	seen := map[string]bool{}
 	for _, r := range rs {
@@ -164,7 +165,7 @@ func ValidRedirects(rs []agentproto.Redirect, noIndex bool) error {
 		}
 		k := redirectKey(r.From)
 		if seen[k] {
-			return Invalid(fmt.Sprintf("%s is redirected twice", r.From))
+			return fault.Invalid(fmt.Sprintf("%s is redirected twice", r.From))
 		}
 		seen[k] = true
 	}

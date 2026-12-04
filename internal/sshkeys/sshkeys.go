@@ -8,12 +8,9 @@ import (
 	"strings"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
-
-// Invalid is a validation message for the person pasting the key.
-type Invalid string
-
-func (e Invalid) Error() string { return string(e) }
 
 // MinRSABits is the smallest RSA key accepted.
 const MinRSABits = 2048
@@ -43,30 +40,30 @@ type Key struct {
 func Parse(text string) (Key, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
-		return Key{}, Invalid("paste a public key (it starts with ssh-ed25519, ecdsa-sha2 or ssh-rsa)")
+		return Key{}, fault.Invalid("paste a public key (it starts with ssh-ed25519, ecdsa-sha2 or ssh-rsa)")
 	}
 	if strings.Contains(text, "PRIVATE KEY") {
-		return Key{}, Invalid("that is a private key; paste the public key (the .pub file) instead and keep the private key secret")
+		return Key{}, fault.Invalid("that is a private key; paste the public key (the .pub file) instead and keep the private key secret")
 	}
 	if strings.ContainsAny(text, "\n\r") {
-		return Key{}, Invalid("paste one key at a time")
+		return Key{}, fault.Invalid("paste one key at a time")
 	}
 	pub, comment, options, rest, err := ssh.ParseAuthorizedKey([]byte(text))
 	if err != nil {
-		return Key{}, Invalid("this is not a valid SSH public key")
+		return Key{}, fault.Invalid("this is not a valid SSH public key")
 	}
 	if len(options) > 0 || len(rest) > 0 {
-		return Key{}, Invalid("paste just the key, without options in front of it")
+		return Key{}, fault.Invalid("paste just the key, without options in front of it")
 	}
 	if !allowedTypes[pub.Type()] {
-		return Key{}, Invalid(fmt.Sprintf("%s keys are not accepted; use ed25519, ECDSA or RSA", pub.Type()))
+		return Key{}, fault.Invalid(fmt.Sprintf("%s keys are not accepted; use ed25519, ECDSA or RSA", pub.Type()))
 	}
 	k := Key{Type: pub.Type(), Fingerprint: ssh.FingerprintSHA256(pub), Comment: cleanComment(comment)}
 	if ck, ok := pub.(ssh.CryptoPublicKey); ok {
 		if rk, ok := ck.CryptoPublicKey().(*rsa.PublicKey); ok {
 			k.Bits = rk.N.BitLen()
 			if k.Bits < MinRSABits {
-				return Key{}, Invalid(fmt.Sprintf("this RSA key has %d bits; use at least %d (or an ed25519 key)", k.Bits, MinRSABits))
+				return Key{}, fault.Invalid(fmt.Sprintf("this RSA key has %d bits; use at least %d (or an ed25519 key)", k.Bits, MinRSABits))
 			}
 		}
 	}

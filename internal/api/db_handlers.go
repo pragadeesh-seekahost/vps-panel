@@ -20,7 +20,7 @@ const maxImportBytes = 8 << 30
 func (s *Server) engineDBs(w http.ResponseWriter, r *http.Request) (sites.DBs, map[string]string, bool) {
 	e := r.URL.Query().Get("engine")
 	if err := sites.ValidEngine(e); err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return sites.DBs{}, nil, false
 	}
 	details := map[string]string{"site": siteFrom(r).Domain}
@@ -37,7 +37,7 @@ func (s *Server) listDatabases(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := dbs.List(r.Context(), siteFrom(r))
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -61,7 +61,7 @@ func (s *Server) createDatabase(w http.ResponseWriter, r *http.Request) {
 	name, err := dbs.Create(r.Context(), site, req.Name)
 	s.auditAction(r, "db.create", name, details, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	resp := map[string]string{"name": name}
@@ -75,7 +75,7 @@ func (s *Server) createDatabase(w http.ResponseWriter, r *http.Request) {
 		details["dbs"] = name
 		s.auditAction(r, "db.user_create", user, details, err)
 		if err != nil {
-			s.sitesError(w, err)
+			s.fail(w, err)
 			return
 		}
 	}
@@ -101,7 +101,7 @@ func (s *Server) dropDatabase(w http.ResponseWriter, r *http.Request) {
 	err := dbs.Drop(r.Context(), siteFrom(r), name)
 	s.auditAction(r, "db.drop", name, details, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -130,7 +130,7 @@ func (s *Server) applyDatabaseUser(create bool) http.HandlerFunc {
 		if create {
 			var err error
 			if name, err = sites.DBName(site, req.Name); err != nil {
-				s.sitesError(w, err)
+				s.fail(w, err)
 				return
 			}
 			if req.Password == "" {
@@ -146,7 +146,7 @@ func (s *Server) applyDatabaseUser(create bool) http.HandlerFunc {
 		details["password_changed"] = boolString(req.Password != "" || req.GeneratePassword)
 		s.auditAction(r, action, name, details, err)
 		if err != nil {
-			s.sitesError(w, err)
+			s.fail(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"name": name, "password": pw})
@@ -173,7 +173,7 @@ func (s *Server) dropDatabaseUser(w http.ResponseWriter, r *http.Request) {
 	err := dbs.DropUser(r.Context(), siteFrom(r), name)
 	s.auditAction(r, "db.user_drop", name, details, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -203,7 +203,7 @@ func (s *Server) exportDatabase(w http.ResponseWriter, r *http.Request) {
 	s.auditAction(r, "db.export", name, details, err)
 	if err != nil && !hw.wrote {
 		w.Header().Del("Content-Disposition")
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	if err != nil {
@@ -238,7 +238,7 @@ func (s *Server) importDatabase(w http.ResponseWriter, r *http.Request) {
 	details["bytes"] = strconv.FormatInt(res.Bytes, 10)
 	s.auditAction(r, "db.import", name, details, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

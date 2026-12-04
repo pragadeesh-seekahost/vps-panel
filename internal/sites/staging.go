@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
@@ -73,7 +74,7 @@ func (svc *Service) siteDBs(ctx context.Context, site Site, engine, name string)
 		return nil, nil
 	}
 	if !res.Running {
-		return nil, Invalid(name + " is not running, so the databases cannot be copied. Start it on the Services page.")
+		return nil, fault.Invalid(name + " is not running, so the databases cannot be copied. Start it on the Services page.")
 	}
 	names := make([]string, 0, len(res.DBs))
 	for _, d := range res.DBs {
@@ -196,18 +197,18 @@ func (svc *Service) CreateStaging(ctx context.Context, live Site, req StagingReq
 	defer svc.changeMu.Unlock()
 	switch {
 	case live.StagingOf != 0:
-		return Site{}, jobs.Job{}, Invalid("this site is itself a staging copy")
+		return Site{}, jobs.Job{}, fault.Invalid("this site is itself a staging copy")
 	case live.Kind != "php" && live.Kind != "static":
-		return Site{}, jobs.Job{}, Invalid("staging copies are for PHP and static sites; a Node.js or Python app can be tried on a site of its own")
+		return Site{}, jobs.Job{}, fault.Invalid("staging copies are for PHP and static sites; a Node.js or Python app can be tried on a site of its own")
 	case live.State != StateActive:
-		return Site{}, jobs.Job{}, Invalid("the site must be working (not being changed, and with no failed change) before it can be copied")
+		return Site{}, jobs.Job{}, fault.Invalid("the site must be working (not being changed, and with no failed change) before it can be copied")
 	case live.Busy:
-		return Site{}, jobs.Job{}, ErrBusy
+		return Site{}, jobs.Job{}, jobs.ErrBusy
 	}
 	if stg, err := svc.StagingOf(ctx, live.ID); err != nil {
 		return Site{}, jobs.Job{}, err
 	} else if stg != nil {
-		return Site{}, jobs.Job{}, Invalid("this site already has a staging copy: " + stg.Display)
+		return Site{}, jobs.Job{}, fault.Invalid("this site already has a staging copy: " + stg.Display)
 	}
 	domain := strings.TrimSpace(req.Domain)
 	if domain == "" {
@@ -323,10 +324,10 @@ func (svc *Service) PushStaging(ctx context.Context, stg Site, req PushRequest, 
 	svc.changeMu.Lock()
 	defer svc.changeMu.Unlock()
 	if stg.StagingOf == 0 {
-		return jobs.Job{}, Invalid("this site is not a staging copy")
+		return jobs.Job{}, fault.Invalid("this site is not a staging copy")
 	}
 	if !req.Files && !req.Databases {
-		return jobs.Job{}, Invalid("choose files, databases or both")
+		return jobs.Job{}, fault.Invalid("choose files, databases or both")
 	}
 	live, err := svc.Get(ctx, stg.StagingOf)
 	if err != nil {
@@ -334,10 +335,10 @@ func (svc *Service) PushStaging(ctx context.Context, stg Site, req PushRequest, 
 	}
 	for _, s := range []Site{stg, live} {
 		if s.Busy {
-			return jobs.Job{}, ErrBusy
+			return jobs.Job{}, jobs.ErrBusy
 		}
 		if s.State != StateActive {
-			return jobs.Job{}, Invalid(s.Display + " has a change that failed; repair it before pushing")
+			return jobs.Job{}, fault.Invalid(s.Display + " has a change that failed; repair it before pushing")
 		}
 	}
 	app, err := svc.app(ctx, live.ID)
@@ -360,7 +361,7 @@ func (svc *Service) PushStaging(ctx context.Context, stg Site, req PushRequest, 
 			}
 		}
 		if len(dbs) == 0 {
-			return jobs.Job{}, Invalid("the staging copy has no databases to push")
+			return jobs.Job{}, fault.Invalid("the staging copy has no databases to push")
 		}
 	}
 

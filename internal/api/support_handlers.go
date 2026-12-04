@@ -38,7 +38,7 @@ func (s *Server) supportBundle(w http.ResponseWriter, r *http.Request) {
 	s.auditAction(r, "support.bundle", "server", nil, err)
 	if err != nil && !hw.wrote {
 		w.Header().Del("Content-Disposition")
-		s.agentError(w, err)
+		s.fail(w, err)
 		return
 	}
 	if err != nil {

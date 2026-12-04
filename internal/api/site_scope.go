@@ -57,7 +57,7 @@ func (s *Server) withSite(next http.Handler) http.Handler {
 		}
 		site, err := s.sites.Get(r.Context(), id)
 		if err != nil {
-			s.sitesError(w, err)
+			s.fail(w, err)
 			return
 		}
 		if !s.canSeeSite(r, site) {

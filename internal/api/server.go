@@ -326,7 +326,7 @@ type serviceView struct {
 func (s *Server) services(w http.ResponseWriter, r *http.Request) {
 	var res agentproto.ServiceListResult
 	if err := s.agent.Call(r.Context(), agentproto.OpServiceList, nil, &res); err != nil {
-		s.agentError(w, err)
+		s.fail(w, err)
 		return
 	}
 	last, err := s.audit.LastServiceActions(r.Context())
@@ -356,7 +356,7 @@ func (s *Server) serviceAction(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		entry.Result = audit.ResultFailed
 		s.audit.MustRecord(r.Context(), entry)
-		s.agentError(w, err)
+		s.fail(w, err)
 		return
 	}
 	s.audit.MustRecord(r.Context(), entry)

@@ -14,6 +14,7 @@ import (
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/alerts"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
@@ -23,13 +24,6 @@ import (
 type Agent interface {
 	Call(ctx context.Context, op string, params, result any) error
 }
-
-// Invalid is an error written for the user (HTTP 422).
-type Invalid string
-
-func (e Invalid) Error() string { return string(e) }
-
-var ErrNotFound = errors.New("not found")
 
 const (
 	// JobTarget serialises installs and updates (one apt run at a time).
@@ -93,7 +87,7 @@ var toolNames = map[string]string{"ufw": "the firewall (UFW)", "fail2ban": "Fail
 func (svc *Service) Install(ctx context.Context, actorID int64, tool string) (jobs.Job, error) {
 	name, ok := toolNames[tool]
 	if !ok {
-		return jobs.Job{}, Invalid("unknown tool")
+		return jobs.Job{}, fault.Invalid("unknown tool")
 	}
 	return svc.jobs.SubmitTimeout(ctx, 40*time.Minute, "security.install", JobTarget, "Install "+name, actorID, []jobs.Step{{
 		Name: "Install " + name,

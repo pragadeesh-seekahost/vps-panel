@@ -12,7 +12,7 @@ import (
 func (s *Server) updateInfo(w http.ResponseWriter, r *http.Request) {
 	var info agentproto.UpdateInfo
 	if err := s.agent.Call(r.Context(), agentproto.OpUpdateStatus, nil, &info); err != nil {
-		s.agentError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, info)
@@ -45,7 +45,7 @@ func (s *Server) updateAction(op, action string, params any) http.HandlerFunc {
 		if err != nil {
 			entry.Result = audit.ResultFailed
 			s.audit.MustRecord(r.Context(), entry)
-			s.agentError(w, err)
+			s.fail(w, err)
 			return
 		}
 		s.audit.MustRecord(r.Context(), entry)
@@ -66,7 +66,7 @@ func (s *Server) updatePolicy(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		entry.Result = audit.ResultFailed
 		s.audit.MustRecord(r.Context(), entry)
-		s.agentError(w, err)
+		s.fail(w, err)
 		return
 	}
 	s.audit.MustRecord(r.Context(), entry)

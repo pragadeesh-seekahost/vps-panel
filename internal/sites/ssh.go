@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sshkeys"
 )
 
@@ -109,7 +110,7 @@ func (svc *Service) UpdateSSH(ctx context.Context, site Site, s SSHSettings) (st
 	switch s.Mode {
 	case "none", "sftp", "shell":
 	default:
-		return "", Invalid("choose no access, SFTP only or SSH shell")
+		return "", fault.Invalid("choose no access, SFTP only or SSH shell")
 	}
 	if s.Mode == "none" {
 		s.PasswordOn = false
@@ -130,7 +131,7 @@ func (svc *Service) UpdateSSH(ctx context.Context, site Site, s SSHSettings) (st
 func (svc *Service) AddSSHKey(ctx context.Context, site Site, label, text string) (SSHKey, error) {
 	key, err := sshkeys.Parse(text)
 	if err != nil {
-		return SSHKey{}, Invalid(err.Error())
+		return SSHKey{}, fault.Invalid(err.Error())
 	}
 	label = strings.TrimSpace(label)
 	if label == "" {
@@ -149,14 +150,14 @@ func (svc *Service) AddSSHKey(ctx context.Context, site Site, label, text string
 			return err
 		}
 		if n >= MaxSSHKeys {
-			return Invalid("a site can have at most 50 keys")
+			return fault.Invalid("a site can have at most 50 keys")
 		}
 		var dup int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM ssh_keys WHERE site_id = ? AND fingerprint = ?`, site.ID, key.Fingerprint).Scan(&dup); err != nil {
 			return err
 		}
 		if dup > 0 {
-			return Invalid("this key is already added")
+			return fault.Invalid("this key is already added")
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO ssh_keys (site_id, label, public_key, fingerprint, created_at) VALUES (?, ?, ?, ?, ?)`,
 			site.ID, label, key.Line, key.Fingerprint, svc.now().Unix())
@@ -178,7 +179,7 @@ func (svc *Service) DeleteSSHKey(ctx context.Context, site Site, id int64) error
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return ErrNotFound
+			return fault.ErrNotFound
 		}
 		return svc.applySSH(ctx, tx, site, "")
 	})

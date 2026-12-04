@@ -23,6 +23,7 @@ import (
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/alerts"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
@@ -34,13 +35,6 @@ import (
 type Agent interface {
 	Call(ctx context.Context, op string, params, result any) error
 }
-
-// Invalid is an error written for the user (HTTP 422).
-type Invalid string
-
-func (e Invalid) Error() string { return string(e) }
-
-var ErrNotFound = errors.New("not found")
 
 // JobTarget serialises backup runs and checks: restic locks a repository
 // for most operations, and a backup takes disk and network bandwidth.
@@ -166,7 +160,7 @@ func (svc *Service) CreateDestination(ctx context.Context, in DestinationInput) 
 	var res CreatedDestination
 	in.Name = strings.TrimSpace(in.Name)
 	if !nameRe.MatchString(in.Name) {
-		return res, Invalid("give the destination a name (up to 60 letters, digits and spaces)")
+		return res, fault.Invalid("give the destination a name (up to 60 letters, digits and spaces)")
 	}
 	repo := agentproto.BackupRepo{
 		Kind: in.Kind, Path: strings.TrimSpace(in.Path), Endpoint: strings.TrimSpace(in.Endpoint), Bucket: strings.TrimSpace(in.Bucket),
@@ -180,14 +174,14 @@ func (svc *Service) CreateDestination(ctx context.Context, in DestinationInput) 
 	if repo.Password == "" {
 		repo.Password = generatePassword()
 	} else if len(repo.Password) < 16 {
-		return res, Invalid("the existing repository's password must have at least 16 characters")
+		return res, fault.Invalid("the existing repository's password must have at least 16 characters")
 	}
 	var exists int
 	if err := svc.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM backup_destinations WHERE name = ?`, in.Name).Scan(&exists); err != nil {
 		return res, err
 	}
 	if exists > 0 {
-		return res, Invalid("a destination with that name already exists")
+		return res, fault.Invalid("a destination with that name already exists")
 	}
 	var init agentproto.BackupInitResult
 	if err := svc.agent.Call(ctx, agentproto.OpBackupInit, agentproto.BackupRepoParams{Repo: repo}, &init); err != nil {
@@ -256,7 +250,7 @@ func (svc *Service) Destination(ctx context.Context, id int64) (Destination, err
 			return d, nil
 		}
 	}
-	return Destination{}, ErrNotFound
+	return Destination{}, fault.ErrNotFound
 }
 
 // repo opens a destination's sealed configuration.
@@ -266,7 +260,7 @@ func (svc *Service) repo(ctx context.Context, id int64) (agentproto.BackupRepo, 
 	var name string
 	err := svc.db.QueryRowContext(ctx, `SELECT name, config_enc FROM backup_destinations WHERE id = ?`, id).Scan(&name, &enc)
 	if errors.Is(err, sql.ErrNoRows) {
-		return r, "", ErrNotFound
+		return r, "", fault.ErrNotFound
 	}
 	if err != nil {
 		return r, "", err
@@ -291,7 +285,7 @@ func (svc *Service) DeleteDestination(ctx context.Context, id int64) error {
 		return err
 	}
 	if d.Plans > 0 {
-		return Invalid("plans still back up to this destination; delete or change them first")
+		return fault.Invalid("plans still back up to this destination; delete or change them first")
 	}
 	_, err = svc.db.ExecContext(ctx, `DELETE FROM backup_destinations WHERE id = ?`, id)
 	return err
@@ -328,43 +322,43 @@ type Plan struct {
 func (svc *Service) validatePlan(ctx context.Context, p *Plan) error {
 	p.Name = strings.TrimSpace(p.Name)
 	if !nameRe.MatchString(p.Name) {
-		return Invalid("give the plan a name (up to 60 letters, digits and spaces)")
+		return fault.Invalid("give the plan a name (up to 60 letters, digits and spaces)")
 	}
 	if _, err := svc.Destination(ctx, p.DestinationID); err != nil {
-		return Invalid("choose a destination")
+		return fault.Invalid("choose a destination")
 	}
 	switch p.Frequency {
 	case "daily":
 		p.Weekday = 0
 	case "weekly":
 		if p.Weekday < 0 || p.Weekday > 6 {
-			return Invalid("choose a day of the week")
+			return fault.Invalid("choose a day of the week")
 		}
 	default:
-		return Invalid("the plan runs daily or weekly")
+		return fault.Invalid("the plan runs daily or weekly")
 	}
 	if p.Hour < 0 || p.Hour > 23 {
-		return Invalid("the hour must be between 0 and 23")
+		return fault.Invalid("the hour must be between 0 and 23")
 	}
 	for _, n := range []int{p.KeepDaily, p.KeepWeekly, p.KeepMonthly} {
 		if n < 0 || n > 365 {
-			return Invalid("keep between 0 and 365 backups of each kind")
+			return fault.Invalid("keep between 0 and 365 backups of each kind")
 		}
 	}
 	if p.KeepDaily+p.KeepWeekly+p.KeepMonthly == 0 {
-		return Invalid("keep at least one backup")
+		return fault.Invalid("keep at least one backup")
 	}
 	if p.AllSites {
 		p.SiteIDs = []int64{}
 	} else {
 		if len(p.SiteIDs) == 0 && !p.IncludeSystem {
-			return Invalid("choose what to back up")
+			return fault.Invalid("choose what to back up")
 		}
 		slices.Sort(p.SiteIDs)
 		p.SiteIDs = slices.Compact(p.SiteIDs)
 		for _, id := range p.SiteIDs {
 			if _, err := svc.sites.Get(ctx, id); err != nil {
-				return Invalid("one of the chosen websites no longer exists")
+				return fault.Invalid("one of the chosen websites no longer exists")
 			}
 		}
 	}
@@ -425,7 +419,7 @@ func (svc *Service) DeletePlan(ctx context.Context, id int64) error {
 		return err
 	}
 	if n, _ := r.RowsAffected(); n == 0 {
-		return ErrNotFound
+		return fault.ErrNotFound
 	}
 	return nil
 }
@@ -491,7 +485,7 @@ func (svc *Service) Plan(ctx context.Context, id int64) (Plan, error) {
 			return p, nil
 		}
 	}
-	return Plan{}, ErrNotFound
+	return Plan{}, fault.ErrNotFound
 }
 
 // scheduledAt is the plan's run time on the day of t (server time), or the
@@ -563,7 +557,7 @@ func scanRun(s interface{ Scan(...any) error }) (Run, error) {
 func (svc *Service) Run(ctx context.Context, id int64) (Run, error) {
 	r, err := scanRun(svc.db.QueryRowContext(ctx, `SELECT `+runCols+` FROM backup_runs WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return r, ErrNotFound
+		return r, fault.ErrNotFound
 	}
 	return r, err
 }
@@ -646,7 +640,7 @@ func (svc *Service) StartPlan(ctx context.Context, actorID, planID int64, origin
 		return jobs.Job{}, err
 	}
 	if len(ts) == 0 {
-		return jobs.Job{}, Invalid("this plan has nothing to back up: its websites were deleted. Edit the plan or switch it off")
+		return jobs.Job{}, fault.Invalid("this plan has nothing to back up: its websites were deleted. Edit the plan or switch it off")
 	}
 	keep := &retention{p.KeepDaily, p.KeepWeekly, p.KeepMonthly}
 	return svc.startRun(ctx, actorID, p.ID, p.DestinationID, JobTarget, "Back up: "+p.Name, origin, ts, keep)
@@ -655,7 +649,7 @@ func (svc *Service) StartPlan(ctx context.Context, actorID, planID int64, origin
 // StartSite backs up one site to a destination now.
 func (svc *Service) StartSite(ctx context.Context, actorID int64, site sites.Site, destID int64) (jobs.Job, error) {
 	if _, err := svc.Destination(ctx, destID); err != nil {
-		return jobs.Job{}, Invalid("choose a destination")
+		return jobs.Job{}, fault.Invalid("choose a destination")
 	}
 	// The site's own job slot: its managers can follow it, and it keeps
 	// the site's other changes out meanwhile. restic lets backups to the
@@ -910,7 +904,7 @@ type RestoreRequest struct {
 func (svc *Service) SafetyStep(ctx context.Context, site sites.Site, destinationID int64, doing, undo string) (jobs.Step, error) {
 	repo, destName, err := svc.repo(ctx, destinationID)
 	if err != nil {
-		return jobs.Step{}, Invalid("choose where the safety backup goes")
+		return jobs.Step{}, fault.Invalid("choose where the safety backup goes")
 	}
 	return svc.safetyStep(repo, destinationID, destName, site, doing, undo), nil
 }
@@ -945,29 +939,29 @@ func (svc *Service) safetyStep(repo agentproto.BackupRepo, destID int64, destNam
 func (svc *Service) StartRestore(ctx context.Context, actorID int64, site sites.Site, req RestoreRequest) (jobs.Job, error) {
 	repo, destName, err := svc.repo(ctx, req.DestinationID)
 	if err != nil {
-		return jobs.Job{}, Invalid("choose a destination")
+		return jobs.Job{}, fault.Invalid("choose a destination")
 	}
 	if !req.Files && len(req.DBs) == 0 {
-		return jobs.Job{}, Invalid("choose the files, databases or both")
+		return jobs.Job{}, fault.Invalid("choose the files, databases or both")
 	}
 	if !snapshotRe.MatchString(req.Snapshot) {
-		return jobs.Job{}, Invalid("choose a snapshot")
+		return jobs.Job{}, fault.Invalid("choose a snapshot")
 	}
 	if !req.Files && len(req.Paths) > 0 {
-		return jobs.Job{}, Invalid("choosing files needs a files restore")
+		return jobs.Job{}, fault.Invalid("choosing files needs a files restore")
 	}
 	if len(req.Paths) > 200 || len(req.DBs) > 100 {
-		return jobs.Job{}, Invalid("too many items; restore the whole folder instead")
+		return jobs.Job{}, fault.Invalid("too many items; restore the whole folder instead")
 	}
 	for _, p := range req.Paths {
 		c := path.Clean("/" + p)
 		if p == "" || c == "/" || c[1:] != strings.Trim(p, "/") || strings.ContainsAny(p, "\x00\n\r") {
-			return jobs.Job{}, Invalid("invalid path: " + p)
+			return jobs.Job{}, fault.Invalid("invalid path: " + p)
 		}
 	}
 	for _, db := range req.DBs {
 		if !strings.HasPrefix(strings.TrimPrefix(db, "pg:"), site.Slug+"_") {
-			return jobs.Job{}, Invalid("database " + db + " does not belong to this website")
+			return jobs.Job{}, fault.Invalid("database " + db + " does not belong to this website")
 		}
 	}
 	what := "files and databases"

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -65,14 +66,14 @@ func validDBName(slug, name string) error {
 	}
 	suffix, ok := strings.CutPrefix(name, slug+"_")
 	if !ok || !dbSuffixRe.MatchString(suffix) {
-		return stack.Invalid(fmt.Sprintf("names must start with %s_ followed by up to 32 lowercase letters, digits or _", slug))
+		return fault.Invalid(fmt.Sprintf("names must start with %s_ followed by up to 32 lowercase letters, digits or _", slug))
 	}
 	return nil
 }
 
 func validDBPassword(pw string) error {
 	if !dbPasswordRe.MatchString(pw) {
-		return stack.Invalid("database passwords need 12-72 characters: letters, digits and !#%*+,.:=?@^_~-")
+		return fault.Invalid("database passwords need 12-72 characters: letters, digits and !#%*+,.:=?@^_~-")
 	}
 	return nil
 }

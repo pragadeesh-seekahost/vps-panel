@@ -177,7 +177,7 @@ type pmaStatusResponse struct {
 func (s *Server) phpMyAdminStatus(w http.ResponseWriter, r *http.Request) {
 	st, err := s.pmaStatus(r.Context(), true)
 	if err != nil {
-		s.agentError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, pmaStatusResponse{
@@ -199,7 +199,7 @@ func (s *Server) phpMyAdminInstall(w http.ResponseWriter, r *http.Request) {
 		func(ctx context.Context, _ error) { _, _ = s.pmaStatus(ctx, true) })
 	s.auditAction(r, "phpmyadmin.install", "phpmyadmin", nil, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
@@ -221,7 +221,7 @@ func (s *Server) openPhpMyAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	st, err := s.pmaStatus(r.Context(), true)
 	if err != nil {
-		s.agentError(w, err)
+		s.fail(w, err)
 		return
 	}
 	if !st.Installed || st.Problem != "" {
@@ -235,7 +235,7 @@ func (s *Server) openPhpMyAdmin(w http.ResponseWriter, r *http.Request) {
 	_, err = s.pmaLoginFor(r.Context(), sessionFrom(r), site)
 	s.auditAction(r, "db.phpmyadmin", site.Domain, map[string]string{"db": req.DB}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	target := pmaPrefix + "index.php"

@@ -25,7 +25,7 @@ func (s *Server) logSources(w http.ResponseWriter, r *http.Request) {
 	out := []logSource{{"", "All system logs"}, {sourcePanelAuth, "Panel sign-in failures"}}
 	var units agentproto.LogUnitsResult
 	if err := s.agent.Call(r.Context(), agentproto.OpLogsUnits, struct{}{}, &units); err != nil {
-		s.agentError(w, err)
+		s.fail(w, err)
 		return
 	}
 	for _, u := range units.Units {
@@ -47,7 +47,7 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 	if q.Get("source") == sourcePanelAuth {
 		entries, err := readAuthLog(s.authLogPath, q.Get("search"), limit)
 		if err != nil {
-			s.internalError(w, err)
+			s.fail(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, agentproto.JournalResult{Entries: entries})
@@ -59,7 +59,7 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 		Search: q.Get("search"), Limit: limit, AfterCursor: q.Get("after"),
 	}, &res)
 	if err != nil {
-		s.agentError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

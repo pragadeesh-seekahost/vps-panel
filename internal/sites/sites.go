@@ -18,6 +18,7 @@ import (
 	"golang.org/x/net/idna"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
@@ -39,16 +40,6 @@ const (
 	SSLPending = "pending"
 	SSLActive  = "active"
 	SSLError   = "error"
-)
-
-// Invalid is a validation message written for the user.
-type Invalid string
-
-func (e Invalid) Error() string { return string(e) }
-
-var (
-	ErrNotFound = errors.New("site not found")
-	ErrBusy     = jobs.ErrBusy
 )
 
 type Site struct {
@@ -163,11 +154,11 @@ func NormalizeDomain(in string) (string, error) {
 	d = strings.TrimSuffix(d, ".")
 	ascii, err := idna.Lookup.ToASCII(d)
 	if err != nil {
-		return "", Invalid(fmt.Sprintf("%q is not a valid domain name", in))
+		return "", fault.Invalid(fmt.Sprintf("%q is not a valid domain name", in))
 	}
 	ascii = strings.ToLower(ascii)
 	if err := stack.ValidDomain(ascii); err != nil {
-		return "", Invalid(err.Error())
+		return "", fault.Invalid(err.Error())
 	}
 	return ascii, nil
 }
@@ -319,7 +310,7 @@ func (svc *Service) List(ctx context.Context) ([]Site, error) {
 func (svc *Service) Get(ctx context.Context, id int64) (Site, error) {
 	s, err := scanSite(svc.db.QueryRowContext(ctx, `SELECT `+siteCols+` FROM sites WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return s, ErrNotFound
+		return s, fault.ErrNotFound
 	}
 	if err != nil {
 		return s, err
@@ -383,7 +374,7 @@ func (svc *Service) checkFree(ctx context.Context, spec agentproto.SiteSpec, exc
 	}
 	for _, h := range stack.CertHosts(spec) {
 		if owner, ok := used[h]; ok {
-			return Invalid(fmt.Sprintf("%s is already used by the site %s", display(h), display(owner)))
+			return fault.Invalid(fmt.Sprintf("%s is already used by the site %s", display(h), display(owner)))
 		}
 	}
 	return nil
@@ -426,12 +417,12 @@ func (svc *Service) checkStack(ctx context.Context, spec agentproto.SiteSpec) er
 		return err
 	}
 	if !st.Nginx.Installed {
-		return Invalid("Install the web server (Nginx) first.")
+		return fault.Invalid("Install the web server (Nginx) first.")
 	}
 	if spec.Kind == "php" {
 		for _, p := range st.PHP {
 			if p.Version == spec.PHP && !p.Installed {
-				return Invalid(fmt.Sprintf("PHP %s is not installed. Install it on the web stack page first.", spec.PHP))
+				return fault.Invalid(fmt.Sprintf("PHP %s is not installed. Install it on the web stack page first.", spec.PHP))
 			}
 		}
 	}

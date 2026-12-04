@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 )
 
@@ -111,7 +112,7 @@ func (svc *Service) RepairSite(ctx context.Context, id int64, actorID int64) (jo
 		return jobs.Job{}, err
 	}
 	if site.State == StateCreating || site.State == StateDeleting {
-		return jobs.Job{}, ErrBusy
+		return jobs.Job{}, jobs.ErrBusy
 	}
 	return svc.jobs.SubmitTimeout(ctx, 15*time.Minute, "site.repair", site.target(), "Repair "+site.Display, actorID,
 		svc.repairSteps(site.ID, site.Display), func(ctx context.Context, err error) {
@@ -172,7 +173,7 @@ func (svc *Service) RepairAll(ctx context.Context, actorID int64, reason string,
 				return nil
 			}
 			cur, err := svc.Get(ctx, id)
-			if errors.Is(err, ErrNotFound) {
+			if errors.Is(err, fault.ErrNotFound) {
 				p.Logf("Skipped: %s was deleted.", label)
 				return nil
 			}
@@ -303,7 +304,7 @@ func (svc *Service) RepairInterrupted(ctx context.Context, cut []jobs.Job) error
 			svc.log.Warn("deletion cut off by a restart; delete the site again", "site", s.Domain)
 			continue
 		}
-		if _, err := svc.RepairSite(ctx, s.ID, 0); err != nil && !errors.Is(err, ErrBusy) {
+		if _, err := svc.RepairSite(ctx, s.ID, 0); err != nil && !errors.Is(err, jobs.ErrBusy) {
 			svc.log.Warn("repair after an interrupted change not started", "site", s.Domain, "err", err)
 			continue
 		}

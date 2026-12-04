@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
 // Message is what a notification says.
@@ -76,62 +78,55 @@ var (
 	telegramChat = regexp.MustCompile(`^-?[0-9]{1,20}$|^@[A-Za-z0-9_]{5,32}$`)
 )
 
-// Invalid is a validation message written for the panel user.
-type Invalid string
-
-func (e Invalid) Error() string { return string(e) }
-
-func invalid(msg string) error { return Invalid(msg) }
-
 // Validate checks the fields the kind needs.
 func (c ChannelConfig) Validate(kind string) error {
 	switch kind {
 	case KindEmail:
 		if !hostname.MatchString(c.Host) {
-			return invalid("enter the SMTP server name, e.g. smtp.gmail.com")
+			return fault.Invalid("enter the SMTP server name, e.g. smtp.gmail.com")
 		}
 		if c.Port < 1 || c.Port > 65535 {
-			return invalid("enter the SMTP port (usually 587 or 465)")
+			return fault.Invalid("enter the SMTP port (usually 587 or 465)")
 		}
 		switch c.Security {
 		case "starttls", "tls", "none":
 		default:
-			return invalid("security must be starttls, tls or none")
+			return fault.Invalid("security must be starttls, tls or none")
 		}
 		if _, err := mail.ParseAddress(c.From); err != nil {
-			return invalid("enter a valid sender address")
+			return fault.Invalid("enter a valid sender address")
 		}
 		if len(c.To) == 0 || len(c.To) > 10 {
-			return invalid("enter 1 to 10 recipient addresses")
+			return fault.Invalid("enter 1 to 10 recipient addresses")
 		}
 		for _, to := range c.To {
 			if _, err := mail.ParseAddress(to); err != nil || strings.ContainsAny(to, "\r\n") {
-				return invalid(fmt.Sprintf("%q is not a valid email address", to))
+				return fault.Invalid(fmt.Sprintf("%q is not a valid email address", to))
 			}
 		}
 		if strings.ContainsAny(c.From+c.Username, "\r\n") {
-			return invalid("invalid characters")
+			return fault.Invalid("invalid characters")
 		}
 	case KindWebhook, KindSlack, KindDiscord:
 		u, err := url.Parse(c.URL)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(c.URL) > 2000 {
-			return invalid("enter a full http(s) webhook URL")
+			return fault.Invalid("enter a full http(s) webhook URL")
 		}
 		if kind == KindSlack && u.Host != "hooks.slack.com" {
-			return invalid("Slack webhook URLs start with https://hooks.slack.com/")
+			return fault.Invalid("Slack webhook URLs start with https://hooks.slack.com/")
 		}
 		if kind == KindDiscord && u.Host != "discord.com" && u.Host != "discordapp.com" {
-			return invalid("Discord webhook URLs start with https://discord.com/api/webhooks/")
+			return fault.Invalid("Discord webhook URLs start with https://discord.com/api/webhooks/")
 		}
 	case KindTelegram:
 		if !telegramTok.MatchString(c.BotToken) {
-			return invalid("enter the bot token from @BotFather (looks like 123456:ABC-DEF…)")
+			return fault.Invalid("enter the bot token from @BotFather (looks like 123456:ABC-DEF…)")
 		}
 		if !telegramChat.MatchString(c.ChatID) {
-			return invalid("enter the chat ID (a number, or @channelname)")
+			return fault.Invalid("enter the chat ID (a number, or @channelname)")
 		}
 	default:
-		return invalid(fmt.Sprintf("unknown kind %q", kind))
+		return fault.Invalid(fmt.Sprintf("unknown kind %q", kind))
 	}
 	return nil
 }

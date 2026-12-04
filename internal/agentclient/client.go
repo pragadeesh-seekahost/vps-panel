@@ -14,6 +14,13 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
+// ErrUnavailable marks a call the agent never answered.
+var ErrUnavailable = errors.New("the panel agent is not responding")
+
+func unavailable(what string, err error) error {
+	return fmt.Errorf("%w (%s: %w)", ErrUnavailable, what, err)
+}
+
 type Client struct {
 	socket        string
 	timeout       time.Duration
@@ -39,7 +46,7 @@ func (c *Client) dial(ctx context.Context, def time.Duration) (context.Context, 
 	nc, err := d.DialContext(ctx, "unix", c.socket)
 	if err != nil {
 		cancel()
-		return nil, nil, nil, fmt.Errorf("connect to agent: %w", err)
+		return nil, nil, nil, unavailable("connect", err)
 	}
 	if dl, ok := ctx.Deadline(); ok {
 		_ = nc.SetDeadline(dl)
@@ -77,12 +84,12 @@ func readResponse(ctx context.Context, r io.Reader, result any, writeErr error) 
 	var resp agentproto.Response
 	if err := json.NewDecoder(io.LimitReader(r, agentproto.MaxMessageBytes)).Decode(&resp); err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return unavailable("wait", ctx.Err())
 		}
 		if writeErr != nil {
-			return fmt.Errorf("send to agent: %w", writeErr)
+			return unavailable("send", writeErr)
 		}
-		return fmt.Errorf("read from agent: %w", err)
+		return unavailable("read", err)
 	}
 	if !resp.OK {
 		if resp.Error == nil {
@@ -177,7 +184,7 @@ func (c *Client) Upload(ctx context.Context, op string, params any, r io.Reader,
 		return err
 	}
 	if err == nil {
-		return fmt.Errorf("send to agent: %w", writeErr)
+		return unavailable("send", writeErr)
 	}
 	return err
 }
@@ -204,9 +211,9 @@ func (c *Client) Download(ctx context.Context, op string, params any, w io.Write
 	dec := json.NewDecoder(br)
 	if err := dec.Decode(&hdr); err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return unavailable("wait", ctx.Err())
 		}
-		return fmt.Errorf("read from agent: %w", err)
+		return unavailable("read", err)
 	}
 	if !hdr.OK {
 		if hdr.Error == nil {
@@ -252,7 +259,7 @@ func (c *Client) Interactive(ctx context.Context, op string, params any) (io.Rea
 	nc, err := d.DialContext(dialCtx, "unix", c.socket)
 	if err != nil {
 		cancel()
-		return nil, fmt.Errorf("connect to agent: %w", err)
+		return nil, unavailable("connect", err)
 	}
 	stop := context.AfterFunc(ctx, func() { _ = nc.SetDeadline(time.Now()) })
 	cn := &conn{Conn: nc, stop: stop}
@@ -260,7 +267,7 @@ func (c *Client) Interactive(ctx context.Context, op string, params any) (io.Rea
 	if err := json.NewEncoder(cn).Encode(req); err != nil {
 		cn.close()
 		cancel()
-		return nil, fmt.Errorf("send to agent: %w", err)
+		return nil, unavailable("send", err)
 	}
 	br := bufio.NewReaderSize(cn, 32<<10)
 	dec := json.NewDecoder(br)

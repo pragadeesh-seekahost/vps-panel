@@ -59,12 +59,12 @@ func (s *Server) metricsHistory(w http.ResponseWriter, r *http.Request) {
 	st := s.metrics.Store()
 	data, err := st.Query(r.Context(), names, from, to, tier)
 	if err != nil {
-		s.internalError(w, err)
+		s.fail(w, err)
 		return
 	}
 	mounts, err := st.Mounts(r.Context(), to.Add(-time.Hour))
 	if err != nil {
-		s.internalError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, metricsResponse{Range: rngName, Step: int64(tier.Step / time.Second),

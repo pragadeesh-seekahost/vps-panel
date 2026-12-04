@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
@@ -74,7 +75,7 @@ type AppSettings struct {
 
 func (svc *Service) AppSettings(site Site) (AppSettings, error) {
 	if site.App == nil {
-		return AppSettings{}, Invalid("this site does not run an app")
+		return AppSettings{}, fault.Invalid("this site does not run an app")
 	}
 	env := site.appEnv
 	if env == nil {
@@ -94,7 +95,7 @@ type AppRequest struct {
 // UpdateApp saves an app's settings and applies them (the app restarts).
 func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, actorID int64) (Site, jobs.Job, error) {
 	if site.App == nil {
-		return site, jobs.Job{}, Invalid("this site does not run an app")
+		return site, jobs.Job{}, fault.Invalid("this site does not run an app")
 	}
 	if site.Kind == "python" {
 		req.Version = ""
@@ -112,7 +113,7 @@ func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, ac
 	next.App = &app
 	next.appEnv = trimmed
 	if err := stack.ValidateSite(next.spec()); err != nil {
-		return site, jobs.Job{}, Invalid(err.Error())
+		return site, jobs.Job{}, fault.Invalid(err.Error())
 	}
 	sealed, err := svc.sealAppEnv(site.ID, trimmed)
 	if err != nil {
@@ -121,7 +122,7 @@ func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, ac
 	svc.changeMu.Lock()
 	defer svc.changeMu.Unlock()
 	if svc.jobs.Busy(site.target()) {
-		return site, jobs.Job{}, ErrBusy
+		return site, jobs.Job{}, jobs.ErrBusy
 	}
 	if _, err := svc.db.ExecContext(ctx, `UPDATE sites SET app = ?, app_env = ? WHERE id = ?`, appJSON(*next.spec().App), sealed, site.ID); err != nil {
 		return site, jobs.Job{}, err
@@ -142,7 +143,7 @@ func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, ac
 
 func appOnly(site Site) error {
 	if site.App == nil {
-		return Invalid("this site does not run an app")
+		return fault.Invalid("this site does not run an app")
 	}
 	return nil
 }
@@ -163,7 +164,7 @@ func (svc *Service) ControlApp(ctx context.Context, site Site, action string) er
 		return err
 	}
 	if !slices.Contains([]string{"start", "stop", "restart"}, action) {
-		return Invalid("choose start, stop or restart")
+		return fault.Invalid("choose start, stop or restart")
 	}
 	return svc.agent.Call(ctx, agentproto.OpAppControl, agentproto.AppParams{Slug: site.Slug, Action: action}, nil)
 }

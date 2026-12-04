@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 )
@@ -344,5 +345,5 @@ func (svc *Service) Fix(ctx context.Context, actorID int64, id string) (FixResul
 		}
 		return res, svc.SSHApply(ctx, agentproto.SSHDApplyParams{Settings: next})
 	}
-	return res, Invalid("unknown fix")
+	return res, fault.Invalid("unknown fix")
 }

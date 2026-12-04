@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
 // MaxEditBytes is the largest file the browser editor opens.
@@ -93,7 +94,7 @@ func (svc *Service) ReadText(ctx context.Context, site Site, path string) (FileC
 // change made since the file was opened; create makes a new file instead.
 func (svc *Service) WriteText(ctx context.Context, site Site, path, content string, expectMtime int64, create bool) (agentproto.FSResponse, error) {
 	if len(content) > MaxEditBytes {
-		return agentproto.FSResponse{}, Invalid("the file is too large to save from the editor")
+		return agentproto.FSResponse{}, fault.Invalid("the file is too large to save from the editor")
 	}
 	return svc.UploadFile(ctx, site, path, !create, expectMtime, int64(len(content)), strings.NewReader(content))
 }

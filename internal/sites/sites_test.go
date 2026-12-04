@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
@@ -152,7 +153,7 @@ func TestCreateSite(t *testing.T) {
 func TestCreateNeedsStack(t *testing.T) {
 	svc, _, _ := newService(t)
 	_, _, err := svc.Create(context.Background(), CreateRequest{Domain: "a.com", Kind: "php", PHP: "8.4", WWW: "apex"}, 1)
-	var inv Invalid
+	var inv fault.Invalid
 	if !errors.As(err, &inv) || !strings.Contains(err.Error(), "PHP 8.4 is not installed") {
 		t.Errorf("err = %v", err)
 	}
@@ -215,7 +216,7 @@ func TestUpdateAndDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Wait()
-	if _, err := svc.Get(ctx, site.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := svc.Get(ctx, site.ID); !errors.Is(err, fault.ErrNotFound) {
 		t.Errorf("site still there: %v", err)
 	}
 	// The name is free again.

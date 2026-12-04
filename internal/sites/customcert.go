@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
@@ -51,7 +52,7 @@ const maxCertPEM = 64 << 10
 func CheckCertUpload(up CertUpload, site agentproto.SiteSpec, now time.Time, roots *x509.CertPool) (CheckedCert, error) {
 	var c CheckedCert
 	if len(up.Certificate)+len(up.Chain) > maxCertPEM || len(up.PrivateKey) > maxCertPEM {
-		return c, Invalid("the certificate or key is too large")
+		return c, fault.Invalid("the certificate or key is too large")
 	}
 	var certs []*x509.Certificate
 	var chainPEM strings.Builder
@@ -65,44 +66,44 @@ func CheckCertUpload(up CertUpload, site agentproto.SiteSpec, now time.Time, roo
 			}
 			if b.Type != "CERTIFICATE" {
 				if strings.Contains(b.Type, "PRIVATE KEY") {
-					return c, Invalid("a private key was pasted into a certificate field; put it in the private key field")
+					return c, fault.Invalid("a private key was pasted into a certificate field; put it in the private key field")
 				}
 				continue
 			}
 			cert, err := x509.ParseCertificate(b.Bytes)
 			if err != nil {
-				return c, Invalid("one of the certificates cannot be read")
+				return c, fault.Invalid("one of the certificates cannot be read")
 			}
 			certs = append(certs, cert)
 			_ = pem.Encode(&chainPEM, b)
 		}
 	}
 	if len(certs) == 0 {
-		return c, Invalid("paste the certificate in PEM format (it starts with -----BEGIN CERTIFICATE-----)")
+		return c, fault.Invalid("paste the certificate in PEM format (it starts with -----BEGIN CERTIFICATE-----)")
 	}
 	pair, err := tls.X509KeyPair([]byte(chainPEM.String()), []byte(strings.TrimSpace(up.PrivateKey)))
 	if err != nil {
-		return c, Invalid("the private key does not belong to this certificate, or it is not a PEM private key (an encrypted key must be decrypted first)")
+		return c, fault.Invalid("the private key does not belong to this certificate, or it is not a PEM private key (an encrypted key must be decrypted first)")
 	}
 	leaf := certs[0]
 	switch k := pair.PrivateKey.(type) {
 	case *rsa.PrivateKey:
 		if k.N.BitLen() < 2048 {
-			return c, Invalid("the RSA key is shorter than 2048 bits, which browsers refuse")
+			return c, fault.Invalid("the RSA key is shorter than 2048 bits, which browsers refuse")
 		}
 	case *ecdsa.PrivateKey:
 	default:
-		return c, Invalid("use an RSA or ECDSA key; browsers do not accept other key types for websites")
+		return c, fault.Invalid("use an RSA or ECDSA key; browsers do not accept other key types for websites")
 	}
 	if now.Before(leaf.NotBefore) {
-		return c, Invalid("the certificate is not valid yet (valid from " + leaf.NotBefore.UTC().Format("2 Jan 2006") + ")")
+		return c, fault.Invalid("the certificate is not valid yet (valid from " + leaf.NotBefore.UTC().Format("2 Jan 2006") + ")")
 	}
 	if now.After(leaf.NotAfter) {
-		return c, Invalid("the certificate expired on " + leaf.NotAfter.UTC().Format("2 Jan 2006"))
+		return c, fault.Invalid("the certificate expired on " + leaf.NotAfter.UTC().Format("2 Jan 2006"))
 	}
 	canonical := stack.CanonicalHost(site)
 	if leaf.VerifyHostname(canonical) != nil {
-		return c, Invalid(fmt.Sprintf("the certificate does not cover %s (it is for %s)", display(canonical), strings.Join(certNames(leaf), ", ")))
+		return c, fault.Invalid(fmt.Sprintf("the certificate does not cover %s (it is for %s)", display(canonical), strings.Join(certNames(leaf), ", ")))
 	}
 	for _, h := range stack.CertHosts(site) {
 		if leaf.VerifyHostname(h) == nil {
@@ -121,7 +122,7 @@ func CheckCertUpload(up CertUpload, site agentproto.SiteSpec, now time.Time, roo
 			if len(certs) == 1 {
 				msg += ": add the intermediate (CA bundle) certificates your provider sent with it"
 			}
-			return c, Invalid(msg + ". If it is self-signed or from a private CA on purpose, tick the box to install it anyway")
+			return c, fault.Invalid(msg + ". If it is self-signed or from a private CA on purpose, tick the box to install it anyway")
 		}
 	}
 	c.FullChain = chainPEM.String()
@@ -150,10 +151,10 @@ func (svc *Service) UploadCert(ctx context.Context, id int64, up CertUpload, act
 		return jobs.Job{}, CheckedCert{}, err
 	}
 	if site.State != StateActive {
-		return jobs.Job{}, CheckedCert{}, Invalid("the site must be set up successfully before it can get a certificate")
+		return jobs.Job{}, CheckedCert{}, fault.Invalid("the site must be set up successfully before it can get a certificate")
 	}
 	if site.Busy {
-		return jobs.Job{}, CheckedCert{}, ErrBusy
+		return jobs.Job{}, CheckedCert{}, jobs.ErrBusy
 	}
 	checked, err := CheckCertUpload(up, site.spec(), svc.now(), nil)
 	if err != nil {

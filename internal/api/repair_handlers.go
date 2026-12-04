@@ -33,7 +33,7 @@ func (s *Server) checkSite(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.sites.CheckSite(r.Context(), site)
 	if err != nil {
-		s.agentError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"problems": describe(res.Problems)})
@@ -48,7 +48,7 @@ func (s *Server) repairSite(w http.ResponseWriter, r *http.Request) {
 	job, err := s.sites.RepairSite(r.Context(), site.ID, sessionFrom(r).User.ID)
 	s.auditAction(r, "site.repair", chi.URLParam(r, "id"), nil, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
@@ -64,7 +64,7 @@ type siteProblems struct {
 func (s *Server) repairStatus(w http.ResponseWriter, r *http.Request) {
 	list, err := s.sites.List(r.Context())
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	out := []siteProblems{}
@@ -74,7 +74,7 @@ func (s *Server) repairStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		res, err := s.sites.CheckSite(r.Context(), site)
 		if err != nil {
-			s.agentError(w, err)
+			s.fail(w, err)
 			return
 		}
 		if len(res.Problems) > 0 {
@@ -93,7 +93,7 @@ func (s *Server) repairAll(w http.ResponseWriter, r *http.Request) {
 	job, err := s.sites.RepairAll(r.Context(), sessionFrom(r).User.ID, "", nil)
 	s.auditAction(r, "repair.all", "server", map[string]string{"job": job.ID, "sites": strconv.Itoa(len(job.Steps) - 2)}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})

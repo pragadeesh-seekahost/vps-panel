@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
@@ -22,11 +23,11 @@ func (svc *Service) SetRedirects(ctx context.Context, id int64, in []agentproto.
 	}
 	switch {
 	case site.State == StateDeleting:
-		return Site{}, jobs.Job{}, Invalid("this site is being deleted")
+		return Site{}, jobs.Job{}, fault.Invalid("this site is being deleted")
 	case site.State == StateCreating:
-		return Site{}, jobs.Job{}, Invalid("the site is still being set up")
+		return Site{}, jobs.Job{}, fault.Invalid("the site is still being set up")
 	case site.Busy:
-		return Site{}, jobs.Job{}, ErrBusy
+		return Site{}, jobs.Job{}, jobs.ErrBusy
 	}
 	rs := make([]agentproto.Redirect, 0, len(in))
 	for _, r := range in {
@@ -35,7 +36,7 @@ func (svc *Service) SetRedirects(ctx context.Context, id int64, in []agentproto.
 	next := site
 	next.Redirects = rs
 	if err := stack.ValidateSite(next.spec()); err != nil {
-		return Site{}, jobs.Job{}, Invalid(err.Error())
+		return Site{}, jobs.Job{}, fault.Invalid(err.Error())
 	}
 	if err := svc.saveRedirects(ctx, id, rs); err != nil {
 		return Site{}, jobs.Job{}, err

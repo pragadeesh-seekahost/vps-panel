@@ -1,8 +1,6 @@
 package api
 
 import (
-	"database/sql"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -18,26 +16,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/usage"
 )
 
-// sitesError maps site and job errors onto responses.
-func (s *Server) sitesError(w http.ResponseWriter, err error) {
-	var inv sites.Invalid
-	var ae *agentproto.Error
-	switch {
-	case errors.Is(err, sites.ErrNotFound), errors.Is(err, sql.ErrNoRows):
-		writeError(w, http.StatusNotFound, "not_found", "Not found.")
-	case errors.Is(err, jobs.ErrBusy):
-		writeError(w, http.StatusConflict, "busy", err.Error())
-	case errors.As(err, &inv):
-		writeError(w, http.StatusUnprocessableEntity, "invalid", err.Error())
-	case errors.As(err, &ae):
-		s.agentError(w, err)
-	case isWPError(err):
-		writeError(w, http.StatusUnprocessableEntity, "wordpress", err.Error())
-	default:
-		s.internalError(w, err)
-	}
-}
-
 type jobResponse struct {
 	Job  jobs.Job    `json:"job"`
 	Site *sites.Site `json:"site,omitempty"`
@@ -46,7 +24,7 @@ type jobResponse struct {
 func (s *Server) stackStatus(w http.ResponseWriter, r *http.Request) {
 	st, err := s.sites.Stack(r.Context())
 	if err != nil {
-		s.agentError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"stack": st, "busy": s.jobs.Busy("stack"), "node_versions": stack.NodeMajors(), "default_node": stack.DefaultNode})
@@ -62,7 +40,7 @@ func (s *Server) stackInstall(w http.ResponseWriter, r *http.Request) {
 		"nginx": boolString(req.Nginx), "mariadb": boolString(req.MariaDB), "postgresql": boolString(req.Postgres), "php": strings.Join(req.PHP, ","),
 	}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
@@ -72,12 +50,12 @@ func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	list, err := s.jobs.List(r.Context(), limit)
 	if err != nil {
-		s.internalError(w, err)
+		s.fail(w, err)
 		return
 	}
 	slugs, err := s.scopedSlugs(r)
 	if err != nil {
-		s.internalError(w, err)
+		s.fail(w, err)
 		return
 	}
 	out := list[:0]
@@ -93,12 +71,12 @@ func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
 	j, err := s.jobs.Get(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	slugs, err := s.scopedSlugs(r)
 	if err != nil {
-		s.internalError(w, err)
+		s.fail(w, err)
 		return
 	}
 	if !s.jobVisible(r, j.Target, slugs) {
@@ -111,12 +89,12 @@ func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
 func (s *Server) listSites(w http.ResponseWriter, r *http.Request) {
 	list, err := s.sites.List(r.Context())
 	if err != nil {
-		s.internalError(w, err)
+		s.fail(w, err)
 		return
 	}
 	ids, err := s.siteScope(r)
 	if err != nil {
-		s.internalError(w, err)
+		s.fail(w, err)
 		return
 	}
 	if ids != nil {
@@ -153,7 +131,7 @@ func (s *Server) scopedSite(w http.ResponseWriter, r *http.Request, change bool)
 	}
 	site, err := s.sites.Get(r.Context(), id)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return site, false
 	}
 	if !s.canSeeSite(r, site) {
@@ -187,7 +165,7 @@ func (s *Server) createSite(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditAction(r, "site.create", truncateRunes(target, 253), map[string]string{"kind": req.Kind, "php": req.PHP, "www": req.WWW}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job, Site: &site})
@@ -212,7 +190,7 @@ func (s *Server) updateSite(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditAction(r, "site.update", chi.URLParam(r, "id"), details, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job, Site: &site})
@@ -234,7 +212,7 @@ func (s *Server) deleteSite(w http.ResponseWriter, r *http.Request) {
 	job, err := s.sites.Delete(r.Context(), id, req.Confirm, sessionFrom(r).User.ID)
 	s.auditAction(r, "site.delete", site.Domain, nil, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
@@ -249,7 +227,7 @@ func (s *Server) issueCert(w http.ResponseWriter, r *http.Request) {
 	job, err := s.sites.IssueCert(r.Context(), id, sessionFrom(r).User.ID)
 	s.auditAction(r, "site.ssl_issue", site.Domain, nil, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
@@ -269,7 +247,7 @@ func (s *Server) uploadCert(w http.ResponseWriter, r *http.Request) {
 		"issuer": checked.Issuer, "covers": strings.Join(checked.Hosts, " "), "untrusted_allowed": boolString(req.AllowUntrusted),
 	}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"job": job, "covers": checked.Hosts, "missing": checked.Missing, "expires": checked.NotAfter})
@@ -281,11 +259,6 @@ func truncateRunes(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
-}
-
-// isWPError reports a WP-CLI failure (its message is meant for the user).
-func isWPError(err error) bool {
-	return err != nil && strings.HasPrefix(err.Error(), "WP-CLI ")
 }
 
 // createStaging makes a staging copy of a live site (owners and admins).
@@ -301,13 +274,13 @@ func (s *Server) createStaging(w http.ResponseWriter, r *http.Request) {
 	}
 	live, err := s.sites.Get(r.Context(), id)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	stg, job, err := s.sites.CreateStaging(r.Context(), live, req, sessionFrom(r).User.ID)
 	s.auditAction(r, "site.staging", live.Domain, map[string]string{"copy": truncateRunes(firstNonEmpty(stg.Domain, req.Domain), 253)}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job, Site: &stg})
@@ -327,7 +300,7 @@ func (s *Server) pushStaging(w http.ResponseWriter, r *http.Request) {
 	}
 	stg, err := s.sites.Get(r.Context(), id)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	if stg.StagingOf == 0 {
@@ -336,18 +309,18 @@ func (s *Server) pushStaging(w http.ResponseWriter, r *http.Request) {
 	}
 	live, err := s.sites.Get(r.Context(), stg.StagingOf)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	safety, err := s.backups.SafetyStep(r.Context(), live, req.DestinationID, "pushing the staging copy to", "push")
 	if err != nil {
-		s.backupError(w, err)
+		s.fail(w, err)
 		return
 	}
 	job, err := s.sites.PushStaging(r.Context(), stg, req, sessionFrom(r).User.ID, safety)
 	s.auditAction(r, "site.staging_push", live.Domain, map[string]string{"from": stg.Domain, "files": boolString(req.Files), "databases": boolString(req.Databases)}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
@@ -376,7 +349,7 @@ func (s *Server) updateRedirects(w http.ResponseWriter, r *http.Request) {
 	site, job, err := s.sites.SetRedirects(r.Context(), cur.ID, req.Redirects, sessionFrom(r).User.ID)
 	s.auditAction(r, "site.redirects", cur.Domain, map[string]string{"count": strconv.Itoa(len(req.Redirects))}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job, Site: &site})

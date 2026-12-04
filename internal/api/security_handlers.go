@@ -1,8 +1,6 @@
 package api
 
 import (
-	"database/sql"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,32 +8,13 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
-	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
-	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 )
-
-func (s *Server) securityError(w http.ResponseWriter, err error) {
-	var inv security.Invalid
-	var ae *agentproto.Error
-	switch {
-	case errors.Is(err, security.ErrNotFound), errors.Is(err, sites.ErrNotFound), errors.Is(err, sql.ErrNoRows):
-		writeError(w, http.StatusNotFound, "not_found", "Not found.")
-	case errors.Is(err, jobs.ErrBusy):
-		writeError(w, http.StatusConflict, "busy", err.Error())
-	case errors.As(err, &inv):
-		writeError(w, http.StatusUnprocessableEntity, "invalid", err.Error())
-	case errors.As(err, &ae):
-		s.agentError(w, err)
-	default:
-		s.internalError(w, err)
-	}
-}
 
 func (s *Server) securityOverview(w http.ResponseWriter, r *http.Request) {
 	ov, err := s.security.Overview(r.Context(), s.panelPort)
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, ov)
@@ -46,7 +25,7 @@ func (s *Server) securityFix(w http.ResponseWriter, r *http.Request) {
 	res, err := s.security.Fix(r.Context(), sessionFrom(r).User.ID, id)
 	s.auditAction(r, "security.fix", id, nil, err)
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -57,7 +36,7 @@ func (s *Server) securityInstall(w http.ResponseWriter, r *http.Request) {
 	job, err := s.security.Install(r.Context(), sessionFrom(r).User.ID, tool)
 	s.auditAction(r, "security.install", tool, nil, err)
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
@@ -75,7 +54,7 @@ func (s *Server) securityUpdates(w http.ResponseWriter, r *http.Request) {
 		job, err := s.security.InstallUpdates(r.Context(), sessionFrom(r).User.ID)
 		s.auditAction(r, "security.updates_install", "system", nil, err)
 		if err != nil {
-			s.securityError(w, err)
+			s.fail(w, err)
 			return
 		}
 		writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
@@ -83,7 +62,7 @@ func (s *Server) securityUpdates(w http.ResponseWriter, r *http.Request) {
 		err := s.security.SetAutoUpdates(r.Context(), req.Action == "auto_on")
 		s.auditAction(r, "security.auto_updates", "system", map[string]string{"enabled": boolString(req.Action == "auto_on")}, err)
 		if err != nil {
-			s.securityError(w, err)
+			s.fail(w, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -97,7 +76,7 @@ func (s *Server) securityUpdates(w http.ResponseWriter, r *http.Request) {
 func (s *Server) firewallStatus(w http.ResponseWriter, r *http.Request) {
 	st, err := s.security.Firewall(r.Context())
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
@@ -118,7 +97,7 @@ func (s *Server) firewallChange(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditAction(r, "firewall."+req.Action, "firewall", details, err)
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -132,7 +111,7 @@ func (s *Server) firewallConfirm(w http.ResponseWriter, r *http.Request) {
 	err := s.security.FirewallConfirm(r.Context(), req.ID)
 	s.auditAction(r, "firewall.confirm", "firewall", nil, err)
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -143,7 +122,7 @@ func (s *Server) firewallConfirm(w http.ResponseWriter, r *http.Request) {
 func (s *Server) fail2banStatus(w http.ResponseWriter, r *http.Request) {
 	st, err := s.security.Fail2ban(r.Context())
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
@@ -160,7 +139,7 @@ func (s *Server) fail2banApply(w http.ResponseWriter, r *http.Request) {
 		"ignore_ip": strings.Join(req.IgnoreIP, " "),
 	}, err)
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -174,7 +153,7 @@ func (s *Server) fail2banUnban(w http.ResponseWriter, r *http.Request) {
 	err := s.security.Fail2banUnban(r.Context(), req.Jail, req.IP)
 	s.auditAction(r, "fail2ban.unban", req.IP, map[string]string{"jail": req.Jail}, err)
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -185,7 +164,7 @@ func (s *Server) fail2banUnban(w http.ResponseWriter, r *http.Request) {
 func (s *Server) sshServerStatus(w http.ResponseWriter, r *http.Request) {
 	st, err := s.security.SSH(r.Context())
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
@@ -202,7 +181,7 @@ func (s *Server) sshServerApply(w http.ResponseWriter, r *http.Request) {
 		"password_auth": req.Settings.PasswordAuth, "force": boolString(req.Force),
 	}, err)
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -230,7 +209,7 @@ func (s *Server) malwareStatus(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	res.Watch = s.security.Watch(r.Context())
@@ -247,7 +226,7 @@ func (s *Server) malwareScan(w http.ResponseWriter, r *http.Request) {
 	job, err := s.security.StartScan(r.Context(), sessionFrom(r).User.ID, req.SiteID, "manual")
 	s.auditAction(r, "malware.scan", strconv.FormatInt(req.SiteID, 10), nil, err)
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
@@ -261,7 +240,7 @@ func (s *Server) malwareSchedule(w http.ResponseWriter, r *http.Request) {
 	err := s.security.SetSchedule(r.Context(), req)
 	s.auditAction(r, "malware.schedule", "malware", map[string]string{"enabled": boolString(req.Enabled), "hour": strconv.Itoa(req.Hour)}, err)
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, req)
@@ -277,7 +256,7 @@ func (s *Server) malwareAct(w http.ResponseWriter, r *http.Request) {
 	f, err := s.security.Act(r.Context(), id, action)
 	s.auditAction(r, "malware."+action, f.Site+":"+f.Path, map[string]string{"finding": chi.URLParam(r, "fid")}, err)
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, f)
@@ -291,7 +270,7 @@ func (s *Server) malwareRecent(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.security.RecentPHP(r.Context(), siteID, days)
 	if err != nil {
-		s.securityError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

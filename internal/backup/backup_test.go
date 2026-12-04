@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
@@ -368,7 +369,7 @@ func TestTickStartsDuePlansOnce(t *testing.T) {
 	if ag.count(agentproto.OpBackupCheck) != 1 {
 		t.Fatalf("weekly check: %d", ag.count(agentproto.OpBackupCheck))
 	}
-	if !errors.Is(svc.DeletePlan(ctx, 999), ErrNotFound) {
+	if !errors.Is(svc.DeletePlan(ctx, 999), fault.ErrNotFound) {
 		t.Fatal("deleting a missing plan")
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
@@ -194,7 +195,7 @@ func TestStaleDataAndDisabledRules(t *testing.T) {
 	if _, err := f.e.UpdateRule(context.Background(), rules[0].ID, true, 150, 0); err == nil {
 		t.Fatal("threshold above 100% accepted")
 	}
-	if _, err := f.e.UpdateRule(context.Background(), 9999, true, 50, 0); !errors.Is(err, ErrNotFound) {
+	if _, err := f.e.UpdateRule(context.Background(), 9999, true, 50, 0); !errors.Is(err, fault.ErrNotFound) {
 		t.Fatalf("unknown rule: %v", err)
 	}
 }

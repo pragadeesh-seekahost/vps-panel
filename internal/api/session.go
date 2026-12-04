@@ -124,7 +124,7 @@ func (s *Server) requireSession(next http.Handler) http.Handler {
 			return
 		}
 		if err != nil {
-			s.internalError(w, err)
+			s.fail(w, err)
 			return
 		}
 		if !isSafeMethod(r.Method) {
@@ -188,7 +188,7 @@ func (s *Server) confirmPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	until, err := s.auth.ConfirmPassword(r.Context(), sessionFrom(r), req.Password, metaFrom(r))
 	if err != nil {
-		s.authError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"confirmed_until": until})

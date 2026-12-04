@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
@@ -65,7 +66,7 @@ func (svc *Service) create(ctx context.Context, req CreateRequest, actorID int64
 		return Site{}, jobs.Job{}, err
 	}
 	if n >= MaxSites {
-		return Site{}, jobs.Job{}, Invalid(fmt.Sprintf("this server already has the maximum of %d sites", MaxSites))
+		return Site{}, jobs.Job{}, fault.Invalid(fmt.Sprintf("this server already has the maximum of %d sites", MaxSites))
 	}
 	slug, err := svc.freeSlug(ctx, stack.SlugFor(domain))
 	if err != nil {
@@ -84,7 +85,7 @@ func (svc *Service) create(ctx context.Context, req CreateRequest, actorID int64
 		spec.App = &agentproto.AppSpec{Version: version, Command: stack.DefaultAppCommand(req.Kind), Port: stack.AppPortBase, MemoryMB: stack.DefaultAppMemoryMB}
 	}
 	if err := stack.ValidateSite(spec); err != nil {
-		return Site{}, jobs.Job{}, Invalid(err.Error())
+		return Site{}, jobs.Job{}, fault.Invalid(err.Error())
 	}
 	if err := svc.checkFree(ctx, spec, 0); err != nil {
 		return Site{}, jobs.Job{}, err
@@ -239,10 +240,10 @@ func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, act
 		return Site{}, jobs.Job{}, err
 	}
 	if site.State == StateDeleting {
-		return Site{}, jobs.Job{}, Invalid("this site is being deleted")
+		return Site{}, jobs.Job{}, fault.Invalid("this site is being deleted")
 	}
 	if site.Busy {
-		return Site{}, jobs.Job{}, ErrBusy
+		return Site{}, jobs.Job{}, jobs.ErrBusy
 	}
 	aliases, err := svc.normalizeAliases(req.Aliases, site.Domain)
 	if err != nil {
@@ -259,11 +260,11 @@ func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, act
 			next.PHPSettings = &php
 		}
 	} else if req.PHPSettings != nil {
-		return Site{}, jobs.Job{}, Invalid("only PHP sites have PHP settings")
+		return Site{}, jobs.Job{}, fault.Invalid("only PHP sites have PHP settings")
 	}
 	spec := next.spec()
 	if err := stack.ValidateSite(spec); err != nil {
-		return Site{}, jobs.Job{}, Invalid(err.Error())
+		return Site{}, jobs.Job{}, fault.Invalid(err.Error())
 	}
 	if err := svc.checkFree(ctx, spec, id); err != nil {
 		return Site{}, jobs.Job{}, err
@@ -317,15 +318,15 @@ func (svc *Service) Delete(ctx context.Context, id int64, confirm string, actorI
 		return jobs.Job{}, err
 	}
 	if c, err := NormalizeDomain(confirm); err != nil || c != site.Domain {
-		return jobs.Job{}, Invalid("type the site's domain to confirm")
+		return jobs.Job{}, fault.Invalid("type the site's domain to confirm")
 	}
 	if site.Busy {
-		return jobs.Job{}, ErrBusy
+		return jobs.Job{}, jobs.ErrBusy
 	}
 	if stg, err := svc.StagingOf(ctx, site.ID); err != nil {
 		return jobs.Job{}, err
 	} else if stg != nil {
-		return jobs.Job{}, Invalid("this site has a staging copy (" + stg.Display + "); delete the staging copy first")
+		return jobs.Job{}, fault.Invalid("this site has a staging copy (" + stg.Display + "); delete the staging copy first")
 	}
 	svc.setState(ctx, id, StateDeleting)
 	steps := []jobs.Step{{
@@ -367,7 +368,7 @@ func (svc *Service) InstallStack(ctx context.Context, req StackRequest, actorID 
 	}
 	for _, v := range req.PHP {
 		if err := stack.ValidPHP(v); err != nil {
-			return jobs.Job{}, Invalid(err.Error())
+			return jobs.Job{}, fault.Invalid(err.Error())
 		}
 		comps = append(comps, agentproto.StackInstallParams{Component: "php", PHP: v})
 		names = append(names, "PHP "+v)
@@ -381,7 +382,7 @@ func (svc *Service) InstallStack(ctx context.Context, req StackRequest, actorID 
 		names = append(names, "PostgreSQL")
 	}
 	if len(comps) == 0 {
-		return jobs.Job{}, Invalid("choose at least one component to install")
+		return jobs.Job{}, fault.Invalid("choose at least one component to install")
 	}
 	var steps []jobs.Step
 	for i, c := range comps {

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
 // App port guard. Every website's app listens on its own TCP port on the
@@ -57,13 +59,13 @@ func RenderAppGuard(entries []AppGuardEntry, webUID int) ([]byte, error) {
 	fmt.Fprintf(&b, "table inet %s {\n\tchain output {\n\t\ttype filter hook output priority filter; policy accept;\n", AppGuardTable)
 	for i, e := range sorted {
 		if e.Port < AppPortBase || e.Port > appPortMax {
-			return nil, Invalid("an app's port is out of range")
+			return nil, fault.Invalid("an app's port is out of range")
 		}
 		if webUID <= 0 || e.UID < 0 || e.UID == webUID {
-			return nil, Invalid("an app's user is not a website user")
+			return nil, fault.Invalid("an app's user is not a website user")
 		}
 		if i > 0 && sorted[i-1].Port == e.Port {
-			return nil, Invalid("two apps have the same port")
+			return nil, fault.Invalid("two apps have the same port")
 		}
 		p, u := strconv.Itoa(e.Port), strconv.Itoa(e.UID)
 		fmt.Fprintf(&b, "\t\tmeta l4proto tcp tcp sport %s meta skuid != %s drop\n", p, u)

@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
 // PHPVersions are the PHP releases the panel can install and assign to
@@ -38,15 +40,10 @@ var (
 	labelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 
-// Invalid is a validation message safe to show to the user.
-type Invalid string
-
-func (e Invalid) Error() string { return string(e) }
-
 // ValidSlug reports whether s can name a site's system user and files.
 func ValidSlug(s string) error {
 	if !slugRe.MatchString(s) {
-		return Invalid("site id must be 1-24 lowercase letters and digits, starting with a letter")
+		return fault.Invalid("site id must be 1-24 lowercase letters and digits, starting with a letter")
 	}
 	return nil
 }
@@ -54,7 +51,7 @@ func ValidSlug(s string) error {
 // ValidPHP reports whether v is a PHP version the panel manages.
 func ValidPHP(v string) error {
 	if !slices.Contains(PHPVersions, v) {
-		return Invalid(fmt.Sprintf("PHP %s is not supported; choose one of %s", v, strings.Join(PHPVersions, ", ")))
+		return fault.Invalid(fmt.Sprintf("PHP %s is not supported; choose one of %s", v, strings.Join(PHPVersions, ", ")))
 	}
 	return nil
 }
@@ -63,26 +60,26 @@ func ValidPHP(v string) error {
 // lowercase, have at least two labels and must not be an IP address.
 func ValidDomain(d string) error {
 	if d == "" {
-		return Invalid("enter a domain name")
+		return fault.Invalid("enter a domain name")
 	}
 	if len(d) > 253 {
-		return Invalid("domain name is too long")
+		return fault.Invalid("domain name is too long")
 	}
 	if d != strings.ToLower(d) {
-		return Invalid("domain name must be lowercase")
+		return fault.Invalid("domain name must be lowercase")
 	}
 	labels := strings.Split(d, ".")
 	if len(labels) < 2 {
-		return Invalid(fmt.Sprintf("%q is not a full domain name (for example example.com)", d))
+		return fault.Invalid(fmt.Sprintf("%q is not a full domain name (for example example.com)", d))
 	}
 	for _, l := range labels {
 		if !labelRe.MatchString(l) {
-			return Invalid(fmt.Sprintf("%q is not a valid domain name", d))
+			return fault.Invalid(fmt.Sprintf("%q is not a valid domain name", d))
 		}
 	}
 	tld := labels[len(labels)-1]
 	if strings.Trim(tld, "0123456789") == "" {
-		return Invalid("an IP address cannot be used as a site domain")
+		return fault.Invalid("an IP address cannot be used as a site domain")
 	}
 	return nil
 }

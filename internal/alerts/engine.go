@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
@@ -322,21 +323,19 @@ func (e *Engine) Rules(ctx context.Context) ([]Rule, error) {
 	return out, rows.Err()
 }
 
-var ErrNotFound = errors.New("not found")
-
 // UpdateRule changes a rule's switch, threshold and duration.
 func (e *Engine) UpdateRule(ctx context.Context, id int64, enabled bool, threshold float64, forSeconds int) (Rule, error) {
 	if forSeconds < 0 || forSeconds > 86400 {
-		return Rule{}, errors.New("duration must be between 0 seconds and 24 hours")
+		return Rule{}, fault.Invalid("duration must be between 0 seconds and 24 hours")
 	}
 	var kind string
 	if err := e.db.QueryRowContext(ctx, `SELECT kind FROM alert_rules WHERE id = ?`, id).Scan(&kind); errors.Is(err, sql.ErrNoRows) {
-		return Rule{}, ErrNotFound
+		return Rule{}, fault.ErrNotFound
 	} else if err != nil {
 		return Rule{}, err
 	}
 	if kind == "metric" && (threshold < 1 || threshold > 100) {
-		return Rule{}, errors.New("threshold must be between 1 and 100 percent")
+		return Rule{}, fault.Invalid("threshold must be between 1 and 100 percent")
 	}
 	en := 0
 	if enabled {
@@ -355,7 +354,7 @@ func (e *Engine) UpdateRule(ctx context.Context, id int64, enabled bool, thresho
 			return r, nil
 		}
 	}
-	return Rule{}, ErrNotFound
+	return Rule{}, fault.ErrNotFound
 }
 
 // Events returns alert history, newest first (only firing ones if onlyFiring).
@@ -410,7 +409,7 @@ func (e *Engine) seal(id int64, c ChannelConfig) ([]byte, error) {
 func (e *Engine) AddNotifier(ctx context.Context, kind, name string, c ChannelConfig) (Notifier, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 60 {
-		return Notifier{}, errors.New("give the channel a name of up to 60 characters")
+		return Notifier{}, fault.Invalid("give the channel a name of up to 60 characters")
 	}
 	if err := c.Validate(kind); err != nil {
 		return Notifier{}, err
@@ -444,7 +443,7 @@ func (e *Engine) DeleteNotifier(ctx context.Context, id int64) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
+		return fault.ErrNotFound
 	}
 	return nil
 }
@@ -506,7 +505,7 @@ func (e *Engine) TestNotifier(ctx context.Context, id int64) error {
 			return err
 		}
 	}
-	return ErrNotFound
+	return fault.ErrNotFound
 }
 
 func (e *Engine) deliver(ctx context.Context, n Notifier, m Message) error {

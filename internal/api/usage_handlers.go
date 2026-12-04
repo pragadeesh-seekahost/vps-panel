@@ -37,7 +37,7 @@ func (s *Server) siteUsageMeasure(w http.ResponseWriter, r *http.Request) {
 	site := siteFrom(r)
 	job, err := s.usage.StartMeasure(r.Context(), UsageSite(site), sessionFrom(r).User.ID)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})

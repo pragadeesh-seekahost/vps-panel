@@ -19,6 +19,7 @@ import (
 	"database/sql"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
@@ -29,15 +30,15 @@ var wpLoginPlugin string
 
 const wpLoginPluginPath = "public/wp-content/mu-plugins/skpanel-login.php"
 
-// wpError is a WP-CLI failure with its message.
-type wpError struct{ msg string }
+// WPError is a WP-CLI failure; its message is meant for the user.
+type WPError struct{ msg string }
 
-func (e *wpError) Error() string { return e.msg }
+func (e *WPError) Error() string { return e.msg }
 
 // wp runs WP-CLI for the site and fails on a non-zero exit.
 func (svc *Service) wp(ctx context.Context, site Site, stdin string, timeout int, args ...string) (string, error) {
 	if site.Kind != "php" {
-		return "", Invalid("WordPress needs a PHP site")
+		return "", fault.Invalid("WordPress needs a PHP site")
 	}
 	var res agentproto.WPRunResult
 	err := svc.agent.Call(ctx, agentproto.OpWPRun, agentproto.WPRunParams{Slug: site.Slug, PHP: site.PHP, Args: args, Stdin: stdin, Timeout: timeout}, &res)
@@ -53,7 +54,7 @@ func (svc *Service) wp(ctx context.Context, site Site, stdin string, timeout int
 		if len(msg) > 800 {
 			msg = msg[len(msg)-800:]
 		}
-		return res.Output, &wpError{msg: fmt.Sprintf("WP-CLI %s: %s", strings.Join(args[:min(2, len(args))], " "), msg)}
+		return res.Output, &WPError{msg: fmt.Sprintf("WP-CLI %s: %s", strings.Join(args[:min(2, len(args))], " "), msg)}
 	}
 	return res.Output, nil
 }
@@ -173,19 +174,19 @@ func (r *WPInstallRequest) normalize() error {
 	r.AdminEmail = strings.TrimSpace(r.AdminEmail)
 	switch {
 	case r.Title == "" || len(r.Title) > 200 || strings.ContainsAny(r.Title, "\n\r\x00"):
-		return Invalid("enter a site title (up to 200 characters)")
+		return fault.Invalid("enter a site title (up to 200 characters)")
 	case !wpUserRe.MatchString(r.AdminUser):
-		return Invalid("the admin username needs 3-60 letters, digits or . _ @ -")
+		return fault.Invalid("the admin username needs 3-60 letters, digits or . _ @ -")
 	case strings.EqualFold(r.AdminUser, "admin"):
-		return Invalid(`"admin" is the first name attackers try; choose another username`)
+		return fault.Invalid(`"admin" is the first name attackers try; choose another username`)
 	case !strings.Contains(r.AdminEmail, "@") || len(r.AdminEmail) > 200 || strings.ContainsAny(r.AdminEmail, " \n\r\x00"):
-		return Invalid("enter a valid email address for the admin")
+		return fault.Invalid("enter a valid email address for the admin")
 	}
 	if r.Locale == "" {
 		r.Locale = "en_US"
 	}
 	if !wpLocaleRe.MatchString(r.Locale) {
-		return Invalid("unknown language")
+		return fault.Invalid("unknown language")
 	}
 	return nil
 }
@@ -203,22 +204,22 @@ func (svc *Service) InstallWordPress(ctx context.Context, site Site, req WPInsta
 		return jobs.Job{}, "", err
 	}
 	if site.Kind != "php" {
-		return jobs.Job{}, "", Invalid("WordPress needs a PHP site")
+		return jobs.Job{}, "", fault.Invalid("WordPress needs a PHP site")
 	}
 	if site.State != StateActive {
-		return jobs.Job{}, "", Invalid("the site must be set up before WordPress can be installed")
+		return jobs.Job{}, "", fault.Invalid("the site must be set up before WordPress can be installed")
 	}
 	if a, err := svc.app(ctx, site.ID); err != nil {
 		return jobs.Job{}, "", err
 	} else if a != nil {
-		return jobs.Job{}, "", Invalid("WordPress is already installed on this site")
+		return jobs.Job{}, "", fault.Invalid("WordPress is already installed on this site")
 	}
 	dbs, err := svc.Databases(ctx, site)
 	if err != nil {
 		return jobs.Job{}, "", err
 	}
 	if !dbs.Installed || !dbs.Running {
-		return jobs.Job{}, "", Invalid("WordPress needs MariaDB. Install it on the Websites page first.")
+		return jobs.Job{}, "", fault.Invalid("WordPress needs MariaDB. Install it on the Websites page first.")
 	}
 	listing, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "list", Path: "public"})
 	if err != nil {
@@ -231,7 +232,7 @@ func (svc *Service) InstallWordPress(ctx context.Context, site Site, req WPInsta
 		}
 	}
 	if len(existing) > 0 && !req.Replace {
-		return jobs.Job{}, "", Invalid(fmt.Sprintf("the public folder already has files (%s). Tick 'replace existing files' to remove them, or install on an empty site.", strings.Join(existing[:min(3, len(existing))], ", ")))
+		return jobs.Job{}, "", fault.Invalid(fmt.Sprintf("the public folder already has files (%s). Tick 'replace existing files' to remove them, or install on an empty site.", strings.Join(existing[:min(3, len(existing))], ", ")))
 	}
 
 	// A free database name: <slug>_wp, <slug>_wp2, ...
@@ -465,7 +466,7 @@ func (svc *Service) WordPress(ctx context.Context, site Site) (WPStatus, error) 
 		return st, err
 	}
 	if _, err := svc.wp(ctx, site, "", 60, "core", "is-installed"); err != nil {
-		var we *wpError
+		var we *WPError
 		if !errors.As(err, &we) {
 			return st, err
 		}
@@ -559,7 +560,7 @@ func (svc *Service) UpdateWordPress(ctx context.Context, site Site, req WPUpdate
 		}
 		for _, n := range names {
 			if !wpSlugRe.MatchString(n) {
-				return nil, Invalid("invalid plugin or theme name")
+				return nil, fault.Invalid("invalid plugin or theme name")
 			}
 		}
 		return names, nil
@@ -600,7 +601,7 @@ func (svc *Service) UpdateWordPress(ctx context.Context, site Site, req WPUpdate
 		}})
 	}
 	if len(steps) == 0 {
-		return jobs.Job{}, Invalid("choose something to update")
+		return jobs.Job{}, fault.Invalid("choose something to update")
 	}
 	steps = append(steps, jobs.Step{Name: "Check WordPress files", Run: func(ctx context.Context, p *jobs.Progress) error {
 		rep, err := svc.verifyCore(ctx, site)
@@ -677,7 +678,7 @@ func (svc *Service) adminID(ctx context.Context, site Site) (int, error) {
 	}
 	id, err := strconv.Atoi(strings.TrimSpace(out))
 	if err != nil {
-		return 0, Invalid("this WordPress has no administrator account")
+		return 0, fault.Invalid("this WordPress has no administrator account")
 	}
 	return id, nil
 }
@@ -745,7 +746,7 @@ func (svc *Service) SetMaintenance(ctx context.Context, site Site, on bool) erro
 		action = "activate"
 	}
 	_, err := svc.wp(ctx, site, "", 60, "maintenance-mode", action)
-	var we *wpError
+	var we *WPError
 	if errors.As(err, &we) && (strings.Contains(we.msg, "already") || strings.Contains(we.msg, "not active")) {
 		return nil
 	}
@@ -759,7 +760,7 @@ func (svc *Service) SetPluginAutoUpdates(ctx context.Context, site Site, on bool
 		action = "enable"
 	}
 	_, err := svc.wp(ctx, site, "", 120, "plugin", "auto-updates", action, "--all")
-	var we *wpError
+	var we *WPError
 	if errors.As(err, &we) && strings.Contains(we.msg, "No plugins") {
 		return nil
 	}
@@ -785,7 +786,7 @@ func (svc *Service) WordPressToHTTPS(ctx context.Context, site Site) error {
 // its cron job.
 func (svc *Service) UninstallWordPress(ctx context.Context, site Site, confirm string, actorID int64) (jobs.Job, error) {
 	if confirm != site.Domain && confirm != site.Display {
-		return jobs.Job{}, Invalid("type the site's domain to confirm")
+		return jobs.Job{}, fault.Invalid("type the site's domain to confirm")
 	}
 	app, err := svc.app(ctx, site.ID)
 	if err != nil {
@@ -794,7 +795,7 @@ func (svc *Service) UninstallWordPress(ctx context.Context, site Site, confirm s
 	steps := []jobs.Step{{Name: "Remove WordPress", Run: func(ctx context.Context, p *jobs.Progress) error {
 		if app != nil {
 			if app.CronJobID != 0 {
-				if err := svc.DeleteCronJob(ctx, site, app.CronJobID); err != nil && !errors.Is(err, ErrNotFound) {
+				if err := svc.DeleteCronJob(ctx, site, app.CronJobID); err != nil && !errors.Is(err, fault.ErrNotFound) {
 					return err
 				}
 			}

@@ -9,6 +9,7 @@ import (
 	"regexp"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
 // StreamAgent is the agent client with streaming operations.
@@ -24,7 +25,7 @@ var dbSuffixRe = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 // types: the site's slug, "_" and the suffix.
 func DBName(site Site, suffix string) (string, error) {
 	if !dbSuffixRe.MatchString(suffix) {
-		return "", Invalid("use 1-32 lowercase letters, digits or _")
+		return "", fault.Invalid("use 1-32 lowercase letters, digits or _")
 	}
 	return site.Slug + "_" + suffix, nil
 }
@@ -53,7 +54,7 @@ func (svc *Service) streamAgent() (StreamAgent, error) {
 // PostgreSQL ("postgres").
 func ValidEngine(e string) error {
 	if e != agentproto.EngineMariaDB && e != agentproto.EnginePostgres {
-		return Invalid("unknown database engine")
+		return fault.Invalid("unknown database engine")
 	}
 	return nil
 }
@@ -144,9 +145,9 @@ func (d DBs) notWordPressDB(ctx context.Context, site Site, db, user string) err
 	}
 	switch {
 	case db != "" && db == app.DBName:
-		return Invalid("WordPress on this site uses " + db + "; deleting it would take the site down. To remove both, remove WordPress (WordPress tab)")
+		return fault.Invalid("WordPress on this site uses " + db + "; deleting it would take the site down. To remove both, remove WordPress (WordPress tab)")
 	case user != "" && user == app.DBUser:
-		return Invalid("WordPress on this site signs in to MariaDB as " + user + " (the password is in wp-config.php); changing or deleting this user would take the site down")
+		return fault.Invalid("WordPress on this site signs in to MariaDB as " + user + " (the password is in wp-config.php); changing or deleting this user would take the site down")
 	}
 	return nil
 }

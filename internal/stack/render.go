@@ -8,6 +8,7 @@ import (
 	"text/template"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 )
 
@@ -25,7 +26,7 @@ func ValidateSite(s agentproto.SiteSpec) error {
 		return err
 	}
 	if strings.HasPrefix(s.Domain, "www.") && s.WWW != "off" {
-		return Invalid("enter the domain without www.; choose how www is handled separately")
+		return fault.Invalid("enter the domain without www.; choose how www is handled separately")
 	}
 	switch s.Kind {
 	case "php":
@@ -34,42 +35,42 @@ func ValidateSite(s agentproto.SiteSpec) error {
 		}
 	case "static", "node", "python":
 		if s.PHP != "" {
-			return Invalid("only PHP sites have a PHP version")
+			return fault.Invalid("only PHP sites have a PHP version")
 		}
 	default:
-		return Invalid("site type must be php, static, node or python")
+		return fault.Invalid("site type must be php, static, node or python")
 	}
 	if IsAppKind(s.Kind) {
 		if s.App == nil {
-			return Invalid("an app site needs its app settings")
+			return fault.Invalid("an app site needs its app settings")
 		}
 		if err := ValidApp(s.Kind, *s.App); err != nil {
 			return err
 		}
 	} else if s.App != nil {
-		return Invalid("only Node.js and Python sites run an app")
+		return fault.Invalid("only Node.js and Python sites run an app")
 	}
 	switch s.WWW {
 	case "apex", "www", "off":
 	default:
-		return Invalid("www handling must be apex, www or off")
+		return fault.Invalid("www handling must be apex, www or off")
 	}
 	if s.PHPSettings != nil {
 		if s.Kind != "php" {
-			return Invalid("only PHP sites have PHP settings")
+			return fault.Invalid("only PHP sites have PHP settings")
 		}
 		if err := ValidPHPSettings(*s.PHPSettings); err != nil {
 			return err
 		}
 	}
 	if s.ForceHTTPS && !s.TLS {
-		return Invalid("HTTPS can only be forced once the site has a certificate")
+		return fault.Invalid("HTTPS can only be forced once the site has a certificate")
 	}
 	if err := ValidRedirects(s.Redirects, s.NoIndex); err != nil {
 		return err
 	}
 	if len(s.Aliases) > MaxAliases {
-		return Invalid(fmt.Sprintf("a site can have at most %d extra domains", MaxAliases))
+		return fault.Invalid(fmt.Sprintf("a site can have at most %d extra domains", MaxAliases))
 	}
 	seen := map[string]bool{}
 	for _, h := range PrimaryHosts(s) {
@@ -80,7 +81,7 @@ func ValidateSite(s agentproto.SiteSpec) error {
 			return err
 		}
 		if seen[a] {
-			return Invalid(fmt.Sprintf("%s is already served by this site", a))
+			return fault.Invalid(fmt.Sprintf("%s is already served by this site", a))
 		}
 		seen[a] = true
 	}
@@ -146,13 +147,13 @@ const (
 func ValidPHPSettings(p agentproto.PHPSettings) error {
 	switch {
 	case p.MemoryMB < MinPHPMemoryMB || p.MemoryMB > MaxPHPMemoryMB:
-		return Invalid(fmt.Sprintf("the memory limit must be between %d MB and %d MB", MinPHPMemoryMB, MaxPHPMemoryMB))
+		return fault.Invalid(fmt.Sprintf("the memory limit must be between %d MB and %d MB", MinPHPMemoryMB, MaxPHPMemoryMB))
 	case p.UploadMB < MinPHPUploadMB || p.UploadMB > MaxPHPUploadMB:
-		return Invalid(fmt.Sprintf("the upload size must be between %d MB and %d MB", MinPHPUploadMB, MaxPHPUploadMB))
+		return fault.Invalid(fmt.Sprintf("the upload size must be between %d MB and %d MB", MinPHPUploadMB, MaxPHPUploadMB))
 	case p.MaxExecution < MinPHPExecution || p.MaxExecution > MaxPHPExecution:
-		return Invalid(fmt.Sprintf("the execution time must be between %d and %d seconds", MinPHPExecution, MaxPHPExecution))
+		return fault.Invalid(fmt.Sprintf("the execution time must be between %d and %d seconds", MinPHPExecution, MaxPHPExecution))
 	case p.MaxInputVars < MinPHPInputVars || p.MaxInputVars > MaxPHPInputVars:
-		return Invalid(fmt.Sprintf("max input vars must be between %d and %d", MinPHPInputVars, MaxPHPInputVars))
+		return fault.Invalid(fmt.Sprintf("max input vars must be between %d and %d", MinPHPInputVars, MaxPHPInputVars))
 	}
 	return nil
 }

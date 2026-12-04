@@ -21,7 +21,7 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Query().Get("path")
 	res, err := s.sites.FileOp(r.Context(), siteFrom(r), agentproto.FSRequest{Op: "list", Path: p})
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"path": p, "entries": res.Entries, "truncated": res.Truncated})
@@ -66,7 +66,7 @@ func (s *Server) fileOp(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditAction(r, "file."+req.Op, site.Domain, details, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -75,7 +75,7 @@ func (s *Server) fileOp(w http.ResponseWriter, r *http.Request) {
 func (s *Server) readFileContent(w http.ResponseWriter, r *http.Request) {
 	fc, err := s.sites.ReadText(r.Context(), siteFrom(r), r.URL.Query().Get("path"))
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, fc)
@@ -100,7 +100,7 @@ func (s *Server) writeFileContent(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditAction(r, action, site.Domain, map[string]string{"site": site.Domain, "path": truncateRunes(req.Path, 300)}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -124,7 +124,7 @@ func (s *Server) streamDownload(w http.ResponseWriter, r *http.Request, name, co
 	if err != nil && !hw.wrote {
 		w.Header().Del("Content-Disposition")
 		w.Header().Del("Content-Security-Policy")
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	if err != nil {
@@ -166,7 +166,7 @@ func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 	res, err := s.sites.UploadFile(r.Context(), site, p, overwrite, 0, r.ContentLength, r.Body)
 	s.auditAction(r, "file.upload", site.Domain, map[string]string{"site": site.Domain, "path": truncateRunes(p, 300), "bytes": strconv.FormatInt(r.ContentLength, 10)}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	// Checked for malware as it arrives: a match goes to quarantine at once.

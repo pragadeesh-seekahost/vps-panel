@@ -11,6 +11,7 @@ import (
 	"text/template"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
 // Node.js and Python apps. An app site runs its own program as the site's
@@ -113,37 +114,37 @@ func ValidApp(kind string, a agentproto.AppSpec) error {
 	switch kind {
 	case "node":
 		if _, ok := NodeReleases[a.Version]; !ok {
-			return Invalid(fmt.Sprintf("choose Node.js %s", strings.Join(NodeMajors(), ", ")))
+			return fault.Invalid(fmt.Sprintf("choose Node.js %s", strings.Join(NodeMajors(), ", ")))
 		}
 	case "python":
 		if a.Version != "" {
-			return Invalid("Python apps use the server's Python 3")
+			return fault.Invalid("Python apps use the server's Python 3")
 		}
 	default:
-		return Invalid("only Node.js and Python sites run an app")
+		return fault.Invalid("only Node.js and Python sites run an app")
 	}
 	cmd := strings.TrimSpace(a.Command)
 	if cmd == "" || len(a.Command) > maxAppCommand || strings.ContainsAny(a.Command, "\n\r\x00") {
-		return Invalid(fmt.Sprintf("enter the start command on one line (up to %d characters)", maxAppCommand))
+		return fault.Invalid(fmt.Sprintf("enter the start command on one line (up to %d characters)", maxAppCommand))
 	}
 	if a.Port < AppPortBase || a.Port > appPortMax {
-		return Invalid("the app's port is out of range")
+		return fault.Invalid("the app's port is out of range")
 	}
 	if a.MemoryMB < 128 || a.MemoryMB > 16384 {
-		return Invalid("the memory limit must be 128 MB to 16 GB")
+		return fault.Invalid("the memory limit must be 128 MB to 16 GB")
 	}
 	if len(a.Env) > maxEnvVars {
-		return Invalid(fmt.Sprintf("an app can have at most %d environment variables", maxEnvVars))
+		return fault.Invalid(fmt.Sprintf("an app can have at most %d environment variables", maxEnvVars))
 	}
 	for k, v := range a.Env {
 		if !envKeyRe.MatchString(k) {
-			return Invalid(fmt.Sprintf("%q is not a valid variable name: use letters, digits and _, not starting with a digit", k))
+			return fault.Invalid(fmt.Sprintf("%q is not a valid variable name: use letters, digits and _, not starting with a digit", k))
 		}
 		if slices.Contains(reservedEnv, strings.ToUpper(k)) {
-			return Invalid(fmt.Sprintf("%s is set by the panel and cannot be changed", k))
+			return fault.Invalid(fmt.Sprintf("%s is set by the panel and cannot be changed", k))
 		}
 		if len(v) > maxEnvValue || strings.ContainsAny(v, "\n\r\x00") {
-			return Invalid(fmt.Sprintf("the value of %s must be one line of up to %d characters", k, maxEnvValue))
+			return fault.Invalid(fmt.Sprintf("the value of %s must be one line of up to %d characters", k, maxEnvValue))
 		}
 	}
 	return nil
@@ -247,7 +248,7 @@ func RenderAppUnit(s agentproto.SiteSpec, h Host) ([]byte, error) {
 		return nil, err
 	}
 	if !IsAppKind(s.Kind) {
-		return nil, Invalid("not an app site")
+		return nil, fault.Invalid("not an app site")
 	}
 	path := "/usr/local/bin:/usr/bin:/bin"
 	var extra []string

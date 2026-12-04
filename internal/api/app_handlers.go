@@ -24,14 +24,14 @@ func (s *Server) getApp(w http.ResponseWriter, r *http.Request) {
 	site := siteFrom(r)
 	st, err := s.sites.AppStatus(r.Context(), site)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	resp := appResponse{Status: st, Node: stack.NodeMajors()}
 	if s.canChangeSite(r, site) {
 		app, err := s.sites.AppSettings(site)
 		if err != nil {
-			s.sitesError(w, err)
+			s.fail(w, err)
 			return
 		}
 		resp.App = &app
@@ -56,7 +56,7 @@ func (s *Server) updateApp(w http.ResponseWriter, r *http.Request) {
 		"variables": truncateRunes(strings.Join(names, " "), 500),
 	}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job, Site: &next})
@@ -68,12 +68,12 @@ func (s *Server) controlApp(w http.ResponseWriter, r *http.Request) {
 	err := s.sites.ControlApp(r.Context(), site, action)
 	s.auditAction(r, "site.app_"+action, site.Domain, nil, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	st, err := s.sites.AppStatus(r.Context(), site)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": st})
@@ -84,7 +84,7 @@ func (s *Server) appDeps(w http.ResponseWriter, r *http.Request) {
 	job, err := s.sites.InstallAppDeps(r.Context(), site, sessionFrom(r).User.ID)
 	s.auditAction(r, "site.app_deps", site.Domain, nil, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
@@ -99,7 +99,7 @@ func (s *Server) appLog(w http.ResponseWriter, r *http.Request) {
 	n, _ := strconv.Atoi(r.URL.Query().Get("lines"))
 	lines, err := s.sites.AppLog(r.Context(), site, n)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"lines": lines})

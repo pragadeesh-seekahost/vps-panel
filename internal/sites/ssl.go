@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
@@ -19,7 +20,7 @@ const RenewBefore = 30 * 24 * time.Hour
 // switches it to HTTPS.
 func (svc *Service) IssueCert(ctx context.Context, id int64, actorID int64) (jobs.Job, error) {
 	if svc.acme == nil {
-		return jobs.Job{}, Invalid("certificates are not available on this server")
+		return jobs.Job{}, fault.Invalid("certificates are not available on this server")
 	}
 	site, err := svc.Get(ctx, id)
 	if err != nil {
@@ -29,10 +30,10 @@ func (svc *Service) IssueCert(ctx context.Context, id int64, actorID int64) (job
 	// renewing it must not wait for that change to be fixed.
 	renewal := site.State == StateError && !site.SSLExpires.IsZero()
 	if site.State != StateActive && !renewal {
-		return jobs.Job{}, Invalid("the site must be set up successfully before it can get a certificate")
+		return jobs.Job{}, fault.Invalid("the site must be set up successfully before it can get a certificate")
 	}
 	if site.Busy {
-		return jobs.Job{}, ErrBusy
+		return jobs.Job{}, jobs.ErrBusy
 	}
 	first := site.SSLExpires.IsZero()
 	if first {
@@ -157,7 +158,7 @@ func (svc *Service) RenewDue(ctx context.Context) {
 		if s.SSLSource == SourceCustom {
 			continue // the owner renews their own certificate; the security score warns as it nears expiry
 		}
-		if _, err := svc.IssueCert(ctx, s.ID, 0); err != nil && !errors.Is(err, ErrBusy) {
+		if _, err := svc.IssueCert(ctx, s.ID, 0); err != nil && !errors.Is(err, jobs.ErrBusy) {
 			svc.log.Warn("renewal not started", "site", s.Domain, "err", err)
 		} else if err == nil {
 			svc.log.Info("renewing certificate", "site", s.Domain, "expires", s.SSLExpires)

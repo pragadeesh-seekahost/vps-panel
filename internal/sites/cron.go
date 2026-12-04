@@ -8,6 +8,7 @@ import (
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/cron"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
 // MaxCronJobs bounds the jobs of one site.
@@ -35,20 +36,20 @@ func (r *CronRequest) normalize() (cron.Schedule, error) {
 	r.Label = strings.TrimSpace(r.Label)
 	r.Command = strings.TrimSpace(r.Command)
 	if len(r.Label) > 100 {
-		return cron.Schedule{}, Invalid("keep the name under 100 characters")
+		return cron.Schedule{}, fault.Invalid("keep the name under 100 characters")
 	}
 	sc, err := cron.Parse(r.Schedule)
 	if err != nil {
-		return sc, Invalid(err.Error())
+		return sc, fault.Invalid(err.Error())
 	}
 	r.Schedule = sc.String()
 	switch {
 	case r.Command == "":
-		return sc, Invalid("enter the command to run")
+		return sc, fault.Invalid("enter the command to run")
 	case len(r.Command) > 2000:
-		return sc, Invalid("commands are limited to 2000 characters")
+		return sc, fault.Invalid("commands are limited to 2000 characters")
 	case strings.ContainsAny(r.Command, "\n\r\x00"):
-		return sc, Invalid("a command must be on one line")
+		return sc, fault.Invalid("a command must be on one line")
 	}
 	return sc, nil
 }
@@ -115,7 +116,7 @@ func (svc *Service) AddCronJob(ctx context.Context, site Site, req CronRequest) 
 			return err
 		}
 		if n >= MaxCronJobs {
-			return Invalid("a site can have at most 100 cron jobs")
+			return fault.Invalid("a site can have at most 100 cron jobs")
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO cron_jobs (site_id, label, schedule, command, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 			site.ID, req.Label, req.Schedule, req.Command, req.Enabled, svc.now().Unix())
@@ -141,7 +142,7 @@ func (svc *Service) UpdateCronJob(ctx context.Context, site Site, id int64, req 
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return ErrNotFound
+			return fault.ErrNotFound
 		}
 		return svc.syncCron(ctx, tx, site)
 	})
@@ -154,7 +155,7 @@ func (svc *Service) DeleteCronJob(ctx context.Context, site Site, id int64) erro
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return ErrNotFound
+			return fault.ErrNotFound
 		}
 		return svc.syncCron(ctx, tx, site)
 	})
@@ -170,7 +171,7 @@ func (svc *Service) cronJob(ctx context.Context, site Site, id int64) (CronJob, 
 			return j, nil
 		}
 	}
-	return CronJob{}, ErrNotFound
+	return CronJob{}, fault.ErrNotFound
 }
 
 // RunCronJob runs a job now and returns its output.

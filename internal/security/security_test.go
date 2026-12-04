@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
@@ -257,7 +258,7 @@ func TestScanFindingsLifecycle(t *testing.T) {
 	if len(scans) != 4 || scans[0].SiteID != siteID || scans[3].Found != 2 || scans[3].Scanned != 100 || !scans[0].Official {
 		t.Fatalf("scans %+v", scans)
 	}
-	if _, err := svc.Act(ctx, 9999, "ignore"); err != ErrNotFound {
+	if _, err := svc.Act(ctx, 9999, "ignore"); err != fault.ErrNotFound {
 		t.Fatalf("missing finding: %v", err)
 	}
 }

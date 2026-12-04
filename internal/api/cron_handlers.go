@@ -19,7 +19,7 @@ func cronID(r *http.Request) (int64, bool) {
 func (s *Server) listCron(w http.ResponseWriter, r *http.Request) {
 	jobs, err := s.sites.CronJobs(r.Context(), siteFrom(r))
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs})
@@ -40,7 +40,7 @@ func (s *Server) addCron(w http.ResponseWriter, r *http.Request) {
 	d["site"] = site.Domain
 	s.auditAction(r, "cron.add", strconv.FormatInt(id, 10), d, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]int64{"id": id})
@@ -62,7 +62,7 @@ func (s *Server) updateCron(w http.ResponseWriter, r *http.Request) {
 	d["site"] = site.Domain
 	s.auditAction(r, "cron.update", strconv.FormatInt(id, 10), d, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -78,7 +78,7 @@ func (s *Server) deleteCron(w http.ResponseWriter, r *http.Request) {
 	err := s.sites.DeleteCronJob(r.Context(), site, id)
 	s.auditAction(r, "cron.delete", strconv.FormatInt(id, 10), map[string]string{"site": site.Domain}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -94,7 +94,7 @@ func (s *Server) runCron(w http.ResponseWriter, r *http.Request) {
 	res, err := s.sites.RunCronJob(r.Context(), site, id)
 	s.auditAction(r, "cron.run", strconv.FormatInt(id, 10), map[string]string{"site": site.Domain, "exit": strconv.Itoa(res.ExitCode)}, err)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -108,7 +108,7 @@ func (s *Server) cronLog(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.sites.CronLog(r.Context(), siteFrom(r), id)
 	if err != nil {
-		s.sitesError(w, err)
+		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

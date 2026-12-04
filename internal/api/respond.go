@@ -1,11 +1,20 @@
 package api
 
 import (
+	"cmp"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
+	"strconv"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentclient"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 )
 
 type errorBody struct {
@@ -27,32 +36,82 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 	writeJSON(w, status, b)
 }
 
-// agentError maps an agent failure onto an HTTP response.
-func (s *Server) agentError(w http.ResponseWriter, err error) {
-	var ae *agentproto.Error
-	if !errors.As(err, &ae) {
+var agentStatus = map[string]int{
+	agentproto.CodeInvalidParams:  http.StatusBadRequest,
+	agentproto.CodeInvalidRequest: http.StatusBadRequest,
+	agentproto.CodeForbidden:      http.StatusForbidden,
+	agentproto.CodeNotFound:       http.StatusNotFound,
+	agentproto.CodeTimeout:        http.StatusGatewayTimeout,
+	agentproto.CodeConflict:       http.StatusConflict,
+	agentproto.CodeTooLarge:       http.StatusRequestEntityTooLarge,
+	agentproto.CodeUnsupported:    http.StatusNotImplemented,
+	agentproto.CodeNoSpace:        http.StatusInsufficientStorage,
+}
+
+var authErrors = []struct {
+	err    error
+	status int
+	code   string
+}{
+	{auth.ErrInvalidEmail, http.StatusUnprocessableEntity, "invalid_email"},
+	{auth.ErrInvalidCredentials, http.StatusUnauthorized, "invalid"},
+	{auth.ErrInvalidCode, http.StatusUnauthorized, "invalid"},
+	{auth.ErrInvalidClaimToken, http.StatusUnauthorized, "invalid"},
+	{auth.ErrBadRecoveryCode, http.StatusUnauthorized, "invalid"},
+	{auth.ErrWrongPassword, http.StatusUnauthorized, "invalid"},
+	{auth.ErrInvalidRootPassword, http.StatusUnauthorized, "invalid"},
+	{auth.ErrTicketExpired, http.StatusUnauthorized, "expired"},
+	{auth.ErrChallengeExpired, http.StatusUnauthorized, "expired"},
+	{auth.ErrSessionInvalid, http.StatusUnauthorized, "expired"},
+	{auth.ErrAlreadyClaimed, http.StatusConflict, "conflict"},
+	{auth.ErrTOTPAlreadyEnabled, http.StatusConflict, "conflict"},
+	{auth.ErrUserExists, http.StatusConflict, "conflict"},
+	{auth.ErrRootPasswordUnavailable, http.StatusConflict, "unavailable"},
+	{auth.ErrNotFound, http.StatusNotFound, "not_found"},
+	{auth.ErrCannotManage, http.StatusForbidden, "forbidden"},
+	{auth.ErrInvalidRole, http.StatusUnprocessableEntity, "invalid"},
+	{auth.ErrNeedSites, http.StatusUnprocessableEntity, "invalid"},
+	{auth.ErrUnknownSite, http.StatusUnprocessableEntity, "invalid"},
+	{auth.ErrTooManyUsers, http.StatusUnprocessableEntity, "invalid"},
+}
+
+// fail answers with the status err stands for. Typed errors carry text
+// written for the user; anything else is logged and hidden.
+func (s *Server) fail(w http.ResponseWriter, err error) {
+	var (
+		inv  fault.Invalid
+		ae   *agentproto.Error
+		rl   *auth.ErrRateLimited
+		weak *auth.ErrWeakPassword
+		wp   *sites.WPError
+	)
+	switch {
+	case errors.Is(err, fault.ErrNotFound), errors.Is(err, sql.ErrNoRows):
+		writeError(w, http.StatusNotFound, "not_found", "Not found.")
+	case errors.Is(err, jobs.ErrBusy):
+		writeError(w, http.StatusConflict, "busy", err.Error())
+	case errors.As(err, &inv):
+		writeError(w, http.StatusUnprocessableEntity, "invalid", err.Error())
+	case errors.As(err, &ae):
+		writeError(w, cmp.Or(agentStatus[ae.Code], http.StatusInternalServerError), ae.Code, ae.Message)
+	case errors.Is(err, agentclient.ErrUnavailable):
 		s.log.Error("agent call failed", "err", err)
-		writeError(w, http.StatusBadGateway, "agent_unavailable", "the panel agent is not responding")
-		return
+		writeError(w, http.StatusBadGateway, "agent_unavailable", agentclient.ErrUnavailable.Error())
+	case errors.As(err, &rl):
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(rl.RetryAfter.Seconds()))))
+		writeError(w, http.StatusTooManyRequests, "rate_limited", err.Error())
+	case errors.As(err, &weak):
+		writeError(w, http.StatusUnprocessableEntity, "weak_password", err.Error())
+	case errors.As(err, &wp):
+		writeError(w, http.StatusUnprocessableEntity, "wordpress", err.Error())
+	default:
+		for _, e := range authErrors {
+			if errors.Is(err, e.err) {
+				writeError(w, e.status, e.code, err.Error())
+				return
+			}
+		}
+		s.log.Error("request failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal", "Something went wrong. Please try again.")
 	}
-	status := http.StatusInternalServerError
-	switch ae.Code {
-	case agentproto.CodeInvalidParams, agentproto.CodeInvalidRequest:
-		status = http.StatusBadRequest
-	case agentproto.CodeForbidden:
-		status = http.StatusForbidden
-	case agentproto.CodeNotFound:
-		status = http.StatusNotFound
-	case agentproto.CodeTimeout:
-		status = http.StatusGatewayTimeout
-	case agentproto.CodeConflict:
-		status = http.StatusConflict
-	case agentproto.CodeTooLarge:
-		status = http.StatusRequestEntityTooLarge
-	case agentproto.CodeUnsupported:
-		status = http.StatusNotImplemented
-	case agentproto.CodeNoSpace:
-		status = http.StatusInsufficientStorage
-	}
-	writeError(w, status, ae.Code, ae.Message)
 }
