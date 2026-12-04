@@ -45,13 +45,8 @@ func (s *Server) alertRules(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"rules": rules})
 }
 
-func pathID(r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	return id, err == nil && id > 0
-}
-
 func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := urlID(r, "id")
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return
@@ -103,7 +98,7 @@ func (s *Server) addNotifier(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteNotifier(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := urlID(r, "id")
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return
@@ -118,7 +113,7 @@ func (s *Server) deleteNotifier(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) testNotifier(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := urlID(r, "id")
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return

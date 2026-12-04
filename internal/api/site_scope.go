@@ -50,7 +50,7 @@ func (s *Server) canChangeSite(r *http.Request, site sites.Site) bool {
 // user may not see answer 404; viewers may only read.
 func (s *Server) withSite(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id, ok := pathID(r)
+		id, ok := urlID(r, "id")
 		if !ok {
 			writeError(w, http.StatusNotFound, "not_found", "Not found.")
 			return

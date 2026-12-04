@@ -125,7 +125,7 @@ func (s *Server) listSites(w http.ResponseWriter, r *http.Request) {
 // scopedSite loads the site named by {id} if the user may see it (and, with
 // change, modify it).
 func (s *Server) scopedSite(w http.ResponseWriter, r *http.Request, change bool) (sites.Site, bool) {
-	id, ok := pathID(r)
+	id, ok := urlID(r, "id")
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return sites.Site{}, false
@@ -198,7 +198,7 @@ func (s *Server) updateSite(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteSite(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := urlID(r, "id")
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return
@@ -264,7 +264,7 @@ func truncateRunes(s string, n int) string {
 
 // createStaging makes a staging copy of a live site (owners and admins).
 func (s *Server) createStaging(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := urlID(r, "id")
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return
@@ -290,7 +290,7 @@ func (s *Server) createStaging(w http.ResponseWriter, r *http.Request) {
 // pushStaging copies a staging copy over its live site, after a safety
 // backup of the live site.
 func (s *Server) pushStaging(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := urlID(r, "id")
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return

@@ -33,7 +33,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := urlID(r, "id")
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return
@@ -50,7 +50,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := urlID(r, "id")
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return
@@ -63,7 +63,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) resetUserPassword(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := urlID(r, "id")
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return
@@ -77,7 +77,7 @@ func (s *Server) resetUserPassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) resetUserTOTP(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := urlID(r, "id")
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.")
 		return
