@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
@@ -26,16 +27,6 @@ import (
 // Agent is the subset of the agent client the service needs.
 type Agent interface {
 	Call(ctx context.Context, op string, params, result any) error
-}
-
-// Site is a site whose log is read.
-type Site struct {
-	ID     int64
-	Slug   string
-	Domain string
-	// Aliases are the site's other names: links from them are not
-	// counted as referrers.
-	Aliases []string
 }
 
 const (
@@ -63,7 +54,7 @@ type Config struct {
 	Agent Agent
 	Log   *slog.Logger
 	// Sites lists the sites to read.
-	Sites func(ctx context.Context) ([]Site, error)
+	Sites func(ctx context.Context) ([]sites.Site, error)
 	// Now replaces the clock in tests.
 	Now func() time.Time
 }
@@ -72,7 +63,7 @@ type Service struct {
 	db    *store.DB
 	agent Agent
 	log   *slog.Logger
-	sites func(ctx context.Context) ([]Site, error)
+	sites func(ctx context.Context) ([]sites.Site, error)
 	now   func() time.Time
 
 	mu sync.Mutex // one collection at a time
@@ -111,7 +102,7 @@ func (s *Service) key(ctx context.Context) ([]byte, error) {
 }
 
 // Collect reads what a site's log gained since the last read.
-func (s *Service) Collect(ctx context.Context, site Site) error {
+func (s *Service) Collect(ctx context.Context, site sites.Site) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key, err := s.key(ctx)

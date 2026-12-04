@@ -270,41 +270,14 @@ func runServe(args []string) error {
 
 	statsSvc := stats.New(stats.Config{
 		DB: p.db, Agent: agentc, Log: log.With("component", "stats"),
-		Sites: func(ctx context.Context) ([]stats.Site, error) {
-			list, err := sitesSvc.List(ctx)
-			out := []stats.Site{}
-			for _, s := range list {
-				if s.State == sites.StateActive || s.State == sites.StateError {
-					out = append(out, api.StatsSite(s))
-				}
-			}
-			return out, err
-		},
+		Sites: sitesSvc.Serving,
 	})
 	go statsSvc.Run(ctx)
 
 	usageSvc := diskusage.New(diskusage.Config{
 		DB: p.db, Agent: agentc, Jobs: runner, Alerts: engine, Log: log.With("component", "usage"),
-		Sites: func(ctx context.Context) ([]diskusage.Site, error) {
-			list, err := sitesSvc.List(ctx)
-			out := []diskusage.Site{}
-			for _, s := range list {
-				if s.State == sites.StateActive || s.State == sites.StateError {
-					out = append(out, api.UsageSite(s))
-				}
-			}
-			return out, err
-		},
-		Backups: func(ctx context.Context) (map[string][]diskusage.BackupSize, error) {
-			all, err := backupSvc.SiteSizes(ctx)
-			out := make(map[string][]diskusage.BackupSize, len(all))
-			for slug, list := range all {
-				for _, b := range list {
-					out[slug] = append(out[slug], diskusage.BackupSize(b))
-				}
-			}
-			return out, err
-		},
+		Sites:   sitesSvc.Serving,
+		Backups: backupSvc.SiteSizes,
 	})
 	go usageSvc.Run(ctx)
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agent"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
@@ -46,7 +47,7 @@ type fixture struct {
 	db    *store.DB
 	ag    *wireAgent
 	log   string
-	site  Site
+	site  sites.Site
 	clock time.Time
 }
 
@@ -65,13 +66,13 @@ func newFixture(t *testing.T) *fixture {
 	id, _ := r.LastInsertId()
 	root := t.TempDir()
 	f := &fixture{db: db, ag: &wireAgent{w: &agent.WebStack{Root: root}},
-		log: filepath.Join(root, "var/log/nginx/skp-examplecom.access.log"), site: Site{ID: id, Slug: "examplecom", Domain: "example.com", Aliases: []string{"*.bad alias", "shop.example.com"}},
+		log: filepath.Join(root, "var/log/nginx/skp-examplecom.access.log"), site: sites.Site{ID: id, Slug: "examplecom", Domain: "example.com", Aliases: []string{"*.bad alias", "shop.example.com"}},
 		clock: time.Date(2026, 12, 3, 15, 30, 0, 0, time.Local)}
 	if err := os.MkdirAll(filepath.Dir(f.log), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	f.svc = New(Config{DB: db, Agent: f.ag, Now: func() time.Time { return f.clock },
-		Sites: func(context.Context) ([]Site, error) { return []Site{f.site}, nil }})
+		Sites: func(context.Context) ([]sites.Site, error) { return []sites.Site{f.site}, nil }})
 	return f
 }
 

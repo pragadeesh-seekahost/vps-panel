@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/backup"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
@@ -66,7 +68,7 @@ type fixture struct {
 	db     *store.DB
 	agent  *fakeAgent
 	alerts *alerts
-	site   Site
+	site   sites.Site
 	clock  time.Time
 	runner *jobs.Runner
 }
@@ -84,12 +86,12 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	id, _ := r.LastInsertId()
-	f := &fixture{db: db, agent: &fakeAgent{files: 1 << 30}, alerts: &alerts{}, site: Site{ID: id, Slug: "examplecom", Domain: "example.com"},
+	f := &fixture{db: db, agent: &fakeAgent{files: 1 << 30}, alerts: &alerts{}, site: sites.Site{ID: id, Slug: "examplecom", Domain: "example.com"},
 		clock: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), runner: jobs.NewRunner(db, slog.New(slog.DiscardHandler))}
 	f.svc = New(Config{DB: db, Agent: f.agent, Jobs: f.runner, Alerts: f.alerts, Now: func() time.Time { return f.clock },
-		Sites: func(context.Context) ([]Site, error) { return []Site{f.site}, nil },
-		Backups: func(context.Context) (map[string][]BackupSize, error) {
-			return map[string][]BackupSize{
+		Sites: func(context.Context) ([]sites.Site, error) { return []sites.Site{f.site}, nil },
+		Backups: func(context.Context) (map[string][]backup.SiteBackupSize, error) {
+			return map[string][]backup.SiteBackupSize{
 				"examplecom": {{DestinationID: 1, Name: "This server", Kind: "local", Bytes: 300 << 20, Snapshots: 4}, {DestinationID: 2, Name: "S3", Kind: "s3", Bytes: 280 << 20, Snapshots: 4}},
 				"othersite":  {{DestinationID: 1, Name: "This server", Kind: "local", Bytes: 1}},
 			}, errors.New("SFTP box: unreachable")

@@ -260,6 +260,12 @@ func (svc *Service) redirects(ctx context.Context, siteID int64) (map[int64][]ag
 	return out, rows.Err()
 }
 
+// Serving lists the sites that are set up on the server.
+func (svc *Service) Serving(ctx context.Context) ([]Site, error) {
+	list, err := svc.List(ctx)
+	return slices.DeleteFunc(list, func(s Site) bool { return s.State != StateActive && s.State != StateError }), err
+}
+
 // List returns every site, ordered by domain.
 func (svc *Service) List(ctx context.Context) ([]Site, error) {
 	rows, err := svc.db.QueryContext(ctx, `SELECT `+siteCols+` FROM sites ORDER BY domain`)

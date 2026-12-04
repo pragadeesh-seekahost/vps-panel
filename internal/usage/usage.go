@@ -16,8 +16,10 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/backup"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
@@ -29,22 +31,6 @@ type Agent interface {
 // Announcer sends a one-off alert to the owner's channels.
 type Announcer interface {
 	Announce(rule, subject, severity, text string)
-}
-
-// Site is a site to measure.
-type Site struct {
-	ID     int64
-	Slug   string
-	Domain string
-}
-
-// BackupSize is the space one site's snapshots take at a destination.
-type BackupSize struct {
-	DestinationID int64  `json:"destination_id"`
-	Name          string `json:"name"`
-	Kind          string `json:"kind"` // local (this server), s3 or sftp
-	Bytes         int64  `json:"bytes"`
-	Snapshots     int    `json:"snapshots"`
 }
 
 const (
@@ -64,9 +50,9 @@ type Config struct {
 	Jobs  *jobs.Runner
 	Log   *slog.Logger
 	// Sites lists the sites to measure.
-	Sites func(ctx context.Context) ([]Site, error)
+	Sites func(ctx context.Context) ([]sites.Site, error)
 	// Backups adds up the sites' backups per slug (nil: none).
-	Backups func(ctx context.Context) (map[string][]BackupSize, error)
+	Backups func(ctx context.Context) (map[string][]backup.SiteBackupSize, error)
 	Alerts  Announcer
 	Now     func() time.Time
 }
@@ -99,7 +85,7 @@ type Detail struct {
 	Files      int64                    `json:"files"` // bytes on disk in the site's home
 	FileCount  int64                    `json:"file_count"`
 	Databases  []Database               `json:"databases"`
-	Backups    []BackupSize             `json:"backups"`
+	Backups    []backup.SiteBackupSize  `json:"backups"`
 	Folders    []agentproto.FSUsageItem `json:"folders"`
 	Largest    []agentproto.FSUsageItem `json:"largest"`
 	Skipped    int64                    `json:"skipped"`
@@ -137,10 +123,10 @@ func (d Detail) Summary() Summary {
 
 // Measure measures one site now. backups are the sites' backup sizes from
 // BackupSizes (nil: the site's backups are left as last measured).
-func (s *Service) Measure(ctx context.Context, site Site, backups map[string][]BackupSize) (Detail, error) {
+func (s *Service) Measure(ctx context.Context, site sites.Site, backups map[string][]backup.SiteBackupSize) (Detail, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d := Detail{Databases: []Database{}, Backups: []BackupSize{}}
+	d := Detail{Databases: []Database{}, Backups: []backup.SiteBackupSize{}}
 
 	var fs agentproto.FSUsage
 	if err := s.c.Agent.Call(ctx, agentproto.OpSiteUsage, agentproto.SiteUsageParams{Slug: site.Slug}, &fs); err != nil {
@@ -264,16 +250,16 @@ func (s *Service) detail(ctx context.Context, siteID int64) (*Detail, string, er
 	return &d, alerted, nil
 }
 
-func (s *Service) backups(ctx context.Context) map[string][]BackupSize {
+func (s *Service) backups(ctx context.Context) map[string][]backup.SiteBackupSize {
 	if s.c.Backups == nil {
-		return map[string][]BackupSize{}
+		return map[string][]backup.SiteBackupSize{}
 	}
 	b, err := s.c.Backups(ctx)
 	if err != nil {
 		s.c.Log.Warn("disk usage: backups", "err", err)
 	}
 	if b == nil {
-		b = map[string][]BackupSize{}
+		b = map[string][]backup.SiteBackupSize{}
 	}
 	return b
 }
@@ -317,8 +303,8 @@ func (s *Service) Run(ctx context.Context) {
 }
 
 // StartMeasure measures one site now, as a job.
-func (s *Service) StartMeasure(ctx context.Context, site Site, actorID int64) (jobs.Job, error) {
-	var backups map[string][]BackupSize
+func (s *Service) StartMeasure(ctx context.Context, site sites.Site, actorID int64) (jobs.Job, error) {
+	var backups map[string][]backup.SiteBackupSize
 	steps := []jobs.Step{
 		{Name: "Add up the backups", Run: func(ctx context.Context, p *jobs.Progress) error {
 			backups = s.backups(ctx)
