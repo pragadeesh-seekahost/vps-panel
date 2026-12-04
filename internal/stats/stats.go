@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
@@ -138,58 +139,39 @@ func (s *Service) Collect(ctx context.Context, site sites.Site) error {
 }
 
 // CollectAll reads every site's log.
-func (s *Service) CollectAll(ctx context.Context) {
+func (s *Service) CollectAll(ctx context.Context) error {
 	list, err := s.sites(ctx)
 	if err != nil {
-		s.log.Warn("visitor stats: list sites", "err", err)
-		return
+		return err
 	}
 	for _, site := range list {
 		if ctx.Err() != nil {
-			return
+			return nil
 		}
 		if err := s.Collect(ctx, site); err != nil {
 			s.log.Warn("visitor stats", "site", site.Domain, "err", err)
 		}
 	}
+	return nil
 }
 
-// Run reads the logs every Interval, keeps the country database fresh and
-// removes old stats, until ctx ends.
-func (s *Service) Run(ctx context.Context) {
-	t := time.NewTicker(Interval)
-	defer t.Stop()
-	var lastGeo, lastClean time.Time
-	first := time.After(time.Minute)
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-first:
-		case <-t.C:
-		}
-		now := s.now()
-		if now.Sub(lastGeo) >= geoEvery {
-			lastGeo = now
-			s.updateGeo(ctx)
-		}
-		s.CollectAll(ctx)
-		if now.Sub(lastClean) >= time.Hour {
-			lastClean = now
-			if err := s.Cleanup(ctx); err != nil {
-				s.log.Warn("visitor stats: clean up", "err", err)
-			}
-		}
+// Tasks keep the country database fresh, read the logs every Interval and
+// remove old stats.
+func (s *Service) Tasks() []schedule.Task {
+	return []schedule.Task{
+		{Name: "visitor stats: country database", First: 30 * time.Second, Every: geoEvery, Run: s.updateGeo},
+		{Name: "visitor stats", First: time.Minute, Every: Interval, Run: s.CollectAll},
+		{Name: "visitor stats: clean up", First: time.Hour, Every: time.Hour, Run: s.Cleanup},
 	}
 }
 
-func (s *Service) updateGeo(ctx context.Context) {
+func (s *Service) updateGeo(ctx context.Context) error {
 	var res agentproto.StatsGeoResult
-	if err := s.agent.Call(ctx, agentproto.OpStatsGeo, agentproto.StatsGeoParams{}, &res); err != nil {
-		s.log.Warn("visitor stats: country database", "err", err)
-	} else if res.Updated {
+	err := s.agent.Call(ctx, agentproto.OpStatsGeo, agentproto.StatsGeoParams{}, &res)
+	if err == nil && res.Updated {
 		s.log.Info("visitor stats: country database updated", "built", res.Built)
 	}
+	return err
 }
 
 // merge adds a read to the site's stats and moves its cursor, together.

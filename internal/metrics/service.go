@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 )
 
 // Interval is how often a sample is collected.
@@ -23,6 +25,7 @@ type Service struct {
 }
 
 func NewService(store *Store, col *Collector, log *slog.Logger) *Service {
+	col.Collect(time.Now()) // primes the counters, so the first stored sample has rates
 	return &Service{store: store, col: col, log: log, subs: map[chan Sample]struct{}{}}
 }
 
@@ -52,14 +55,9 @@ func (s *Service) Subscribe() (<-chan Sample, func()) {
 	}
 }
 
-// Collect takes and publishes one sample now (used by Run and by tests).
-func (s *Service) Collect(ctx context.Context, now time.Time) { s.tick(ctx, now) }
-
-func (s *Service) tick(ctx context.Context, now time.Time) {
+// Collect takes, publishes and stores one sample.
+func (s *Service) Collect(ctx context.Context, now time.Time) error {
 	smp := s.col.Collect(now)
-	if err := s.store.Write(ctx, smp); err != nil {
-		s.log.Warn("store metrics", "err", err)
-	}
 	s.mu.Lock()
 	s.latest = smp
 	for ch := range s.subs {
@@ -69,26 +67,13 @@ func (s *Service) tick(ctx context.Context, now time.Time) {
 		}
 	}
 	s.mu.Unlock()
+	return s.store.Write(ctx, smp)
 }
 
-// Run collects every Interval and rolls history up every minute until ctx ends.
-func (s *Service) Run(ctx context.Context) {
-	s.col.Collect(time.Now()) // prime counters so the first stored sample has rates
-	t := time.NewTicker(Interval)
-	defer t.Stop()
-	lastRollup := time.Now()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case now := <-t.C:
-			s.tick(ctx, now)
-			if now.Sub(lastRollup) >= time.Minute {
-				lastRollup = now
-				if err := s.store.Rollup(ctx, now); err != nil {
-					s.log.Warn("roll up metrics", "err", err)
-				}
-			}
-		}
+// Tasks collect a sample every Interval and roll history up every minute.
+func (s *Service) Tasks() []schedule.Task {
+	return []schedule.Task{
+		{Name: "store metrics", First: Interval, Every: Interval, Run: func(ctx context.Context) error { return s.Collect(ctx, time.Now()) }},
+		{Name: "roll up metrics", First: time.Minute, Every: time.Minute, Run: func(ctx context.Context) error { return s.store.Rollup(ctx, time.Now()) }},
 	}
 }

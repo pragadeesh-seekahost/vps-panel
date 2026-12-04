@@ -10,6 +10,7 @@ import (
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -144,19 +145,15 @@ func (svc *Service) setSSL(ctx context.Context, id int64, state, msg string) {
 }
 
 // RenewDue starts renewal jobs for certificates that expire soon.
-func (svc *Service) RenewDue(ctx context.Context) {
-	list, err := svc.List(ctx)
+func (svc *Service) RenewDue(ctx context.Context) error {
+	list, err := svc.Serving(ctx)
 	if err != nil {
-		svc.log.Warn("renewals", "err", err)
-		return
+		return err
 	}
 	for _, s := range list {
-		// A site whose last change failed still serves HTTPS: renew it too.
-		if s.SSLExpires.IsZero() || (s.State != StateActive && s.State != StateError) || s.SSLExpires.Sub(svc.now()) > RenewBefore {
+		// Owners renew their own certificates; the security score warns as one nears expiry.
+		if s.SSLExpires.IsZero() || s.SSLSource == SourceCustom || s.SSLExpires.Sub(svc.now()) > RenewBefore {
 			continue
-		}
-		if s.SSLSource == SourceCustom {
-			continue // the owner renews their own certificate; the security score warns as it nears expiry
 		}
 		if _, err := svc.IssueCert(ctx, s.ID, 0); err != nil && !errors.Is(err, jobs.ErrBusy) {
 			svc.log.Warn("renewal not started", "site", s.Domain, "err", err)
@@ -164,22 +161,13 @@ func (svc *Service) RenewDue(ctx context.Context) {
 			svc.log.Info("renewing certificate", "site", s.Domain, "expires", s.SSLExpires)
 		}
 	}
+	return nil
 }
 
-// RunRenewals checks for due renewals shortly after start and twice a day.
-func (svc *Service) RunRenewals(ctx context.Context) {
+// Tasks check for due certificate renewals shortly after start and twice a day.
+func (svc *Service) Tasks() []schedule.Task {
 	if svc.acme == nil {
-		return
+		return nil
 	}
-	t := time.NewTimer(2 * time.Minute)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			svc.RenewDue(ctx)
-			t.Reset(12 * time.Hour)
-		}
-	}
+	return []schedule.Task{{Name: "certificate renewals", First: 2 * time.Minute, Every: 12 * time.Hour, Run: svc.RenewDue}}
 }

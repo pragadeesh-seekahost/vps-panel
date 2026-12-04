@@ -26,6 +26,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
@@ -1006,82 +1007,95 @@ func (svc *Service) StartRestore(ctx context.Context, actorID int64, site sites.
 
 // ---------------------------------------------------------------- schedule
 
-// RunSchedule starts due plans and weekly checks while ctx lasts.
-func (svc *Service) RunSchedule(ctx context.Context) {
-	t := time.NewTicker(time.Minute)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			svc.tick(ctx)
-		}
-	}
+// Tasks start due plans and the weekly repository checks.
+func (svc *Service) Tasks() []schedule.Task {
+	return []schedule.Task{{Name: "backup schedule", First: time.Minute, Every: time.Minute, Run: svc.tick}}
 }
 
-func (svc *Service) tick(ctx context.Context) {
+// tick starts at most one thing: a due plan first, else a due check.
+func (svc *Service) tick(ctx context.Context) error {
 	if svc.jobs.Busy(JobTarget) {
-		return // the next tick tries again; a late run is still today's
+		return nil // the next tick tries again; a late run is still today's
 	}
+	started, err := svc.startDuePlan(ctx)
+	if err != nil || started {
+		return err
+	}
+	return svc.startDueCheck(ctx)
+}
+
+func (svc *Service) startDuePlan(ctx context.Context) (bool, error) {
 	now := svc.now()
 	rows, err := svc.db.QueryContext(ctx, `SELECT id, last_run_day FROM backup_plans WHERE enabled = 1 ORDER BY id`)
 	if err != nil {
-		return
+		return false, err
 	}
-	type pl struct {
-		id  int64
-		day string
-	}
-	var plans []pl
+	lastRun := map[int64]string{}
+	var ids []int64
 	for rows.Next() {
-		var p pl
-		if rows.Scan(&p.id, &p.day) == nil {
-			plans = append(plans, p)
+		var id int64
+		var day string
+		if err := rows.Scan(&id, &day); err != nil {
+			rows.Close()
+			return false, err
 		}
+		lastRun[id] = day
+		ids = append(ids, id)
 	}
 	rows.Close()
-	for _, x := range plans {
-		p, err := svc.Plan(ctx, x.id)
-		if err != nil || !due(p, x.day, now) {
+	for _, id := range ids {
+		p, err := svc.Plan(ctx, id)
+		if err != nil || !due(p, lastRun[id], now) {
 			continue
 		}
 		if _, err := svc.db.ExecContext(ctx, `UPDATE backup_plans SET last_run_day = ? WHERE id = ?`, now.Format(time.DateOnly), p.ID); err != nil {
-			return
+			return false, err
 		}
 		if _, err := svc.StartPlan(ctx, 0, p.ID, "schedule"); err != nil {
-			if svc.log != nil {
-				svc.log.Warn("scheduled backup not started", "plan", p.Name, "err", err)
-			}
-			// Recorded as a failed run, so the Backups page and the
-			// Overview show it, not only the alert.
-			svc.db.ExecLogged(ctx, svc.log, `INSERT INTO backup_runs (plan_id, destination_id, destination_name, title, origin, state, error, started_at, finished_at)
-				VALUES (?, ?, ?, ?, 'schedule', 'failed', ?, ?, ?)`, p.ID, p.DestinationID, p.Destination, "Back up: "+p.Name, err.Error(), now.Unix(), now.Unix())
-			svc.alerts.Announce("Backup failed", p.Destination, "critical", "The scheduled backup "+p.Name+" could not start: "+err.Error())
+			svc.recordUnstarted(ctx, p, err)
 		}
-		return // one at a time
+		return true, nil
 	}
-	// Weekly check of destinations that plans use.
+	return false, nil
+}
+
+// recordUnstarted records a scheduled plan that could not start as a failed
+// run, so the Backups page and the Overview show it, not only the alert.
+func (svc *Service) recordUnstarted(ctx context.Context, p Plan, err error) {
+	now := svc.now().Unix()
+	svc.log.Warn("scheduled backup not started", "plan", p.Name, "err", err)
+	svc.db.ExecLogged(ctx, svc.log, `INSERT INTO backup_runs (plan_id, destination_id, destination_name, title, origin, state, error, started_at, finished_at)
+		VALUES (?, ?, ?, ?, 'schedule', 'failed', ?, ?, ?)`, p.ID, p.DestinationID, p.Destination, "Back up: "+p.Name, err.Error(), now, now)
+	svc.alerts.Announce("Backup failed", p.Destination, "critical", "The scheduled backup "+p.Name+" could not start: "+err.Error())
+}
+
+// startDueCheck checks a destination that plans use once a week; a new
+// destination holds nothing worth checking until a week after it was added.
+func (svc *Service) startDueCheck(ctx context.Context) error {
 	dests, err := svc.Destinations(ctx)
 	if err != nil {
-		return
+		return err
 	}
+	now := svc.now()
 	for _, d := range dests {
-		// A new destination holds nothing worth checking yet: its first
-		// check comes a week after it was added, not at the first tick.
-		since := d.LastCheckAt
-		if d.CreatedAt.After(since) {
-			since = d.CreatedAt
+		if d.Plans == 0 || now.Sub(maxTime(d.LastCheckAt, d.CreatedAt)) <= checkEvery {
+			continue
 		}
-		if d.Plans > 0 && now.Sub(since) > checkEvery {
-			// Record the attempt first so a failing destination is not retried every minute.
-			svc.db.ExecLogged(ctx, svc.log, `UPDATE backup_destinations SET last_check_at = ? WHERE id = ?`, now.Unix(), d.ID)
-			if _, err := svc.StartCheck(ctx, 0, d.ID, "schedule"); err != nil && !errors.Is(err, jobs.ErrBusy) {
-				svc.log.Warn("scheduled repository check not started", "destination", d.Name, "err", err)
-			}
-			return
+		// Recorded first so a failing destination is not retried every minute.
+		svc.db.ExecLogged(ctx, svc.log, `UPDATE backup_destinations SET last_check_at = ? WHERE id = ?`, now.Unix(), d.ID)
+		if _, err := svc.StartCheck(ctx, 0, d.ID, "schedule"); err != nil && !errors.Is(err, jobs.ErrBusy) {
+			svc.log.Warn("scheduled repository check not started", "destination", d.Name, "err", err)
 		}
+		return nil
 	}
+	return nil
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }
 
 // ---------------------------------------------------------------- helpers

@@ -139,7 +139,7 @@ func TestServiceSubscribe(t *testing.T) {
 	defer st.Close()
 	svc := NewService(st, NewCollector(fixture), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ch, cancel := svc.Subscribe()
-	svc.tick(context.Background(), time.Now())
+	svc.Collect(context.Background(), time.Now())
 	select {
 	case s := <-ch:
 		if s.Values[MemUsedPct] == 0 {

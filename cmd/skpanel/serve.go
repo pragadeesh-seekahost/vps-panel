@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -26,6 +27,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/config"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
@@ -53,27 +55,11 @@ type panel struct {
 // activity log are kept.
 const keepHistory = 365 * 24 * time.Hour
 
-// housekeep removes expired sessions and old history every 10 minutes.
-func (p *panel) housekeep(ctx context.Context, log *slog.Logger) {
-	t := time.NewTicker(10 * time.Minute)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		cutoff := time.Now().Add(-keepHistory)
-		if err := p.auth.Cleanup(ctx); err != nil {
-			log.Warn("session cleanup", "err", err)
-		}
-		if err := p.db.PruneHistory(ctx, cutoff); err != nil {
-			log.Warn("history cleanup", "err", err)
-		}
-		if _, err := p.audit.Prune(ctx, cutoff); err != nil {
-			log.Warn("activity log cleanup", "err", err)
-		}
-	}
+// housekeep removes expired sessions and old history.
+func (p *panel) housekeep(ctx context.Context) error {
+	cutoff := time.Now().Add(-keepHistory)
+	_, auditErr := p.audit.Prune(ctx, cutoff)
+	return errors.Join(p.auth.Cleanup(ctx), p.db.PruneHistory(ctx, cutoff), auditErr)
 }
 
 // agentRootPassword checks root's password through the agent.
@@ -162,146 +148,139 @@ func runServe(args []string) error {
 	if claimed, _ := p.auth.IsClaimed(ctx); !claimed {
 		log.Info("server is not claimed yet; run `sudo skpanel claim-token` to see the claim code")
 	}
-
-	certPath, keyPath, err := tlsutil.EnsureSelfSigned(cfg.TLSDir, tlsutil.LocalHosts(), time.Now())
-	if err != nil {
-		return fmt.Errorf("tls: %w", err)
-	}
-	if fp, err := tlsutil.Fingerprint(certPath); err == nil {
-		log.Info("panel certificate", "sha256", fp)
-	}
-
-	go p.housekeep(ctx, log)
-
 	mstore, err := metrics.OpenStore(ctx, filepath.Join(cfg.DataDir, "metrics.db"))
 	if err != nil {
 		return fmt.Errorf("metrics: %w", err)
 	}
 	defer mstore.Close()
-	msvc := metrics.NewService(mstore, metrics.NewCollector("/"), log.With("component", "metrics"))
-	go msvc.Run(ctx)
-
-	agentc := agentclient.New(cfg.AgentSocket)
-	host, _ := os.Hostname()
-	engine := alerts.NewEngine(alerts.Config{
-		DB: p.db, Box: p.box, Log: log.With("component", "alerts"), Server: host,
-		Latest: msvc.Latest,
-		Services: func(ctx context.Context) ([]agentproto.ServiceStatus, error) {
-			var res agentproto.ServiceListResult
-			err := agentc.Call(ctx, agentproto.OpServiceList, nil, &res)
-			return res.Services, err
-		},
-	})
-	go engine.Run(ctx)
-
-	runner := jobs.NewRunner(p.db, log.With("component", "jobs"))
-	// Start-up clean-ups write to the database. When they fail (a full
-	// disk), the panel still starts: the owner needs it most then, to see
-	// why and free space. The next start cleans up.
-	cut, err := runner.Recover(ctx)
-	if err != nil {
-		log.Error("marking interrupted jobs", "err", err)
-	}
-	acmeHTTP, err := acmeHTTPClient(cfg.ACME.CAFile)
+	a, err := newApp(ctx, cfg, log, p, mstore)
 	if err != nil {
 		return err
 	}
-	sitesSvc := sites.New(sites.Config{
-		DB: p.db, Agent: agentc, Jobs: runner, Log: log.With("component", "sites"), Box: p.box,
+	go schedule.Run(ctx, log, a.tasks())
+	go a.repairAfterStart(ctx)
+	return a.serve(ctx)
+}
+
+// app is the running panel: its services, their background work and the
+// HTTPS server.
+type app struct {
+	cfg         config.Config
+	log         *slog.Logger
+	panel       *panel
+	interrupted []jobs.Job
+	jobs        *jobs.Runner
+	metrics     *metrics.Service
+	alerts      *alerts.Engine
+	sites       *sites.Service
+	security    *security.Service
+	backups     *backup.Service
+	stats       *stats.Service
+	usage       *diskusage.Service
+	api         *api.Server
+}
+
+func newApp(ctx context.Context, cfg config.Config, log *slog.Logger, p *panel, mstore *metrics.Store) (*app, error) {
+	a := &app{cfg: cfg, log: log, panel: p, jobs: jobs.NewRunner(p.db, log.With("component", "jobs"))}
+	agent := agentclient.New(cfg.AgentSocket)
+	a.metrics = metrics.NewService(mstore, metrics.NewCollector("/"), log.With("component", "metrics"))
+	host, _ := os.Hostname()
+	a.alerts = alerts.NewEngine(alerts.Config{
+		DB: p.db, Box: p.box, Log: log.With("component", "alerts"), Server: host, Latest: a.metrics.Latest,
+		Services: func(ctx context.Context) ([]agentproto.ServiceStatus, error) {
+			var res agentproto.ServiceListResult
+			err := agent.Call(ctx, agentproto.OpServiceList, nil, &res)
+			return res.Services, err
+		},
+	})
+	acmeHTTP, err := acmeHTTPClient(cfg.ACME.CAFile)
+	if err != nil {
+		return nil, err
+	}
+	a.sites = sites.New(sites.Config{
+		DB: p.db, Agent: agent, Jobs: a.jobs, Log: log.With("component", "sites"), Box: p.box,
 		ACME: sites.NewACME(sites.ACMEConfig{
 			DirectoryURL: cfg.ACME.DirectoryURL, AccountKeyFile: filepath.Join(cfg.DataDir, "acme-account.key"),
 			HTTPClient: acmeHTTP, SkipPreflight: cfg.ACME.SkipPreflight,
 		}),
 	})
-	if err := sitesSvc.Recover(ctx); err != nil {
-		log.Error("marking interrupted site changes", "err", err)
-	}
-	go sitesSvc.RunRenewals(ctx)
-	// Sites whose change the restart cut off are repaired once the agent
-	// answers (it may be starting too, after a crash or a reboot).
-	go func() {
-		for range 40 {
-			err := sitesSvc.RepairInterrupted(ctx, cut)
-			if err == nil {
-				return
-			}
-			log.Warn("repair of interrupted changes: waiting for the agent", "err", err)
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(15 * time.Second):
-			}
-		}
-	}()
-	// After an update, put every site's configuration in line with what
-	// this version writes. The agent may still be starting: try for a while.
-	go func() {
-		for range 40 {
-			err := sitesSvc.RepairAfterUpdate(ctx, version.Version)
-			if err == nil {
-				return
-			}
-			log.Warn("repair after update: waiting for the agent", "err", err)
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(15 * time.Second):
-			}
-		}
-	}()
-	secSvc := security.New(security.Config{DB: p.db, Agent: agentc, Jobs: runner, Sites: sitesSvc, Alerts: engine, Log: log.With("component", "security")})
-	if err := secSvc.Recover(ctx); err != nil {
-		log.Error("marking interrupted malware scans", "err", err)
-	}
-	go secSvc.RunSchedule(ctx)
-	go secSvc.RunWatch(ctx)
-	backupSvc := backup.New(backup.Config{DB: p.db, Box: p.box, Agent: agentc, Jobs: runner, Sites: sitesSvc, Alerts: engine,
+	a.security = security.New(security.Config{DB: p.db, Agent: agent, Jobs: a.jobs, Sites: a.sites, Alerts: a.alerts, Log: log.With("component", "security")})
+	a.backups = backup.New(backup.Config{DB: p.db, Box: p.box, Agent: agent, Jobs: a.jobs, Sites: a.sites, Alerts: a.alerts,
 		Log: log.With("component", "backup"), DataDir: cfg.DataDir})
-	if err := backupSvc.Recover(ctx); err != nil {
-		log.Error("marking interrupted backups", "err", err)
+	a.stats = stats.New(stats.Config{DB: p.db, Agent: agent, Log: log.With("component", "stats"), Sites: a.sites.Serving})
+	a.usage = diskusage.New(diskusage.Config{DB: p.db, Agent: agent, Jobs: a.jobs, Alerts: a.alerts, Log: log.With("component", "usage"),
+		Sites: a.sites.Serving, Backups: a.backups.SiteSizes})
+	a.api = api.New(api.Deps{
+		Sites: a.sites, Jobs: a.jobs, Security: a.security, Backups: a.backups, PanelPort: panelPort(cfg.Listen),
+		Log: log, Agent: agent, UI: web.Dist(), Auth: p.auth, Audit: p.audit, Metrics: a.metrics, Alerts: a.alerts,
+		AuthLogPath: filepath.Join(cfg.LogDir, "auth.log"), Stats: a.stats, Usage: a.usage,
+	})
+	a.recover(ctx)
+	return a, nil
+}
+
+// recover marks what the last stop cut off. When that fails (a full disk),
+// the panel still starts: the owner needs it most then, to see why and free
+// space. The next start cleans up.
+func (a *app) recover(ctx context.Context) {
+	var err error
+	if a.interrupted, err = a.jobs.Recover(ctx); err != nil {
+		a.log.Error("marking interrupted jobs", "err", err)
 	}
-	go backupSvc.RunSchedule(ctx)
-	panelPort := 8443
-	if _, port, err := net.SplitHostPort(cfg.Listen); err == nil {
-		if n, err := strconv.Atoi(port); err == nil {
-			panelPort = n
-		}
+	if err := a.sites.Recover(ctx); err != nil {
+		a.log.Error("marking interrupted site changes", "err", err)
 	}
+	if err := a.security.Recover(ctx); err != nil {
+		a.log.Error("marking interrupted malware scans", "err", err)
+	}
+	if err := a.backups.Recover(ctx); err != nil {
+		a.log.Error("marking interrupted backups", "err", err)
+	}
+}
 
-	statsSvc := stats.New(stats.Config{
-		DB: p.db, Agent: agentc, Log: log.With("component", "stats"),
-		Sites: sitesSvc.Serving,
-	})
-	go statsSvc.Run(ctx)
+func (a *app) tasks() []schedule.Task {
+	return slices.Concat(
+		[]schedule.Task{{Name: "clean-up", First: 10 * time.Minute, Every: 10 * time.Minute, Run: a.panel.housekeep}},
+		a.metrics.Tasks(), a.alerts.Tasks(), a.sites.Tasks(), a.security.Tasks(), a.backups.Tasks(),
+		a.stats.Tasks(), a.usage.Tasks(), a.api.Tasks(),
+	)
+}
 
-	usageSvc := diskusage.New(diskusage.Config{
-		DB: p.db, Agent: agentc, Jobs: runner, Alerts: engine, Log: log.With("component", "usage"),
-		Sites:   sitesSvc.Serving,
-		Backups: backupSvc.SiteSizes,
+// repairAfterStart repairs the sites whose change the stop cut off, then,
+// after an update, puts every site's configuration in line with what this
+// version writes. The agent may still be starting (after a crash or a
+// reboot), so each is tried for ten minutes.
+func (a *app) repairAfterStart(ctx context.Context) {
+	schedule.Retry(ctx, a.log, "repair of interrupted changes", 40, 15*time.Second, func(ctx context.Context) error {
+		return a.sites.RepairInterrupted(ctx, a.interrupted)
 	})
-	go usageSvc.Run(ctx)
+	schedule.Retry(ctx, a.log, "repair after update", 40, 15*time.Second, func(ctx context.Context) error {
+		return a.sites.RepairAfterUpdate(ctx, version.Version)
+	})
+}
 
-	apiSrv := api.New(api.Deps{
-		Sites: sitesSvc, Jobs: runner, Security: secSvc, Backups: backupSvc, PanelPort: panelPort,
-		Log: log, Agent: agentc, UI: web.Dist(), Auth: p.auth, Audit: p.audit, Metrics: msvc, Alerts: engine,
-		AuthLogPath: filepath.Join(cfg.LogDir, "auth.log"), Stats: statsSvc, Usage: usageSvc,
-	})
-	go apiSrv.RunPMASweeper(ctx)
-	handler := apiSrv.Handler()
+func (a *app) serve(ctx context.Context) error {
+	certPath, keyPath, err := tlsutil.EnsureSelfSigned(a.cfg.TLSDir, tlsutil.LocalHosts(), time.Now())
+	if err != nil {
+		return fmt.Errorf("tls: %w", err)
+	}
+	if fp, err := tlsutil.Fingerprint(certPath); err == nil {
+		a.log.Info("panel certificate", "sha256", fp)
+	}
 	srv := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           handler,
+		Addr:              a.cfg.Listen,
+		Handler:           a.api.Handler(),
 		TLSConfig:         tlsutil.ServerConfig(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      5 * time.Minute,
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    64 << 10,
-		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		ErrorLog:          slog.NewLogLogger(a.log.Handler(), slog.LevelWarn),
 	}
 	errc := make(chan error, 1)
 	go func() {
-		log.Info("panel listening", "addr", cfg.Listen, "version", version.Version)
+		a.log.Info("panel listening", "addr", a.cfg.Listen, "version", version.Version)
 		errc <- srv.ListenAndServeTLS(certPath, keyPath)
 	}()
 	select {
@@ -309,17 +288,30 @@ func runServe(args []string) error {
 		return err
 	case <-ctx.Done():
 	}
-	log.Info("shutting down")
+	a.log.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	err = srv.Shutdown(shutdownCtx)
-	// Give running jobs a moment to finish so their record is complete.
+	a.waitForJobs(30 * time.Second)
+	return err
+}
+
+// waitForJobs gives running jobs a moment to finish, so their record is complete.
+func (a *app) waitForJobs(limit time.Duration) {
 	done := make(chan struct{})
-	go func() { runner.Wait(); close(done) }()
+	go func() { a.jobs.Wait(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(30 * time.Second):
-		log.Warn("jobs still running at shutdown; they will be marked interrupted")
+	case <-time.After(limit):
+		a.log.Warn("jobs still running at shutdown; they will be marked interrupted")
 	}
-	return err
+}
+
+func panelPort(listen string) int {
+	if _, port, err := net.SplitHostPort(listen); err == nil {
+		if n, err := strconv.Atoi(port); err == nil {
+			return n
+		}
+	}
+	return 8443
 }

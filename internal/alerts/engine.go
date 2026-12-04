@@ -18,6 +18,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
@@ -88,20 +89,9 @@ func NewEngine(c Config) *Engine {
 		log: c.Log, server: c.Server, now: time.Now, pending: map[string]time.Time{}}
 }
 
-// Run evaluates rules every EvalInterval until ctx ends.
-func (e *Engine) Run(ctx context.Context) {
-	t := time.NewTicker(EvalInterval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			if err := e.Evaluate(ctx); err != nil {
-				e.log.Warn("evaluate alerts", "err", err)
-			}
-		}
-	}
+// Tasks evaluate the rules every EvalInterval.
+func (e *Engine) Tasks() []schedule.Task {
+	return []schedule.Task{{Name: "evaluate alerts", First: EvalInterval, Every: EvalInterval, Run: e.Evaluate}}
 }
 
 // observation is one rule's condition for one subject.

@@ -19,6 +19,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/backup"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
@@ -265,41 +266,28 @@ func (s *Service) backups(ctx context.Context) map[string][]backup.SiteBackupSiz
 }
 
 // MeasureAll measures every site, then removes history past a year.
-func (s *Service) MeasureAll(ctx context.Context) {
+func (s *Service) MeasureAll(ctx context.Context) error {
 	list, err := s.c.Sites(ctx)
 	if err != nil {
-		s.c.Log.Warn("disk usage: list sites", "err", err)
-		return
+		return err
 	}
 	backups := s.backups(ctx)
 	for _, site := range list {
 		if ctx.Err() != nil {
-			return
+			return nil
 		}
 		if _, err := s.Measure(ctx, site, backups); err != nil {
 			s.c.Log.Warn("disk usage", "site", site.Domain, "err", err)
 		}
 	}
-	cut := s.c.Now().AddDate(0, 0, -keepDays).Format("2006-01-02")
-	if _, err := s.c.DB.ExecContext(ctx, `DELETE FROM site_usage WHERE day < ?`, cut); err != nil {
-		s.c.Log.Warn("disk usage: clean up", "err", err)
-	}
+	cut := s.c.Now().AddDate(0, 0, -keepDays).Format(time.DateOnly)
+	_, err = s.c.DB.ExecContext(ctx, `DELETE FROM site_usage WHERE day < ?`, cut)
+	return err
 }
 
-// Run measures every site a few minutes after start, then every Interval.
-func (s *Service) Run(ctx context.Context) {
-	first := time.After(3 * time.Minute)
-	t := time.NewTicker(Interval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-first:
-		case <-t.C:
-		}
-		s.MeasureAll(ctx)
-	}
+// Tasks measure every site a few minutes after start, then every Interval.
+func (s *Service) Tasks() []schedule.Task {
+	return []schedule.Task{{Name: "disk usage", First: 3 * time.Minute, Every: Interval, Run: s.MeasureAll}}
 }
 
 // StartMeasure measures one site now, as a job.

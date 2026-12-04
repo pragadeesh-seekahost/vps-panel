@@ -19,6 +19,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fastcgi"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 )
 
@@ -136,31 +137,24 @@ func (s *Server) pmaLoginFor(ctx context.Context, sess auth.Session, site sites.
 	return l, nil
 }
 
-// RunPMASweeper forgets expired logins and has the agent drop expired
+// Tasks forget expired phpMyAdmin logins and have the agent drop expired
 // MariaDB users (also those left behind by a panel restart).
-func (s *Server) RunPMASweeper(ctx context.Context) {
-	t := time.NewTicker(10 * time.Minute)
-	defer t.Stop()
-	for {
-		s.pma.mu.Lock()
-		for id, l := range s.pma.logins {
-			if !time.Now().Before(l.expires) {
-				delete(s.pma.logins, id)
-			}
-		}
-		s.pma.mu.Unlock()
-		if st, err := s.pmaStatus(ctx, false); err == nil && st.Installed {
-			var res agentproto.PMASweepResult
-			if err := s.agent.Call(ctx, agentproto.OpPMASweep, nil, &res); err != nil {
-				s.log.Warn("sweeping phpMyAdmin logins", "err", err)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
+func (s *Server) Tasks() []schedule.Task {
+	return []schedule.Task{{Name: "sweeping phpMyAdmin logins", Every: 10 * time.Minute, Run: s.sweepPMA}}
+}
+
+func (s *Server) sweepPMA(ctx context.Context) error {
+	s.pma.mu.Lock()
+	for id, l := range s.pma.logins {
+		if !time.Now().Before(l.expires) {
+			delete(s.pma.logins, id)
 		}
 	}
+	s.pma.mu.Unlock()
+	if st, err := s.pmaStatus(ctx, false); err != nil || !st.Installed {
+		return nil
+	}
+	return s.agent.Call(ctx, agentproto.OpPMASweep, nil, &agentproto.PMASweepResult{})
 }
 
 // ------------------------------------------------------------ API
