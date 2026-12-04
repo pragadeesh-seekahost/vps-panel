@@ -28,6 +28,26 @@ func ValidateSite(s agentproto.SiteSpec) error {
 	if strings.HasPrefix(s.Domain, "www.") && s.WWW != "off" {
 		return fault.Invalid("enter the domain without www.; choose how www is handled separately")
 	}
+	if err := validKind(s); err != nil {
+		return err
+	}
+	switch s.WWW {
+	case "apex", "www", "off":
+	default:
+		return fault.Invalid("www handling must be apex, www or off")
+	}
+	if s.ForceHTTPS && !s.TLS {
+		return fault.Invalid("HTTPS can only be forced once the site has a certificate")
+	}
+	if err := ValidRedirects(s.Redirects, s.NoIndex); err != nil {
+		return err
+	}
+	return validAliases(s)
+}
+
+// validKind checks the site type and what only some types have: a PHP
+// version and settings, or an app.
+func validKind(s agentproto.SiteSpec) error {
 	switch s.Kind {
 	case "php":
 		if err := ValidPHP(s.PHP); err != nil {
@@ -40,35 +60,26 @@ func ValidateSite(s agentproto.SiteSpec) error {
 	default:
 		return fault.Invalid("site type must be php, static, node or python")
 	}
-	if IsAppKind(s.Kind) {
-		if s.App == nil {
-			return fault.Invalid("an app site needs its app settings")
-		}
+	switch {
+	case IsAppKind(s.Kind) && s.App == nil:
+		return fault.Invalid("an app site needs its app settings")
+	case IsAppKind(s.Kind):
 		if err := ValidApp(s.Kind, *s.App); err != nil {
 			return err
 		}
-	} else if s.App != nil {
+	case s.App != nil:
 		return fault.Invalid("only Node.js and Python sites run an app")
 	}
-	switch s.WWW {
-	case "apex", "www", "off":
-	default:
-		return fault.Invalid("www handling must be apex, www or off")
+	if s.PHPSettings == nil {
+		return nil
 	}
-	if s.PHPSettings != nil {
-		if s.Kind != "php" {
-			return fault.Invalid("only PHP sites have PHP settings")
-		}
-		if err := ValidPHPSettings(*s.PHPSettings); err != nil {
-			return err
-		}
+	if s.Kind != "php" {
+		return fault.Invalid("only PHP sites have PHP settings")
 	}
-	if s.ForceHTTPS && !s.TLS {
-		return fault.Invalid("HTTPS can only be forced once the site has a certificate")
-	}
-	if err := ValidRedirects(s.Redirects, s.NoIndex); err != nil {
-		return err
-	}
+	return ValidPHPSettings(*s.PHPSettings)
+}
+
+func validAliases(s agentproto.SiteSpec) error {
 	if len(s.Aliases) > MaxAliases {
 		return fault.Invalid(fmt.Sprintf("a site can have at most %d extra domains", MaxAliases))
 	}

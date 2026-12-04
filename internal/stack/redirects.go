@@ -83,7 +83,19 @@ func RedirectPaths(from string) []string {
 
 // ValidRedirect checks one redirect of a site.
 func ValidRedirect(r agentproto.Redirect, noIndex bool) error {
-	f := r.From
+	if err := validRedirectFrom(r.From, noIndex); err != nil {
+		return err
+	}
+	if err := validRedirectTo(r.From, r.To); err != nil {
+		return err
+	}
+	if r.Code != 301 && r.Code != 302 {
+		return fault.Invalid("a redirect is 301 (permanent) or 302 (temporary)")
+	}
+	return nil
+}
+
+func validRedirectFrom(f string, noIndex bool) error {
 	switch {
 	case f == "":
 		return fault.Invalid("enter the path to redirect, such as /old-page")
@@ -109,8 +121,10 @@ func ValidRedirect(r agentproto.Redirect, noIndex bool) error {
 			return fault.Invalid("the path to redirect cannot contain control characters")
 		}
 	}
+	return nil
+}
 
-	t := r.To
+func validRedirectTo(f, t string) error {
 	switch {
 	case t == "":
 		return fault.Invalid(fmt.Sprintf("%s: enter where it goes: a path such as /new-page or a full address such as https://example.com/page", f))
@@ -145,9 +159,6 @@ func ValidRedirect(r agentproto.Redirect, noIndex bool) error {
 		}
 	default:
 		return fault.Invalid(fmt.Sprintf("%s: start with / for a page of this site, or https:// for another address", t))
-	}
-	if r.Code != 301 && r.Code != 302 {
-		return fault.Invalid("a redirect is 301 (permanent) or 302 (temporary)")
 	}
 	return nil
 }
