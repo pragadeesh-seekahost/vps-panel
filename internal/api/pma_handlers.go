@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"html"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -245,7 +246,6 @@ func (s *Server) pmaHandler(w http.ResponseWriter, r *http.Request) {
 	// phpMyAdmin sends its own content security policy.
 	w.Header().Del("Content-Security-Policy")
 	w.Header().Set("Cache-Control", "no-store")
-
 	clean := path.Clean(r.URL.Path)
 	if clean == "/pma" {
 		http.Redirect(w, r, pmaPrefix, http.StatusFound)
@@ -259,22 +259,12 @@ func (s *Server) pmaHandler(w http.ResponseWriter, r *http.Request) {
 	if strings.HasSuffix(r.URL.Path, "/") && rel != "" {
 		rel += "/"
 	}
-
-	sess, _, err := s.authenticate(r)
-	if err != nil {
-		if !errors.Is(err, errNoSession) && !errors.Is(err, auth.ErrSessionInvalid) {
-			s.log.Error("phpMyAdmin: session lookup", "err", err)
-		}
-		http.Redirect(w, r, "/", http.StatusFound)
-		return
-	}
-	u := sess.User
-	if u.MustChangePassword || !u.TOTPEnabled && (u.Role == auth.RoleOwner || u.Role == auth.RoleAdmin) {
+	sess, ok := s.pmaSession(r)
+	if !ok {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
 	r = r.WithContext(context.WithValue(r.Context(), ctxSession, sess))
-
 	switch rel {
 	case "skpanel-ended":
 		pmaPage(w, http.StatusOK, "phpMyAdmin session ended",
@@ -286,29 +276,45 @@ func (s *Server) pmaHandler(w http.ResponseWriter, r *http.Request) {
 			"You have signed out of phpMyAdmin and its temporary database login was removed. You can close this tab.")
 		return
 	}
-
 	st, err := s.pmaStatus(r.Context(), false)
 	if err != nil || !st.Installed || st.Problem != "" || st.Root == "" {
 		pmaPage(w, http.StatusServiceUnavailable, "phpMyAdmin is not available",
 			"phpMyAdmin is not set up on this server, or needs a repair. Set it up from a website's Databases tab in the panel.")
 		return
 	}
+	s.pmaServe(w, r, st, sess, rel)
+}
 
+// pmaSession is the panel session behind r, if it may use phpMyAdmin:
+// signed in, with no password change or two-factor setup pending.
+func (s *Server) pmaSession(r *http.Request) (auth.Session, bool) {
+	sess, _, err := s.authenticate(r)
+	if err != nil {
+		if !errors.Is(err, errNoSession) && !errors.Is(err, auth.ErrSessionInvalid) {
+			s.log.Error("phpMyAdmin: session lookup", "err", err)
+		}
+		return sess, false
+	}
+	u := sess.User
+	return sess, !u.MustChangePassword && (u.TOTPEnabled || u.Role != auth.RoleOwner && u.Role != auth.RoleAdmin)
+}
+
+func (s *Server) pmaServe(w http.ResponseWriter, r *http.Request, st agentproto.PMAStatus, sess auth.Session, rel string) {
 	script, pathInfo := rel, ""
 	if rel == "" {
 		script = "index.php"
 	} else if i := strings.Index(rel, ".php/"); i >= 0 {
 		script, pathInfo = rel[:i+4], rel[i+4:]
 	}
-	if strings.HasSuffix(script, ".php") {
-		if !pmaScripts[script] {
-			http.NotFound(w, r)
-			return
-		}
-		s.pmaPHP(w, r, st, sess, script, pathInfo)
+	if !strings.HasSuffix(script, ".php") {
+		s.pmaFile(w, r, st.Root, rel)
 		return
 	}
-	s.pmaFile(w, r, st.Root, rel)
+	if !pmaScripts[script] {
+		http.NotFound(w, r)
+		return
+	}
+	s.pmaPHP(w, r, st, sess, script, pathInfo)
 }
 
 // pmaFile serves one of phpMyAdmin's scripts, styles or images.
@@ -343,20 +349,55 @@ func (s *Server) pmaFile(w http.ResponseWriter, r *http.Request, root, rel strin
 // pmaPHP runs a phpMyAdmin script with the session's login, if it has one
 // and may still change that site.
 func (s *Server) pmaPHP(w http.ResponseWriter, r *http.Request, st agentproto.PMAStatus, sess auth.Session, script, pathInfo string) {
-	login, ok := s.pmaLoginOf(sess.PublicID)
-	if ok {
-		site, err := s.sites.Get(r.Context(), login.siteID)
-		if err != nil || site.Slug != login.slug || !s.canChangeSite(r, site) {
-			s.pmaForget(r.Context(), sess.PublicID)
-			ok = false
-		}
-	}
 	if r.ContentLength < 0 {
 		writeError(w, http.StatusLengthRequired, "length_required", "Send a Content-Length.")
 		return
 	}
 	streaming(w)
+	env := s.pmaEnv(r, st, script, pathInfo)
+	if login, ok := s.pmaCurrentLogin(r, sess); ok {
+		env["HTTP_X_SKPANEL_PMA_USER"] = login.user
+		env["HTTP_X_SKPANEL_PMA_PASSWORD"] = login.password
+	}
+	body := io.ReadCloser(http.NoBody)
+	if r.ContentLength > 0 {
+		body = http.MaxBytesReader(w, r.Body, pmaMaxBody)
+	}
+	client := fastcgi.Client{
+		Dial: func(ctx context.Context) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", st.Socket)
+		},
+		Stderr: func(msg string) { s.log.Warn("phpMyAdmin", "stderr", msg) },
+	}
+	pw := &pmaWriter{ResponseWriter: w}
+	err := client.Serve(r.Context(), pw, env, body)
+	if err == nil || r.Context().Err() != nil {
+		return
+	}
+	s.log.Warn("phpMyAdmin request failed", "script", script, "err", err)
+	if !pw.started {
+		pmaPage(w, http.StatusBadGateway, "phpMyAdmin is not responding",
+			"phpMyAdmin did not answer. Try again in a moment; if it keeps failing, set it up again from a website's Databases tab to repair it.")
+	}
+}
 
+// pmaCurrentLogin is the session's database login, while its site is
+// still there and the person may still change it.
+func (s *Server) pmaCurrentLogin(r *http.Request, sess auth.Session) (pmaLogin, bool) {
+	login, ok := s.pmaLoginOf(sess.PublicID)
+	if !ok {
+		return login, false
+	}
+	site, err := s.sites.Get(r.Context(), login.siteID)
+	if err != nil || site.Slug != login.slug || !s.canChangeSite(r, site) {
+		s.pmaForget(r.Context(), sess.PublicID)
+		return login, false
+	}
+	return login, true
+}
+
+func (s *Server) pmaEnv(r *http.Request, st agentproto.PMAStatus, script, pathInfo string) map[string]string {
 	host, port, err := net.SplitHostPort(r.Host)
 	if err != nil {
 		host, port = r.Host, strconv.Itoa(s.panelPort)
@@ -389,13 +430,17 @@ func (s *Server) pmaPHP(w http.ResponseWriter, r *http.Request, st agentproto.PM
 		env["CONTENT_LENGTH"] = strconv.FormatInt(r.ContentLength, 10)
 		env["CONTENT_TYPE"] = r.Header.Get("Content-Type")
 	}
+	addPMAHeaders(env, r)
+	return env
+}
+
+func addPMAHeaders(env map[string]string, r *http.Request) {
 	for k, vs := range r.Header {
 		name := "HTTP_" + strings.ToUpper(strings.ReplaceAll(k, "-", "_"))
 		switch {
 		case strings.Contains(k, "_"), // would collide with dashed names
 			strings.HasPrefix(name, "HTTP_X_SKPANEL"), // only the panel sets these
 			name == "HTTP_PROXY", name == "HTTP_AUTHORIZATION", name == "HTTP_CONTENT_TYPE", name == "HTTP_CONTENT_LENGTH":
-			continue
 		case name == "HTTP_COOKIE":
 			// phpMyAdmin has no business with the panel's session.
 			var keep []string
@@ -407,37 +452,8 @@ func (s *Server) pmaPHP(w http.ResponseWriter, r *http.Request, st agentproto.PM
 			if len(keep) > 0 {
 				env[name] = strings.Join(keep, "; ")
 			}
-			continue
-		}
-		env[name] = strings.Join(vs, ", ")
-	}
-	if ok {
-		env["HTTP_X_SKPANEL_PMA_USER"] = login.user
-		env["HTTP_X_SKPANEL_PMA_PASSWORD"] = login.password
-	}
-
-	var body = r.Body
-	if r.ContentLength > 0 {
-		body = http.MaxBytesReader(w, r.Body, pmaMaxBody)
-	} else {
-		body = http.NoBody
-	}
-	client := fastcgi.Client{
-		Dial: func(ctx context.Context) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, "unix", st.Socket)
-		},
-		Stderr: func(msg string) { s.log.Warn("phpMyAdmin", "stderr", msg) },
-	}
-	pw := &pmaWriter{ResponseWriter: w}
-	if err := client.Serve(r.Context(), pw, env, body); err != nil {
-		if r.Context().Err() != nil {
-			return
-		}
-		s.log.Warn("phpMyAdmin request failed", "script", script, "err", err)
-		if !pw.started {
-			pmaPage(w, http.StatusBadGateway, "phpMyAdmin is not responding",
-				"phpMyAdmin did not answer. Try again in a moment; if it keeps failing, set it up again from a website's Databases tab to repair it.")
+		default:
+			env[name] = strings.Join(vs, ", ")
 		}
 	}
 }
