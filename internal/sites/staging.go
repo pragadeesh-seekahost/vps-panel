@@ -189,126 +189,164 @@ func otherScheme(u string) string {
 func (svc *Service) CreateStaging(ctx context.Context, live Site, req StagingRequest, actorID int64) (Site, jobs.Job, error) {
 	svc.changeMu.Lock()
 	defer svc.changeMu.Unlock()
-	switch {
-	case live.StagingOf != 0:
-		return Site{}, jobs.Job{}, fault.Invalid("this site is itself a staging copy")
-	case live.Kind != "php" && live.Kind != "static":
-		return Site{}, jobs.Job{}, fault.Invalid("staging copies are for PHP and static sites; a Node.js or Python app can be tried on a site of its own")
-	case live.State != StateActive:
-		return Site{}, jobs.Job{}, fault.Invalid("the site must be working (not being changed, and with no failed change) before it can be copied")
-	case live.Busy:
-		return Site{}, jobs.Job{}, jobs.ErrBusy
-	}
-	if stg, err := svc.StagingOf(ctx, live.ID); err != nil {
+	if err := svc.checkStageable(ctx, live); err != nil {
 		return Site{}, jobs.Job{}, err
-	} else if stg != nil {
-		return Site{}, jobs.Job{}, fault.Invalid("this site already has a staging copy: " + stg.Display)
-	}
-	domain := strings.TrimSpace(req.Domain)
-	if domain == "" {
-		domain = "staging." + live.Domain
 	}
 	app, err := svc.app(ctx, live.ID)
 	if err != nil {
 		return Site{}, jobs.Job{}, err
 	}
-	wordpress := app != nil && app.Kind == "wordpress"
+	steps := func(stg Site) []jobs.Step {
+		c := &stagingCopy{svc: svc, live: live, stg: stg, app: app, copied: map[string]string{}}
+		return []jobs.Step{
+			{Name: "Copy the website's files", Run: c.copyFiles},
+			{Name: "Copy the databases", Run: c.copyDatabases},
+			{Name: "Point WordPress at the copy", Run: c.pointWordPress},
+		}
+	}
+	domain := cmp.Or(strings.TrimSpace(req.Domain), "staging."+live.Domain)
+	return svc.create(ctx, CreateRequest{Domain: domain, Kind: live.Kind, PHP: live.PHP, WWW: "off"}, actorID,
+		createOpts{stagingOf: live.ID, php: live.PHPSettings, steps: steps})
+}
+
+func (svc *Service) checkStageable(ctx context.Context, live Site) error {
+	switch {
+	case live.StagingOf != 0:
+		return fault.Invalid("this site is itself a staging copy")
+	case live.Kind != "php" && live.Kind != "static":
+		return fault.Invalid("staging copies are for PHP and static sites; a Node.js or Python app can be tried on a site of its own")
+	case live.State != StateActive:
+		return fault.Invalid("the site must be working (not being changed, and with no failed change) before it can be copied")
+	case live.Busy:
+		return jobs.ErrBusy
+	}
+	if stg, err := svc.StagingOf(ctx, live.ID); err != nil {
+		return err
+	} else if stg != nil {
+		return fault.Invalid("this site already has a staging copy: " + stg.Display)
+	}
 	// Checked before anything is made: the copy would fail half-way.
 	for _, e := range stagingEngines {
 		if _, err := svc.siteDBs(ctx, live, e.engine, e.name); err != nil {
-			return Site{}, jobs.Job{}, err
+			return err
 		}
 	}
+	return nil
+}
 
-	steps := func(stg Site) []jobs.Step {
-		copied := map[string]string{} // live database -> the copy's
-		return []jobs.Step{
-			{Name: "Copy the website's files", Run: func(ctx context.Context, p *jobs.Progress) error {
-				var res agentproto.SiteCopyResult
-				if err := svc.agent.Call(ctx, agentproto.OpSiteCopy, agentproto.SiteCopyParams{From: live.Slug, To: stg.Slug}, &res); err != nil {
-					return err
-				}
-				p.Logf("Copied %s of files from %s", format.Bytes(res.Bytes), live.Display)
-				return nil
-			}},
-			{Name: "Copy the databases", Run: func(ctx context.Context, p *jobs.Progress) error {
-				n := 0
-				for _, e := range stagingEngines {
-					dbs, err := svc.siteDBs(ctx, live, e.engine, e.name)
-					if err != nil {
-						return err
-					}
-					for _, db := range dbs {
-						to, ok := renameDB(live, db, stg)
-						if !ok {
-							continue
-						}
-						if err := svc.agent.Call(ctx, agentproto.OpDBCreate, agentproto.DBNameParams{Slug: stg.Slug, Name: to, Engine: e.engine}, nil); err != nil {
-							return err
-						}
-						if err := svc.copyDB(ctx, e.engine, live, db, stg, to, false); err != nil {
-							return err
-						}
-						copied[db] = to
-						p.Logf("%s database %s copied to %s", e.name, db, to)
-						n++
-					}
-				}
-				if n == 0 {
-					p.Logf("The site has no databases")
-				} else if !wordpress {
-					p.Logf("The copy's code still names the live site's databases: change them in its settings, and make users for the copies on its Databases tab")
-				}
-				return nil
-			}},
-			{Name: "Point WordPress at the copy", Run: func(ctx context.Context, p *jobs.Progress) error {
-				if !wordpress {
-					p.Logf("No WordPress on this site")
-					return nil
-				}
-				db, ok := copied[app.DBName]
-				if !ok {
-					return fmt.Errorf("WordPress's database %s was not copied", app.DBName)
-				}
-				user, ok := renameDB(live, app.DBUser, stg)
-				if !ok {
-					return fmt.Errorf("WordPress's database user %s does not belong to the site", app.DBUser)
-				}
-				pass := GeneratePassword()
-				if _, err := svc.DBs("").applyUser(ctx, stg, user, pass, false, []string{db}); err != nil {
-					return err
-				}
-				if err := svc.setWPConfig(ctx, stg, map[string]string{"DB_NAME": db, "DB_USER": user, "DB_PASSWORD": pass}); err != nil {
-					return err
-				}
-				p.Logf("WordPress uses database %s as user %s", db, user)
-				home, err := svc.wpOption(ctx, stg, "home")
-				if err != nil {
-					return err
-				}
-				url := siteURL(stg)
-				for _, old := range []string{home, otherScheme(home)} {
-					if err := svc.wpReplaceURL(ctx, stg, old, url); err != nil {
-						return err
-					}
-				}
-				p.Logf("Addresses changed from %s to %s", home, url)
-				if _, err := svc.wp(ctx, stg, "", 60, "option", "update", "blog_public", "0"); err != nil {
-					return err
-				}
-				p.Logf("Search engines are asked not to index the copy")
-				id, err := svc.AddCronJob(ctx, stg, CronRequest{Label: "WordPress scheduled tasks", Schedule: "*/5 * * * *", Command: "php wp-cron.php", Enabled: true})
-				if err != nil {
-					return err
-				}
-				_, err = svc.db.ExecContext(ctx, `INSERT INTO apps (site_id, kind, admin_user, db_name, db_user, cron_job_id, installed_at) VALUES (?, 'wordpress', ?, ?, ?, ?, ?)`,
-					stg.ID, app.AdminUser, db, user, id, svc.now().Unix())
+type stagingCopy struct {
+	svc       *Service
+	live, stg Site
+	app       *App
+	copied    map[string]string // live database -> the copy's
+}
+
+func (c *stagingCopy) wordpress() bool { return c.app != nil && c.app.Kind == "wordpress" }
+
+func (c *stagingCopy) copyFiles(ctx context.Context, p *jobs.Progress) error {
+	var res agentproto.SiteCopyResult
+	if err := c.svc.agent.Call(ctx, agentproto.OpSiteCopy, agentproto.SiteCopyParams{From: c.live.Slug, To: c.stg.Slug}, &res); err != nil {
+		return err
+	}
+	p.Logf("Copied %s of files from %s", format.Bytes(res.Bytes), c.live.Display)
+	return nil
+}
+
+func (c *stagingCopy) copyDatabases(ctx context.Context, p *jobs.Progress) error {
+	for _, e := range stagingEngines {
+		dbs, err := c.svc.siteDBs(ctx, c.live, e.engine, e.name)
+		if err != nil {
+			return err
+		}
+		for _, db := range dbs {
+			if err := c.copyDatabase(ctx, p, e.engine, e.name, db); err != nil {
 				return err
-			}},
+			}
 		}
 	}
-	return svc.create(ctx, CreateRequest{Domain: domain, Kind: live.Kind, PHP: live.PHP, WWW: "off"}, actorID,
-		createOpts{stagingOf: live.ID, php: live.PHPSettings, steps: steps})
+	switch {
+	case len(c.copied) == 0:
+		p.Logf("The site has no databases")
+	case !c.wordpress():
+		p.Logf("The copy's code still names the live site's databases: change them in its settings, and make users for the copies on its Databases tab")
+	}
+	return nil
+}
+
+func (c *stagingCopy) copyDatabase(ctx context.Context, p *jobs.Progress, engine, engineName, db string) error {
+	to, ok := renameDB(c.live, db, c.stg)
+	if !ok {
+		return nil
+	}
+	if err := c.svc.agent.Call(ctx, agentproto.OpDBCreate, agentproto.DBNameParams{Slug: c.stg.Slug, Name: to, Engine: engine}, nil); err != nil {
+		return err
+	}
+	if err := c.svc.copyDB(ctx, engine, c.live, db, c.stg, to, false); err != nil {
+		return err
+	}
+	c.copied[db] = to
+	p.Logf("%s database %s copied to %s", engineName, db, to)
+	return nil
+}
+
+func (c *stagingCopy) pointWordPress(ctx context.Context, p *jobs.Progress) error {
+	if !c.wordpress() {
+		p.Logf("No WordPress on this site")
+		return nil
+	}
+	db, user, err := c.useCopiedDatabase(ctx, p)
+	if err != nil {
+		return err
+	}
+	if err := c.moveAddress(ctx, p); err != nil {
+		return err
+	}
+	if _, err := c.svc.wp(ctx, c.stg, "", 60, "option", "update", "blog_public", "0"); err != nil {
+		return err
+	}
+	p.Logf("Search engines are asked not to index the copy")
+	id, err := c.svc.AddCronJob(ctx, c.stg, CronRequest{Label: "WordPress scheduled tasks", Schedule: "*/5 * * * *", Command: "php wp-cron.php", Enabled: true})
+	if err != nil {
+		return err
+	}
+	_, err = c.svc.db.ExecContext(ctx, `INSERT INTO apps (site_id, kind, admin_user, db_name, db_user, cron_job_id, installed_at) VALUES (?, 'wordpress', ?, ?, ?, ?, ?)`,
+		c.stg.ID, c.app.AdminUser, db, user, id, c.svc.now().Unix())
+	return err
+}
+
+func (c *stagingCopy) useCopiedDatabase(ctx context.Context, p *jobs.Progress) (db, user string, err error) {
+	db, ok := c.copied[c.app.DBName]
+	if !ok {
+		return "", "", fmt.Errorf("WordPress's database %s was not copied", c.app.DBName)
+	}
+	user, ok = renameDB(c.live, c.app.DBUser, c.stg)
+	if !ok {
+		return "", "", fmt.Errorf("WordPress's database user %s does not belong to the site", c.app.DBUser)
+	}
+	pass := GeneratePassword()
+	if _, err := c.svc.DBs("").applyUser(ctx, c.stg, user, pass, false, []string{db}); err != nil {
+		return "", "", err
+	}
+	if err := c.svc.setWPConfig(ctx, c.stg, map[string]string{"DB_NAME": db, "DB_USER": user, "DB_PASSWORD": pass}); err != nil {
+		return "", "", err
+	}
+	p.Logf("WordPress uses database %s as user %s", db, user)
+	return db, user, nil
+}
+
+func (c *stagingCopy) moveAddress(ctx context.Context, p *jobs.Progress) error {
+	home, err := c.svc.wpOption(ctx, c.stg, "home")
+	if err != nil {
+		return err
+	}
+	url := siteURL(c.stg)
+	for _, old := range []string{home, otherScheme(home)} {
+		if err := c.svc.wpReplaceURL(ctx, c.stg, old, url); err != nil {
+			return err
+		}
+	}
+	p.Logf("Addresses changed from %s to %s", home, url)
+	return nil
 }
 
 // PushStaging copies a staging copy's files, databases or both over its
@@ -317,104 +355,145 @@ func (svc *Service) CreateStaging(ctx context.Context, live Site, req StagingReq
 func (svc *Service) PushStaging(ctx context.Context, stg Site, req PushRequest, actorID int64, safety jobs.Step) (jobs.Job, error) {
 	svc.changeMu.Lock()
 	defer svc.changeMu.Unlock()
-	if stg.StagingOf == 0 {
-		return jobs.Job{}, fault.Invalid("this site is not a staging copy")
-	}
-	if !req.Files && !req.Databases {
-		return jobs.Job{}, fault.Invalid("choose files, databases or both")
-	}
-	live, err := svc.Get(ctx, stg.StagingOf)
+	ps, err := svc.newPush(ctx, stg, req)
 	if err != nil {
 		return jobs.Job{}, err
 	}
+	return svc.jobs.Submit(ctx, "site.staging_push", ps.live.target(), "Push "+req.what()+" from "+stg.Display+" to "+ps.live.Display, actorID, ps.steps(safety), nil)
+}
+
+func (r PushRequest) what() string {
+	switch {
+	case r.Files && r.Databases:
+		return "files and databases"
+	case r.Files:
+		return "files"
+	}
+	return "databases"
+}
+
+type pushDB struct{ engine, name, from, to string }
+
+type stagingPush struct {
+	svc          *Service
+	stg, live    Site
+	req          PushRequest
+	wordpress    bool
+	dbs          []pushDB
+	home, public string // the live WordPress's address and search setting
+}
+
+func (svc *Service) newPush(ctx context.Context, stg Site, req PushRequest) (*stagingPush, error) {
+	if stg.StagingOf == 0 {
+		return nil, fault.Invalid("this site is not a staging copy")
+	}
+	if !req.Files && !req.Databases {
+		return nil, fault.Invalid("choose files, databases or both")
+	}
+	live, err := svc.Get(ctx, stg.StagingOf)
+	if err != nil {
+		return nil, err
+	}
 	for _, s := range []Site{stg, live} {
 		if s.Busy {
-			return jobs.Job{}, jobs.ErrBusy
+			return nil, jobs.ErrBusy
 		}
 		if s.State != StateActive {
-			return jobs.Job{}, fault.Invalid(s.Display + " has a change that failed; repair it before pushing")
+			return nil, fault.Invalid(s.Display + " has a change that failed; repair it before pushing")
 		}
 	}
 	app, err := svc.app(ctx, live.ID)
 	if err != nil {
-		return jobs.Job{}, err
+		return nil, err
 	}
-	wordpress := app != nil && app.Kind == "wordpress" && req.Databases
-	type pushDB struct{ engine, name, from, to string }
-	var dbs []pushDB
+	ps := &stagingPush{svc: svc, stg: stg, live: live, req: req, wordpress: app != nil && app.Kind == "wordpress" && req.Databases}
 	if req.Databases {
-		for _, e := range stagingEngines {
-			names, err := svc.siteDBs(ctx, stg, e.engine, e.name)
-			if err != nil {
-				return jobs.Job{}, err
-			}
-			for _, db := range names {
-				if to, ok := renameDB(stg, db, live); ok {
-					dbs = append(dbs, pushDB{e.engine, e.name, db, to})
-				}
-			}
-		}
-		if len(dbs) == 0 {
-			return jobs.Job{}, fault.Invalid("the staging copy has no databases to push")
+		if ps.dbs, err = ps.databases(ctx); err != nil {
+			return nil, err
 		}
 	}
+	return ps, nil
+}
 
-	var home, public string // the live WordPress's address and search setting
-	steps := []jobs.Step{
-		{Name: "Check the live site", Run: func(ctx context.Context, p *jobs.Progress) error {
-			if !wordpress {
-				return nil
+func (ps *stagingPush) databases(ctx context.Context) ([]pushDB, error) {
+	var dbs []pushDB
+	for _, e := range stagingEngines {
+		names, err := ps.svc.siteDBs(ctx, ps.stg, e.engine, e.name)
+		if err != nil {
+			return nil, err
+		}
+		for _, db := range names {
+			if to, ok := renameDB(ps.stg, db, ps.live); ok {
+				dbs = append(dbs, pushDB{e.engine, e.name, db, to})
 			}
-			var err error
-			if home, err = svc.wpOption(ctx, live, "home"); err != nil {
-				return err
-			}
-			if public, err = svc.wpOption(ctx, live, "blog_public"); err != nil {
-				return err
-			}
-			p.Logf("Live WordPress address: %s", home)
-			return nil
-		}},
-		safety,
+		}
 	}
-	if req.Databases {
-		steps = append(steps, jobs.Step{Name: "Push the databases", Run: func(ctx context.Context, p *jobs.Progress) error {
-			for _, d := range dbs {
-				if err := svc.copyDB(ctx, d.engine, stg, d.from, live, d.to, true); err != nil {
-					return err
-				}
-				p.Logf("%s database %s replaced by %s", d.name, d.to, d.from)
-			}
-			return nil
-		}})
+	if len(dbs) == 0 {
+		return nil, fault.Invalid("the staging copy has no databases to push")
 	}
-	if req.Files {
-		steps = append(steps, jobs.Step{Name: "Push the files", Run: func(ctx context.Context, p *jobs.Progress) error {
-			var res agentproto.SiteCopyResult
-			err := svc.agent.Call(ctx, agentproto.OpSiteCopy, agentproto.SiteCopyParams{From: stg.Slug, To: live.Slug, Keep: []string{"wp-config.php"}}, &res)
-			if err == nil {
-				p.Logf("Copied %s of files; the live site kept its own wp-config.php", format.Bytes(res.Bytes))
-			}
+	return dbs, nil
+}
+
+func (ps *stagingPush) steps(safety jobs.Step) []jobs.Step {
+	steps := []jobs.Step{{Name: "Check the live site", Run: ps.checkLive}, safety}
+	if ps.req.Databases {
+		steps = append(steps, jobs.Step{Name: "Push the databases", Run: ps.pushDatabases})
+	}
+	if ps.req.Files {
+		steps = append(steps, jobs.Step{Name: "Push the files", Run: ps.pushFiles})
+	}
+	if ps.wordpress {
+		steps = append(steps, jobs.Step{Name: "Point WordPress back at the live address", Run: ps.restoreAddress})
+	}
+	return steps
+}
+
+func (ps *stagingPush) checkLive(ctx context.Context, p *jobs.Progress) error {
+	if !ps.wordpress {
+		return nil
+	}
+	var err error
+	if ps.home, err = ps.svc.wpOption(ctx, ps.live, "home"); err != nil {
+		return err
+	}
+	if ps.public, err = ps.svc.wpOption(ctx, ps.live, "blog_public"); err != nil {
+		return err
+	}
+	p.Logf("Live WordPress address: %s", ps.home)
+	return nil
+}
+
+func (ps *stagingPush) pushDatabases(ctx context.Context, p *jobs.Progress) error {
+	for _, d := range ps.dbs {
+		if err := ps.svc.copyDB(ctx, d.engine, ps.stg, d.from, ps.live, d.to, true); err != nil {
 			return err
-		}})
+		}
+		p.Logf("%s database %s replaced by %s", d.name, d.to, d.from)
 	}
-	if wordpress {
-		steps = append(steps, jobs.Step{Name: "Point WordPress back at the live address", Run: func(ctx context.Context, p *jobs.Progress) error {
-			host := stack.CanonicalHost(stg.spec())
-			for _, old := range []string{"https://" + host, "http://" + host} {
-				if err := svc.wpReplaceURL(ctx, live, old, home); err != nil {
-					return err
-				}
-			}
-			if public != "" {
-				if _, err := svc.wp(ctx, live, "", 60, "option", "update", "blog_public", public); err != nil {
-					return err
-				}
-			}
-			p.Logf("Addresses changed back to %s; search engine setting restored", home)
-			return nil
-		}})
+	return nil
+}
+
+func (ps *stagingPush) pushFiles(ctx context.Context, p *jobs.Progress) error {
+	var res agentproto.SiteCopyResult
+	err := ps.svc.agent.Call(ctx, agentproto.OpSiteCopy, agentproto.SiteCopyParams{From: ps.stg.Slug, To: ps.live.Slug, Keep: []string{"wp-config.php"}}, &res)
+	if err == nil {
+		p.Logf("Copied %s of files; the live site kept its own wp-config.php", format.Bytes(res.Bytes))
 	}
-	what := map[[2]bool]string{{true, true}: "files and databases", {true, false}: "files", {false, true}: "databases"}[[2]bool{req.Files, req.Databases}]
-	return svc.jobs.Submit(ctx, "site.staging_push", live.target(), "Push "+what+" from "+stg.Display+" to "+live.Display, actorID, steps, nil)
+	return err
+}
+
+func (ps *stagingPush) restoreAddress(ctx context.Context, p *jobs.Progress) error {
+	host := stack.CanonicalHost(ps.stg.spec())
+	for _, old := range []string{"https://" + host, "http://" + host} {
+		if err := ps.svc.wpReplaceURL(ctx, ps.live, old, ps.home); err != nil {
+			return err
+		}
+	}
+	if ps.public != "" {
+		if _, err := ps.svc.wp(ctx, ps.live, "", 60, "option", "update", "blog_public", ps.public); err != nil {
+			return err
+		}
+	}
+	p.Logf("Addresses changed back to %s; search engine setting restored", ps.home)
+	return nil
 }
