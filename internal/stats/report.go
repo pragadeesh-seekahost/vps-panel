@@ -74,94 +74,109 @@ func scanCounts(row interface{ Scan(...any) error }, c *Counts) error {
 // Report sums up a site's stats over a range ending now.
 func (s *Service) Report(ctx context.Context, siteID int64, rng string) (Report, error) {
 	now := s.now()
-	today := now.Format("2006-01-02")
-	r := Report{Range: rng, To: today, Top: map[string][]Entry{}}
-	var (
-		series []Point
-		where  string // the rows of the daily table in range
-		args   []any
-		top    string // the periods of the top lists in range
-		tops   []any
-	)
+	r := Report{Range: rng, To: now.Format("2006-01-02"), Top: map[string][]Entry{}}
+	var sp span
+	var err error
 	switch rng {
 	case RangeToday:
-		r.From = today
-		series = make([]Point, now.Hour()+1)
-		bars := map[string]*Point{}
-		for h := range series {
-			series[h].Label = fmt.Sprintf("%02d:00", h)
-			bars[fmt.Sprintf("%sT%02d", today, h)] = &series[h]
-		}
-		rows, err := s.db.QueryContext(ctx, `SELECT hour, visitors, page_views, requests FROM site_stats_hourly WHERE site_id = ? AND hour >= ? AND hour <= ?`,
-			siteID, today+"T00", today+"T23")
-		if err != nil {
-			return r, err
-		}
-		for rows.Next() {
-			var h string
-			var p Point
-			if err := rows.Scan(&h, &p.Visitors, &p.PageViews, &p.Requests); err != nil {
-				rows.Close()
-				return r, err
-			}
-			if b := bars[h]; b != nil {
-				b.Visitors, b.PageViews, b.Requests = p.Visitors, p.PageViews, p.Requests
-			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return r, err
-		}
-		where, args = `day = ?`, []any{today}
-		top, tops = `length(period) = 10 AND period = ?`, []any{today}
-	case Range7Days, Range30Days:
-		n := 7
-		if rng == Range30Days {
-			n = 30
-		}
-		from := now.AddDate(0, 0, -(n - 1))
-		r.From = from.Format("2006-01-02")
-		for i := range n {
-			series = append(series, Point{Label: from.AddDate(0, 0, i).Format("2006-01-02")})
-		}
-		where, args = `day >= ? AND day <= ?`, []any{r.From, today}
-		top, tops = `length(period) = 10 AND period >= ? AND period <= ?`, []any{r.From, today}
-		if err := s.fill(ctx, siteID, `day`, where, args, series); err != nil {
-			return r, err
-		}
+		sp, err = s.todaySpan(ctx, siteID, now)
+	case Range7Days:
+		sp, err = s.daysSpan(ctx, siteID, now, 7)
+	case Range30Days:
+		sp, err = s.daysSpan(ctx, siteID, now, 30)
 	case Range12Mon:
-		first := time.Date(now.Year(), now.Month(), 1, 12, 0, 0, 0, now.Location()).AddDate(0, -11, 0)
-		r.From = first.Format("2006-01-02")
-		for i := range 12 {
-			series = append(series, Point{Label: first.AddDate(0, i, 0).Format("2006-01")})
-		}
-		where, args = `day >= ? AND day <= ?`, []any{r.From, today}
-		top, tops = `length(period) = 7 AND period >= ?`, []any{first.Format("2006-01")}
-		if err := s.fill(ctx, siteID, `substr(day, 1, 7)`, where, args, series); err != nil {
-			return r, err
-		}
+		sp, err = s.monthsSpan(ctx, siteID, now)
 	default:
-		return r, ErrRange
+		err = ErrRange
 	}
-	r.Series = series
-
-	if err := scanCounts(s.db.QueryRowContext(ctx, `SELECT `+countCols+` FROM site_stats_daily WHERE site_id = ? AND `+where,
-		append([]any{siteID}, args...)...), &r.Totals); err != nil {
+	if err != nil {
+		return r, err
+	}
+	r.From, r.Series = sp.from, sp.series
+	if err := scanCounts(s.db.QueryRowContext(ctx, `SELECT `+countCols+` FROM site_stats_daily WHERE site_id = ? AND `+sp.where,
+		append([]any{siteID}, sp.args...)...), &r.Totals); err != nil {
 		return r, err
 	}
 	for _, kind := range []string{agentproto.StatsPages, agentproto.StatsReferrers, agentproto.StatsCountries, agentproto.StatsNotFound} {
-		list, err := s.topList(ctx, siteID, kind, top, tops)
+		list, err := s.topList(ctx, siteID, kind, sp.top, sp.tops)
 		if err != nil {
 			return r, err
 		}
 		r.Top[kind] = list
 	}
+	return r, s.readCollected(ctx, siteID, &r)
+}
 
+// span is a report's range: its chart bars, the rows of the daily table
+// in it and the periods of the top lists in it.
+type span struct {
+	from   string
+	series []Point
+	where  string
+	args   []any
+	top    string
+	tops   []any
+}
+
+func (s *Service) todaySpan(ctx context.Context, siteID int64, now time.Time) (span, error) {
+	today := now.Format("2006-01-02")
+	sp := span{from: today, series: make([]Point, now.Hour()+1),
+		where: `day = ?`, args: []any{today}, top: `length(period) = 10 AND period = ?`, tops: []any{today}}
+	bars := map[string]*Point{}
+	for h := range sp.series {
+		sp.series[h].Label = fmt.Sprintf("%02d:00", h)
+		bars[fmt.Sprintf("%sT%02d", today, h)] = &sp.series[h]
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT hour, visitors, page_views, requests FROM site_stats_hourly WHERE site_id = ? AND hour >= ? AND hour <= ?`,
+		siteID, today+"T00", today+"T23")
+	if err != nil {
+		return sp, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var h string
+		var p Point
+		if err := rows.Scan(&h, &p.Visitors, &p.PageViews, &p.Requests); err != nil {
+			return sp, err
+		}
+		if b := bars[h]; b != nil {
+			b.Visitors, b.PageViews, b.Requests = p.Visitors, p.PageViews, p.Requests
+		}
+	}
+	return sp, rows.Err()
+}
+
+func (s *Service) daysSpan(ctx context.Context, siteID int64, now time.Time, n int) (span, error) {
+	today := now.Format("2006-01-02")
+	from := now.AddDate(0, 0, -(n - 1))
+	sp := span{from: from.Format("2006-01-02")}
+	for i := range n {
+		sp.series = append(sp.series, Point{Label: from.AddDate(0, 0, i).Format("2006-01-02")})
+	}
+	sp.where, sp.args = `day >= ? AND day <= ?`, []any{sp.from, today}
+	sp.top, sp.tops = `length(period) = 10 AND period >= ? AND period <= ?`, []any{sp.from, today}
+	return sp, s.fill(ctx, siteID, `day`, sp.where, sp.args, sp.series)
+}
+
+func (s *Service) monthsSpan(ctx context.Context, siteID int64, now time.Time) (span, error) {
+	first := time.Date(now.Year(), now.Month(), 1, 12, 0, 0, 0, now.Location()).AddDate(0, -11, 0)
+	sp := span{from: first.Format("2006-01-02")}
+	for i := range 12 {
+		sp.series = append(sp.series, Point{Label: first.AddDate(0, i, 0).Format("2006-01")})
+	}
+	sp.where, sp.args = `day >= ? AND day <= ?`, []any{sp.from, now.Format("2006-01-02")}
+	sp.top, sp.tops = `length(period) = 7 AND period >= ?`, []any{first.Format("2006-01")}
+	return sp, s.fill(ctx, siteID, `substr(day, 1, 7)`, sp.where, sp.args, sp.series)
+}
+
+// readCollected adds when the log was last read and the first day with
+// stats.
+func (s *Service) readCollected(ctx context.Context, siteID int64, r *Report) error {
 	var at sql.NullInt64
 	var geo sql.NullBool
 	err := s.db.QueryRowContext(ctx, `SELECT collected_at, geo FROM site_stats_cursor WHERE site_id = ?`, siteID).Scan(&at, &geo)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return r, err
+		return err
 	}
 	if at.Valid && at.Int64 > 0 {
 		r.CollectedAt = time.Unix(at.Int64, 0).UTC()
@@ -169,10 +184,10 @@ func (s *Service) Report(ctx context.Context, siteID int64, rng string) (Report,
 	r.Geo = geo.Bool
 	var since sql.NullString
 	if err := s.db.QueryRowContext(ctx, `SELECT MIN(day) FROM site_stats_daily WHERE site_id = ?`, siteID).Scan(&since); err != nil {
-		return r, err
+		return err
 	}
 	r.Since = since.String
-	return r, nil
+	return nil
 }
 
 // fill puts the daily table's sums, grouped by label, into the series.
