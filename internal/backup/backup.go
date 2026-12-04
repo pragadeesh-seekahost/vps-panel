@@ -666,6 +666,28 @@ func (svc *Service) startRun(ctx context.Context, actorID, planID, destID int64,
 	if svc.jobs.Busy(jobTarget) {
 		return jobs.Job{}, jobs.ErrBusy
 	}
+	run := &backupRun{svc: svc, destID: destID, destName: destName, title: title, origin: origin, repo: repo, keep: keep, targets: len(ts)}
+	if run.id, err = svc.insertRun(ctx, planID, destID, destName, title, origin); err != nil {
+		return jobs.Job{}, err
+	}
+	steps := make([]jobs.Step, 0, len(ts)+1)
+	for _, t := range ts {
+		steps = append(steps, jobs.Step{Name: "Back up " + t.label(), Run: func(ctx context.Context, p *jobs.Progress) error {
+			run.backUp(ctx, p, t)
+			return nil
+		}})
+	}
+	steps = append(steps, jobs.Step{Name: "Finish", Run: run.finish})
+	job, err := svc.jobs.SubmitTimeout(ctx, 12*time.Hour, "backup.run", jobTarget, title, actorID, steps, run.record)
+	if err != nil {
+		svc.db.ExecLogged(context.WithoutCancel(ctx), svc.log, `DELETE FROM backup_runs WHERE id = ?`, run.id)
+		return job, err
+	}
+	svc.db.ExecLogged(ctx, svc.log, `UPDATE backup_runs SET job_id = ? WHERE id = ?`, job.ID, run.id)
+	return job, nil
+}
+
+func (svc *Service) insertRun(ctx context.Context, planID, destID int64, destName, title, origin string) (int64, error) {
 	var plan any
 	if planID > 0 {
 		plan = planID
@@ -673,64 +695,73 @@ func (svc *Service) startRun(ctx context.Context, actorID, planID, destID int64,
 	r, err := svc.db.ExecContext(ctx, `INSERT INTO backup_runs (plan_id, destination_id, destination_name, title, origin, state, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?)`,
 		plan, destID, destName, title, origin, svc.now().Unix())
 	if err != nil {
-		return jobs.Job{}, err
+		return 0, err
 	}
-	runID, _ := r.LastInsertId()
-
-	var snaps, failures int
-	var bytes, added int64
-	var failed []string
-	steps := make([]jobs.Step, 0, len(ts)+1)
-	for _, t := range ts {
-		steps = append(steps, jobs.Step{Name: "Back up " + t.label(), Run: func(ctx context.Context, p *jobs.Progress) error {
-			res, err := svc.backupTarget(ctx, repo, t, nil)
-			if err != nil {
-				// One failure does not stop the others; the run reports it.
-				failures++
-				failed = append(failed, t.label())
-				p.Logf("✗ %s: %v", t.label(), err)
-				return nil
-			}
-			snaps++
-			bytes += res.Bytes
-			added += res.Added
-			p.Logf("Snapshot %s: %s files, %s, %s new", short(res.SnapshotID), strconv.FormatInt(res.Files, 10), format.Bytes(res.Bytes), format.Bytes(res.Added))
-			if res.Warnings != "" {
-				p.Logf("%s", res.Warnings)
-			}
-			if keep != nil {
-				svc.applyRetention(ctx, p, destID, repo, t.tag(), *keep)
-			}
-			return nil
-		}})
-	}
-	steps = append(steps, jobs.Step{Name: "Finish", Run: func(ctx context.Context, p *jobs.Progress) error {
-		if failures > 0 {
-			return fmt.Errorf("%d of %d backups failed: %s", failures, len(ts), strings.Join(failed, ", "))
-		}
-		return nil
-	}})
-	job, err := svc.jobs.SubmitTimeout(ctx, 12*time.Hour, "backup.run", jobTarget, title, actorID, steps, func(ctx context.Context, jobErr error) {
-		state, msg := "done", ""
-		switch {
-		case failures > 0 && snaps > 0:
-			state, msg = "partial", jobErr.Error()
-		case jobErr != nil:
-			state, msg = "failed", jobErr.Error()
-		}
-		svc.db.ExecLogged(context.WithoutCancel(ctx), svc.log, `UPDATE backup_runs SET state = ?, snapshots = ?, failures = ?, bytes = ?, added = ?, error = ?, finished_at = ? WHERE id = ?`,
-			state, snaps, failures, bytes, added, format.Truncate(msg, 2000), svc.now().Unix(), runID)
-		if state != "done" && origin == "schedule" {
-			svc.alerts.Announce("Backup failed", destName, "critical", fmt.Sprintf("%s: %s", title, msg))
-		}
-	})
-	if err != nil {
-		svc.db.ExecLogged(context.WithoutCancel(ctx), svc.log, `DELETE FROM backup_runs WHERE id = ?`, runID)
-		return job, err
-	}
-	svc.db.ExecLogged(ctx, svc.log, `UPDATE backup_runs SET job_id = ? WHERE id = ?`, job.ID, runID)
-	return job, nil
+	return r.LastInsertId()
 }
+
+// backupRun is one run of backups to a destination, added up for its record.
+type backupRun struct {
+	svc      *Service
+	id       int64
+	destID   int64
+	destName string
+	title    string
+	origin   string
+	repo     agentproto.BackupRepo
+	keep     *retention
+	targets  int
+
+	snaps, failures int
+	bytes, added    int64
+	failed          []string
+}
+
+// backUp takes one target's snapshot. A failure does not stop the others;
+// the run reports it.
+func (r *backupRun) backUp(ctx context.Context, p *jobs.Progress, t target) {
+	res, err := r.svc.backupTarget(ctx, r.repo, t, nil)
+	if err != nil {
+		r.failures++
+		r.failed = append(r.failed, t.label())
+		p.Logf("✗ %s: %v", t.label(), err)
+		return
+	}
+	r.snaps++
+	r.bytes += res.Bytes
+	r.added += res.Added
+	p.Logf("Snapshot %s: %s files, %s, %s new", short(res.SnapshotID), strconv.FormatInt(res.Files, 10), format.Bytes(res.Bytes), format.Bytes(res.Added))
+	if res.Warnings != "" {
+		p.Logf("%s", res.Warnings)
+	}
+	if r.keep != nil {
+		r.svc.applyRetention(ctx, p, r.destID, r.repo, t.tag(), *r.keep)
+	}
+}
+
+func (r *backupRun) finish(context.Context, *jobs.Progress) error {
+	if r.failures > 0 {
+		return fmt.Errorf("%d of %d backups failed: %s", r.failures, r.targets, strings.Join(r.failed, ", "))
+	}
+	return nil
+}
+
+// record saves how the run ended; a scheduled run that failed raises an alert.
+func (r *backupRun) record(ctx context.Context, jobErr error) {
+	state, msg := "done", ""
+	switch {
+	case r.failures > 0 && r.snaps > 0:
+		state, msg = "partial", jobErr.Error()
+	case jobErr != nil:
+		state, msg = "failed", jobErr.Error()
+	}
+	r.svc.db.ExecLogged(context.WithoutCancel(ctx), r.svc.log, `UPDATE backup_runs SET state = ?, snapshots = ?, failures = ?, bytes = ?, added = ?, error = ?, finished_at = ? WHERE id = ?`,
+		state, r.snaps, r.failures, r.bytes, r.added, format.Truncate(msg, 2000), r.svc.now().Unix(), r.id)
+	if state != "done" && r.origin == "schedule" {
+		r.svc.alerts.Announce("Backup failed", r.destName, "critical", fmt.Sprintf("%s: %s", r.title, msg))
+	}
+}
+
 
 // backupTarget takes one snapshot.
 func (svc *Service) backupTarget(ctx context.Context, repo agentproto.BackupRepo, t target, tags []string) (agentproto.BackupRunResult, error) {
@@ -942,67 +973,78 @@ func (svc *Service) StartRestore(ctx context.Context, actorID int64, site sites.
 	if err != nil {
 		return jobs.Job{}, fault.Invalid("choose a destination")
 	}
-	if !req.Files && len(req.DBs) == 0 {
-		return jobs.Job{}, fault.Invalid("choose the files, databases or both")
-	}
-	if !snapshotRe.MatchString(req.Snapshot) {
-		return jobs.Job{}, fault.Invalid("choose a snapshot")
-	}
-	if !req.Files && len(req.Paths) > 0 {
-		return jobs.Job{}, fault.Invalid("choosing files needs a files restore")
-	}
-	if len(req.Paths) > 200 || len(req.DBs) > 100 {
-		return jobs.Job{}, fault.Invalid("too many items; restore the whole folder instead")
-	}
-	for _, p := range req.Paths {
-		c := path.Clean("/" + p)
-		if p == "" || c == "/" || c[1:] != strings.Trim(p, "/") || strings.ContainsAny(p, "\x00\n\r") {
-			return jobs.Job{}, fault.Invalid("invalid path: " + p)
-		}
-	}
-	for _, db := range req.DBs {
-		if !strings.HasPrefix(strings.TrimPrefix(db, "pg:"), site.Slug+"_") {
-			return jobs.Job{}, fault.Invalid("database " + db + " does not belong to this website")
-		}
-	}
-	what := "files and databases"
-	switch {
-	case !req.Files:
-		what = "databases"
-	case len(req.DBs) == 0 && len(req.Paths) > 0:
-		what = strconv.Itoa(len(req.Paths)) + " item(s)"
-	case len(req.DBs) == 0:
-		what = "files"
+	if err := req.validate(site); err != nil {
+		return jobs.Job{}, err
 	}
 	steps := []jobs.Step{
 		svc.safetyStep(repo, req.DestinationID, destName, site, "restoring", "restore"),
-		{Name: "Restore " + what + " from " + short(req.Snapshot), Run: func(ctx context.Context, p *jobs.Progress) error {
-			var res agentproto.BackupRestoreResult
-			err := svc.agent.Call(ctx, agentproto.OpBackupRestore, agentproto.BackupRestoreParams{
-				Repo: repo, Snapshot: req.Snapshot, Slug: site.Slug, Files: req.Files, Paths: req.Paths, DBs: req.DBs,
-			}, &res)
-			if err != nil {
-				return err
-			}
-			if res.Warning != "" {
-				p.Logf("Warning: %s", res.Warning)
-			}
-			if req.Files {
-				if len(req.Paths) == 0 {
-					p.Logf("Website files restored")
-				} else {
-					p.Logf("%d item(s) restored", res.Files)
-				}
-			}
-			if len(res.DBs) > 0 {
-				p.Logf("Databases restored: %s", strings.Join(res.DBs, ", "))
-			}
-			return nil
+		{Name: "Restore " + req.what() + " from " + short(req.Snapshot), Run: func(ctx context.Context, p *jobs.Progress) error {
+			return svc.restore(ctx, p, repo, site, req)
 		}},
 	}
 	// The site's job slot keeps the site's other changes (and other
 	// restores) out meanwhile.
 	return svc.jobs.SubmitTimeout(ctx, 12*time.Hour, "backup.restore", "site:"+site.Slug, "Restore "+site.Display, actorID, steps, nil)
+}
+
+func (req RestoreRequest) validate(site sites.Site) error {
+	switch {
+	case !req.Files && len(req.DBs) == 0:
+		return fault.Invalid("choose the files, databases or both")
+	case !snapshotRe.MatchString(req.Snapshot):
+		return fault.Invalid("choose a snapshot")
+	case !req.Files && len(req.Paths) > 0:
+		return fault.Invalid("choosing files needs a files restore")
+	case len(req.Paths) > 200 || len(req.DBs) > 100:
+		return fault.Invalid("too many items; restore the whole folder instead")
+	}
+	for _, p := range req.Paths {
+		c := path.Clean("/" + p)
+		if p == "" || c == "/" || c[1:] != strings.Trim(p, "/") || strings.ContainsAny(p, "\x00\n\r") {
+			return fault.Invalid("invalid path: " + p)
+		}
+	}
+	for _, db := range req.DBs {
+		if !strings.HasPrefix(strings.TrimPrefix(db, "pg:"), site.Slug+"_") {
+			return fault.Invalid("database " + db + " does not belong to this website")
+		}
+	}
+	return nil
+}
+
+func (req RestoreRequest) what() string {
+	switch {
+	case !req.Files:
+		return "databases"
+	case len(req.DBs) == 0 && len(req.Paths) > 0:
+		return strconv.Itoa(len(req.Paths)) + " item(s)"
+	case len(req.DBs) == 0:
+		return "files"
+	}
+	return "files and databases"
+}
+
+func (svc *Service) restore(ctx context.Context, p *jobs.Progress, repo agentproto.BackupRepo, site sites.Site, req RestoreRequest) error {
+	var res agentproto.BackupRestoreResult
+	err := svc.agent.Call(ctx, agentproto.OpBackupRestore, agentproto.BackupRestoreParams{
+		Repo: repo, Snapshot: req.Snapshot, Slug: site.Slug, Files: req.Files, Paths: req.Paths, DBs: req.DBs,
+	}, &res)
+	if err != nil {
+		return err
+	}
+	if res.Warning != "" {
+		p.Logf("Warning: %s", res.Warning)
+	}
+	switch {
+	case req.Files && len(req.Paths) == 0:
+		p.Logf("Website files restored")
+	case req.Files:
+		p.Logf("%d item(s) restored", res.Files)
+	}
+	if len(res.DBs) > 0 {
+		p.Logf("Databases restored: %s", strings.Join(res.DBs, ", "))
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------- schedule
