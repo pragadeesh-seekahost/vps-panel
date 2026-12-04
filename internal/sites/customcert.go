@@ -54,47 +54,14 @@ func CheckCertUpload(up CertUpload, site agentproto.SiteSpec, now time.Time, roo
 	if len(up.Certificate)+len(up.Chain) > maxCertPEM || len(up.PrivateKey) > maxCertPEM {
 		return c, fault.Invalid("the certificate or key is too large")
 	}
-	var certs []*x509.Certificate
-	var chainPEM strings.Builder
-	for _, src := range []string{up.Certificate, up.Chain} {
-		rest := []byte(strings.TrimSpace(src))
-		for len(rest) > 0 {
-			var b *pem.Block
-			b, rest = pem.Decode(rest)
-			if b == nil {
-				break
-			}
-			if b.Type != "CERTIFICATE" {
-				if strings.Contains(b.Type, "PRIVATE KEY") {
-					return c, fault.Invalid("a private key was pasted into a certificate field; put it in the private key field")
-				}
-				continue
-			}
-			cert, err := x509.ParseCertificate(b.Bytes)
-			if err != nil {
-				return c, fault.Invalid("one of the certificates cannot be read")
-			}
-			certs = append(certs, cert)
-			_ = pem.Encode(&chainPEM, b)
-		}
-	}
-	if len(certs) == 0 {
-		return c, fault.Invalid("paste the certificate in PEM format (it starts with -----BEGIN CERTIFICATE-----)")
-	}
-	pair, err := tls.X509KeyPair([]byte(chainPEM.String()), []byte(strings.TrimSpace(up.PrivateKey)))
+	certs, chainPEM, err := parseCertChain(up.Certificate, up.Chain)
 	if err != nil {
-		return c, fault.Invalid("the private key does not belong to this certificate, or it is not a PEM private key (an encrypted key must be decrypted first)")
+		return c, err
+	}
+	if err := checkCertKey(chainPEM, up.PrivateKey); err != nil {
+		return c, err
 	}
 	leaf := certs[0]
-	switch k := pair.PrivateKey.(type) {
-	case *rsa.PrivateKey:
-		if k.N.BitLen() < 2048 {
-			return c, fault.Invalid("the RSA key is shorter than 2048 bits, which browsers refuse")
-		}
-	case *ecdsa.PrivateKey:
-	default:
-		return c, fault.Invalid("use an RSA or ECDSA key; browsers do not accept other key types for websites")
-	}
 	if now.Before(leaf.NotBefore) {
 		return c, fault.Invalid("the certificate is not valid yet (valid from " + leaf.NotBefore.UTC().Format("2 Jan 2006") + ")")
 	}
@@ -113,19 +80,11 @@ func CheckCertUpload(up CertUpload, site agentproto.SiteSpec, now time.Time, roo
 		}
 	}
 	if !up.AllowUntrusted {
-		inter := x509.NewCertPool()
-		for _, ic := range certs[1:] {
-			inter.AddCert(ic)
-		}
-		if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, Intermediates: inter, CurrentTime: now, DNSName: canonical}); err != nil {
-			msg := "browsers will not trust this certificate"
-			if len(certs) == 1 {
-				msg += ": add the intermediate (CA bundle) certificates your provider sent with it"
-			}
-			return c, fault.Invalid(msg + ". If it is self-signed or from a private CA on purpose, tick the box to install it anyway")
+		if err := checkTrusted(certs, roots, now, canonical); err != nil {
+			return c, err
 		}
 	}
-	c.FullChain = chainPEM.String()
+	c.FullChain = chainPEM
 	c.Key = strings.TrimSpace(up.PrivateKey) + "\n"
 	c.NotAfter = leaf.NotAfter.UTC()
 	c.Issuer = leaf.Issuer.CommonName
@@ -133,6 +92,73 @@ func CheckCertUpload(up CertUpload, site agentproto.SiteSpec, now time.Time, roo
 		c.Issuer = leaf.Issuer.Organization[0]
 	}
 	return c, nil
+}
+
+// parseCertChain reads the pasted certificates, leaf first, and returns
+// them again as clean PEM.
+func parseCertChain(sources ...string) ([]*x509.Certificate, string, error) {
+	var certs []*x509.Certificate
+	var chainPEM strings.Builder
+	for _, src := range sources {
+		rest := []byte(strings.TrimSpace(src))
+		for len(rest) > 0 {
+			var b *pem.Block
+			b, rest = pem.Decode(rest)
+			if b == nil {
+				break
+			}
+			if b.Type != "CERTIFICATE" {
+				if strings.Contains(b.Type, "PRIVATE KEY") {
+					return nil, "", fault.Invalid("a private key was pasted into a certificate field; put it in the private key field")
+				}
+				continue
+			}
+			cert, err := x509.ParseCertificate(b.Bytes)
+			if err != nil {
+				return nil, "", fault.Invalid("one of the certificates cannot be read")
+			}
+			certs = append(certs, cert)
+			_ = pem.Encode(&chainPEM, b)
+		}
+	}
+	if len(certs) == 0 {
+		return nil, "", fault.Invalid("paste the certificate in PEM format (it starts with -----BEGIN CERTIFICATE-----)")
+	}
+	return certs, chainPEM.String(), nil
+}
+
+// checkCertKey checks that the key belongs to the certificate and is one
+// browsers accept.
+func checkCertKey(chainPEM, keyPEM string) error {
+	pair, err := tls.X509KeyPair([]byte(chainPEM), []byte(strings.TrimSpace(keyPEM)))
+	if err != nil {
+		return fault.Invalid("the private key does not belong to this certificate, or it is not a PEM private key (an encrypted key must be decrypted first)")
+	}
+	switch k := pair.PrivateKey.(type) {
+	case *rsa.PrivateKey:
+		if k.N.BitLen() < 2048 {
+			return fault.Invalid("the RSA key is shorter than 2048 bits, which browsers refuse")
+		}
+	case *ecdsa.PrivateKey:
+	default:
+		return fault.Invalid("use an RSA or ECDSA key; browsers do not accept other key types for websites")
+	}
+	return nil
+}
+
+func checkTrusted(certs []*x509.Certificate, roots *x509.CertPool, now time.Time, host string) error {
+	inter := x509.NewCertPool()
+	for _, ic := range certs[1:] {
+		inter.AddCert(ic)
+	}
+	if _, err := certs[0].Verify(x509.VerifyOptions{Roots: roots, Intermediates: inter, CurrentTime: now, DNSName: host}); err == nil {
+		return nil
+	}
+	msg := "browsers will not trust this certificate"
+	if len(certs) == 1 {
+		msg += ": add the intermediate (CA bundle) certificates your provider sent with it"
+	}
+	return fault.Invalid(msg + ". If it is self-signed or from a private CA on purpose, tick the box to install it anyway")
 }
 
 func certNames(c *x509.Certificate) []string {
