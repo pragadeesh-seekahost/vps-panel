@@ -100,27 +100,14 @@ func (s *Server) Serve(ctx context.Context, ln *net.UnixListener) error {
 
 func (s *Server) handle(ctx context.Context, conn *net.UnixConn) {
 	defer conn.Close()
-	uid, pid, err := peerUID(conn)
-	if err != nil {
-		s.log.Error("peer credentials unavailable", "err", err)
+	log, ok := s.admit(conn)
+	if !ok {
 		return
 	}
-	log := s.log.With("peer_uid", uid, "peer_pid", pid)
-	if !s.allowedUIDs[uid] {
-		log.Warn("rejected agent connection from unauthorised uid")
-		s.write(conn, log, nil, &agentproto.Error{Code: agentproto.CodeForbidden, Message: "caller not permitted"})
+	req, dec, ok := s.readRequest(conn, log)
+	if !ok {
 		return
 	}
-
-	_ = conn.SetReadDeadline(time.Now().Add(readTimeout))
-	var req agentproto.Request
-	dec := json.NewDecoder(io.LimitReader(conn, agentproto.MaxMessageBytes))
-	if err := dec.Decode(&req); err != nil {
-		s.write(conn, log, nil, &agentproto.Error{Code: agentproto.CodeInvalidRequest, Message: "malformed request"})
-		return
-	}
-	_ = conn.SetReadDeadline(time.Time{})
-
 	op, ok := s.ops[req.Op]
 	if !ok {
 		log.Warn("unknown op", "op", req.Op)
@@ -128,41 +115,71 @@ func (s *Server) handle(ctx context.Context, conn *net.UnixConn) {
 		return
 	}
 	log = log.With("op", op.Name)
-
 	opCtx, cancel := context.WithTimeout(ctx, op.Timeout)
 	defer cancel()
 	// A stalled peer must not hold a stream open past the op's timeout.
 	stopDeadline := context.AfterFunc(opCtx, func() { _ = conn.SetDeadline(time.Now()) })
 	defer stopDeadline()
 	start := time.Now()
-	var result any
 	switch {
-	case op.Upload != nil:
-		fr := agentproto.NewFrameReader(agentproto.AfterJSON(dec, conn))
-		result, err = op.Upload(opCtx, req.Params, fr)
-		if err == nil && !fr.Done() {
-			// The handler stopped early; the stream must still be complete.
-			if derr := fr.Drain(); derr != nil {
-				err = &agentproto.Error{Code: agentproto.CodeInvalidRequest, Message: "upload was cut short"}
-			}
-		}
 	case op.Download != nil:
 		s.download(opCtx, conn, log, op, req.Params, start)
 		return
 	case op.Interactive != nil:
 		s.interactive(opCtx, conn, dec, log, op, req.Params, start)
 		return
-	default:
-		result, err = op.Handle(opCtx, req.Params)
 	}
+	result, err := call(opCtx, op, req.Params, dec, conn)
 	dur := time.Since(start)
 	if err != nil {
-		ae := s.opError(opCtx, log, err, dur)
-		s.write(conn, log, nil, ae)
+		s.write(conn, log, nil, s.opError(opCtx, log, err, dur))
 		return
 	}
 	log.Info("op finished", "ok", true, "duration", dur)
 	s.write(conn, log, result, nil)
+}
+
+// admit lets in only the users the agent serves, checked by the kernel's
+// peer credentials.
+func (s *Server) admit(conn *net.UnixConn) (*slog.Logger, bool) {
+	uid, pid, err := peerUID(conn)
+	if err != nil {
+		s.log.Error("peer credentials unavailable", "err", err)
+		return nil, false
+	}
+	log := s.log.With("peer_uid", uid, "peer_pid", pid)
+	if !s.allowedUIDs[uid] {
+		log.Warn("rejected agent connection from unauthorised uid")
+		s.write(conn, log, nil, &agentproto.Error{Code: agentproto.CodeForbidden, Message: "caller not permitted"})
+		return nil, false
+	}
+	return log, true
+}
+
+func (s *Server) readRequest(conn *net.UnixConn, log *slog.Logger) (agentproto.Request, *json.Decoder, bool) {
+	_ = conn.SetReadDeadline(time.Now().Add(readTimeout))
+	var req agentproto.Request
+	dec := json.NewDecoder(io.LimitReader(conn, agentproto.MaxMessageBytes))
+	if err := dec.Decode(&req); err != nil {
+		s.write(conn, log, nil, &agentproto.Error{Code: agentproto.CodeInvalidRequest, Message: "malformed request"})
+		return req, nil, false
+	}
+	_ = conn.SetReadDeadline(time.Time{})
+	return req, dec, true
+}
+
+// call runs a plain or upload op. An upload handler that stopped early
+// still needs the whole stream.
+func call(ctx context.Context, op Op, params json.RawMessage, dec *json.Decoder, conn *net.UnixConn) (any, error) {
+	if op.Upload == nil {
+		return op.Handle(ctx, params)
+	}
+	fr := agentproto.NewFrameReader(agentproto.AfterJSON(dec, conn))
+	result, err := op.Upload(ctx, params, fr)
+	if err == nil && !fr.Done() && fr.Drain() != nil {
+		err = &agentproto.Error{Code: agentproto.CodeInvalidRequest, Message: "upload was cut short"}
+	}
+	return result, err
 }
 
 // opError converts a handler error into what the caller is told.
