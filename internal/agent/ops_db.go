@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -368,134 +367,10 @@ func (d *DBOps) Export(ctx context.Context, slug, name string, w io.Writer) erro
 	return zw.Close()
 }
 
-type countingReader struct {
-	r io.Reader
-	n int64
-}
-
-func (c *countingReader) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	c.n += int64(n)
-	return n, err
-}
-
-func (d *DBOps) hasSandbox(ctx context.Context) bool {
-	d.sandboxOnce.Do(func() {
-		var out bytes.Buffer
-		_, _ = d.run(ctx, Proc{Name: "mariadb", Args: []string{"--help"}, Stdout: &out, UID: -1})
-		d.sandbox = strings.Contains(out.String(), "--sandbox")
-	})
-	return d.sandbox
-}
-
 func randomHex(n int) string {
 	b := make([]byte, n)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
-}
-
-// Import loads SQL (plain or gzip) into one database. The SQL comes from the
-// customer, so it never runs with root's privileges: a temporary MariaDB user
-// that can touch only this database runs it, through a client process that
-// runs as the site's system user with local files and shell commands off.
-func (d *DBOps) Import(ctx context.Context, slug, name string, r io.Reader) (agentproto.DBImportResult, error) {
-	d.imports.RLock()
-	defer d.imports.RUnlock()
-	if err := d.exists(ctx, slug, name); err != nil {
-		return agentproto.DBImportResult{}, err
-	}
-	uid, gid, err := d.Stack.lookupUser(stack.SystemUser(slug))
-	if err != nil {
-		return agentproto.DBImportResult{}, err
-	}
-	in, closeIn, err := sqlInput(r)
-	if err != nil {
-		return agentproto.DBImportResult{}, err
-	}
-	defer closeIn()
-	tmpUser, tmpPass := importUserPrefix+randomHex(6), randomHex(16)
-	if _, err := d.sql(ctx, fmt.Sprintf("CREATE USER '%s'@'localhost' IDENTIFIED BY '%s';\nGRANT ALL PRIVILEGES ON `%s`.* TO '%s'@'localhost';\n",
-		tmpUser, tmpPass, grantName(name), tmpUser)); err != nil {
-		return agentproto.DBImportResult{}, err
-	}
-	defer func() {
-		_, _ = d.sql(context.WithoutCancel(ctx), fmt.Sprintf("DROP USER IF EXISTS '%s'@'localhost';", tmpUser))
-	}()
-	conf, err := d.Stack.writeSiteSecret(slug, ".skpanel-import-*.cnf", fmt.Sprintf("[client]\nuser=%s\npassword=%s\n", tmpUser, tmpPass), uid, gid, 0o400)
-	if err != nil {
-		return agentproto.DBImportResult{}, err
-	}
-	defer os.Remove(conf)
-	args := []string{"--defaults-extra-file=" + conf, "--protocol=socket", "--local-infile=0", "--default-character-set=utf8mb4"}
-	if d.hasSandbox(ctx) {
-		args = append(args, "--sandbox")
-	}
-	home := stack.HomeDir(slug)
-	stderr, err := d.run(ctx, Proc{
-		Name: "mariadb", Args: append(args, "--", name), Stdin: in, Stdout: io.Discard,
-		UID: uid, GID: gid, Dir: home,
-		Env: []string{"PATH=/usr/bin:/bin", "HOME=" + home, "LANG=C.UTF-8", "MYSQL_HISTFILE=/dev/null"},
-	})
-	res := agentproto.DBImportResult{Bytes: in.n}
-	if err != nil {
-		return res, importError(ctx, mariadbError(stderr, err), "To start over, import into an empty database or restore a backup")
-	}
-	return res, nil
-}
-
-// Replace empties a database (making it if missing) and loads a dump into
-// it. The users' grants stay: MariaDB keeps database-level privileges when
-// a database is dropped.
-func (d *DBOps) Replace(ctx context.Context, slug, db string, r io.Reader) error {
-	if _, err := d.sql(ctx, fmt.Sprintf("DROP DATABASE IF EXISTS `%s`;\nCREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;", db, db)); err != nil {
-		return err
-	}
-	_, err := d.Import(ctx, slug, db, r)
-	return err
-}
-
-// importUserPrefix names the temporary MariaDB users imports run as.
-const importUserPrefix = "skpimp_"
-
-// sweepImports removes what imports cut off by an agent crash or restart
-// left behind: temporary MariaDB users with rights on a site's database,
-// and their credential files. It runs when the agent starts, before any
-// import can.
-func (d *DBOps) sweepImports(ctx context.Context) {
-	if d.Stack == nil || d.Stack.OS == nil || !d.installed() {
-		return
-	}
-	d.imports.Lock()
-	defer d.imports.Unlock()
-	files, _ := filepath.Glob(d.Stack.path(filepath.Join(stack.HomeDir("*"), "tmp", ".skpanel-import-*.cnf")))
-	for _, f := range files {
-		_ = os.Remove(f)
-	}
-	var rows [][]string
-	var err error
-	// MariaDB may still be starting after a reboot.
-	for range 12 {
-		if rows, err = d.sql(ctx, fmt.Sprintf("SELECT User FROM mysql.user WHERE User LIKE '%s%%';", strings.ReplaceAll(importUserPrefix, "_", `\_`))); err == nil {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(10 * time.Second):
-		}
-	}
-	if err != nil {
-		return
-	}
-	var b strings.Builder
-	for _, r := range rows {
-		if len(r) > 0 && strings.HasPrefix(r[0], importUserPrefix) {
-			fmt.Fprintf(&b, "DROP USER IF EXISTS '%s'@'localhost';\n", r[0])
-		}
-	}
-	if b.Len() > 0 {
-		_, _ = d.sql(ctx, b.String())
-	}
 }
 
 // registerDBOps serves both engines through the same operations: the
