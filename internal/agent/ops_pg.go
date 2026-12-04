@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -375,78 +374,51 @@ func (g *PGOps) Import(ctx context.Context, slug, name string, r io.Reader) (res
 	if err != nil {
 		return agentproto.DBImportResult{}, err
 	}
-
-	br := bufio.NewReaderSize(r, 64<<10)
-	var sqlIn io.Reader = br
-	if magic, err := br.Peek(2); err == nil && magic[0] == 0x1f && magic[1] == 0x8b {
-		zr, err := gzip.NewReader(br)
-		if err != nil {
-			return agentproto.DBImportResult{}, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "the file looks compressed but is not valid gzip"}
-		}
-		defer zr.Close()
-		sqlIn = zr
+	in, closeIn, err := sqlInput(r)
+	if err != nil {
+		return agentproto.DBImportResult{}, err
 	}
-	counter := &countingReader{r: sqlIn}
-
-	tmpUser := pgImportPrefix + randomHex(6)
-	tmpPass := randomHex(16)
+	defer closeIn()
+	tmpUser, tmpPass := pgImportPrefix+randomHex(6), randomHex(16)
 	if _, err := g.sql(ctx, "postgres", fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s';\n", pgIdent(tmpUser), tmpPass)+grantSQL(tmpUser, name)); err != nil {
 		return agentproto.DBImportResult{}, err
 	}
-	defer func() {
-		// The role must not outlive the import: a failure to remove it is
-		// reported, never hidden (the next agent start sweeps it as well).
-		derr := g.dropTempRole(context.WithoutCancel(ctx), name, tmpUser)
-		if derr == nil {
-			return
-		}
-		msg := "its temporary login (" + tmpUser + ") could not be removed: " + derr.Error()
-		var ae *agentproto.Error
-		switch {
-		case retErr == nil:
-			retErr = &agentproto.Error{Code: agentproto.CodeInternal, Message: "The import finished, but " + msg}
-		case errors.As(retErr, &ae):
-			ae.Message += "; also, " + msg
-		}
-	}()
-
-	f, err := os.CreateTemp(g.Stack.path(filepath.Join(stack.HomeDir(slug), "tmp")), ".skpanel-import-*.pgpass")
+	defer g.removeImportRole(ctx, name, tmpUser, &retErr)
+	// psql refuses a password file others could read.
+	pass, err := g.Stack.writeSiteSecret(slug, ".skpanel-import-*.pgpass", fmt.Sprintf("127.0.0.1:5432:%s:%s:%s\n", name, tmpUser, tmpPass), uid, gid, 0o600)
 	if err != nil {
 		return agentproto.DBImportResult{}, err
 	}
-	defer os.Remove(f.Name())
-	fmt.Fprintf(f, "127.0.0.1:5432:%s:%s:%s\n", name, tmpUser, tmpPass)
-	if err := f.Chown(uid, gid); err != nil {
-		f.Close()
-		return agentproto.DBImportResult{}, err
-	}
-	if err := f.Chmod(0o600); err != nil { // psql refuses a password file others could read
-		f.Close()
-		return agentproto.DBImportResult{}, err
-	}
-	if err := f.Close(); err != nil {
-		return agentproto.DBImportResult{}, err
-	}
-
+	defer os.Remove(pass)
 	home := stack.HomeDir(slug)
 	stderr, err := g.run(ctx, Proc{
 		Name: "psql", Args: []string{"-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", "5432", "-U", tmpUser, "-d", name, "-f", "-"},
-		Stdin: counter, Stdout: io.Discard, UID: uid, GID: gid, Dir: home,
-		Env: []string{"PATH=/usr/bin:/bin", "HOME=" + home, "LANG=C.UTF-8", "PGPASSFILE=" + f.Name(), "PSQL_HISTORY=/dev/null"},
+		Stdin: in, Stdout: io.Discard, UID: uid, GID: gid, Dir: home,
+		Env: []string{"PATH=/usr/bin:/bin", "HOME=" + home, "LANG=C.UTF-8", "PGPASSFILE=" + pass, "PSQL_HISTORY=/dev/null"},
 	})
-	res.Bytes = counter.n
+	res.Bytes = in.n
 	if err != nil {
-		if ctx.Err() != nil {
-			return res, ctx.Err()
-		}
-		err = pgError(stderr, err)
-		var ae *agentproto.Error
-		if errors.As(err, &ae) {
-			ae.Message += ". The import stopped there; what came before it is in the database. Dumps made with pg_dump --no-owner --no-privileges load best. To start over, import into an empty database or restore a backup"
-		}
-		return res, err
+		return res, importError(ctx, pgError(stderr, err), "Dumps made with pg_dump --no-owner --no-privileges load best. To start over, import into an empty database or restore a backup")
 	}
 	return res, nil
+}
+
+// removeImportRole removes an import's role. It must not outlive the
+// import: a failure to remove it is reported, never hidden (the next agent
+// start sweeps it as well).
+func (g *PGOps) removeImportRole(ctx context.Context, db, role string, retErr *error) {
+	derr := g.dropTempRole(context.WithoutCancel(ctx), db, role)
+	if derr == nil {
+		return
+	}
+	msg := "its temporary login (" + role + ") could not be removed: " + derr.Error()
+	var ae *agentproto.Error
+	switch {
+	case *retErr == nil:
+		*retErr = &agentproto.Error{Code: agentproto.CodeInternal, Message: "The import finished, but " + msg}
+	case errors.As(*retErr, &ae):
+		ae.Message += "; also, " + msg
+	}
 }
 
 // dropTempRole removes an import's role: its sessions end first (psql may

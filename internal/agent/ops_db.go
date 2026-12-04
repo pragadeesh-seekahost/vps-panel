@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -409,21 +408,12 @@ func (d *DBOps) Import(ctx context.Context, slug, name string, r io.Reader) (age
 	if err != nil {
 		return agentproto.DBImportResult{}, err
 	}
-
-	br := bufio.NewReaderSize(r, 64<<10)
-	var sqlIn io.Reader = br
-	if magic, err := br.Peek(2); err == nil && magic[0] == 0x1f && magic[1] == 0x8b {
-		zr, err := gzip.NewReader(br)
-		if err != nil {
-			return agentproto.DBImportResult{}, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "the file looks compressed but is not valid gzip"}
-		}
-		defer zr.Close()
-		sqlIn = zr
+	in, closeIn, err := sqlInput(r)
+	if err != nil {
+		return agentproto.DBImportResult{}, err
 	}
-	counter := &countingReader{r: sqlIn}
-
-	tmpUser := importUserPrefix + randomHex(6)
-	tmpPass := randomHex(16)
+	defer closeIn()
+	tmpUser, tmpPass := importUserPrefix+randomHex(6), randomHex(16)
 	if _, err := d.sql(ctx, fmt.Sprintf("CREATE USER '%s'@'localhost' IDENTIFIED BY '%s';\nGRANT ALL PRIVILEGES ON `%s`.* TO '%s'@'localhost';\n",
 		tmpUser, tmpPass, grantName(name), tmpUser)); err != nil {
 		return agentproto.DBImportResult{}, err
@@ -431,51 +421,24 @@ func (d *DBOps) Import(ctx context.Context, slug, name string, r io.Reader) (age
 	defer func() {
 		_, _ = d.sql(context.WithoutCancel(ctx), fmt.Sprintf("DROP USER IF EXISTS '%s'@'localhost';", tmpUser))
 	}()
-
-	// The client reads the temporary credentials from a file only the site
-	// user can read, in the site's private tmp directory.
-	f, err := os.CreateTemp(d.Stack.path(filepath.Join(stack.HomeDir(slug), "tmp")), ".skpanel-import-*.cnf")
+	conf, err := d.Stack.writeSiteSecret(slug, ".skpanel-import-*.cnf", fmt.Sprintf("[client]\nuser=%s\npassword=%s\n", tmpUser, tmpPass), uid, gid, 0o400)
 	if err != nil {
 		return agentproto.DBImportResult{}, err
 	}
-	defer os.Remove(f.Name())
-	fmt.Fprintf(f, "[client]\nuser=%s\npassword=%s\n", tmpUser, tmpPass)
-	if err := f.Chown(uid, gid); err != nil {
-		f.Close()
-		return agentproto.DBImportResult{}, err
-	}
-	if err := f.Chmod(0o400); err != nil {
-		f.Close()
-		return agentproto.DBImportResult{}, err
-	}
-	if err := f.Close(); err != nil {
-		return agentproto.DBImportResult{}, err
-	}
-
-	args := []string{"--defaults-extra-file=" + f.Name(), "--protocol=socket", "--local-infile=0", "--default-character-set=utf8mb4"}
+	defer os.Remove(conf)
+	args := []string{"--defaults-extra-file=" + conf, "--protocol=socket", "--local-infile=0", "--default-character-set=utf8mb4"}
 	if d.hasSandbox(ctx) {
 		args = append(args, "--sandbox")
 	}
-	args = append(args, "--", name)
 	home := stack.HomeDir(slug)
 	stderr, err := d.run(ctx, Proc{
-		Name: "mariadb", Args: args, Stdin: counter, Stdout: io.Discard,
+		Name: "mariadb", Args: append(args, "--", name), Stdin: in, Stdout: io.Discard,
 		UID: uid, GID: gid, Dir: home,
 		Env: []string{"PATH=/usr/bin:/bin", "HOME=" + home, "LANG=C.UTF-8", "MYSQL_HISTFILE=/dev/null"},
 	})
-	res := agentproto.DBImportResult{Bytes: counter.n}
+	res := agentproto.DBImportResult{Bytes: in.n}
 	if err != nil {
-		if ctx.Err() != nil {
-			return res, ctx.Err()
-		}
-		err = mariadbError(stderr, err)
-		var ae *agentproto.Error
-		if errors.As(err, &ae) {
-			// SQL dumps are not one transaction: what ran before the error
-			// stays, and the owner must know before they retry.
-			ae.Message += ". The import stopped there; what came before it is in the database. To start over, import into an empty database or restore a backup"
-		}
-		return res, err
+		return res, importError(ctx, mariadbError(stderr, err), "To start over, import into an empty database or restore a backup")
 	}
 	return res, nil
 }
