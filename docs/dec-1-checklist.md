@@ -264,12 +264,10 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
       Run #128 found that Ubuntu images ship PostgreSQL installed but
       stopped: a stopped server the site never used is now skipped.
 
-### 6.7 Password-protected folders
+### 6.7 Password-protected folders (postponed by the owner, 4 December)
 
-- [ ] Per site: pick a folder, add users with passwords (stored hashed),
-      remove them.
-- [ ] Nginx asks for the password before the folder opens; works with PHP
-      inside the folder.
+Moved to section 8: user permissions cover the panel, not website
+visitors, but no customer needs this yet.
 
 ## 7. Before customers get it (Phase R in docs/PLAN.md)
 
@@ -290,6 +288,9 @@ or MariaDB and PostgreSQL, so customers will expect PostgreSQL too.
 
 ## 8. Features postponed for later
 
+- [ ] Password-protected folders: per site, pick a folder, add users with
+      passwords (stored hashed); Nginx asks for the password before the
+      folder opens, and PHP inside it still works.
 - [ ] Restore a backup into a different site; restore the panel's own
       settings from the screen.
 - [ ] More one-click apps: Laravel, Joomla, Drupal, Ghost.
