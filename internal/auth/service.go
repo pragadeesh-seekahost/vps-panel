@@ -286,24 +286,10 @@ type ClaimComplete struct {
 
 // CompleteClaim creates the owner account, enables TOTP and signs in.
 func (s *Service) CompleteClaim(ctx context.Context, ticket, email, password, code string, m Meta) (ClaimComplete, error) {
-	s.mu.Lock()
-	t, ok := s.tickets[ticket]
-	if ok && s.now().After(t.expires) {
-		delete(s.tickets, ticket)
-		ok = false
-	}
-	if ok {
-		t.attempts++
-		if t.attempts > ticketMaxTry {
-			delete(s.tickets, ticket)
-			ok = false
-		}
-	}
-	s.mu.Unlock()
+	t, ok := s.useTicket(ticket)
 	if !ok {
 		return ClaimComplete{}, ErrTicketExpired
 	}
-
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return ClaimComplete{}, err
@@ -323,10 +309,47 @@ func (s *Service) CompleteClaim(ctx context.Context, ticket, email, password, co
 	for i := range codes {
 		codes[i] = newHumanCode(3, 4)
 	}
+	userID, err := s.insertOwner(ctx, email, pwHash, step, t.secret, codes)
+	if err != nil {
+		return ClaimComplete{}, err
+	}
+	s.mu.Lock()
+	delete(s.tickets, ticket)
+	s.mu.Unlock()
+	if err := os.Remove(s.claimTokenFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+		s.log.Warn("remove claim code file", "err", err)
+	}
+	user := User{ID: userID, Email: email, Role: RoleOwner, TOTPEnabled: true}
+	s.audit.MustRecord(ctx, audit.Entry{ActorID: userID, Actor: email, IP: m.IP, UserAgent: m.UserAgent, Action: "panel.claim", Result: audit.ResultOK, Details: map[string]string{"method": t.method}})
+	token, sess, err := s.createSession(ctx, user, m)
+	if err != nil {
+		return ClaimComplete{}, err
+	}
+	return ClaimComplete{SessionToken: token, Session: sess, RecoveryCodes: codes}, nil
+}
 
+// useTicket counts one attempt on a claim ticket; an expired or overused
+// ticket is gone.
+func (s *Service) useTicket(ticket string) (claimTicket, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.tickets[ticket]
+	if !ok {
+		return claimTicket{}, false
+	}
+	t.attempts++
+	if s.now().After(t.expires) || t.attempts > ticketMaxTry {
+		delete(s.tickets, ticket)
+		return claimTicket{}, false
+	}
+	return *t, true
+}
+
+// insertOwner stores the owner, unless someone claimed the panel first.
+func (s *Service) insertOwner(ctx context.Context, email, pwHash string, step int64, secret string, codes []string) (int64, error) {
 	now := s.now().Unix()
 	var userID int64
-	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
 		var claimed int64
 		if err := tx.QueryRowContext(ctx, `SELECT claimed_at FROM claim WHERE id = 1`).Scan(&claimed); err != nil {
 			return err
@@ -342,7 +365,7 @@ func (s *Service) CompleteClaim(ctx context.Context, ticket, email, password, co
 		if userID, err = res.LastInsertId(); err != nil {
 			return err
 		}
-		enc, err := s.box.Seal([]byte(t.secret), totpAAD(userID))
+		enc, err := s.box.Seal([]byte(secret), totpAAD(userID))
 		if err != nil {
 			return err
 		}
@@ -355,23 +378,7 @@ func (s *Service) CompleteClaim(ctx context.Context, ticket, email, password, co
 		_, err = tx.ExecContext(ctx, `UPDATE claim SET claimed_at = ?, token_hash = NULL, expires_at = 0 WHERE id = 1`, now)
 		return err
 	})
-	if err != nil {
-		return ClaimComplete{}, err
-	}
-	s.mu.Lock()
-	delete(s.tickets, ticket)
-	s.mu.Unlock()
-	if err := os.Remove(s.claimTokenFile); err != nil && !errors.Is(err, os.ErrNotExist) {
-		s.log.Warn("remove claim code file", "err", err)
-	}
-
-	user := User{ID: userID, Email: email, Role: RoleOwner, TOTPEnabled: true}
-	s.audit.MustRecord(ctx, audit.Entry{ActorID: userID, Actor: email, IP: m.IP, UserAgent: m.UserAgent, Action: "panel.claim", Result: audit.ResultOK, Details: map[string]string{"method": t.method}})
-	token, sess, err := s.createSession(ctx, user, m)
-	if err != nil {
-		return ClaimComplete{}, err
-	}
-	return ClaimComplete{SessionToken: token, Session: sess, RecoveryCodes: codes}, nil
+	return userID, err
 }
 
 func (s *Service) pruneTicketsLocked() {
