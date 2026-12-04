@@ -835,7 +835,8 @@ type MalwareFinding struct {
 type MalwareScanResult struct {
 	Scanned            int              `json:"scanned"`
 	Findings           []MalwareFinding `json:"findings"`
-	OfficialSignatures bool             `json:"official_signatures"` // ClamAV's database was available
+	OfficialSignatures bool             `json:"official_signatures"`  // ClamAV's database was used
+	LowMemory          bool             `json:"low_memory,omitempty"` // it was not: the server has too little memory
 	Errors             string           `json:"errors,omitempty"`
 }
 
