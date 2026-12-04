@@ -1,6 +1,7 @@
 package sites
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -44,14 +45,33 @@ type createOpts struct {
 
 // create is Create with changeMu held.
 func (svc *Service) create(ctx context.Context, req CreateRequest, actorID int64, o createOpts) (Site, jobs.Job, error) {
-	domain, err := NormalizeDomain(req.Domain)
+	spec, err := svc.newSpec(ctx, req, o)
 	if err != nil {
 		return Site{}, jobs.Job{}, err
 	}
-	if req.WWW == "" {
-		req.WWW = "apex"
+	id, err := svc.insertSite(ctx, spec, o)
+	if err != nil {
+		return Site{}, jobs.Job{}, err
 	}
-	if strings.HasPrefix(domain, "www.") && req.WWW != "off" {
+	site, job, err := svc.startCreate(ctx, id, actorID, o)
+	if err == nil {
+		return site, job, nil
+	}
+	// Nothing was set up on the server: the site must not stay "creating".
+	if _, derr := svc.db.ExecContext(context.WithoutCancel(ctx), `DELETE FROM sites WHERE id = ?`, id); derr != nil {
+		svc.log.Error("removing a site whose creation did not start", "site", spec.Domain, "err", derr)
+	}
+	return Site{}, jobs.Job{}, err
+}
+
+// newSpec checks a new site and works out its spec.
+func (svc *Service) newSpec(ctx context.Context, req CreateRequest, o createOpts) (agentproto.SiteSpec, error) {
+	domain, err := NormalizeDomain(req.Domain)
+	if err != nil {
+		return agentproto.SiteSpec{}, err
+	}
+	req.WWW = cmp.Or(req.WWW, "apex")
+	if req.WWW != "off" {
 		domain = strings.TrimPrefix(domain, "www.")
 	}
 	if req.Kind != "php" {
@@ -59,45 +79,48 @@ func (svc *Service) create(ctx context.Context, req CreateRequest, actorID int64
 	}
 	aliases, err := svc.normalizeAliases(req.Aliases, domain)
 	if err != nil {
-		return Site{}, jobs.Job{}, err
+		return agentproto.SiteSpec{}, err
 	}
 	var n int
 	if err := svc.db.QueryRowContext(ctx, `SELECT count(*) FROM sites`).Scan(&n); err != nil {
-		return Site{}, jobs.Job{}, err
+		return agentproto.SiteSpec{}, err
 	}
 	if n >= MaxSites {
-		return Site{}, jobs.Job{}, fault.Invalid(fmt.Sprintf("this server already has the maximum of %d sites", MaxSites))
+		return agentproto.SiteSpec{}, fault.Invalid(fmt.Sprintf("this server already has the maximum of %d sites", MaxSites))
 	}
 	slug, err := svc.freeSlug(ctx, stack.SlugFor(domain))
 	if err != nil {
-		return Site{}, jobs.Job{}, err
+		return agentproto.SiteSpec{}, err
 	}
-	spec := agentproto.SiteSpec{Slug: slug, Domain: domain, Aliases: aliases, Kind: req.Kind, PHP: req.PHP, WWW: req.WWW, PHPSettings: o.php, NoIndex: o.stagingOf != 0}
-	if stack.IsAppKind(req.Kind) {
-		version := ""
-		if req.Kind == "node" {
-			version = req.Node
-			if version == "" {
-				version = stack.DefaultNode
-			}
-		}
-		// The port follows from the site's id once it is stored.
-		spec.App = &agentproto.AppSpec{Version: version, Command: stack.DefaultAppCommand(req.Kind), Port: stack.AppPortBase, MemoryMB: stack.DefaultAppMemoryMB}
-	}
+	spec := agentproto.SiteSpec{Slug: slug, Domain: domain, Aliases: aliases, Kind: req.Kind, PHP: req.PHP, WWW: req.WWW,
+		PHPSettings: o.php, NoIndex: o.stagingOf != 0, App: newAppSpec(req)}
 	if err := stack.ValidateSite(spec); err != nil {
-		return Site{}, jobs.Job{}, fault.Invalid(err.Error())
+		return spec, fault.Invalid(err.Error())
 	}
 	if err := svc.checkFree(ctx, spec, 0); err != nil {
-		return Site{}, jobs.Job{}, err
+		return spec, err
 	}
-	if err := svc.checkStack(ctx, spec); err != nil {
-		return Site{}, jobs.Job{}, err
-	}
+	return spec, svc.checkStack(ctx, spec)
+}
 
+// newAppSpec is a new Node.js or Python app's settings; nil for other
+// sites. The port follows from the site's id once it is stored.
+func newAppSpec(req CreateRequest) *agentproto.AppSpec {
+	if !stack.IsAppKind(req.Kind) {
+		return nil
+	}
+	version := ""
+	if req.Kind == "node" {
+		version = cmp.Or(req.Node, stack.DefaultNode)
+	}
+	return &agentproto.AppSpec{Version: version, Command: stack.DefaultAppCommand(req.Kind), Port: stack.AppPortBase, MemoryMB: stack.DefaultAppMemoryMB}
+}
+
+func (svc *Service) insertSite(ctx context.Context, spec agentproto.SiteSpec, o createOpts) (int64, error) {
 	var id int64
-	err = svc.db.Tx(ctx, func(tx *sql.Tx) error {
+	err := svc.db.Tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `INSERT INTO sites (domain, slug, system_user, kind, php_version, www, state, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, 'creating', ?)`, domain, slug, stack.SystemUser(slug), spec.Kind, spec.PHP, spec.WWW, svc.now().Unix())
+			VALUES (?, ?, ?, ?, ?, ?, 'creating', ?)`, spec.Domain, spec.Slug, stack.SystemUser(spec.Slug), spec.Kind, spec.PHP, spec.WWW, svc.now().Unix())
 		if err != nil {
 			return err
 		}
@@ -122,27 +145,22 @@ func (svc *Service) create(ctx context.Context, req CreateRequest, actorID int64
 				return err
 			}
 		}
-		return insertAliases(ctx, tx, id, aliases)
+		return insertAliases(ctx, tx, id, spec.Aliases)
 	})
+	return id, err
+}
+
+func (svc *Service) startCreate(ctx context.Context, id, actorID int64, o createOpts) (Site, jobs.Job, error) {
+	site, err := svc.Get(ctx, id)
 	if err != nil {
 		return Site{}, jobs.Job{}, err
 	}
-	site, err := svc.Get(ctx, id)
-	if err == nil {
-		var job jobs.Job
-		kind, title, steps := "site.create", "Create "+site.Display, []jobs.Step(nil)
-		if o.steps != nil {
-			kind, title, steps = "site.staging", "Create the staging copy "+site.Display, o.steps(site)
-		}
-		if job, err = svc.applyJob(ctx, site, kind, title, actorID, steps...); err == nil {
-			return site, job, nil
-		}
+	kind, title, steps := "site.create", "Create "+site.Display, []jobs.Step(nil)
+	if o.steps != nil {
+		kind, title, steps = "site.staging", "Create the staging copy "+site.Display, o.steps(site)
 	}
-	// Nothing was set up on the server: the site must not stay "creating".
-	if _, derr := svc.db.ExecContext(context.WithoutCancel(ctx), `DELETE FROM sites WHERE id = ?`, id); derr != nil {
-		svc.log.Error("removing a site whose creation did not start", "site", domain, "err", derr)
-	}
-	return Site{}, jobs.Job{}, err
+	job, err := svc.applyJob(ctx, site, kind, title, actorID, steps...)
+	return site, job, err
 }
 
 func insertAliases(ctx context.Context, tx *sql.Tx, id int64, aliases []string) error {
