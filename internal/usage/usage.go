@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
@@ -232,9 +233,9 @@ func (s *Service) Measure(ctx context.Context, site Site, backups map[string][]B
 	if before != nil && alerted != day && s.c.Alerts != nil {
 		was, is := before.Files+before.Databases, sum.Files+sum.Databases
 		if grew := is - was; grew >= growBytes && float64(grew) >= growShare*float64(was) {
-			text := fmt.Sprintf("%s grew by %s since the day before: from %s to %s (files and databases).", site.Domain, Human(grew), Human(was), Human(is))
+			text := fmt.Sprintf("%s grew by %s since the day before: from %s to %s (files and databases).", site.Domain, format.Bytes(grew), format.Bytes(was), format.Bytes(is))
 			if len(d.Folders) > 0 {
-				text += fmt.Sprintf(" Its largest folder is %s (%s).", d.Folders[0].Path, Human(d.Folders[0].Bytes))
+				text += fmt.Sprintf(" Its largest folder is %s (%s).", d.Folders[0].Path, format.Bytes(d.Folders[0].Bytes))
 			}
 			s.c.Alerts.Announce("Website growing fast", site.Domain, "warning", text)
 			if _, err := s.c.DB.ExecContext(ctx, `UPDATE site_usage_detail SET alerted_day = ? WHERE site_id = ?`, day, site.ID); err != nil {
@@ -243,18 +244,6 @@ func (s *Service) Measure(ctx context.Context, site Site, backups map[string][]B
 		}
 	}
 	return d, nil
-}
-
-// Human writes a size for people.
-func Human(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
-	default:
-		return fmt.Sprintf("%d KB", (n+1023)>>10)
-	}
 }
 
 // detail is a site's last measure (nil: never measured) and the last day
@@ -342,7 +331,7 @@ func (s *Service) StartMeasure(ctx context.Context, site Site, actorID int64) (j
 			}
 			sum := d.Summary()
 			p.Logf("Files: %s in %d files. Databases: %s. Backups on this server: %s; elsewhere: %s.",
-				Human(sum.Files), d.FileCount, Human(sum.Databases), Human(sum.BackupsHere), Human(sum.BackupsElsewhere))
+				format.Bytes(sum.Files), d.FileCount, format.Bytes(sum.Databases), format.Bytes(sum.BackupsHere), format.Bytes(sum.BackupsElsewhere))
 			for _, msg := range d.Problems {
 				p.Logf("%s", msg)
 			}

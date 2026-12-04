@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
@@ -161,7 +162,7 @@ func (r *Runner) run(j Job, steps []Step, onDone func(context.Context, error), t
 		p.Logf("✓ Done")
 	}
 	if _, dbErr := r.db.ExecContext(context.Background(), `UPDATE jobs SET state = ?, error = ?, finished_at = ? WHERE id = ?`,
-		state, truncate(msg, 2000), r.now().Unix(), j.ID); dbErr != nil {
+		state, format.Truncate(msg, 2000), r.now().Unix(), j.ID); dbErr != nil {
 		r.log.Error("finish job", "job", j.ID, "err", dbErr)
 	}
 	r.log.Info("job finished", "job", j.ID, "kind", j.Kind, "target", j.Target, "state", state)
@@ -196,7 +197,7 @@ type Progress struct {
 }
 
 func (p *Progress) setStep(i int) {
-	p.r.execLogged(context.Background(), `UPDATE jobs SET step = ? WHERE id = ?`, i, p.id)
+	p.r.db.ExecLogged(context.Background(), p.r.log, `UPDATE jobs SET step = ? WHERE id = ?`, i, p.id)
 }
 
 // Logf appends a line to the job log (the log is capped at 64 KB, keeping the end).
@@ -209,13 +210,6 @@ func (p *Progress) Logf(format string, args ...any) {
 	if err != nil {
 		p.r.log.Warn("job log", "job", p.id, "err", err)
 	}
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n]
 }
 
 // Get returns one job.
@@ -280,20 +274,4 @@ func (r *Runner) query(ctx context.Context, where string, args ...any) ([]Job, e
 		out = append(out, j)
 	}
 	return out, rows.Err()
-}
-
-// execLogged runs a status write whose failure must not stop the caller
-// (the work it records is done) but must not vanish either: it is logged.
-func (r *Runner) execLogged(ctx context.Context, query string, args ...any) {
-	if _, err := r.db.ExecContext(ctx, query, args...); err != nil {
-		r.log.Error("saving state", "query", firstWords(query), "err", err)
-	}
-}
-
-// firstWords shortens a query for a log line.
-func firstWords(q string) string {
-	if len(q) > 60 {
-		return q[:60] + "…"
-	}
-	return q
 }

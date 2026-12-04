@@ -26,7 +26,7 @@ func TestRequireFree(t *testing.T) {
 	err := w.requireFree("/", 500<<20, "install mariadb")
 	var ae *agentproto.Error
 	if !errors.As(err, &ae) || ae.Code != agentproto.CodeNoSpace ||
-		!strings.Contains(ae.Message, "install mariadb: it needs about 500 MB") || !strings.Contains(ae.Message, "only 1.1 GB is free") {
+		!strings.Contains(ae.Message, "install mariadb: it needs about 500.0 MB") || !strings.Contains(ae.Message, "only 1.1 GB is free") {
 		t.Fatalf("not enough space: %v", err)
 	}
 	// If the space cannot be read, the job goes ahead.

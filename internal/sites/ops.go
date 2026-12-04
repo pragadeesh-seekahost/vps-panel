@@ -301,18 +301,11 @@ func (svc *Service) saveSettings(ctx context.Context, s Site) error {
 			phpJSON = string(b)
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE sites SET php_version = ?, www = ?, force_https = ?, php_settings = ? WHERE id = ?`,
-			s.PHP, s.WWW, boolInt(s.ForceHTTPS), phpJSON, s.ID); err != nil {
+			s.PHP, s.WWW, s.ForceHTTPS, phpJSON, s.ID); err != nil {
 			return err
 		}
 		return insertAliases(ctx, tx, s.ID, s.Aliases)
 	})
-}
-
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // Delete removes a site and all its files. confirm must equal the domain.

@@ -19,6 +19,7 @@ import (
 	"database/sql"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
@@ -477,7 +478,7 @@ func (svc *Service) WordPress(ctx context.Context, site Site) (WPStatus, error) 
 	listErr := func(what string, err error) {
 		listMu.Lock()
 		defer listMu.Unlock()
-		msg := "could not read the " + what + ": " + truncate(err.Error(), 300)
+		msg := "could not read the " + what + ": " + format.Truncate(err.Error(), 300)
 		if st.ListError != "" {
 			msg = st.ListError + "; " + msg
 		}
@@ -831,14 +832,6 @@ func (svc *Service) UninstallWordPress(ctx context.Context, site Site, confirm s
 	return svc.jobs.Submit(ctx, "wordpress.uninstall", site.target(), "Remove WordPress from "+site.Display, actorID, steps, nil)
 }
 
-// truncate shortens text for a message.
-func truncate(s string, n int) string {
-	if len(s) > n {
-		return s[:n] + "…"
-	}
-	return s
-}
-
 // parsePluginCheck reads `wp plugin verify-checksums --format=json`: a JSON
 // list of differences and WP-CLI's own "Success:" or "Warning:" lines
 // ("Success: Verified 2 of 2 plugins."). Any other output is a result that
@@ -851,11 +844,11 @@ func parsePluginCheck[T any](out string, rows *[]T) error {
 		case strings.HasPrefix(line, "["):
 			var part []T
 			if err := json.Unmarshal([]byte(line), &part); err != nil {
-				return fmt.Errorf("could not read the result of the plugin check: %s", truncate(line, 300))
+				return fmt.Errorf("could not read the result of the plugin check: %s", format.Truncate(line, 300))
 			}
 			*rows = append(*rows, part...)
 		default:
-			return fmt.Errorf("could not read the result of the plugin check: %s", truncate(line, 300))
+			return fmt.Errorf("could not read the result of the plugin check: %s", format.Truncate(line, 300))
 		}
 	}
 	return nil

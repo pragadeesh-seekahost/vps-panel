@@ -23,6 +23,7 @@ import (
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/alerts"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
@@ -370,13 +371,6 @@ func (svc *Service) validatePlan(ctx context.Context, p *Plan) error {
 	return nil
 }
 
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 func (svc *Service) CreatePlan(ctx context.Context, p Plan) (Plan, error) {
 	if err := svc.validatePlan(ctx, &p); err != nil {
 		return p, err
@@ -384,8 +378,8 @@ func (svc *Service) CreatePlan(ctx context.Context, p Plan) (Plan, error) {
 	ids, _ := json.Marshal(p.SiteIDs)
 	r, err := svc.db.ExecContext(ctx, `INSERT INTO backup_plans (name, destination_id, all_sites, site_ids, include_system, frequency, weekday, hour, keep_daily, keep_weekly, keep_monthly, enabled, last_run_day, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.Name, p.DestinationID, boolInt(p.AllSites), string(ids), boolInt(p.IncludeSystem), p.Frequency, p.Weekday, p.Hour,
-		p.KeepDaily, p.KeepWeekly, p.KeepMonthly, boolInt(p.Enabled), svc.skipToday(p), svc.now().Unix())
+		p.Name, p.DestinationID, p.AllSites, string(ids), p.IncludeSystem, p.Frequency, p.Weekday, p.Hour,
+		p.KeepDaily, p.KeepWeekly, p.KeepMonthly, p.Enabled, svc.skipToday(p), svc.now().Unix())
 	if err != nil {
 		return p, err
 	}
@@ -406,8 +400,8 @@ func (svc *Service) UpdatePlan(ctx context.Context, id int64, p Plan) (Plan, err
 	_, err := svc.db.ExecContext(ctx, `UPDATE backup_plans SET name = ?, destination_id = ?, all_sites = ?, site_ids = ?, include_system = ?, frequency = ?, weekday = ?, hour = ?,
 		keep_daily = ?, keep_weekly = ?, keep_monthly = ?, enabled = ?,
 		last_run_day = CASE WHEN ? != '' THEN ? ELSE last_run_day END WHERE id = ?`,
-		p.Name, p.DestinationID, boolInt(p.AllSites), string(ids), boolInt(p.IncludeSystem), p.Frequency, p.Weekday, p.Hour,
-		p.KeepDaily, p.KeepWeekly, p.KeepMonthly, boolInt(p.Enabled), svc.skipToday(p), svc.skipToday(p), id)
+		p.Name, p.DestinationID, p.AllSites, string(ids), p.IncludeSystem, p.Frequency, p.Weekday, p.Hour,
+		p.KeepDaily, p.KeepWeekly, p.KeepMonthly, p.Enabled, svc.skipToday(p), svc.skipToday(p), id)
 	if err != nil {
 		return p, err
 	}
@@ -705,7 +699,7 @@ func (svc *Service) startRun(ctx context.Context, actorID, planID, destID int64,
 			snaps++
 			bytes += res.Bytes
 			added += res.Added
-			p.Logf("Snapshot %s: %s files, %s, %s new", short(res.SnapshotID), strconv.FormatInt(res.Files, 10), humanBytes(res.Bytes), humanBytes(res.Added))
+			p.Logf("Snapshot %s: %s files, %s, %s new", short(res.SnapshotID), strconv.FormatInt(res.Files, 10), format.Bytes(res.Bytes), format.Bytes(res.Added))
 			if res.Warnings != "" {
 				p.Logf("%s", res.Warnings)
 			}
@@ -729,17 +723,17 @@ func (svc *Service) startRun(ctx context.Context, actorID, planID, destID int64,
 		case jobErr != nil:
 			state, msg = "failed", jobErr.Error()
 		}
-		svc.execLogged(context.WithoutCancel(ctx), `UPDATE backup_runs SET state = ?, snapshots = ?, failures = ?, bytes = ?, added = ?, error = ?, finished_at = ? WHERE id = ?`,
-			state, snaps, failures, bytes, added, truncate(msg, 2000), svc.now().Unix(), runID)
+		svc.db.ExecLogged(context.WithoutCancel(ctx), svc.log, `UPDATE backup_runs SET state = ?, snapshots = ?, failures = ?, bytes = ?, added = ?, error = ?, finished_at = ? WHERE id = ?`,
+			state, snaps, failures, bytes, added, format.Truncate(msg, 2000), svc.now().Unix(), runID)
 		if state != "done" && origin == "schedule" {
 			svc.alerts.Announce("Backup failed", destName, "critical", fmt.Sprintf("%s: %s", title, msg))
 		}
 	})
 	if err != nil {
-		svc.execLogged(context.WithoutCancel(ctx), `DELETE FROM backup_runs WHERE id = ?`, runID)
+		svc.db.ExecLogged(context.WithoutCancel(ctx), svc.log, `DELETE FROM backup_runs WHERE id = ?`, runID)
 		return job, err
 	}
-	svc.execLogged(ctx, `UPDATE backup_runs SET job_id = ? WHERE id = ?`, job.ID, runID)
+	svc.db.ExecLogged(ctx, svc.log, `UPDATE backup_runs SET job_id = ? WHERE id = ?`, job.ID, runID)
 	return job, nil
 }
 
@@ -802,7 +796,7 @@ func (svc *Service) applyRetention(ctx context.Context, p *jobs.Progress, destID
 		p.Logf("Removed %d old snapshot(s) by the plan's retention", res.Removed)
 	}
 	if prune {
-		svc.execLogged(ctx, `UPDATE backup_destinations SET last_prune_at = ? WHERE id = ?`, svc.now().Unix(), destID)
+		svc.db.ExecLogged(ctx, svc.log, `UPDATE backup_destinations SET last_prune_at = ? WHERE id = ?`, svc.now().Unix(), destID)
 		p.Logf("Freed the space of removed snapshots")
 	}
 }
@@ -825,8 +819,8 @@ func (svc *Service) StartCheck(ctx context.Context, actorID, destID int64, origi
 			if err != nil {
 				msg = err.Error()
 			}
-			svc.execLogged(context.WithoutCancel(ctx), `UPDATE backup_destinations SET last_check_at = ?, last_check_ok = ?, last_check_error = ? WHERE id = ?`,
-				svc.now().Unix(), boolInt(err == nil), truncate(msg, 1000), destID)
+			svc.db.ExecLogged(context.WithoutCancel(ctx), svc.log, `UPDATE backup_destinations SET last_check_at = ?, last_check_ok = ?, last_check_error = ? WHERE id = ?`,
+				svc.now().Unix(), err == nil, format.Truncate(msg, 1000), destID)
 			if err != nil && origin == "schedule" {
 				svc.alerts.Announce("Backup check failed", name, "critical", "The weekly check of the backups at "+name+" failed: "+msg)
 			}
@@ -938,8 +932,8 @@ func (svc *Service) safetyStep(repo agentproto.BackupRepo, destID int64, destNam
 		if err != nil {
 			state, msg, n = "failed", err.Error(), 0
 		}
-		svc.execLogged(context.WithoutCancel(ctx), `UPDATE backup_runs SET state = ?, snapshots = ?, failures = ?, bytes = ?, added = ?, error = ?, finished_at = ? WHERE id = ?`,
-			state, n, 1-n, res.Bytes, res.Added, truncate(msg, 2000), svc.now().Unix(), runID)
+		svc.db.ExecLogged(context.WithoutCancel(ctx), svc.log, `UPDATE backup_runs SET state = ?, snapshots = ?, failures = ?, bytes = ?, added = ?, error = ?, finished_at = ? WHERE id = ?`,
+			state, n, 1-n, res.Bytes, res.Added, format.Truncate(msg, 2000), svc.now().Unix(), runID)
 		if err != nil {
 			return fmt.Errorf("the safety backup failed, so nothing was changed: %w", err)
 		}
@@ -1067,7 +1061,7 @@ func (svc *Service) tick(ctx context.Context) {
 			}
 			// Recorded as a failed run, so the Backups page and the
 			// Overview show it, not only the alert.
-			svc.execLogged(ctx, `INSERT INTO backup_runs (plan_id, destination_id, destination_name, title, origin, state, error, started_at, finished_at)
+			svc.db.ExecLogged(ctx, svc.log, `INSERT INTO backup_runs (plan_id, destination_id, destination_name, title, origin, state, error, started_at, finished_at)
 				VALUES (?, ?, ?, ?, 'schedule', 'failed', ?, ?, ?)`, p.ID, p.DestinationID, p.Destination, "Back up: "+p.Name, err.Error(), now.Unix(), now.Unix())
 			svc.alerts.Announce("Backup failed", p.Destination, "critical", "The scheduled backup "+p.Name+" could not start: "+err.Error())
 		}
@@ -1087,7 +1081,7 @@ func (svc *Service) tick(ctx context.Context) {
 		}
 		if d.Plans > 0 && now.Sub(since) > checkEvery {
 			// Record the attempt first so a failing destination is not retried every minute.
-			svc.execLogged(ctx, `UPDATE backup_destinations SET last_check_at = ? WHERE id = ?`, now.Unix(), d.ID)
+			svc.db.ExecLogged(ctx, svc.log, `UPDATE backup_destinations SET last_check_at = ? WHERE id = ?`, now.Unix(), d.ID)
 			if _, err := svc.StartCheck(ctx, 0, d.ID, "schedule"); err != nil && !errors.Is(err, jobs.ErrBusy) {
 				svc.log.Warn("scheduled repository check not started", "destination", d.Name, "err", err)
 			}
@@ -1103,42 +1097,6 @@ func short(id string) string {
 		return id[:8]
 	}
 	return id
-}
-
-func humanBytes(n int64) string {
-	const unit = 1024
-	if n < unit {
-		return strconv.FormatInt(n, 10) + " B"
-	}
-	div, exp := int64(unit), 0
-	for m := n / unit; m >= unit; m /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n]
-}
-
-// execLogged runs a status write whose failure must not stop the caller
-// (the work it records is done) but must not vanish either: it is logged.
-func (svc *Service) execLogged(ctx context.Context, query string, args ...any) {
-	if _, err := svc.db.ExecContext(ctx, query, args...); err != nil {
-		svc.log.Error("saving state", "query", firstWords(query), "err", err)
-	}
-}
-
-// firstWords shortens a query for a log line.
-func firstWords(q string) string {
-	if len(q) > 60 {
-		return q[:60] + "…"
-	}
-	return q
 }
 
 // SiteBackupSize is the space one site's snapshots take at a destination.

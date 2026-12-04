@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 )
 
 // Free space. A job that runs out of disk half-way leaves half-written
@@ -63,16 +64,5 @@ func (w *WebStack) requireFree(path string, need uint64, what string) error {
 	}
 	return &agentproto.Error{Code: agentproto.CodeNoSpace, Message: fmt.Sprintf(
 		"not enough disk space to %s: it needs about %s, and %s more stays free for the server, but only %s is free. Free up space (old backups, files, logs) or enlarge the disk, then try again",
-		what, humanBytes(need), humanBytes(spaceReserve), humanBytes(free))}
-}
-
-func humanBytes(n uint64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
-	case n >= 1<<20:
-		return fmt.Sprintf("%d MB", n>>20)
-	default:
-		return fmt.Sprintf("%d KB", (n+1023)>>10)
-	}
+		what, format.Bytes(need), format.Bytes(spaceReserve), format.Bytes(free))}
 }

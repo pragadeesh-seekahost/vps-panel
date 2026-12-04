@@ -118,7 +118,7 @@ func (svc *Service) AddCronJob(ctx context.Context, site Site, req CronRequest) 
 			return Invalid("a site can have at most 100 cron jobs")
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO cron_jobs (site_id, label, schedule, command, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-			site.ID, req.Label, req.Schedule, req.Command, boolInt(req.Enabled), svc.now().Unix())
+			site.ID, req.Label, req.Schedule, req.Command, req.Enabled, svc.now().Unix())
 		if err != nil {
 			return err
 		}
@@ -136,7 +136,7 @@ func (svc *Service) UpdateCronJob(ctx context.Context, site Site, id int64, req 
 	}
 	return svc.db.Tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE cron_jobs SET label = ?, schedule = ?, command = ?, enabled = ? WHERE id = ? AND site_id = ?`,
-			req.Label, req.Schedule, req.Command, boolInt(req.Enabled), id, site.ID)
+			req.Label, req.Schedule, req.Command, req.Enabled, id, site.ID)
 		if err != nil {
 			return err
 		}

@@ -231,11 +231,3 @@ func TestStartMeasure(t *testing.T) {
 		t.Error("the job did not save the measure")
 	}
 }
-
-func TestHuman(t *testing.T) {
-	for n, want := range map[int64]string{0: "0 KB", 1500: "2 KB", 5 << 20: "5.0 MB", 3 << 30: "3.0 GB"} {
-		if got := Human(n); got != want {
-			t.Errorf("Human(%d) = %s, want %s", n, got, want)
-		}
-	}
-}

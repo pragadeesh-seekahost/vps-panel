@@ -119,7 +119,7 @@ func (svc *Service) UpdateSSH(ctx context.Context, site Site, s SSHSettings) (st
 		password = GeneratePassword()
 	}
 	err := svc.db.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE sites SET ssh_mode = ?, ssh_password = ? WHERE id = ?`, s.Mode, boolInt(s.PasswordOn), site.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE sites SET ssh_mode = ?, ssh_password = ? WHERE id = ?`, s.Mode, s.PasswordOn, site.ID); err != nil {
 			return err
 		}
 		return svc.applySSH(ctx, tx, site, password)

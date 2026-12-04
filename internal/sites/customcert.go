@@ -183,7 +183,7 @@ func (svc *Service) installCert(ctx context.Context, p *jobs.Progress, site Site
 	}
 	force := site.ForceHTTPS || first // new certificates redirect HTTP to HTTPS by default
 	if _, err := svc.db.ExecContext(ctx, `UPDATE sites SET ssl_state = 'active', ssl_expires = ?, ssl_error = '', ssl_hosts = ?, ssl_source = ?, force_https = ? WHERE id = ?`,
-		notAfter.Unix(), strings.Join(hosts, " "), source, boolInt(force), site.ID); err != nil {
+		notAfter.Unix(), strings.Join(hosts, " "), source, force, site.ID); err != nil {
 		return err
 	}
 	cur, err := svc.Get(ctx, site.ID)

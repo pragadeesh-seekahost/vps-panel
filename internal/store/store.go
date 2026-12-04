@@ -8,6 +8,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"sort"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	_ "modernc.org/sqlite" // pure-Go driver: keeps the binary static
 )
 
@@ -151,6 +153,14 @@ func (db *DB) SchemaVersion(ctx context.Context) (int, error) {
 	var v sql.NullInt64
 	err := db.QueryRowContext(ctx, `SELECT MAX(version) FROM schema_migrations`).Scan(&v)
 	return int(v.Int64), err
+}
+
+// ExecLogged runs a status write whose failure must not stop the caller
+// but must not vanish either.
+func (db *DB) ExecLogged(ctx context.Context, log *slog.Logger, query string, args ...any) {
+	if _, err := db.ExecContext(ctx, query, args...); err != nil {
+		log.Error("saving state", "query", format.Truncate(query, 60), "err", err)
+	}
 }
 
 // Tx runs fn in a transaction, committing if it returns nil.

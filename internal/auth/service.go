@@ -18,6 +18,7 @@ import (
 	"rsc.io/qr"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
@@ -425,7 +426,7 @@ func (s *Service) Login(ctx context.Context, email, password string, m Meta) (Lo
 		return LoginResult{}, &ErrRateLimited{wait}
 	}
 	// The typed email ends up in the audit and auth logs: bound it.
-	email = truncate(strings.TrimSpace(email), 254)
+	email = format.Truncate(strings.TrimSpace(email), 254)
 	u, err := s.userByEmail(ctx, s.db, email)
 	if errors.Is(err, sql.ErrNoRows) {
 		_, _ = VerifyPassword(password, dummyHash()) // equalise timing
@@ -472,7 +473,7 @@ func (s *Service) VerifyMFA(ctx context.Context, challenge, code, recoveryCode s
 	var expires int64
 	err := s.db.QueryRowContext(ctx, `SELECT user_id, attempts, expires_at FROM login_challenges WHERE token_hash = ?`, h).Scan(&userID, &attempts, &expires)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && (s.now().Unix() >= expires || attempts >= challengeMaxTry)) {
-		s.execLogged(ctx, `DELETE FROM login_challenges WHERE token_hash = ?`, h)
+		s.db.ExecLogged(ctx, s.log, `DELETE FROM login_challenges WHERE token_hash = ?`, h)
 		return "", Session{}, ErrChallengeExpired
 	}
 	if err != nil {
@@ -519,7 +520,7 @@ func (s *Service) VerifyMFA(ctx context.Context, challenge, code, recoveryCode s
 }
 
 func (s *Service) mfaFailed(ctx context.Context, challengeHash []byte, u userRow, reason string, m Meta) error {
-	s.execLogged(ctx, `UPDATE login_challenges SET attempts = attempts + 1 WHERE token_hash = ?`, challengeHash)
+	s.db.ExecLogged(ctx, s.log, `UPDATE login_challenges SET attempts = attempts + 1 WHERE token_hash = ?`, challengeHash)
 	s.loginFailed(ctx, u.ID, u.Email, reason, m)
 	if reason == "bad_recovery_code" {
 		return ErrBadRecoveryCode
@@ -560,7 +561,7 @@ func (s *Service) loginFailed(ctx context.Context, userID int64, email, reason s
 		if lock > maxLock {
 			lock = maxLock
 		}
-		s.execLogged(ctx, `UPDATE users SET locked_until = ? WHERE id = ?`, s.now().Add(lock).Unix(), userID)
+		s.db.ExecLogged(ctx, s.log, `UPDATE users SET locked_until = ? WHERE id = ?`, s.now().Add(lock).Unix(), userID)
 		entry.Details["locked_for"] = lock.String()
 	}
 	entry.ActorID = userID
@@ -577,7 +578,7 @@ func (s *Service) createSession(ctx context.Context, u User, m Meta) (string, Se
 		User:      u,
 		CSRFToken: newToken(32),
 		IP:        m.IP,
-		UserAgent: truncate(m.UserAgent, 300),
+		UserAgent: format.Truncate(m.UserAgent, 300),
 		CreatedAt: now.UTC().Truncate(time.Second),
 		LastSeen:  now.UTC().Truncate(time.Second),
 		ExpiresAt: now.Add(SessionAbsolute).UTC().Truncate(time.Second),
@@ -612,7 +613,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 	}
 	now := s.now()
 	if now.Unix() >= expires || now.Sub(time.Unix(lastSeen, 0)) > SessionIdle {
-		s.execLogged(ctx, `DELETE FROM sessions WHERE token_hash = ?`, h)
+		s.db.ExecLogged(ctx, s.log, `DELETE FROM sessions WHERE token_hash = ?`, h)
 		return Session{}, ErrSessionInvalid
 	}
 	if now.Sub(time.Unix(lastSeen, 0)) > touchEvery {
@@ -958,33 +959,10 @@ func normalizeEmail(email string) (string, error) {
 	return email, nil
 }
 
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n]
-}
-
 func writeSecretFile(path, content string) error {
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(content), 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)
-}
-
-// execLogged runs a status write whose failure must not stop the caller
-// (the work it records is done) but must not vanish either: it is logged.
-func (s *Service) execLogged(ctx context.Context, query string, args ...any) {
-	if _, err := s.db.ExecContext(ctx, query, args...); err != nil {
-		s.log.Error("saving state", "query", firstWords(query), "err", err)
-	}
-}
-
-// firstWords shortens a query for a log line.
-func firstWords(q string) string {
-	if len(q) > 60 {
-		return q[:60] + "…"
-	}
-	return q
 }

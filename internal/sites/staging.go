@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
@@ -232,7 +233,7 @@ func (svc *Service) CreateStaging(ctx context.Context, live Site, req StagingReq
 				if err := svc.agent.Call(ctx, agentproto.OpSiteCopy, agentproto.SiteCopyParams{From: live.Slug, To: stg.Slug}, &res); err != nil {
 					return err
 				}
-				p.Logf("Copied %s of files from %s", humanBytes(res.Bytes), live.Display)
+				p.Logf("Copied %s of files from %s", format.Bytes(res.Bytes), live.Display)
 				return nil
 			}},
 			{Name: "Copy the databases", Run: func(ctx context.Context, p *jobs.Progress) error {
@@ -397,7 +398,7 @@ func (svc *Service) PushStaging(ctx context.Context, stg Site, req PushRequest, 
 			var res agentproto.SiteCopyResult
 			err := svc.agent.Call(ctx, agentproto.OpSiteCopy, agentproto.SiteCopyParams{From: stg.Slug, To: live.Slug, Keep: []string{"wp-config.php"}}, &res)
 			if err == nil {
-				p.Logf("Copied %s of files; the live site kept its own wp-config.php", humanBytes(res.Bytes))
+				p.Logf("Copied %s of files; the live site kept its own wp-config.php", format.Bytes(res.Bytes))
 			}
 			return err
 		}})
@@ -421,18 +422,4 @@ func (svc *Service) PushStaging(ctx context.Context, stg Site, req PushRequest, 
 	}
 	what := map[[2]bool]string{{true, true}: "files and databases", {true, false}: "files", {false, true}: "databases"}[[2]bool{req.Files, req.Databases}]
 	return svc.jobs.Submit(ctx, "site.staging_push", live.target(), "Push "+what+" from "+stg.Display+" to "+live.Display, actorID, steps, nil)
-}
-
-// humanBytes writes a size for people.
-func humanBytes(n int64) string {
-	const unit = 1024
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	div, exp := int64(unit), 0
-	for m := n / unit; m >= unit; m /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
 }
