@@ -23,60 +23,72 @@ func validRepo(r agentproto.BackupRepo) error {
 	}
 	switch r.Kind {
 	case "local":
-		p := filepath.Clean(r.Path)
-		if !filepath.IsAbs(r.Path) || p != strings.TrimSuffix(r.Path, "/") || len(p) > 200 || strings.ContainsAny(p, "\x00\n\r:") {
-			return errors.New("the folder must be an absolute path such as /var/backups/skpanel")
-		}
-		if p == "/" || p == "/var" || p == "/opt" || p == "/mnt" || p == "/srv" {
-			return errors.New("choose a folder of its own, such as /var/backups/skpanel")
-		}
-		for _, f := range forbiddenLocal {
-			if p == f || strings.HasPrefix(p, f+"/") {
-				return fmt.Errorf("backups cannot be kept in %s; use /var/backups or a mounted disk", f)
-			}
-		}
+		return validLocalRepo(r.Path)
 	case "s3":
-		host, port, err := net.SplitHostPort(r.Endpoint)
-		if err != nil {
-			host, port = r.Endpoint, ""
-		}
-		if host == "" || len(host) > 253 || strings.ContainsAny(host, "/ \x00@") || !regexp.MustCompile(`^[A-Za-z0-9.-]+$`).MatchString(host) {
-			return errors.New("the endpoint must be a host name such as s3.amazonaws.com")
-		}
-		if port != "" {
-			if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
-				return errors.New("invalid endpoint port")
-			}
-		}
-		if !bucketRe.MatchString(r.Bucket) {
-			return errors.New("invalid bucket name")
-		}
-		if !regionRe.MatchString(r.Region) {
-			return errors.New("invalid region")
-		}
-		if !accessKeyRe.MatchString(r.AccessKey) || len(r.SecretKey) < 8 || len(r.SecretKey) > 256 || strings.ContainsAny(r.SecretKey, "\x00\n\r") {
-			return errors.New("the access key and secret key are required")
-		}
-		if err := validRemotePath(r.Path, false); err != nil {
-			return err
-		}
+		return validS3Repo(r)
 	case "sftp":
-		if r.Host == "" || len(r.Host) > 253 || !regexp.MustCompile(`^[A-Za-z0-9.:-]+$`).MatchString(r.Host) || strings.HasPrefix(r.Host, "-") {
-			return errors.New("invalid SFTP host")
+		return validSFTPRepo(r)
+	}
+	return errors.New("the destination type must be local, s3 or sftp")
+}
+
+func validLocalRepo(path string) error {
+	p := filepath.Clean(path)
+	if !filepath.IsAbs(path) || p != strings.TrimSuffix(path, "/") || len(p) > 200 || strings.ContainsAny(p, "\x00\n\r:") {
+		return errors.New("the folder must be an absolute path such as /var/backups/skpanel")
+	}
+	if p == "/" || p == "/var" || p == "/opt" || p == "/mnt" || p == "/srv" {
+		return errors.New("choose a folder of its own, such as /var/backups/skpanel")
+	}
+	for _, f := range forbiddenLocal {
+		if p == f || strings.HasPrefix(p, f+"/") {
+			return fmt.Errorf("backups cannot be kept in %s; use /var/backups or a mounted disk", f)
 		}
-		if r.Port < 0 || r.Port > 65535 {
-			return errors.New("invalid SFTP port")
-		}
-		if !userRe.MatchString(r.User) {
-			return errors.New("invalid SFTP user name")
-		}
-		if err := validRemotePath(r.Path, true); err != nil {
-			return err
-		}
-	default:
-		return errors.New("the destination type must be local, s3 or sftp")
 	}
 	return nil
+}
+
+var (
+	endpointHostRe = regexp.MustCompile(`^[A-Za-z0-9.-]+$`)
+	sftpHostRe     = regexp.MustCompile(`^[A-Za-z0-9.:-]+$`)
+)
+
+func validS3Repo(r agentproto.BackupRepo) error {
+	host, port, err := net.SplitHostPort(r.Endpoint)
+	if err != nil {
+		host, port = r.Endpoint, ""
+	}
+	if host == "" || len(host) > 253 || strings.ContainsAny(host, "/ \x00@") || !endpointHostRe.MatchString(host) {
+		return errors.New("the endpoint must be a host name such as s3.amazonaws.com")
+	}
+	if port != "" {
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return errors.New("invalid endpoint port")
+		}
+	}
+	if !bucketRe.MatchString(r.Bucket) {
+		return errors.New("invalid bucket name")
+	}
+	if !regionRe.MatchString(r.Region) {
+		return errors.New("invalid region")
+	}
+	if !accessKeyRe.MatchString(r.AccessKey) || len(r.SecretKey) < 8 || len(r.SecretKey) > 256 || strings.ContainsAny(r.SecretKey, "\x00\n\r") {
+		return errors.New("the access key and secret key are required")
+	}
+	return validRemotePath(r.Path, false)
+}
+
+func validSFTPRepo(r agentproto.BackupRepo) error {
+	if r.Host == "" || len(r.Host) > 253 || !sftpHostRe.MatchString(r.Host) || strings.HasPrefix(r.Host, "-") {
+		return errors.New("invalid SFTP host")
+	}
+	if r.Port < 0 || r.Port > 65535 {
+		return errors.New("invalid SFTP port")
+	}
+	if !userRe.MatchString(r.User) {
+		return errors.New("invalid SFTP user name")
+	}
+	return validRemotePath(r.Path, true)
 }
 
 func validRemotePath(p string, required bool) error {

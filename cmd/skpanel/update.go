@@ -68,14 +68,7 @@ func runUpdate(args []string) error {
 		return err
 	}
 	if sub == "status" {
-		st, err := updater.ReadStatus(filepath.Join(cfg.Update.StateDir, "status.json"))
-		if err != nil {
-			return err
-		}
-		out := map[string]any{"status": st, "policy": policy, "version": version.Version}
-		b, _ := json.MarshalIndent(out, "", "  ")
-		fmt.Println(string(b))
-		return nil
+		return printUpdateStatus(cfg.Update.StateDir, policy)
 	}
 	if os.Geteuid() != 0 && !f.dev {
 		return errors.New("run this command as root (sudo)")
@@ -86,24 +79,9 @@ func runUpdate(args []string) error {
 	}
 	ctx, stop := signalContext()
 	defer stop()
-
 	switch sub {
 	case "check":
-		res, err := u.Check(ctx)
-		if err != nil {
-			return err
-		}
-		switch {
-		case res.Available:
-			fmt.Printf("Update available: %s → %s", version.Version, res.Latest)
-			if res.Forced {
-				fmt.Printf(" (required: %s)", res.Reason)
-			}
-			fmt.Println()
-		default:
-			fmt.Printf("No update to install (%s). Running %s; %s channel offers %s.\n", res.Reason, version.Version, policy.Channel, res.Latest)
-		}
-		return nil
+		return printCheck(ctx, u, policy)
 	case "apply":
 		return reportApply(u.Apply(ctx))
 	case "auto":
@@ -117,6 +95,33 @@ func runUpdate(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown update command %q", sub)
+}
+
+func printUpdateStatus(stateDir string, policy updater.Policy) error {
+	st, err := updater.ReadStatus(filepath.Join(stateDir, "status.json"))
+	if err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(map[string]any{"status": st, "policy": policy, "version": version.Version}, "", "  ")
+	fmt.Println(string(b))
+	return nil
+}
+
+func printCheck(ctx context.Context, u *updater.Updater, policy updater.Policy) error {
+	res, err := u.Check(ctx)
+	if err != nil {
+		return err
+	}
+	if !res.Available {
+		fmt.Printf("No update to install (%s). Running %s; %s channel offers %s.\n", res.Reason, version.Version, policy.Channel, res.Latest)
+		return nil
+	}
+	fmt.Printf("Update available: %s → %s", version.Version, res.Latest)
+	if res.Forced {
+		fmt.Printf(" (required: %s)", res.Reason)
+	}
+	fmt.Println()
+	return nil
 }
 
 func reportApply(res updater.CheckResult, err error) error {
