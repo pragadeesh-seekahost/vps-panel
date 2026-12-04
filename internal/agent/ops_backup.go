@@ -455,7 +455,7 @@ func (b *BackupOps) restic(ctx context.Context, r agentproto.BackupRepo, stdout 
 		stdout = &out
 	}
 	env = append(env, "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "LANG=C.UTF-8")
-	stderr, err := runProc(ctx, Proc{Name: bin, Args: full, Stdout: stdout, UID: -1, Env: env, Dir: "/"})
+	stderr, err := runProc(ctx, Proc{Name: bin, Args: full, Stdout: stdout, UID: -1, Env: env, Dir: "/", Low: true})
 	res := resticRun{stdout: out.Bytes(), stderr: stderr}
 	var ee interface{ ExitCode() int }
 	if errors.As(err, &ee) {

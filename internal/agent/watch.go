@@ -517,7 +517,7 @@ func (s *SecurityOps) checkFiles(ctx context.Context, slug string, rels []string
 	var out bytes.Buffer
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	stderr, err := runProc(ctx, Proc{Name: "nice", Args: append([]string{"-n", "10", "clamscan"}, args...), Stdout: &out, UID: uid, GID: gid, Dir: "/"})
+	stderr, err := runProc(ctx, Proc{Name: "clamscan", Args: args, Stdout: &out, UID: uid, GID: gid, Dir: "/", Low: true})
 	var ee interface{ ExitCode() int }
 	switch {
 	case err == nil:

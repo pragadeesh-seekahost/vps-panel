@@ -20,6 +20,9 @@ type Proc struct {
 	GID    int
 	Env    []string
 	Dir    string
+	// Low runs it below normal CPU priority and in the idle disk class, so
+	// a backup or a scan never slows the websites down.
+	Low bool
 }
 
 // procStderr keeps the last few KB a program wrote to stderr for errors.
@@ -37,7 +40,11 @@ func (p *procStderr) Write(b []byte) (int, error) {
 
 // runProc runs p and returns its stderr (tail) with any error.
 func runProc(ctx context.Context, p Proc) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, p.Name, p.Args...)
+	name, args := p.Name, p.Args
+	if p.Low {
+		name, args = "nice", append([]string{"-n", "10", "ionice", "-c", "3", p.Name}, p.Args...)
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdin = p.Stdin
 	cmd.Stdout = p.Stdout
 	var stderr procStderr
