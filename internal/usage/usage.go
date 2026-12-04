@@ -128,74 +128,97 @@ func (s *Service) Measure(ctx context.Context, site sites.Site, backups map[stri
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	d := Detail{Databases: []Database{}, Backups: []backup.SiteBackupSize{}}
-
-	var fs agentproto.FSUsage
-	if err := s.c.Agent.Call(ctx, agentproto.OpSiteUsage, agentproto.SiteUsageParams{Slug: site.Slug}, &fs); err != nil {
-		return d, fmt.Errorf("measuring the files of %s: %w", site.Domain, err)
+	if err := s.measureFiles(ctx, site, &d); err != nil {
+		return d, err
 	}
-	d.Files, d.FileCount, d.Folders, d.Largest, d.Skipped, d.Truncated = fs.Bytes, fs.Files, fs.Folders, fs.Largest, fs.Skipped, fs.Truncated
-	if d.Folders == nil {
-		d.Folders = []agentproto.FSUsageItem{}
-	}
-	if d.Largest == nil {
-		d.Largest = []agentproto.FSUsageItem{}
-	}
-
 	prev, alerted, err := s.detail(ctx, site.ID)
 	if err != nil {
 		return d, err
 	}
-	for _, e := range []struct{ engine, name, label string }{{agentproto.EngineMariaDB, "mariadb", "MariaDB"}, {agentproto.EnginePostgres, "postgres", "PostgreSQL"}} {
-		var res agentproto.DBListResult
-		var known []Database
-		if prev != nil {
-			for _, db := range prev.Databases {
-				if db.Engine == e.name {
-					known = append(known, db)
-				}
-			}
-		}
-		err := s.c.Agent.Call(ctx, agentproto.OpDBList, agentproto.DBSiteParams{Slug: site.Slug, Engine: e.engine}, &res)
-		if err == nil && res.Installed && !res.Running {
-			if len(known) == 0 {
-				// Installed but stopped, and the site had no databases
-				// there: nothing to measure, nothing to report.
-				continue
-			}
-			err = errors.New("it is not running")
-		}
-		if err != nil {
-			// Keep the last known sizes, so a stopped server does not read
-			// as the databases gone (and then as sudden growth).
-			d.Problems = append(d.Problems, fmt.Sprintf("the %s databases could not be measured (%v): their last known size is counted", e.label, err))
-			d.Databases = append(d.Databases, known...)
-			continue
-		}
-		for _, db := range res.DBs {
-			d.Databases = append(d.Databases, Database{Name: db.Name, Engine: e.name, Bytes: db.Bytes})
-		}
+	for _, e := range dbEngines {
+		s.measureDatabases(ctx, site, e, prev, &d)
 	}
-
-	if backups != nil {
+	switch {
+	case backups != nil:
 		if b := backups[site.Slug]; b != nil {
 			d.Backups = b
 		}
-	} else if prev != nil {
+	case prev != nil:
 		d.Backups = prev.Backups
 	}
-
 	now := s.c.Now()
 	d.MeasuredAt = now.UTC().Truncate(time.Second)
-	sum := d.Summary()
 	day := now.Format("2006-01-02")
-	raw, err := json.Marshal(d)
+	before, err := s.save(ctx, site.ID, day, d)
 	if err != nil {
 		return d, err
 	}
+	if before != nil && alerted != day && s.c.Alerts != nil {
+		s.alertGrowth(ctx, site, day, *before, d)
+	}
+	return d, nil
+}
+
+func (s *Service) measureFiles(ctx context.Context, site sites.Site, d *Detail) error {
+	var fs agentproto.FSUsage
+	if err := s.c.Agent.Call(ctx, agentproto.OpSiteUsage, agentproto.SiteUsageParams{Slug: site.Slug}, &fs); err != nil {
+		return fmt.Errorf("measuring the files of %s: %w", site.Domain, err)
+	}
+	d.Files, d.FileCount, d.Skipped, d.Truncated = fs.Bytes, fs.Files, fs.Skipped, fs.Truncated
+	d.Folders = append([]agentproto.FSUsageItem{}, fs.Folders...)
+	d.Largest = append([]agentproto.FSUsageItem{}, fs.Largest...)
+	return nil
+}
+
+type dbEngine struct{ engine, name, label string }
+
+var dbEngines = []dbEngine{
+	{agentproto.EngineMariaDB, "mariadb", "MariaDB"},
+	{agentproto.EnginePostgres, "postgres", "PostgreSQL"},
+}
+
+// measureDatabases keeps the last known sizes when a database server
+// cannot be asked, so a stopped server does not read as the databases gone
+// (and then as sudden growth).
+func (s *Service) measureDatabases(ctx context.Context, site sites.Site, e dbEngine, prev *Detail, d *Detail) {
+	var known []Database
+	if prev != nil {
+		for _, db := range prev.Databases {
+			if db.Engine == e.name {
+				known = append(known, db)
+			}
+		}
+	}
+	var res agentproto.DBListResult
+	err := s.c.Agent.Call(ctx, agentproto.OpDBList, agentproto.DBSiteParams{Slug: site.Slug, Engine: e.engine}, &res)
+	if err == nil && res.Installed && !res.Running {
+		if len(known) == 0 {
+			return
+		}
+		err = errors.New("it is not running")
+	}
+	if err != nil {
+		d.Problems = append(d.Problems, fmt.Sprintf("the %s databases could not be measured (%v): their last known size is counted", e.label, err))
+		d.Databases = append(d.Databases, known...)
+		return
+	}
+	for _, db := range res.DBs {
+		d.Databases = append(d.Databases, Database{Name: db.Name, Engine: e.name, Bytes: db.Bytes})
+	}
+}
+
+// save stores the measure and returns the last day's totals before it
+// (nil: none).
+func (s *Service) save(ctx context.Context, siteID int64, day string, d Detail) (*Summary, error) {
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return nil, err
+	}
+	sum := d.Summary()
 	var before *Summary
 	err = s.c.DB.Tx(ctx, func(tx *sql.Tx) error {
 		var b Summary
-		err := tx.QueryRowContext(ctx, `SELECT files, databases FROM site_usage WHERE site_id = ? AND day < ? ORDER BY day DESC LIMIT 1`, site.ID, day).Scan(&b.Files, &b.Databases)
+		err := tx.QueryRowContext(ctx, `SELECT files, databases FROM site_usage WHERE site_id = ? AND day < ? ORDER BY day DESC LIMIT 1`, siteID, day).Scan(&b.Files, &b.Databases)
 		if err == nil {
 			before = &b
 		} else if !errors.Is(err, sql.ErrNoRows) {
@@ -204,33 +227,33 @@ func (s *Service) Measure(ctx context.Context, site sites.Site, backups map[stri
 		if _, err := tx.ExecContext(ctx, `INSERT INTO site_usage (site_id, day, files, databases, backups_here, backups_elsewhere) VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT (site_id, day) DO UPDATE SET files = excluded.files, databases = excluded.databases,
 				backups_here = excluded.backups_here, backups_elsewhere = excluded.backups_elsewhere`,
-			site.ID, day, sum.Files, sum.Databases, sum.BackupsHere, sum.BackupsElsewhere); err != nil {
+			siteID, day, sum.Files, sum.Databases, sum.BackupsHere, sum.BackupsElsewhere); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO site_usage_detail (site_id, measured_at, detail) VALUES (?, ?, ?)
-			ON CONFLICT (site_id) DO UPDATE SET measured_at = excluded.measured_at, detail = excluded.detail`, site.ID, d.MeasuredAt.Unix(), string(raw))
+			ON CONFLICT (site_id) DO UPDATE SET measured_at = excluded.measured_at, detail = excluded.detail`, siteID, d.MeasuredAt.Unix(), string(raw))
 		return err
 	})
-	if err != nil {
-		return d, err
-	}
+	return before, err
+}
 
-	// Growing fast: at least 1 GB and half its size more than the day
-	// before. Once a day at most.
-	if before != nil && alerted != day && s.c.Alerts != nil {
-		was, is := before.Files+before.Databases, sum.Files+sum.Databases
-		if grew := is - was; grew >= growBytes && float64(grew) >= growShare*float64(was) {
-			text := fmt.Sprintf("%s grew by %s since the day before: from %s to %s (files and databases).", site.Domain, format.Bytes(grew), format.Bytes(was), format.Bytes(is))
-			if len(d.Folders) > 0 {
-				text += fmt.Sprintf(" Its largest folder is %s (%s).", d.Folders[0].Path, format.Bytes(d.Folders[0].Bytes))
-			}
-			s.c.Alerts.Announce("Website growing fast", site.Domain, "warning", text)
-			if _, err := s.c.DB.ExecContext(ctx, `UPDATE site_usage_detail SET alerted_day = ? WHERE site_id = ?`, day, site.ID); err != nil {
-				s.c.Log.Warn("disk usage: saving the alert day", "err", err)
-			}
-		}
+// alertGrowth warns, once a day at most, when a site gained at least
+// growBytes and growShare of its size since the day before.
+func (s *Service) alertGrowth(ctx context.Context, site sites.Site, day string, before Summary, d Detail) {
+	sum := d.Summary()
+	was, is := before.Files+before.Databases, sum.Files+sum.Databases
+	grew := is - was
+	if grew < growBytes || float64(grew) < growShare*float64(was) {
+		return
 	}
-	return d, nil
+	text := fmt.Sprintf("%s grew by %s since the day before: from %s to %s (files and databases).", site.Domain, format.Bytes(grew), format.Bytes(was), format.Bytes(is))
+	if len(d.Folders) > 0 {
+		text += fmt.Sprintf(" Its largest folder is %s (%s).", d.Folders[0].Path, format.Bytes(d.Folders[0].Bytes))
+	}
+	s.c.Alerts.Announce("Website growing fast", site.Domain, "warning", text)
+	if _, err := s.c.DB.ExecContext(ctx, `UPDATE site_usage_detail SET alerted_day = ? WHERE site_id = ?`, day, site.ID); err != nil {
+		s.c.Log.Warn("disk usage: saving the alert day", "err", err)
+	}
 }
 
 // detail is a site's last measure (nil: never measured) and the last day
