@@ -161,81 +161,104 @@ func (w *WebStack) restartSSH(ctx context.Context) error {
 // SSHDApply changes the server-wide SSH settings.
 func (s *SecurityOps) SSHDApply(ctx context.Context, p agentproto.SSHDApplyParams) error {
 	w := s.Stack
-	if err := validSSHD(p.Settings, s.PanelPort); err != nil {
-		return &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: err.Error()}
+	cur, err := s.checkSSHDChange(ctx, p)
+	if err != nil {
+		return err
 	}
-	if !w.sshdInstalled() {
-		return &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "the SSH server (openssh-server) is not installed"}
-	}
-	cur := s.SSHDStatus(ctx)
 	next := p.Settings
-	keysOnly := next.PasswordAuth == "no" || next.PermitRootLogin == "prohibit-password" || next.PermitRootLogin == "no"
-	if keysOnly && cur.RootKeys == 0 && !p.Force {
-		return &agentproto.Error{Code: agentproto.CodeConflict, Message: "root has no SSH key on this server, so root could no longer log in over SSH with a password; add your key to /root/.ssh/authorized_keys first"}
-	}
 	// The port changes when the panel's choice changes, including back to
 	// the server's own setting (whose value is known only after the write).
 	portChange := next.Port != cur.Managed.Port
 	if next.Port != 0 && next.Port != cur.Port {
-		if w.portInUse(ctx, next.Port) {
-			return &agentproto.Error{Code: agentproto.CodeConflict, Message: "port " + strconv.Itoa(next.Port) + " is already in use on this server"}
-		}
-		// Open the new port before sshd moves to it. Not while a firewall
-		// change waits for confirmation: its undo would remove the rule.
-		if s.ufwInstalled() {
-			s.fwMu.Lock()
-			defer s.fwMu.Unlock()
-			s.mu.Lock()
-			pending := s.pending != nil
-			s.mu.Unlock()
-			if pending {
-				return &agentproto.Error{Code: agentproto.CodeConflict, Message: "a firewall change is waiting for confirmation; confirm it (or let it undo itself) before changing the SSH port"}
-			}
-			if s.ufwActive(ctx) {
-				spec := agentproto.FirewallRuleSpec{Action: "allow", Port: strconv.Itoa(next.Port), Proto: "tcp", From: "any", Comment: "skpanel: SSH"}
-				if out, err := w.run(ctx, "ufw", ufwArgs(spec)...); err != nil {
-					return cmdError("opening port "+spec.Port+" in the firewall", out, err)
-				}
-			}
+		unlock, err := s.openSSHPort(ctx, next.Port)
+		defer unlock()
+		if err != nil {
+			return err
 		}
 	}
-
 	w.cfgMu.Lock()
 	defer w.cfgMu.Unlock()
 	if err := w.ensureSSHDRuntimeDir(); err != nil {
 		return err
 	}
 	txn := &fileTxn{root: w.Root}
-	// The choice is saved with the drop-in, so both change or neither: the
-	// drop-in is rewritten from it on every site change.
+	if err := w.writeSSHD(ctx, txn, next); err != nil {
+		_ = txn.Rollback()
+		return err
+	}
+	if !portChange {
+		w.reloadSSH(ctx)
+		return nil
+	}
+	newPort := w.SSHInfo(ctx).Port
+	err = w.restartSSH(ctx)
+	if err == nil && !w.waitListening(ctx, newPort) {
+		err = errors.New("nothing listens on the new port")
+	}
+	if err != nil {
+		_ = txn.Rollback()
+		_ = w.restartSSH(context.WithoutCancel(ctx))
+		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "SSH did not start on port " + strconv.Itoa(newPort) + ", so the old port was kept: " + err.Error()}
+	}
+	s.refreshFail2ban(ctx)
+	return nil
+}
+
+func (s *SecurityOps) checkSSHDChange(ctx context.Context, p agentproto.SSHDApplyParams) (agentproto.SSHDStatus, error) {
+	if err := validSSHD(p.Settings, s.PanelPort); err != nil {
+		return agentproto.SSHDStatus{}, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: err.Error()}
+	}
+	if !s.Stack.sshdInstalled() {
+		return agentproto.SSHDStatus{}, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "the SSH server (openssh-server) is not installed"}
+	}
+	cur := s.SSHDStatus(ctx)
+	next := p.Settings
+	keysOnly := next.PasswordAuth == "no" || next.PermitRootLogin == "prohibit-password" || next.PermitRootLogin == "no"
+	if keysOnly && cur.RootKeys == 0 && !p.Force {
+		return cur, &agentproto.Error{Code: agentproto.CodeConflict, Message: "root has no SSH key on this server, so root could no longer log in over SSH with a password; add your key to /root/.ssh/authorized_keys first"}
+	}
+	if next.Port != 0 && next.Port != cur.Port && s.Stack.portInUse(ctx, next.Port) {
+		return cur, &agentproto.Error{Code: agentproto.CodeConflict, Message: "port " + strconv.Itoa(next.Port) + " is already in use on this server"}
+	}
+	return cur, nil
+}
+
+// openSSHPort opens the new port before sshd moves to it. Not while a
+// firewall change waits for confirmation: its undo would remove the rule.
+// The firewall stays locked until unlock.
+func (s *SecurityOps) openSSHPort(ctx context.Context, port int) (unlock func(), err error) {
+	if !s.ufwInstalled() {
+		return func() {}, nil
+	}
+	s.fwMu.Lock()
+	s.mu.Lock()
+	pending := s.pending != nil
+	s.mu.Unlock()
+	if pending {
+		return s.fwMu.Unlock, &agentproto.Error{Code: agentproto.CodeConflict, Message: "a firewall change is waiting for confirmation; confirm it (or let it undo itself) before changing the SSH port"}
+	}
+	if s.ufwActive(ctx) {
+		spec := agentproto.FirewallRuleSpec{Action: "allow", Port: strconv.Itoa(port), Proto: "tcp", From: "any", Comment: "skpanel: SSH"}
+		if out, err := s.Stack.run(ctx, "ufw", ufwArgs(spec)...); err != nil {
+			return s.fwMu.Unlock, cmdError("opening port "+spec.Port+" in the firewall", out, err)
+		}
+	}
+	return s.fwMu.Unlock, nil
+}
+
+// writeSSHD saves the choice with the drop-in, so both change or neither
+// (the drop-in is rewritten from it on every site change), and has sshd
+// check the result.
+func (w *WebStack) writeSSHD(ctx context.Context, txn *fileTxn, next agentproto.SSHDSettings) error {
 	b, _ := json.Marshal(next)
 	if _, err := txn.Write(sshdSettingsFile, b, 0o640); err != nil {
 		return err
 	}
 	if _, err := txn.Write(w.sshdDropIn(), SSHDConfig(next), 0o644); err != nil {
-		_ = txn.Rollback()
 		return err
 	}
 	if out, err := w.run(ctx, w.OS.SSH.Daemon, "-t"); err != nil {
-		_ = txn.Rollback()
 		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "the SSH server rejected the configuration, so nothing was changed: " + tail(out, 800, err)}
-	}
-	if portChange {
-		newPort := w.SSHInfo(ctx).Port
-		err := w.restartSSH(ctx)
-		if err == nil && !w.waitListening(ctx, newPort) {
-			err = errors.New("nothing listens on the new port")
-		}
-		if err != nil {
-			_ = txn.Rollback()
-			_ = w.restartSSH(context.WithoutCancel(ctx))
-			return &agentproto.Error{Code: agentproto.CodeInternal, Message: "SSH did not start on port " + strconv.Itoa(newPort) + ", so the old port was kept: " + err.Error()}
-		}
-	} else {
-		w.reloadSSH(ctx)
-	}
-	if portChange {
-		s.refreshFail2ban(ctx)
 	}
 	return nil
 }
