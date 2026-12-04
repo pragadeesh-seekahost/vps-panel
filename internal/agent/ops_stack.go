@@ -35,8 +35,8 @@ type WebStack struct {
 	Proc func(ctx context.Context, p Proc) ([]byte, error)
 	// LookupUser returns a system user's uid and gid; tests replace it.
 	LookupUser func(name string) (uid, gid int, err error)
-	// FetchURL downloads a file (Node.js); tests replace it.
-	FetchURL func(ctx context.Context, url string) ([]byte, error)
+	// Fetch replaces downloads in tests.
+	Fetch func(ctx context.Context, url string) ([]byte, error)
 	// FreeBytes replaces the free-space reading in tests.
 	FreeBytes func(path string) (uint64, error)
 	// Uptime and Now replace /proc/uptime and the clock in tests.

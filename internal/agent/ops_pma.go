@@ -62,8 +62,6 @@ type PMAOps struct {
 	DB    *DBOps
 	// PanelUser owns the pool's socket.
 	PanelUser string
-	// Fetch downloads a URL; tests replace it.
-	Fetch func(ctx context.Context, url string) ([]byte, error)
 	// Now is the clock; tests replace it.
 	Now func() time.Time
 	// SHA256 overrides the pinned checksum (tests).
@@ -77,13 +75,6 @@ func (p *PMAOps) now() time.Time {
 		return p.Now()
 	}
 	return time.Now()
-}
-
-func (p *PMAOps) fetch(ctx context.Context, url string) ([]byte, error) {
-	if p.Fetch != nil {
-		return p.Fetch(ctx, url)
-	}
-	return download(ctx, url, pmaMaxSize, 5*time.Minute)
 }
 
 // php picks the newest installed PHP version phpMyAdmin supports.
@@ -226,7 +217,7 @@ func (p *PMAOps) Install(ctx context.Context) (agentproto.CommandOutput, error) 
 // into place.
 func (p *PMAOps) download(ctx context.Context, log *strings.Builder) error {
 	fmt.Fprintf(log, "Downloading phpMyAdmin %s…\n", PMAVersion)
-	body, err := p.fetch(ctx, pmaURL())
+	body, err := p.Stack.fetch(ctx, pmaURL(), pmaMaxSize)
 	if err != nil {
 		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "downloading phpMyAdmin failed: " + err.Error()}
 	}

@@ -49,7 +49,7 @@ func TestNodeApp(t *testing.T) {
 	}
 	archive := fakeNode(t, "22")
 	var urls []string
-	w.FetchURL = func(_ context.Context, url string) ([]byte, error) {
+	w.Fetch = func(_ context.Context, url string) ([]byte, error) {
 		urls = append(urls, url)
 		return archive, nil
 	}
@@ -162,7 +162,7 @@ func TestNodeApp(t *testing.T) {
 func TestNodeChecksum(t *testing.T) {
 	w, _ := newTestStack(t)
 	_ = fakeNode(t, "20")
-	w.FetchURL = func(context.Context, string) ([]byte, error) { return []byte("not node"), nil }
+	w.Fetch = func(context.Context, string) ([]byte, error) { return []byte("not node"), nil }
 	err := w.ensureNode(context.Background(), "20")
 	if err == nil || !strings.Contains(err.Error(), "checksum") {
 		t.Fatalf("tampered download: %v", err)

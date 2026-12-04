@@ -96,7 +96,7 @@ func TestPMAInstall(t *testing.T) {
 	archive := pmaArchive(t)
 	sum := sha256.Sum256(archive)
 	fetches := 0
-	p.Fetch = func(_ context.Context, url string) ([]byte, error) {
+	p.Stack.Fetch = func(_ context.Context, url string) ([]byte, error) {
 		fetches++
 		if !strings.Contains(url, "/phpMyAdmin/"+PMAVersion+"/") {
 			t.Errorf("url %s", url)

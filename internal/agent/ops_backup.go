@@ -92,8 +92,6 @@ type BackupOps struct {
 	Files    *FileOps
 	DB       *DBOps
 	StateDir string // /var/lib/skpanel
-	// Fetch downloads a URL (tests replace it).
-	Fetch func(ctx context.Context, url string) ([]byte, error)
 	// Restic overrides the restic binary (tests).
 	Restic string
 
@@ -325,13 +323,6 @@ func (p backupRestoreParams) Validate() error {
 
 // ---------------------------------------------------------------- restic
 
-func (b *BackupOps) fetch(ctx context.Context, url string) ([]byte, error) {
-	if b.Fetch != nil {
-		return b.Fetch(ctx, url)
-	}
-	return download(ctx, url, resticMaxSize, 5*time.Minute)
-}
-
 // ensureRestic installs the pinned restic if it is missing.
 func (b *BackupOps) ensureRestic(ctx context.Context) (string, error) {
 	if b.Restic != "" {
@@ -347,7 +338,7 @@ func (b *BackupOps) ensureRestic(ctx context.Context) (string, error) {
 	if !ok {
 		return "", &agentproto.Error{Code: agentproto.CodeInternal, Message: "backups are not available on " + runtime.GOARCH}
 	}
-	body, err := b.fetch(ctx, resticURL(runtime.GOARCH))
+	body, err := b.Stack.fetch(ctx, resticURL(runtime.GOARCH), resticMaxSize)
 	if err != nil {
 		return "", &agentproto.Error{Code: agentproto.CodeInternal, Message: "downloading restic failed: " + err.Error()}
 	}

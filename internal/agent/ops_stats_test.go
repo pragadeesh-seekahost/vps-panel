@@ -346,7 +346,7 @@ func TestUpdateGeo(t *testing.T) {
 	w.Now = func() time.Time { return now }
 	served := map[string][]byte{}
 	var asked []string
-	w.FetchURL = func(_ context.Context, url string) ([]byte, error) {
+	w.Fetch = func(_ context.Context, url string) ([]byte, error) {
 		asked = append(asked, url)
 		if b, ok := served[url]; ok {
 			return b, nil

@@ -29,14 +29,6 @@ var (
 	pythonMu sync.Mutex
 )
 
-// fetch downloads a URL up to max bytes (tests replace FetchURL).
-func (w *WebStack) fetch(ctx context.Context, url string, max int64) ([]byte, error) {
-	if w.FetchURL != nil {
-		return w.FetchURL(ctx, url)
-	}
-	return download(ctx, url, max, 10*time.Minute)
-}
-
 // ensureNode installs a pinned Node.js release if it is missing, checking
 // the download against its published SHA-256.
 func (w *WebStack) ensureNode(ctx context.Context, major string) error {

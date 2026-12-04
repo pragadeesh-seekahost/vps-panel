@@ -45,10 +45,11 @@ func TestWPRunParams(t *testing.T) {
 func TestWPCLIChecksum(t *testing.T) {
 	w, _ := newTestStack(t)
 	calls := 0
-	o := &WPOps{Stack: w, Fetch: func(context.Context, string) ([]byte, error) {
+	w.Fetch = func(context.Context, string) ([]byte, error) {
 		calls++
 		return []byte("not the real phar"), nil
-	}}
+	}
+	o := &WPOps{Stack: w}
 	_, err := o.ensureWPCLI(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "checksum") {
 		t.Fatalf("tampered WP-CLI accepted: %v", err)

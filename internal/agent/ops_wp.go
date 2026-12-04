@@ -96,17 +96,8 @@ func (p wpRunParams) Validate() error {
 // WPOps runs WP-CLI for sites.
 type WPOps struct {
 	Stack *WebStack
-	// Fetch downloads a URL (tests replace it).
-	Fetch func(ctx context.Context, url string) ([]byte, error)
 
 	mu sync.Mutex
-}
-
-func (o *WPOps) fetch(ctx context.Context, url string) ([]byte, error) {
-	if o.Fetch != nil {
-		return o.Fetch(ctx, url)
-	}
-	return download(ctx, url, wpcliMaxSize, 2*time.Minute)
 }
 
 // ensureWPCLI installs the pinned WP-CLI if it is missing or altered.
@@ -117,7 +108,7 @@ func (o *WPOps) ensureWPCLI(ctx context.Context) (string, error) {
 	if b, err := os.ReadFile(path); err == nil && checksum(b) == WPCLISHA512 {
 		return path, nil
 	}
-	body, err := o.fetch(ctx, wpcliURL)
+	body, err := o.Stack.fetch(ctx, wpcliURL, wpcliMaxSize)
 	if err != nil {
 		return "", &agentproto.Error{Code: agentproto.CodeInternal, Message: "downloading WP-CLI failed: " + err.Error()}
 	}

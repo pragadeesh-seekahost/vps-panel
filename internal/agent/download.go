@@ -25,6 +25,13 @@ func (e errPermanent) Unwrap() error { return e.error }
 
 // download fetches url (at most max bytes, each attempt within timeout),
 // retrying network errors, timeouts, 5xx and 429 answers.
+func (w *WebStack) fetch(ctx context.Context, url string, max int64) ([]byte, error) {
+	if w.Fetch != nil {
+		return w.Fetch(ctx, url)
+	}
+	return download(ctx, url, max, 10*time.Minute)
+}
+
 func download(ctx context.Context, url string, max int64, timeout time.Duration) ([]byte, error) {
 	var lastErr error
 	for attempt := 0; ; attempt++ {
