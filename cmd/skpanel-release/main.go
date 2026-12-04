@@ -38,67 +38,52 @@ func main() {
 	}
 }
 
+type options struct {
+	repo, keys, channel, version, minVersion, notes string
+	downgrade                                       bool
+	artifacts, revoke                               multi
+}
+
 func run(args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: skpanel-release <init|publish|timestamp|root> [flags]")
 	}
+	var o options
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
-	repo := fs.String("repo", "", "repository directory")
-	keys := fs.String("keys", "", "signing keys directory")
-	channel := fs.String("channel", "stable", "release channel")
-	ver := fs.String("version", "", "release version (semver)")
-	minVersion := fs.String("min-version", "", "force servers below this version to update")
-	notes := fs.String("notes-url", "", "release notes URL")
-	downgrade := fs.Bool("allow-downgrade", false, "publish a version not newer than the channel's latest")
-	var artifacts, revoke multi
-	fs.Var(&artifacts, "artifact", "ARCH=PATH of a release tarball (repeatable)")
-	fs.Var(&revoke, "revoke", "version to withdraw (repeatable)")
+	fs.StringVar(&o.repo, "repo", "", "repository directory")
+	fs.StringVar(&o.keys, "keys", "", "signing keys directory")
+	fs.StringVar(&o.channel, "channel", "stable", "release channel")
+	fs.StringVar(&o.version, "version", "", "release version (semver)")
+	fs.StringVar(&o.minVersion, "min-version", "", "force servers below this version to update")
+	fs.StringVar(&o.notes, "notes-url", "", "release notes URL")
+	fs.BoolVar(&o.downgrade, "allow-downgrade", false, "publish a version not newer than the channel's latest")
+	fs.Var(&o.artifacts, "artifact", "ARCH=PATH of a release tarball (repeatable)")
+	fs.Var(&o.revoke, "revoke", "version to withdraw (repeatable)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
-	if *repo == "" {
+	if o.repo == "" {
 		return errors.New("--repo is required")
+	}
+	if o.keys == "" && args[0] != "root" {
+		return errors.New("--keys is required")
 	}
 	now := time.Now()
 	switch args[0] {
 	case "init":
-		if *keys == "" {
-			return errors.New("--keys is required")
-		}
-		if err := release.Init(*repo, *keys, now); err != nil {
+		if err := release.Init(o.repo, o.keys, now); err != nil {
 			return err
 		}
-		fmt.Printf("Repository created in %s; keys in %s.\nInstall %s/metadata/1.root.json on servers as /etc/skpanel/update/root.json.\n", *repo, *keys, *repo)
+		fmt.Printf("Repository created in %s; keys in %s.\nInstall %s/metadata/1.root.json on servers as /etc/skpanel/update/root.json.\n", o.repo, o.keys, o.repo)
 	case "publish":
-		if *keys == "" || *ver == "" || len(artifacts) == 0 {
-			return errors.New("--keys, --version and at least one --artifact are required")
-		}
-		m := map[string]string{}
-		for _, a := range artifacts {
-			arch, path, ok := strings.Cut(a, "=")
-			if !ok {
-				return fmt.Errorf("--artifact %q: want ARCH=PATH", a)
-			}
-			m[arch] = path
-		}
-		err := release.Publish(*repo, *keys, release.PublishOptions{
-			Channel: *channel, Version: *ver, Artifacts: m, Revoke: revoke,
-			MinVersion: *minVersion, NotesURL: *notes, AllowDowngrade: *downgrade,
-		}, now)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("Published %s to %s.\n", *ver, *channel)
+		return publish(o, now)
 	case "timestamp":
-		if *keys == "" {
-			return errors.New("--keys is required")
-		}
-		if err := release.RefreshTimestamp(*repo, *keys, now); err != nil {
+		if err := release.RefreshTimestamp(o.repo, o.keys, now); err != nil {
 			return err
 		}
 		fmt.Println("Timestamp re-signed.")
 	case "root":
-		b, err := release.RootJSON(*repo)
+		b, err := release.RootJSON(o.repo)
 		if err != nil {
 			return err
 		}
@@ -106,5 +91,28 @@ func run(args []string) error {
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}
+	return nil
+}
+
+func publish(o options, now time.Time) error {
+	if o.version == "" || len(o.artifacts) == 0 {
+		return errors.New("--keys, --version and at least one --artifact are required")
+	}
+	m := map[string]string{}
+	for _, a := range o.artifacts {
+		arch, path, ok := strings.Cut(a, "=")
+		if !ok {
+			return fmt.Errorf("--artifact %q: want ARCH=PATH", a)
+		}
+		m[arch] = path
+	}
+	err := release.Publish(o.repo, o.keys, release.PublishOptions{
+		Channel: o.channel, Version: o.version, Artifacts: m, Revoke: o.revoke,
+		MinVersion: o.minVersion, NotesURL: o.notes, AllowDowngrade: o.downgrade,
+	}, now)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Published %s to %s.\n", o.version, o.channel)
 	return nil
 }
