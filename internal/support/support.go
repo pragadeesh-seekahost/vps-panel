@@ -8,6 +8,7 @@ package support
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -17,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -79,8 +81,9 @@ func Redact(s string) string {
 }
 
 type bundle struct {
+	ctx     context.Context
+	env     Env
 	tw      *tar.Writer
-	now     time.Time
 	written []string
 }
 
@@ -89,7 +92,7 @@ func (b *bundle) add(name string, data []byte) error {
 		data = append([]byte("[… earlier lines cut …]\n"), data[len(data)-maxFile:]...)
 	}
 	data = []byte(Redact(string(data)))
-	hdr := &tar.Header{Name: "skpanel-support/" + name, Mode: 0o600, Size: int64(len(data)), ModTime: b.now, Typeflag: tar.TypeReg}
+	hdr := &tar.Header{Name: "skpanel-support/" + name, Mode: 0o600, Size: int64(len(data)), ModTime: b.env.Now, Typeflag: tar.TypeReg}
 	if err := b.tw.WriteHeader(hdr); err != nil {
 		return err
 	}
@@ -98,31 +101,73 @@ func (b *bundle) add(name string, data []byte) error {
 	return err
 }
 
-// Write streams the bundle to w as .tar.gz.
-func Write(ctx context.Context, e Env, w io.Writer) error {
-	zw := gzip.NewWriter(w)
-	b := &bundle{tw: tar.NewWriter(zw), now: e.Now}
-	run := func(name string, prog string, args ...string) error {
-		out, err := e.Command(ctx, prog, args...)
+// part is one file of the bundle: a command's output, or the last lines
+// of a file (all of it when tail is 0).
+type part struct {
+	name string
+	cmd  []string
+	path string
+	tail int
+}
+
+func run(name string, cmd ...string) part { return part{name: name, cmd: cmd} }
+
+func journal(name string, lines string, args ...string) part {
+	return run(name, append(append([]string{"journalctl"}, args...), "-n", lines, "--no-pager", "-o", "short-iso")...)
+}
+
+var commonParts = []part{
+	{name: "system/os-release", path: "/etc/os-release"},
+	run("system/uname.txt", "uname", "-a"),
+	run("system/uptime.txt", "uptime"),
+	run("system/memory.txt", "free", "-m"),
+	run("system/disk.txt", "df", "-h", "-x", "tmpfs", "-x", "devtmpfs"),
+	run("system/inodes.txt", "df", "-i", "-x", "tmpfs", "-x", "devtmpfs"),
+	run("system/listening.txt", "ss", "-ltnup"),
+	run("system/failed-units.txt", "systemctl", "--failed", "--no-pager"),
+	journal("logs/panel.txt", "3000", "-u", "skpanel.service", "-u", "skpanel-agent.service"),
+	journal("logs/updates.txt", "500", "-u", "skpanel-update.service"),
+	journal("logs/system-errors.txt", "500", "-p", "err"),
+	{name: "logs/nginx-error.txt", path: "/var/log/nginx/error.log", tail: 1000},
+}
+
+func (b *bundle) addParts(parts []part) error {
+	for _, p := range parts {
+		if err := b.ctx.Err(); err != nil {
+			return err
+		}
+		if err := b.addPart(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *bundle) addPart(p part) error {
+	if len(p.cmd) > 0 {
+		out, err := b.env.Command(b.ctx, p.cmd[0], p.cmd[1:]...)
 		if err != nil && len(out) == 0 {
 			out = []byte(err.Error() + "\n")
 		}
-		return b.add(name, out)
+		return b.add(p.name, out)
 	}
-	file := func(name, path string, tailLines int) error {
-		data, err := os.ReadFile(filepath.Join(e.Root, path))
-		if err != nil {
-			if os.IsNotExist(err) {
-				return nil
-			}
-			data = []byte(err.Error() + "\n")
-		}
-		if tailLines > 0 {
-			data = tail(data, tailLines)
-		}
-		return b.add(name, data)
+	data, err := os.ReadFile(filepath.Join(b.env.Root, p.path))
+	if os.IsNotExist(err) {
+		return nil
 	}
+	if err != nil {
+		data = []byte(err.Error() + "\n")
+	}
+	if p.tail > 0 {
+		data = tail(data, p.tail)
+	}
+	return b.add(p.name, data)
+}
 
+// Write streams the bundle to w as .tar.gz.
+func Write(ctx context.Context, e Env, w io.Writer) error {
+	zw := gzip.NewWriter(w)
+	b := &bundle{ctx: ctx, env: e, tw: tar.NewWriter(zw)}
 	// What depends on the distribution comes from its profile; on a system
 	// skpanel does not support, the bundle says why and skips those parts.
 	profile, osErr := platform.Detect(e.Root)
@@ -130,52 +175,31 @@ func Write(ctx context.Context, e Env, w io.Writer) error {
 		if err := b.add("system/unsupported.txt", []byte(osErr.Error()+"\n")); err != nil {
 			return err
 		}
-	} else if err := systemSteps(ctx, profile, b, run, e.Command, e.Root); err != nil {
+	} else if err := b.addSystem(profile); err != nil {
 		return err
 	}
+	doc, _ := json.MarshalIndent(doctor.Run(ctx, e.Doctor), "", "  ")
+	if err := b.add("doctor.json", doc); err != nil {
+		return err
+	}
+	parts := append(slices.Clone(commonParts), part{name: "logs/panel-sign-in-failures.txt", path: filepath.Join(e.Cfg.LogDir, "auth.log"), tail: 300})
+	if err := b.addParts(parts); err != nil {
+		return err
+	}
+	cfg, _ := os.ReadFile(filepath.Join(e.Root, cmp.Or(e.ConfigPath, config.DefaultPath)))
+	if err := b.add("config/config.toml", cfg); err != nil {
+		return err
+	}
+	if err := b.addReadme(); err != nil {
+		return err
+	}
+	if err := b.tw.Close(); err != nil {
+		return err
+	}
+	return zw.Close()
+}
 
-	results := doctor.Run(ctx, e.Doctor)
-	doc, _ := json.MarshalIndent(results, "", "  ")
-	steps := []func() error{
-		func() error { return b.add("doctor.json", doc) },
-		func() error { return file("system/os-release", "/etc/os-release", 0) },
-		func() error { return run("system/uname.txt", "uname", "-a") },
-		func() error { return run("system/uptime.txt", "uptime") },
-		func() error { return run("system/memory.txt", "free", "-m") },
-		func() error { return run("system/disk.txt", "df", "-h", "-x", "tmpfs", "-x", "devtmpfs") },
-		func() error { return run("system/inodes.txt", "df", "-i", "-x", "tmpfs", "-x", "devtmpfs") },
-		func() error { return run("system/listening.txt", "ss", "-ltnup") },
-		func() error { return run("system/failed-units.txt", "systemctl", "--failed", "--no-pager") },
-		func() error {
-			return run("logs/panel.txt", "journalctl", "-u", "skpanel.service", "-u", "skpanel-agent.service", "-n", "3000", "--no-pager", "-o", "short-iso")
-		},
-		func() error {
-			return run("logs/updates.txt", "journalctl", "-u", "skpanel-update.service", "-n", "500", "--no-pager", "-o", "short-iso")
-		},
-		func() error {
-			return run("logs/system-errors.txt", "journalctl", "-p", "err", "-n", "500", "--no-pager", "-o", "short-iso")
-		},
-		func() error { return file("logs/nginx-error.txt", "/var/log/nginx/error.log", 1000) },
-		func() error {
-			return file("logs/panel-sign-in-failures.txt", filepath.Join(e.Cfg.LogDir, "auth.log"), 300)
-		},
-		func() error {
-			p := e.ConfigPath
-			if p == "" {
-				p = config.DefaultPath
-			}
-			cfg, _ := os.ReadFile(filepath.Join(e.Root, p))
-			return b.add("config/config.toml", cfg)
-		},
-	}
-	for _, step := range steps {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if err := step(); err != nil {
-			return err
-		}
-	}
+func (b *bundle) addReadme() error {
 	sort.Strings(b.written)
 	readme := fmt.Sprintf(`skpanel support bundle
 Panel version: %s
@@ -189,14 +213,8 @@ included.
 
 Files:
   %s
-`, version.Version, e.Now.UTC().Format(time.RFC1123), strings.Join(b.written, "\n  "))
-	if err := b.add("README.txt", []byte(readme)); err != nil {
-		return err
-	}
-	if err := b.tw.Close(); err != nil {
-		return err
-	}
-	return zw.Close()
+`, version.Version, b.env.Now.UTC().Format(time.RFC1123), strings.Join(b.written, "\n  "))
+	return b.add("README.txt", []byte(readme))
 }
 
 func tail(data []byte, lines int) []byte {
@@ -213,8 +231,8 @@ func tail(data []byte, lines int) []byte {
 	return append(data, '\n')
 }
 
-// systemSteps adds the parts of the bundle that depend on the distribution.
-func systemSteps(ctx context.Context, p *platform.Profile, b *bundle, run func(name, prog string, args ...string) error, command platform.Runner, root string) error {
+// addSystem adds the parts of the bundle that depend on the distribution.
+func (b *bundle) addSystem(p *platform.Profile) error {
 	units := []string{"skpanel.service", "skpanel-agent.service", p.Services.WebServer + ".service", p.Services.Database + ".service", p.Services.Fail2ban + ".service"}
 	pkgs := []string{}
 	for _, c := range []platform.Component{platform.CompNginx, platform.CompMariaDB, platform.CompFail2ban, platform.CompFirewall, platform.CompClamAV, platform.CompOpenSSH} {
@@ -224,35 +242,34 @@ func systemSteps(ctx context.Context, p *platform.Profile, b *bundle, run func(n
 		units = append(units, p.PHP.FPMUnit(v)+".service")
 		pkgs = append(pkgs, p.PHP.FPMPackage(v))
 	}
-	steps := []func() error{
-		func() error { return b.add("system/platform.txt", []byte(p.Key+" ("+p.Name+")\n")) },
-		func() error {
-			return run("system/services.txt", "systemctl", append([]string{"status", "--no-pager", "--lines=20"}, units...)...)
-		},
-		func() error {
-			var out strings.Builder
-			installed := p.PackageManager(command, root).Query(ctx, pkgs...)
-			for _, name := range pkgs {
-				v := "not installed"
-				if pk := installed[name]; pk.Installed {
-					v = pk.Version
-				}
-				fmt.Fprintf(&out, "%s %s\n", name, v)
-			}
-			return b.add("system/packages.txt", []byte(out.String()))
-		},
-		func() error { return run("system/nginx-test.txt", p.Web.Binary, "-t") },
-		func() error {
-			return run("logs/database.txt", "journalctl", "-u", p.Services.Database+".service", "-n", "300", "--no-pager", "-o", "short-iso")
-		},
+	if err := b.add("system/platform.txt", []byte(p.Key+" ("+p.Name+")\n")); err != nil {
+		return err
+	}
+	if err := b.addPart(run("system/services.txt", append([]string{"systemctl", "status", "--no-pager", "--lines=20"}, units...)...)); err != nil {
+		return err
+	}
+	if err := b.addPackages(p, pkgs); err != nil {
+		return err
+	}
+	parts := []part{
+		run("system/nginx-test.txt", p.Web.Binary, "-t"),
+		journal("logs/database.txt", "300", "-u", p.Services.Database+".service"),
 	}
 	if p.Firewall == "ufw" {
-		steps = append(steps, func() error { return run("system/firewall.txt", "ufw", "status", "verbose") })
+		parts = append(parts, run("system/firewall.txt", "ufw", "status", "verbose"))
 	}
-	for _, step := range steps {
-		if err := step(); err != nil {
-			return err
+	return b.addParts(parts)
+}
+
+func (b *bundle) addPackages(p *platform.Profile, pkgs []string) error {
+	var out strings.Builder
+	installed := p.PackageManager(b.env.Command, b.env.Root).Query(b.ctx, pkgs...)
+	for _, name := range pkgs {
+		v := "not installed"
+		if pk := installed[name]; pk.Installed {
+			v = pk.Version
 		}
+		fmt.Fprintf(&out, "%s %s\n", name, v)
 	}
-	return nil
+	return b.add("system/packages.txt", []byte(out.String()))
 }
