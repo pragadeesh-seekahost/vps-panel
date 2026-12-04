@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -177,48 +178,67 @@ func (a *ACME) Obtain(ctx context.Context, ag Agent, hosts []string, logf func(s
 	if err != nil {
 		return "", "", time.Time{}, fmt.Errorf("creating the order: %w", acmeMessage(err))
 	}
-	var tokens []string
-	defer func() {
-		for _, t := range tokens {
-			_ = ag.Call(context.WithoutCancel(ctx), agentproto.OpACMEClear, agentproto.ACMEClearParams{Token: t}, nil)
-		}
-	}()
+	v := &acmeValidation{c: c, ag: ag, logf: logf}
+	defer v.clear(ctx)
 	for _, u := range order.AuthzURLs {
-		z, err := c.GetAuthorization(ctx, u)
-		if err != nil {
-			return "", "", time.Time{}, acmeMessage(err)
-		}
-		if z.Status == acme.StatusValid {
-			continue
-		}
-		var chal *acme.Challenge
-		for _, ch := range z.Challenges {
-			if ch.Type == "http-01" {
-				chal = ch
-			}
-		}
-		if chal == nil {
-			return "", "", time.Time{}, fmt.Errorf("%s: the certificate authority offered no HTTP challenge", z.Identifier.Value)
-		}
-		keyAuth, err := c.HTTP01ChallengeResponse(chal.Token)
-		if err != nil {
+		if err := v.authorize(ctx, u); err != nil {
 			return "", "", time.Time{}, err
-		}
-		if err := ag.Call(ctx, agentproto.OpACMEPut, agentproto.ACMEPutParams{Token: chal.Token, KeyAuth: keyAuth}, nil); err != nil {
-			return "", "", time.Time{}, err
-		}
-		tokens = append(tokens, chal.Token)
-		if _, err := c.Accept(ctx, chal); err != nil {
-			return "", "", time.Time{}, acmeMessage(err)
-		}
-		logf("Waiting for Let's Encrypt to check %s", z.Identifier.Value)
-		if _, err := c.WaitAuthorization(ctx, z.URI); err != nil {
-			return "", "", time.Time{}, fmt.Errorf("%s: %w", z.Identifier.Value, acmeMessage(err))
 		}
 	}
 	if order, err = c.WaitOrder(ctx, order.URI); err != nil {
 		return "", "", time.Time{}, acmeMessage(err)
 	}
+	return issue(ctx, c, order, hosts)
+}
+
+// acmeValidation answers the HTTP challenges through the agent and takes
+// the answers down again.
+type acmeValidation struct {
+	c      *acme.Client
+	ag     Agent
+	logf   func(string, ...any)
+	tokens []string
+}
+
+func (v *acmeValidation) clear(ctx context.Context) {
+	for _, t := range v.tokens {
+		_ = v.ag.Call(context.WithoutCancel(ctx), agentproto.OpACMEClear, agentproto.ACMEClearParams{Token: t}, nil)
+	}
+}
+
+func (v *acmeValidation) authorize(ctx context.Context, url string) error {
+	z, err := v.c.GetAuthorization(ctx, url)
+	if err != nil {
+		return acmeMessage(err)
+	}
+	if z.Status == acme.StatusValid {
+		return nil
+	}
+	i := slices.IndexFunc(z.Challenges, func(ch *acme.Challenge) bool { return ch.Type == "http-01" })
+	if i < 0 {
+		return fmt.Errorf("%s: the certificate authority offered no HTTP challenge", z.Identifier.Value)
+	}
+	chal := z.Challenges[i]
+	keyAuth, err := v.c.HTTP01ChallengeResponse(chal.Token)
+	if err != nil {
+		return err
+	}
+	if err := v.ag.Call(ctx, agentproto.OpACMEPut, agentproto.ACMEPutParams{Token: chal.Token, KeyAuth: keyAuth}, nil); err != nil {
+		return err
+	}
+	v.tokens = append(v.tokens, chal.Token)
+	if _, err := v.c.Accept(ctx, chal); err != nil {
+		return acmeMessage(err)
+	}
+	v.logf("Waiting for Let's Encrypt to check %s", z.Identifier.Value)
+	if _, err := v.c.WaitAuthorization(ctx, z.URI); err != nil {
+		return fmt.Errorf("%s: %w", z.Identifier.Value, acmeMessage(err))
+	}
+	return nil
+}
+
+// issue makes a new key and has the order's certificate issued for it.
+func issue(ctx context.Context, c *acme.Client, order *acme.Order, hosts []string) (string, string, time.Time, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return "", "", time.Time{}, err
