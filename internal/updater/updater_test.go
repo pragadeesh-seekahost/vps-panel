@@ -369,3 +369,21 @@ func TestStatusOmitsUnsetLastCheck(t *testing.T) {
 		t.Fatalf("zero last_check serialised: %s", b)
 	}
 }
+
+func TestOnlyCurrentAndPreviousReleasesAreKept(t *testing.T) {
+	e := newEnv(t)
+	for _, v := range []string{"1.1.0", "1.2.0", "1.3.0"} {
+		e.publish(v)
+		if _, err := e.updater(e.current()).Apply(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, _ := os.ReadDir(filepath.Join(e.prefix, "releases"))
+	var kept []string
+	for _, d := range entries {
+		kept = append(kept, d.Name())
+	}
+	if strings.Join(kept, " ") != "1.2.0 1.3.0" {
+		t.Errorf("releases on disk: %v", kept)
+	}
+}

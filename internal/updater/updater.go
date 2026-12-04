@@ -73,7 +73,6 @@ type Config struct {
 	DB            DB
 	Health        HealthChecker
 	HealthTimeout time.Duration // default 90s
-	Keep          int           // releases kept on disk, default 3
 	Log           *slog.Logger
 	Now           func() time.Time
 }
@@ -85,9 +84,6 @@ type Updater struct {
 func New(cfg Config) (*Updater, error) {
 	if cfg.HealthTimeout == 0 {
 		cfg.HealthTimeout = 90 * time.Second
-	}
-	if cfg.Keep < 2 {
-		cfg.Keep = 3
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -566,16 +562,10 @@ func (u *Updater) releases() []installed {
 	return out
 }
 
-// prune keeps the newest Keep releases plus the current and previous ones.
+// prune keeps only the current release and the previous one (to roll back).
 func (u *Updater) prune(current, previous string) {
-	kept := 0
 	for _, r := range u.releases() {
 		if r.dir == current || r.dir == previous {
-			kept++
-			continue
-		}
-		if kept < u.cfg.Keep {
-			kept++
 			continue
 		}
 		if err := os.RemoveAll(r.dir); err != nil {
