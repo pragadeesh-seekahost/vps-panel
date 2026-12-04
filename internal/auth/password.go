@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
@@ -78,7 +79,10 @@ func deriveKey(password, salt []byte, t, m uint32, p uint8, keyLen uint32) []byt
 
 // dummyHash is verified against when an account does not exist, so the
 // response time does not reveal which emails are registered.
-var dummyHash, _ = HashPassword("not-a-real-password-just-timing")
+var dummyHash = sync.OnceValue(func() string {
+	h, _ := HashPassword("not-a-real-password-just-timing")
+	return h
+})
 
 // ErrWeakPassword describes why a new password was rejected.
 type ErrWeakPassword struct{ Reason string }

@@ -428,7 +428,7 @@ func (s *Service) Login(ctx context.Context, email, password string, m Meta) (Lo
 	email = truncate(strings.TrimSpace(email), 254)
 	u, err := s.userByEmail(ctx, s.db, email)
 	if errors.Is(err, sql.ErrNoRows) {
-		_, _ = VerifyPassword(password, dummyHash) // equalise timing
+		_, _ = VerifyPassword(password, dummyHash()) // equalise timing
 		s.loginFailed(ctx, 0, email, "unknown_user", m)
 		return LoginResult{}, ErrInvalidCredentials
 	}
