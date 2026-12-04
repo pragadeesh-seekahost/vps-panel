@@ -124,24 +124,55 @@ func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 	}
 	w.cfgMu.Lock()
 	defer w.cfgMu.Unlock()
+	if err := w.checkApplicable(s); err != nil {
+		return err
+	}
+	vhost, err := stack.RenderVhost(s, w.host())
+	if err != nil {
+		return err
+	}
+	if err := w.prepareSite(ctx, s); err != nil {
+		return err
+	}
+	a := &siteApply{w: w, s: s, txn: &fileTxn{root: w.Root}}
+	if err := a.write(ctx, vhost); err != nil {
+		return a.rollback(err)
+	}
+	if err := a.reloadPHP(ctx); err != nil {
+		return err
+	}
+	if err := w.reloadOrStart(ctx, w.OS.Services.WebServer, a.nginxChanged); err != nil {
+		return err
+	}
+	// The site's own logs rotate, so they never fill the disk.
+	rot := w.siteLogrotate(s.Slug)
+	if err := atomicfile.Write(w.path(rot.Path), rot.Data, rot.Mode); err != nil {
+		return err
+	}
+	return a.removeStalePools(ctx)
+}
+
+func (w *WebStack) checkApplicable(s agentproto.SiteSpec) error {
 	if !w.nginxInstalled() {
 		return errNoNginx
 	}
 	if s.Kind == "php" && !w.phpInstalled(s.PHP) {
 		return &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: fmt.Sprintf("PHP %s is not installed yet; install it from the web stack page first", s.PHP)}
 	}
-	if s.TLS {
-		for _, f := range []string{stack.CertFile(s.Slug), stack.KeyFile(s.Slug)} {
-			if _, err := os.Stat(w.path(f)); err != nil {
-				return &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "the site has no certificate installed yet"}
-			}
+	if !s.TLS {
+		return nil
+	}
+	for _, f := range []string{stack.CertFile(s.Slug), stack.KeyFile(s.Slug)} {
+		if _, err := os.Stat(w.path(f)); err != nil {
+			return &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "the site has no certificate installed yet"}
 		}
 	}
-	vhost, err := stack.RenderVhost(s, w.host())
-	if err != nil {
-		return err
-	}
+	return nil
+}
 
+// prepareSite makes the site's user and home, and starts an app before
+// Nginx forwards to it.
+func (w *WebStack) prepareSite(ctx context.Context, s agentproto.SiteSpec) error {
 	uid, gid, err := w.ensureUser(ctx, s.Slug)
 	if err != nil {
 		return err
@@ -150,93 +181,112 @@ func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 		return err
 	}
 	if stack.IsAppKind(s.Kind) {
-		// The app runs before Nginx forwards to it.
-		if err := w.applyApp(ctx, s, uid, gid); err != nil {
-			return err
-		}
+		return w.applyApp(ctx, s, uid, gid)
 	}
+	return nil
+}
 
-	txn := &fileTxn{root: w.Root}
-	fail := func(err error) error {
-		if rerr := txn.Rollback(); rerr != nil {
-			return errors.Join(err, fmt.Errorf("restoring previous configuration: %w", rerr))
-		}
+// reloadOrStart reloads a service only for a change; otherwise it only
+// starts it if stopped, so repairing many sites does not reload it over and
+// over.
+func (w *WebStack) reloadOrStart(ctx context.Context, unit string, changed bool) error {
+	if changed {
+		return w.reload(ctx, unit)
+	}
+	return w.ensureRunning(ctx, unit)
+}
+
+type siteApply struct {
+	w            *WebStack
+	s            agentproto.SiteSpec
+	txn          *fileTxn
+	nginxChanged bool
+	poolChanged  bool
+	stale        []string // PHP versions with an old pool for the site
+}
+
+func (a *siteApply) rollback(err error) error {
+	if rerr := a.txn.Rollback(); rerr != nil {
+		return errors.Join(err, fmt.Errorf("restoring previous configuration: %w", rerr))
+	}
+	return err
+}
+
+// write puts the new PHP pool live before Nginx points at it; pools for
+// other versions are removed only after Nginx has switched over.
+func (a *siteApply) write(ctx context.Context, vhost []byte) error {
+	var err error
+	if a.nginxChanged, err = a.w.writeBase(a.txn); err != nil {
 		return err
 	}
-	nginxChanged, err := w.writeBase(txn)
-	if err != nil {
-		return fail(err)
-	}
-
-	// The new PHP pool goes live before Nginx points at it; pools for other
-	// versions are removed only after Nginx has switched over.
-	var stale []string
-	poolChanged := false
-	if s.Kind == "php" {
-		pool, err := stack.RenderPool(s, w.host(), w.memBytes())
-		if err != nil {
-			return fail(err)
-		}
-		if poolChanged, err = txn.Write(w.OS.PHP.PoolFile(s.PHP, stack.PoolName(s.Slug)), pool, 0o644); err != nil {
-			return fail(err)
-		}
-		if out, err := w.run(ctx, w.OS.PHP.FPMBinary(s.PHP), "-t"); err != nil {
-			return fail(&agentproto.Error{Code: agentproto.CodeInternal, Message: "PHP-FPM rejected the pool: " + tail(out, 1500, err)})
+	if a.s.Kind == "php" {
+		if err := a.writePool(ctx); err != nil {
+			return err
 		}
 	}
 	for _, v := range stack.PHPVersions {
-		if v == s.PHP && s.Kind == "php" {
+		if v == a.s.PHP && a.s.Kind == "php" {
 			continue
 		}
-		if _, err := os.Stat(w.path(w.OS.PHP.PoolFile(v, stack.PoolName(s.Slug)))); err == nil {
-			stale = append(stale, v)
+		if _, err := os.Stat(a.w.path(a.w.OS.PHP.PoolFile(v, stack.PoolName(a.s.Slug)))); err == nil {
+			a.stale = append(a.stale, v)
 		}
 	}
-	vhostChanged, err := txn.Write(stack.VhostFile(s.Slug), vhost, 0o644)
+	vhostChanged, err := a.txn.Write(stack.VhostFile(a.s.Slug), vhost, 0o644)
 	if err != nil {
-		return fail(err)
+		return err
 	}
-	nginxChanged = nginxChanged || vhostChanged || len(stale) > 0
-	if err := w.nginxTest(ctx); err != nil {
-		return fail(err)
-	}
+	a.nginxChanged = a.nginxChanged || vhostChanged || len(a.stale) > 0
+	return a.w.nginxTest(ctx)
+}
 
-	// Services reload only for a change; otherwise they are only started if
-	// stopped, so repairing many sites does not reload them over and over.
-	if s.Kind == "php" {
-		unit := w.OS.PHP.FPMUnit(s.PHP)
-		if poolChanged {
-			if err := w.reload(ctx, unit); err != nil {
-				return fail(err)
-			}
-		} else if err := w.ensureRunning(ctx, unit); err != nil {
-			return err
-		}
-		w.waitFor(ctx, w.OS.PHP.Socket(stack.PoolName(s.Slug)), w.socketWait)
-	}
-	if nginxChanged {
-		if err := w.reload(ctx, w.OS.Services.WebServer); err != nil {
-			return err
-		}
-	} else if err := w.ensureRunning(ctx, w.OS.Services.WebServer); err != nil {
+func (a *siteApply) writePool(ctx context.Context) error {
+	pool, err := stack.RenderPool(a.s, a.w.host(), a.w.memBytes())
+	if err != nil {
 		return err
 	}
-	// The site's own logs rotate, so they never fill the disk.
-	rot := w.siteLogrotate(s.Slug)
-	if err := atomicfile.Write(w.path(rot.Path), rot.Data, rot.Mode); err != nil {
+	if a.poolChanged, err = a.txn.Write(a.w.OS.PHP.PoolFile(a.s.PHP, stack.PoolName(a.s.Slug)), pool, 0o644); err != nil {
 		return err
 	}
-	for _, v := range stale {
-		if err := os.Remove(w.path(w.OS.PHP.PoolFile(v, stack.PoolName(s.Slug)))); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+	if out, err := a.w.run(ctx, a.w.OS.PHP.FPMBinary(a.s.PHP), "-t"); err != nil {
+		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "PHP-FPM rejected the pool: " + tail(out, 1500, err)}
+	}
+	return nil
+}
+
+func (a *siteApply) reloadPHP(ctx context.Context) error {
+	if a.s.Kind != "php" {
+		return nil
+	}
+	if err := a.w.reloadOrStart(ctx, a.w.OS.PHP.FPMUnit(a.s.PHP), a.poolChanged); err != nil {
+		if a.poolChanged {
+			return a.rollback(err)
 		}
-		if w.phpInstalled(v) {
-			if err := w.reload(ctx, w.OS.PHP.FPMUnit(v)); err != nil {
-				return err
-			}
+		return err
+	}
+	a.w.waitFor(ctx, a.w.OS.PHP.Socket(stack.PoolName(a.s.Slug)), a.w.socketWait)
+	return nil
+}
+
+func (a *siteApply) removeStalePools(ctx context.Context) error {
+	for _, v := range a.stale {
+		if err := a.w.removePool(ctx, a.s.Slug, v); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// removePool removes a site's pool for one PHP version, if it has one.
+func (w *WebStack) removePool(ctx context.Context, slug, version string) error {
+	err := os.Remove(w.path(w.OS.PHP.PoolFile(version, stack.PoolName(slug))))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil || !w.phpInstalled(version) {
+		return err
+	}
+	return w.reload(ctx, w.OS.PHP.FPMUnit(version))
 }
 
 func (w *WebStack) waitFor(ctx context.Context, path string, d time.Duration) {
@@ -272,7 +322,20 @@ func (w *WebStack) Delete(ctx context.Context, slug string) error {
 			return err
 		}
 	}
-	// The log rule goes first: it names the site's user, removed below.
+	if err := w.removeSiteConfig(ctx, slug); err != nil {
+		return err
+	}
+	w.removeApp(ctx, slug)
+	if userErr == nil {
+		if err := w.removeSiteUser(ctx, name); err != nil {
+			return err
+		}
+	}
+	return w.removeSiteFiles(slug)
+}
+
+func (w *WebStack) removeSiteConfig(ctx context.Context, slug string) error {
+	// The log rule goes first: it names the site's user, removed later.
 	if err := os.Remove(w.path(w.siteLogrotate(slug).Path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -287,26 +350,25 @@ func (w *WebStack) Delete(ctx context.Context, slug string) error {
 		return err
 	}
 	for _, v := range stack.PHPVersions {
-		if err := os.Remove(w.path(w.OS.PHP.PoolFile(v, stack.PoolName(slug)))); err == nil {
-			if w.phpInstalled(v) {
-				if err := w.reload(ctx, w.OS.PHP.FPMUnit(v)); err != nil {
-					return err
-				}
-			}
-		} else if !errors.Is(err, fs.ErrNotExist) {
+		if err := w.removePool(ctx, slug, v); err != nil {
 			return err
 		}
 	}
-	w.removeApp(ctx, slug)
-	if userErr == nil {
-		// Remove its cron jobs and stop anything still running as the user
-		// (cron jobs, SSH sessions).
-		_, _ = w.run(ctx, "crontab", "-u", name, "-r")
-		_, _ = w.run(ctx, "pkill", "-KILL", "-u", name)
-		if out, err := w.run(ctx, "userdel", name); err != nil {
-			return cmdError("removing system user "+name, out, err)
-		}
+	return nil
+}
+
+// removeSiteUser removes the user's cron jobs, stops anything still running
+// as the user (cron jobs, SSH sessions) and deletes the user.
+func (w *WebStack) removeSiteUser(ctx context.Context, name string) error {
+	_, _ = w.run(ctx, "crontab", "-u", name, "-r")
+	_, _ = w.run(ctx, "pkill", "-KILL", "-u", name)
+	if out, err := w.run(ctx, "userdel", name); err != nil {
+		return cmdError("removing system user "+name, out, err)
 	}
+	return nil
+}
+
+func (w *WebStack) removeSiteFiles(slug string) error {
 	// RemoveAll does not follow symlinks, so nothing outside the home is touched.
 	if err := os.RemoveAll(w.path(stack.HomeDir(slug))); err != nil {
 		return err
