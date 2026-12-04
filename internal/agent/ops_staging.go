@@ -85,7 +85,6 @@ func (w *WebStack) CopySite(ctx context.Context, p agentproto.SiteCopyParams) (a
 	}
 	src := w.path(stack.HomeDir(p.From) + "/public")
 	toHome := w.path(stack.HomeDir(p.To))
-	dst := toHome + "/public"
 	if _, err := os.Stat(src); err != nil {
 		return res, &agentproto.Error{Code: agentproto.CodeNotFound, Message: "the website has no public folder to copy"}
 	}
@@ -93,21 +92,32 @@ func (w *WebStack) CopySite(ctx context.Context, p agentproto.SiteCopyParams) (a
 	if err := w.requireFree(stack.HomeDir(p.To), uint64(res.Bytes), "copy the website's files"); err != nil {
 		return res, err
 	}
-
 	stage := filepath.Join(toHome, ".skp-copy-"+randomHex(6))
 	if err := os.Mkdir(stage, 0o750); err != nil {
 		return res, err
 	}
-	done := false
+	moved := false
 	defer func() {
-		if !done {
+		if !moved {
 			_ = os.RemoveAll(stage) // never follows links
 		}
 	}()
 	if err := os.Chown(stage, toUID, toGID); err != nil {
 		return res, err
 	}
+	if err := w.tarCopy(ctx, src, fromUID, fromGID, stage, toUID, toGID); err != nil {
+		return res, err
+	}
+	if err := keepFiles(toHome+"/public", stage, p.Keep); err != nil {
+		return res, err
+	}
+	moved, err = replacePublic(toHome, stage)
+	return res, err
+}
 
+// tarCopy copies src into stage, reading as the source site's user and
+// writing as the target's, so neither can reach past its own files.
+func (w *WebStack) tarCopy(ctx context.Context, src string, fromUID, fromGID int, stage string, toUID, toGID int) error {
 	pr, pw := io.Pipe()
 	packErr := make(chan error, 1)
 	go func() {
@@ -127,44 +137,52 @@ func (w *WebStack) CopySite(ctx context.Context, p agentproto.SiteCopyParams) (a
 		Stdin: pr, UID: toUID, GID: toGID, Dir: "/"})
 	_ = pr.CloseWithError(errors.New("unpacking stopped"))
 	if perr := <-packErr; perr != nil {
-		return res, perr
+		return perr
 	}
 	if err != nil {
-		return res, cmdError("writing the copied files", stderr, err)
+		return cmdError("writing the copied files", stderr, err)
 	}
+	return nil
+}
 
-	// The target keeps these: moved (never followed) from its current folder.
-	for _, k := range p.Keep {
+// keepFiles moves (never follows) the files the target keeps from its
+// current folder into the copy.
+func keepFiles(dst, stage string, keep []string) error {
+	for _, k := range keep {
 		old := filepath.Join(dst, k)
 		if _, err := os.Lstat(old); err != nil {
 			continue
 		}
 		into := filepath.Join(stage, k)
 		if err := os.RemoveAll(into); err != nil {
-			return res, err
+			return err
 		}
 		if err := os.Rename(old, into); err != nil {
-			return res, err
+			return err
 		}
 	}
+	return nil
+}
 
-	// The copy takes the place of the public folder; the old one goes.
-	old := filepath.Join(toHome, ".skp-old-"+randomHex(6))
+// replacePublic puts the copy in place of the public folder; the old one
+// goes. It reports whether the copy was moved.
+func replacePublic(home, stage string) (bool, error) {
+	dst := home + "/public"
+	old := filepath.Join(home, ".skp-old-"+randomHex(6))
 	if _, err := os.Lstat(dst); err == nil {
 		if err := os.Rename(dst, old); err != nil {
-			return res, err
+			return false, err
 		}
 	}
 	if err := os.Rename(stage, dst); err != nil {
 		_ = os.Rename(old, dst)
-		return res, err
+		return false, err
 	}
-	done = true
 	if err := os.Chmod(dst, 0o750); err != nil {
-		return res, err
+		return true, err
 	}
 	_ = os.RemoveAll(old)
-	return res, nil
+	return true, nil
 }
 
 // sweepCopies removes what copies cut off by a crash left in the homes:
