@@ -189,11 +189,21 @@ func (w *WebStack) Install(ctx context.Context, p agentproto.StackInstallParams)
 	defer w.aptMu.Unlock()
 	var log bytes.Buffer
 	step := logStep(&log, 4000)
-	pm := w.pkgs()
-	fail := func(err error) (agentproto.CommandOutput, error) {
+	if err := w.installPackages(ctx, p, step); err != nil {
 		return agentproto.CommandOutput{Output: log.String()}, err
 	}
+	err := w.configureComponent(ctx, p, &log, step)
+	if err == nil {
+		unit := map[string]string{"nginx": w.OS.Services.WebServer, "mariadb": w.OS.Services.Database, "postgresql": w.OS.Services.PostgreSQL, "php": w.OS.PHP.FPMUnit(p.PHP)}[p.Component]
+		if _, err = w.ensureRestart(ctx, unit); err == nil {
+			log.WriteString("It starts again by itself if it ever stops or cannot start.\n")
+		}
+	}
+	return agentproto.CommandOutput{Output: log.String()}, err
+}
 
+func (w *WebStack) installPackages(ctx context.Context, p agentproto.StackInstallParams, step platform.Step) error {
+	pm := w.pkgs()
 	var pkgs []string
 	switch p.Component {
 	case "nginx":
@@ -206,48 +216,40 @@ func (w *WebStack) Install(ctx context.Context, p agentproto.StackInstallParams)
 		pkgs = w.OS.PHP.Packages(p.PHP)
 		if !w.OS.PHP.IsNative(p.PHP) && !pm.HasRepo(w.OS.PHP.Extra) {
 			if err := pm.AddRepo(ctx, step, w.OS.PHP.Extra); err != nil {
-				return fail(err)
+				return err
 			}
 		}
 	}
 	if err := pm.Refresh(ctx, step); err != nil {
-		return fail(err)
+		return err
 	}
-	if err := pm.Install(ctx, step, pkgs...); err != nil {
-		return fail(err)
-	}
+	return pm.Install(ctx, step, pkgs...)
+}
 
+func (w *WebStack) configureComponent(ctx context.Context, p agentproto.StackInstallParams, log *bytes.Buffer, step platform.Step) error {
 	var err error
+	var done string
 	switch p.Component {
 	case "nginx":
 		w.cfgMu.Lock()
 		err = w.configureNginx(ctx)
 		w.cfgMu.Unlock()
-		if err == nil {
-			log.WriteString("Applied the panel's Nginx configuration.\n")
-		}
+		done = "Applied the panel's Nginx configuration."
 	case "mariadb":
 		err = w.configureMariaDB(ctx)
-		if err == nil {
-			log.WriteString("Tuned MariaDB for this server's memory.\n")
-		}
+		done = "Tuned MariaDB for this server's memory."
 	case "postgresql":
 		_, err = w.DB.pg().configure(ctx)
-		if err == nil {
-			log.WriteString("PostgreSQL listens on this server only; websites cannot reach each other's databases.\n")
-		}
+		done = "PostgreSQL listens on this server only; websites cannot reach each other's databases."
 	case "php":
 		unit := w.OS.PHP.FPMUnit(p.PHP)
 		out, rerr := w.run(ctx, "systemctl", "enable", "--now", unit+".service")
-		err = step("systemctl enable --now "+unit, out, rerr)
+		return step("systemctl enable --now "+unit, out, rerr)
 	}
-	if err == nil {
-		unit := map[string]string{"nginx": w.OS.Services.WebServer, "mariadb": w.OS.Services.Database, "postgresql": w.OS.Services.PostgreSQL, "php": w.OS.PHP.FPMUnit(p.PHP)}[p.Component]
-		if _, err = w.ensureRestart(ctx, unit); err == nil {
-			log.WriteString("It starts again by itself if it ever stops or cannot start.\n")
-		}
+	if err == nil && done != "" {
+		log.WriteString(done + "\n")
 	}
-	return agentproto.CommandOutput{Output: log.String()}, err
+	return err
 }
 
 func tailBytes(b []byte, n int) []byte {
