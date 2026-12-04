@@ -21,6 +21,24 @@ import (
 
 const genesis = "0000000000000000000000000000000000000000000000000000000000000000"
 
+// anchorKey holds the hash of the last pruned entry: the chain is verified
+// from it instead of from genesis once old entries are gone.
+const anchorKey = "audit.anchor"
+
+type querier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// start is the hash the first entry in the table must follow.
+func start(ctx context.Context, q querier) (string, error) {
+	h := genesis
+	err := q.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, anchorKey).Scan(&h)
+	if errors.Is(err, sql.ErrNoRows) {
+		return genesis, nil
+	}
+	return h, err
+}
+
 // Entry is one audited action.
 type Entry struct {
 	ID        int64             `json:"id"`
@@ -63,9 +81,12 @@ func (l *Log) Record(ctx context.Context, e Entry) error {
 		e.Details = map[string]string{}
 	}
 	err := l.db.Tx(ctx, func(tx *sql.Tx) error {
-		prev := genesis
+		var prev string
 		err := tx.QueryRowContext(ctx, `SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1`).Scan(&prev)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
+			prev, err = start(ctx, tx)
+		}
+		if err != nil {
 			return err
 		}
 		e.PrevHash = prev
@@ -197,13 +218,16 @@ type VerifyResult struct {
 // Verify walks the whole chain from the first entry.
 func (l *Log) Verify(ctx context.Context) (VerifyResult, error) {
 	res := VerifyResult{OK: true, CheckedAt: l.now().Unix()}
+	prev, err := start(ctx, l.db)
+	if err != nil {
+		return res, err
+	}
 	rows, err := l.db.QueryContext(ctx, `SELECT id, ts, COALESCE(actor_id, 0), actor, ip, user_agent, action, target, details, result, prev_hash, hash
 		FROM audit_log ORDER BY id`)
 	if err != nil {
 		return res, err
 	}
 	defer rows.Close()
-	prev := genesis
 	for rows.Next() {
 		e, err := scan(rows)
 		if err != nil {
@@ -217,6 +241,34 @@ func (l *Log) Verify(ctx context.Context) (VerifyResult, error) {
 		prev = e.Hash
 	}
 	return res, rows.Err()
+}
+
+// Prune deletes the entries recorded before cutoff and anchors the chain at
+// the last one deleted, so what is kept still verifies.
+func (l *Log) Prune(ctx context.Context, cutoff time.Time) (int64, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var n int64
+	err := l.db.Tx(ctx, func(tx *sql.Tx) error {
+		var last int64
+		var hash string
+		err := tx.QueryRowContext(ctx, `SELECT id, hash FROM audit_log WHERE ts < ? ORDER BY id DESC LIMIT 1`, cutoff.Unix()).Scan(&last, &hash)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `DELETE FROM audit_log WHERE id <= ?`, last)
+		if err != nil {
+			return err
+		}
+		n, _ = res.RowsAffected()
+		_, err = tx.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?)
+			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, anchorKey, hash)
+		return err
+	})
+	return n, err
 }
 
 type scanner interface{ Scan(...any) error }

@@ -49,6 +49,33 @@ type panel struct {
 	auth  *auth.Service
 }
 
+// keepHistory is how long finished jobs, alerts, backup runs, scans and the
+// activity log are kept.
+const keepHistory = 365 * 24 * time.Hour
+
+// housekeep removes expired sessions and old history every 10 minutes.
+func (p *panel) housekeep(ctx context.Context, log *slog.Logger) {
+	t := time.NewTicker(10 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		cutoff := time.Now().Add(-keepHistory)
+		if err := p.auth.Cleanup(ctx); err != nil {
+			log.Warn("session cleanup", "err", err)
+		}
+		if err := p.db.PruneHistory(ctx, cutoff); err != nil {
+			log.Warn("history cleanup", "err", err)
+		}
+		if _, err := p.audit.Prune(ctx, cutoff); err != nil {
+			log.Warn("activity log cleanup", "err", err)
+		}
+	}
+}
+
 // agentRootPassword checks root's password through the agent.
 type agentRootPassword struct{ c *agentclient.Client }
 
@@ -144,20 +171,7 @@ func runServe(args []string) error {
 		log.Info("panel certificate", "sha256", fp)
 	}
 
-	go func() {
-		t := time.NewTicker(10 * time.Minute)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				if err := p.auth.Cleanup(ctx); err != nil {
-					log.Warn("session cleanup", "err", err)
-				}
-			}
-		}
-	}()
+	go p.housekeep(ctx, log)
 
 	mstore, err := metrics.OpenStore(ctx, filepath.Join(cfg.DataDir, "metrics.db"))
 	if err != nil {

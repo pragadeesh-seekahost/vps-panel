@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
@@ -65,5 +66,33 @@ func TestChainVerifiesAndDetectsTampering(t *testing.T) {
 	db2.Exec(`DELETE FROM audit_log WHERE id = 2`)
 	if res, _ := l2.Verify(ctx); res.OK || res.BrokenAt != 3 {
 		t.Fatalf("deletion not detected: %+v", res)
+	}
+}
+
+func TestPruneKeepsTheChainVerifiable(t *testing.T) {
+	ctx := context.Background()
+	l, db, _ := newLog(t)
+	day := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := range 5 {
+		l.now = func() time.Time { return day.AddDate(0, 0, i) }
+		l.Record(ctx, Entry{Actor: "a", Action: "x", Result: ResultOK})
+	}
+	if n, err := l.Prune(ctx, day.AddDate(0, 0, 2)); err != nil || n != 2 {
+		t.Fatalf("prune: %d %v", n, err)
+	}
+	if res, _ := l.Verify(ctx); !res.OK || res.Entries != 3 {
+		t.Fatalf("after pruning: %+v", res)
+	}
+	if n, _ := l.Prune(ctx, day.AddDate(1, 0, 0)); n != 3 {
+		t.Fatalf("prune all: %d", n)
+	}
+	l.Record(ctx, Entry{Actor: "a", Action: "y", Result: ResultOK})
+	l.Record(ctx, Entry{Actor: "a", Action: "z", Result: ResultOK})
+	if res, _ := l.Verify(ctx); !res.OK || res.Entries != 2 {
+		t.Fatalf("recorded after pruning everything: %+v", res)
+	}
+	db.Exec(`DELETE FROM audit_log WHERE action = 'y'`)
+	if res, _ := l.Verify(ctx); res.OK {
+		t.Fatal("deleting the oldest kept entry was not detected")
 	}
 }
