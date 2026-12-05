@@ -1,0 +1,47 @@
+# Changelog
+
+## 1.0.0-beta.1 (in progress)
+
+### Fixed (found in the code review)
+
+- **Cron jobs:** a scheduled command that ended in a comment (`# note`) or
+  `&` never ran: the line failed in bash and nothing was logged. Commands
+  now run the same way as "Run now". Existing crontabs are rewritten by the
+  repair that runs after the update.
+- **SSH settings:** saving with the port field empty moved SSH back to port
+  22 without opening 22 in the firewall, which could lock SSH out. An empty
+  port now keeps the current one, as the page says.
+- **File Manager:** copying a folder, or downloading it as a zip, left out
+  everything past the first 20,000 entries of a large folder, without an
+  error. Folders are now copied whole (up to the 50,000-file limit for one
+  copy or zip; beyond it the copy stops with a clear message).
+- **File Manager:** a full disk during a file action showed as an internal
+  error (HTTP 500); it now shows as "the disk is full" (HTTP 507).
+- **Staging:** a staging copy could be deleted while it was being pushed to
+  live, which left the live databases half replaced. Deleting now waits
+  until the push has finished.
+- **Database reads:** three places (the migration safety check, the malware
+  "fixed elsewhere" sweep, the backup schedule) treated a database read
+  error as a clean result.
+
+### Hardened
+
+- Site system accounts with user or group id 0 are refused, so file
+  workers, cron jobs and terminals can never run as root.
+- A new site's welcome page is created without following a link that might
+  already sit in its folder.
+
+### Removed
+
+- Unused code: site database wrappers, two unused sign-in errors, an unused
+  file-operation check, unread fields, an unused page header component.
+- A 27 MB build left in the repository by mistake.
+
+### Known limits
+
+- If one backup runs past midnight, a second plan scheduled late the same
+  evening (for example both at 23:00) skips that day's run.
+- Viewers can read a site's files and download its database exports
+  (they cannot change anything). Give the viewer role only to people who may
+  see the site's data, including passwords stored in its files.
+- Closing a terminal ends what was started in it, also with `nohup`.
