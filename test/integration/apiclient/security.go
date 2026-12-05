@@ -175,8 +175,11 @@ func security(c *client) error {
 	expect(strings.Contains(string(out), "2222/tcp"), "firewall did not open the new SSH port:\n%s", out)
 	code, err = c.do("PUT", "/api/v1/ssh-server", map[string]any{"settings": map[string]any{}}, nil)
 	expect(err == nil && code == 204, "ssh settings reset: %d %v", code, err)
-	out, _ = exec.Command("ss", "-Hltn", "sport = :2222").CombinedOutput()
-	expect(len(strings.TrimSpace(string(out))) > 0, "an empty port moved SSH off 2222")
+	// On 22.04 a reload restarts sshd's listener, so give it a moment.
+	waitFor("sshd to stay on 2222 after an empty port", 10*time.Second, func() bool {
+		out, _ := exec.Command("ss", "-Hltn", "sport = :2222").CombinedOutput()
+		return len(strings.TrimSpace(string(out))) > 0
+	})
 	code, err = c.do("PUT", "/api/v1/ssh-server", map[string]any{"settings": map[string]any{"port": ssh.Port}}, nil)
 	expect(err == nil && code == 204, "ssh port back: %d %v", code, err)
 	out, _ = exec.Command("ss", "-Hltn", "sport = :"+strconv.Itoa(ssh.Port)).CombinedOutput()
