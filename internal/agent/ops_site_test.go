@@ -383,3 +383,43 @@ func TestInstallPHPAddsPPAOnlyWhenNeeded(t *testing.T) {
 		t.Errorf("commands: %v", fs.cmds)
 	}
 }
+
+func TestSiteAccount(t *testing.T) {
+	ok := &user.User{Username: "s_shop", Uid: "1001", Gid: "1001", HomeDir: "/home/s_shop"}
+	if uid, gid, err := siteAccount(ok); err != nil || uid != 1001 || gid != 1001 {
+		t.Fatalf("panel user: %d %d %v", uid, gid, err)
+	}
+	for name, u := range map[string]*user.User{
+		"other home": {Username: "s_shop", Uid: "1001", Gid: "1001", HomeDir: "/root"},
+		"root uid":   {Username: "s_shop", Uid: "0", Gid: "1001", HomeDir: "/home/s_shop"},
+		"root gid":   {Username: "s_shop", Uid: "1001", Gid: "0", HomeDir: "/home/s_shop"},
+	} {
+		var ae *agentproto.Error
+		if _, _, err := siteAccount(u); !errors.As(err, &ae) || ae.Code != agentproto.CodeForbidden {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestCreateOwnedRefusesLinks(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	mustWrite(t, target, "keep")
+	link := filepath.Join(dir, "index.html")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := createOwned(link, []byte("welcome"), os.Getuid(), os.Getgid()); err == nil {
+		t.Fatal("wrote through a symlink")
+	}
+	if b, _ := os.ReadFile(target); string(b) != "keep" {
+		t.Fatalf("target changed: %q", b)
+	}
+	fresh := filepath.Join(dir, "new.html")
+	if err := createOwned(fresh, []byte("welcome"), os.Getuid(), os.Getgid()); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(fresh); err != nil || st.Mode().Perm() != 0o644 {
+		t.Fatalf("new file: %v %v", st, err)
+	}
+}

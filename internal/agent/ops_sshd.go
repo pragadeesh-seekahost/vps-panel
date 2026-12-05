@@ -166,8 +166,12 @@ func (s *SecurityOps) SSHDApply(ctx context.Context, p agentproto.SSHDApplyParam
 		return err
 	}
 	next := p.Settings
-	// The port changes when the panel's choice changes, including back to
-	// the server's own setting (whose value is known only after the write).
+	if next.Port == 0 {
+		// No port keeps the current one, as the page says. Dropping it would
+		// move SSH back to its default port without opening that port in
+		// the firewall.
+		next.Port = cur.Managed.Port
+	}
 	portChange := next.Port != cur.Managed.Port
 	if next.Port != 0 && next.Port != cur.Port {
 		unlock, err := s.openSSHPort(ctx, next.Port)

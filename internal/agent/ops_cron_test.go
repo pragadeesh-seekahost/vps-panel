@@ -2,12 +2,15 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
 func TestRenderCrontab(t *testing.T) {
@@ -19,8 +22,8 @@ func TestRenderCrontab(t *testing.T) {
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin
 MAILTO=""
-*/5 * * * * cd /home/s_shop/public && { php wp-cron.php ; } > /home/s_shop/logs/cron-7.log 2>&1; echo "[exit $? at $(date '+\%F \%T')]" >> /home/s_shop/logs/cron-7.log
-@daily cd /home/s_shop/public && { date +\%Y-\%m-\%d >> stamp.txt ; } > /home/s_shop/logs/cron-9.log 2>&1; echo "[exit $? at $(date '+\%F \%T')]" >> /home/s_shop/logs/cron-9.log
+*/5 * * * * cd /home/s_shop/public && ( eval 'php wp-cron.php' ) > /home/s_shop/logs/cron-7.log 2>&1; echo "[exit $? at $(date '+\%F \%T')]" >> /home/s_shop/logs/cron-7.log
+@daily cd /home/s_shop/public && ( eval 'date +\%Y-\%m-\%d >> stamp.txt' ) > /home/s_shop/logs/cron-9.log 2>&1; echo "[exit $? at $(date '+\%F \%T')]" >> /home/s_shop/logs/cron-9.log
 `
 	if got != want {
 		t.Errorf("crontab:\n%s\nwant:\n%s", got, want)
@@ -98,5 +101,44 @@ func TestCronReal(t *testing.T) {
 	}
 	if out, err := exec.Command("crontab", "-u", user, "-l").CombinedOutput(); err == nil {
 		t.Fatalf("crontab still present: %s", out)
+	}
+}
+
+// TestCrontabLinesRun runs each rendered line through bash the way cron
+// does (after the schedule, with "\%" turned back into "%").
+func TestCrontabLinesRun(t *testing.T) {
+	cases := []struct{ cmd, want string }{
+		{"echo hi # a note", "hi\n"},
+		{"echo started; sleep 0 &", "started\n"},
+		{`echo "it's 50%"`, "it's 50%\n"},
+		{"exit 3", ""},
+	}
+	for i, c := range cases {
+		home := t.TempDir()
+		for _, d := range []string{"public", "logs"} {
+			if err := os.Mkdir(filepath.Join(home, d), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tab := RenderCrontab("shop", []agentproto.CronJob{{ID: int64(i + 1), Schedule: "@daily", Command: c.cmd}})
+		lines := strings.Split(strings.TrimSpace(tab), "\n")
+		line := strings.TrimPrefix(lines[len(lines)-1], "@daily ")
+		line = strings.ReplaceAll(line, `\%`, "%")
+		line = strings.ReplaceAll(line, stack.HomeDir("shop"), home)
+		if out, err := exec.Command("/bin/bash", "-c", line).CombinedOutput(); err != nil {
+			t.Fatalf("%q: %v %s", c.cmd, err, out)
+		}
+		log, err := os.ReadFile(filepath.Join(home, "logs", fmt.Sprintf("cron-%d.log", i+1)))
+		if err != nil {
+			t.Fatalf("%q: %v", c.cmd, err)
+		}
+		got, exit, _ := strings.Cut(string(log), "[exit ")
+		code := "0"
+		if c.cmd == "exit 3" {
+			code = "3"
+		}
+		if got != c.want || !strings.HasPrefix(exit, code+" at ") {
+			t.Errorf("%q: log %q", c.cmd, log)
+		}
 	}
 }

@@ -163,4 +163,12 @@ func TestSSHPortChangeWaitsForFirewallChange(t *testing.T) {
 	if !strings.Contains(string(drop), "Port 2222") {
 		t.Fatalf("drop-in:\n%s", drop)
 	}
+	// An empty port keeps the current one (as the page says), rather than
+	// falling back to 22 with no firewall rule for it.
+	if err := sec.SSHDApply(ctx, agentproto.SSHDApplyParams{Settings: agentproto.SSHDSettings{PermitRootLogin: "prohibit-password"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := sec.Stack.sshdGlobal(); got.Port != 2222 || got.PermitRootLogin != "prohibit-password" {
+		t.Fatalf("settings after a change without a port: %+v", got)
+	}
 }

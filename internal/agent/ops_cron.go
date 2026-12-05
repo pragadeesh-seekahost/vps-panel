@@ -88,7 +88,9 @@ func cronLogPath(slug string, id int64) string {
 
 // RenderCrontab builds a site's crontab. Each job runs from the site's
 // public folder; its output replaces the job's log, followed by the exit
-// status. "%" is escaped because cron turns it into a newline.
+// status. The command is quoted and run with eval in a subshell, so a
+// trailing comment, "&" or "exit" behaves as it does in "Run now". "%" is
+// escaped because cron turns it into a newline.
 func RenderCrontab(slug string, jobs []agentproto.CronJob) string {
 	var b strings.Builder
 	b.WriteString("# Managed by skpanel: edit cron jobs in the panel. Changes here are overwritten.\n")
@@ -96,8 +98,9 @@ func RenderCrontab(slug string, jobs []agentproto.CronJob) string {
 	for _, j := range jobs {
 		sc, _ := cron.Parse(j.Schedule)
 		log := cronLogPath(slug, j.ID)
-		cmd := strings.ReplaceAll(j.Command, "%", `\%`)
-		fmt.Fprintf(&b, "%s cd %s && { %s ; } > %s 2>&1; echo \"[exit $? at $(date '+\\%%F \\%%T')]\" >> %s\n",
+		cmd := "'" + strings.ReplaceAll(j.Command, "'", `'\''`) + "'"
+		cmd = strings.ReplaceAll(cmd, "%", `\%`)
+		fmt.Fprintf(&b, "%s cd %s && ( eval %s ) > %s 2>&1; echo \"[exit $? at $(date '+\\%%F \\%%T')]\" >> %s\n",
 			sc.String(), stack.DocRoot(slug), cmd, log, log)
 	}
 	return b.String()

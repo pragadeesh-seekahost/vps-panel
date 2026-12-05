@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
@@ -34,6 +35,13 @@ func (w *WebStack) lookupUser(name string) (int, int, error) {
 	if err != nil {
 		return 0, 0, err
 	}
+	return siteAccount(u)
+}
+
+// siteAccount accepts only an account the panel made for a site: its home
+// is the site's, and it is not root by uid or group, since file workers,
+// cron jobs and terminals run with these ids.
+func siteAccount(u *user.User) (int, int, error) {
 	uid, err := strconv.Atoi(u.Uid)
 	if err != nil {
 		return 0, 0, err
@@ -42,9 +50,9 @@ func (w *WebStack) lookupUser(name string) (int, int, error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	if u.HomeDir != stack.HomeDir(strings.TrimPrefix(name, "s_")) {
+	if u.HomeDir != stack.HomeDir(strings.TrimPrefix(u.Username, "s_")) || uid == 0 || gid == 0 {
 		return 0, 0, &agentproto.Error{Code: agentproto.CodeForbidden,
-			Message: fmt.Sprintf("system user %s exists but was not created by the panel", name)}
+			Message: fmt.Sprintf("system user %s exists but was not created by the panel", u.Username)}
 	}
 	return uid, gid, nil
 }
@@ -98,16 +106,27 @@ func (w *WebStack) ensureHome(slug string, uid, gid int) error {
 			return err
 		}
 		if created && d.name == "public" {
-			idx := filepath.Join(home, "public", "index.html")
-			if err := os.WriteFile(idx, []byte(welcomePage), 0o644); err != nil {
-				return err
-			}
-			if err := os.Lchown(idx, uid, gid); err != nil {
+			if err := createOwned(filepath.Join(home, "public", "index.html"), []byte(welcomePage), uid, gid); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// createOwned creates a new file for the site user in a folder that user
+// already owns: O_EXCL and O_NOFOLLOW refuse anything put there first, so
+// a planted symlink cannot point the write elsewhere.
+func createOwned(path string, data []byte, uid, gid int) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Chown(uid, gid)
+	}
+	return errors.Join(err, f.Close())
 }
 
 // Apply makes the server match a site spec. Configuration is written in one
