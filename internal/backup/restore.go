@@ -90,9 +90,6 @@ type RestoreRequest struct {
 	DBs           []string `json:"dbs"`
 }
 
-// StartRestore restores a site from one of its snapshots. A safety backup
-// of the site as it is now goes to the same destination first, so a
-// restore can always be undone; if that fails, nothing is restored.
 // SafetyStep is a job step that backs a site up before something replaces
 // it (a staging copy pushed to live); the job stops if the backup fails.
 func (svc *Service) SafetyStep(ctx context.Context, site sites.Site, destinationID int64, doing, undo string) (jobs.Step, error) {
@@ -130,6 +127,9 @@ func (svc *Service) safetyStep(repo agentproto.BackupRepo, destID int64, destNam
 	}}
 }
 
+// StartRestore restores a site from one of its snapshots. A safety backup
+// of the site as it is now goes to the same destination first, so a
+// restore can always be undone; if that fails, nothing is restored.
 func (svc *Service) StartRestore(ctx context.Context, actorID int64, site sites.Site, req RestoreRequest) (jobs.Job, error) {
 	repo, destName, err := svc.repo(ctx, req.DestinationID)
 	if err != nil {

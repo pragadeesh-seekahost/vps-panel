@@ -52,14 +52,14 @@ func acceptsGzip(r *http.Request) bool {
 const uiNotBuilt = `<!doctype html><meta charset="utf-8"><title>skpanel</title>
 <p>The web UI has not been built. Run <code>make web</code> and rebuild the binary.</p>`
 
-// spaHandler serves the built single-page app. Unknown paths fall back to
-// index.html so client-side routes work on reload.
 func newNonce() string {
 	b := make([]byte, 18)
 	_, _ = rand.Read(b)
 	return base64.StdEncoding.EncodeToString(b)
 }
 
+// spaHandler serves the built single-page app. Unknown paths fall back to
+// index.html so client-side routes work on reload.
 func spaHandler(ui fs.FS) http.Handler {
 	files := http.FileServerFS(ui)
 	var gz gzipCache
