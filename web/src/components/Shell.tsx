@@ -101,7 +101,10 @@ function AccountMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
         {initials(me.user.email)}
       </button>
       {open && (
-        <div role="menu" className="page-enter absolute right-0 z-40 mt-2 w-64 rounded-tile border border-white bg-white p-2 shadow-pop">
+        <div
+          role="menu"
+          className="page-enter absolute right-0 z-40 mt-2 w-64 rounded-tile border border-white bg-white p-2 shadow-pop"
+        >
           <div className="px-3 py-2">
             <div className="truncate text-sm font-medium">{me.user.email}</div>
             <div className="text-xs capitalize text-ink-muted">{me.user.role.replace("_", " ")}</div>
@@ -117,7 +120,11 @@ function AccountMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
           >
             <SlidersHorizontal size={16} aria-hidden /> Account security
           </button>
-          <button role="menuitem" className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm text-ink-muted hover:bg-surface-sunken hover:text-ink" onClick={onSignOut}>
+          <button
+            role="menuitem"
+            className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm text-ink-muted hover:bg-surface-sunken hover:text-ink"
+            onClick={onSignOut}
+          >
             <LogOut size={16} aria-hidden /> Sign out
           </button>
         </div>
@@ -146,7 +153,9 @@ function AlertBell() {
   const q = useQuery({ queryKey: ["alerts"], queryFn: api.alerts, refetchInterval: 30_000 });
   const active = q.data?.active ?? [];
   const critical = active.some((a) => a.severity === "critical");
-  const label = active.length ? `${active.length} active alert${active.length === 1 ? "" : "s"}` : "Alerts: nothing needs attention";
+  const label = active.length
+    ? `${active.length} active alert${active.length === 1 ? "" : "s"}`
+    : "Alerts: nothing needs attention";
   return (
     <button
       type="button"
@@ -157,7 +166,9 @@ function AlertBell() {
     >
       <Bell size={18} aria-hidden />
       {active.length > 0 && (
-        <span className={`absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-pill px-1 text-[11px] font-semibold text-white ring-2 ring-white ${critical ? "bg-bad" : "bg-warn"}`}>
+        <span
+          className={`absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-pill px-1 text-[11px] font-semibold text-white ring-2 ring-white ${critical ? "bg-bad" : "bg-warn"}`}
+        >
           {active.length}
         </span>
       )}
@@ -205,12 +216,22 @@ export default function Shell({
       <div className="flex flex-col md:flex-row">
         {/* The menu: the same items and icons, in a floating glass column. */}
         <aside className="sticky top-[68px] z-20 px-4 pt-1 md:top-[76px] md:ml-5 md:self-start md:px-0 md:pt-4">
-          <nav aria-label="Main" className="glass flex items-center gap-1.5 overflow-x-auto rounded-card p-2 md:h-[calc(100vh-172px)] md:min-h-[320px] md:flex-col md:overflow-y-auto md:overflow-x-hidden">
+          <nav
+            aria-label="Main"
+            className="glass flex items-center gap-1.5 overflow-x-auto rounded-card p-2 md:h-[calc(100vh-172px)] md:min-h-[320px] md:flex-col md:overflow-y-auto md:overflow-x-hidden"
+          >
             {items.map((item) => (
-              <RailButton key={item.label} item={item} current={!!item.path && (item.path === path || (item.path !== "/" && path.startsWith(item.path + "/")))} />
+              <RailButton
+                key={item.label}
+                item={item}
+                current={!!item.path && (item.path === path || (item.path !== "/" && path.startsWith(item.path + "/")))}
+              />
             ))}
             <span className="mx-1 h-6 w-px shrink-0 bg-line md:mx-0 md:my-1 md:mt-auto md:h-px md:w-6" aria-hidden />
-            <RailButton item={{ path: "/settings/security", label: "Account security", icon: SlidersHorizontal }} current={settingsCurrent} />
+            <RailButton
+              item={{ path: "/settings/security", label: "Account security", icon: SlidersHorizontal }}
+              current={settingsCurrent}
+            />
           </nav>
         </aside>
         {/* With an article open on a wide screen, the page makes room for it so both stay usable. */}

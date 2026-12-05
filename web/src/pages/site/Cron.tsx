@@ -41,11 +41,20 @@ function inMinutes(iso: string): string {
 
 function Editor({ site, job, onClose }: { site: Site; job?: CronJob; onClose: () => void }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState<CronInput>(job ? { label: job.label, schedule: job.schedule, command: job.command, enabled: job.enabled } : { label: "", schedule: "*/15 * * * *", command: "", enabled: true });
+  const [form, setForm] = useState<CronInput>(
+    job
+      ? { label: job.label, schedule: job.schedule, command: job.command, enabled: job.enabled }
+      : { label: "", schedule: "*/15 * * * *", command: "", enabled: true },
+  );
   const schedule = useDebounced(form.schedule, 250);
-  const preview = useQuery({ queryKey: ["cron-preview", schedule], queryFn: () => api.cronPreview(schedule), enabled: schedule.trim() !== "" });
+  const preview = useQuery({
+    queryKey: ["cron-preview", schedule],
+    queryFn: () => api.cronPreview(schedule),
+    enabled: schedule.trim() !== "",
+  });
   const save = useMutation({
-    mutationFn: () => (job ? api.updateCronJob(site.id, job.id, form) : api.addCronJob(site.id, form).then(() => undefined)),
+    mutationFn: () =>
+      job ? api.updateCronJob(site.id, job.id, form) : api.addCronJob(site.id, form).then(() => undefined),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["cron", site.id] });
       onClose();
@@ -58,9 +67,20 @@ function Editor({ site, job, onClose }: { site: Site; job?: CronJob; onClose: ()
   };
   const p = preview.data;
   return (
-    <Modal title={job ? "Edit cron job" : "New cron job"} description={`Runs as ${site.system_user} from ${site.doc_root}.`} onClose={onClose} wide>
+    <Modal
+      title={job ? "Edit cron job" : "New cron job"}
+      description={`Runs as ${site.system_user} from ${site.doc_root}.`}
+      onClose={onClose}
+      wide
+    >
       <form onSubmit={submit} className="space-y-5">
-        <Field label="Name (optional)" placeholder="Nightly cleanup" value={form.label} maxLength={100} onChange={(e) => set("label", e.target.value)} />
+        <Field
+          label="Name (optional)"
+          placeholder="Nightly cleanup"
+          value={form.label}
+          maxLength={100}
+          onChange={(e) => set("label", e.target.value)}
+        />
         <div className="space-y-2">
           <div className="text-sm font-medium">When</div>
           <div className="flex flex-wrap gap-2">
@@ -91,7 +111,9 @@ function Editor({ site, job, onClose }: { site: Site; job?: CronJob; onClose: ()
               </span>
             )}
           </div>
-          <p className="text-xs text-ink-faint">Format: minute hour day-of-month month day-of-week, in the server's time zone (UTC).</p>
+          <p className="text-xs text-ink-faint">
+            Format: minute hour day-of-month month day-of-week, in the server's time zone (UTC).
+          </p>
         </div>
         <div className="space-y-2">
           <label htmlFor="cron-command" className="block text-sm font-medium">
@@ -99,7 +121,12 @@ function Editor({ site, job, onClose }: { site: Site; job?: CronJob; onClose: ()
           </label>
           <div className="flex flex-wrap gap-2">
             {commandPresets.map((c) => (
-              <button key={c.value} type="button" onClick={() => set("command", c.value)} className="rounded-pill border border-line px-3 py-1 text-xs font-medium text-ink-muted hover:border-line-strong hover:text-ink">
+              <button
+                key={c.value}
+                type="button"
+                onClick={() => set("command", c.value)}
+                className="rounded-pill border border-line px-3 py-1 text-xs font-medium text-ink-muted hover:border-line-strong hover:text-ink"
+              >
                 {c.label}
               </button>
             ))}
@@ -143,7 +170,11 @@ function RunResult({ job, result, onClose }: { job: CronJob; result: CronRunResu
     <Modal title={`Ran ${job.label || job.command}`} onClose={onClose} wide>
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          {result.timed_out ? <Badge tone="bad">Stopped after 5 minutes</Badge> : <Badge tone={ok ? "good" : "bad"}>Exit code {result.exit_code}</Badge>}
+          {result.timed_out ? (
+            <Badge tone="bad">Stopped after 5 minutes</Badge>
+          ) : (
+            <Badge tone={ok ? "good" : "bad"}>Exit code {result.exit_code}</Badge>
+          )}
           <span className="text-ink-muted">{(result.duration_ms / 1000).toFixed(1)} s</span>
         </div>
         <Output text={result.output} />
@@ -163,7 +194,12 @@ function LastLog({ site, job, onClose }: { site: Site; job: CronJob; onClose: ()
     <Modal title="Last scheduled run" description={job.label || job.command} onClose={onClose} wide>
       <div className="space-y-3">
         {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-        {q.data && (q.data.modified ? <p className="text-xs text-ink-muted">Finished {timeAgo(new Date(q.data.modified * 1000).toISOString())}</p> : <p className="text-sm text-ink-muted">This job has not run on its schedule yet.</p>)}
+        {q.data &&
+          (q.data.modified ? (
+            <p className="text-xs text-ink-muted">Finished {timeAgo(new Date(q.data.modified * 1000).toISOString())}</p>
+          ) : (
+            <p className="text-sm text-ink-muted">This job has not run on its schedule yet.</p>
+          ))}
         {q.data?.modified ? <Output text={q.data.output} /> : null}
         <div className="flex justify-end">
           <Button variant="secondary" onClick={onClose}>
@@ -175,7 +211,11 @@ function LastLog({ site, job, onClose }: { site: Site; job: CronJob; onClose: ()
   );
 }
 
-type Dialog = { kind: "edit"; job?: CronJob } | { kind: "log"; job: CronJob } | { kind: "delete"; job: CronJob } | { kind: "result"; job: CronJob; result: CronRunResult };
+type Dialog =
+  | { kind: "edit"; job?: CronJob }
+  | { kind: "log"; job: CronJob }
+  | { kind: "delete"; job: CronJob }
+  | { kind: "result"; job: CronJob; result: CronRunResult };
 
 export default function Cron({ site }: { site: Site }) {
   const qc = useQueryClient();
@@ -186,7 +226,13 @@ export default function Cron({ site }: { site: Site }) {
   const invalidate = () => void qc.invalidateQueries({ queryKey: ["cron", site.id] });
 
   const toggle = useMutation({
-    mutationFn: (j: CronJob) => api.updateCronJob(site.id, j.id, { label: j.label, schedule: j.schedule, command: j.command, enabled: !j.enabled }),
+    mutationFn: (j: CronJob) =>
+      api.updateCronJob(site.id, j.id, {
+        label: j.label,
+        schedule: j.schedule,
+        command: j.command,
+        enabled: !j.enabled,
+      }),
     onSuccess: invalidate,
   });
   const run = useMutation({
@@ -225,22 +271,30 @@ export default function Cron({ site }: { site: Site }) {
         )}
         {jobs.length === 0 ? (
           <EmptyState icon={<Clock size={22} aria-hidden />} title="No cron jobs yet">
-            For WordPress, add <span className="font-mono text-ink">php wp-cron.php</span> every 15 minutes so scheduled posts and updates run on time.
+            For WordPress, add <span className="font-mono text-ink">php wp-cron.php</span> every 15 minutes so scheduled
+            posts and updates run on time.
           </EmptyState>
         ) : (
           <ul className="divide-y divide-line">
             {jobs.map((j) => (
-              <li key={j.id} className={`flex flex-wrap items-center justify-between gap-3 py-3.5 ${j.enabled ? "" : "opacity-60"}`}>
+              <li
+                key={j.id}
+                className={`flex flex-wrap items-center justify-between gap-3 py-3.5 ${j.enabled ? "" : "opacity-60"}`}
+              >
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-surface-raised text-ink-muted">
                     <Timer size={17} aria-hidden />
                   </span>
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-medium">{j.label || <span className="font-mono">{j.command}</span>}</div>
+                    <div className="truncate text-sm font-medium">
+                      {j.label || <span className="font-mono">{j.command}</span>}
+                    </div>
                     {j.label && <div className="truncate font-mono text-xs text-ink-muted">{j.command}</div>}
                     <div className="mt-0.5 text-xs text-ink-muted">
                       {j.description}
-                      {j.description !== j.schedule && <span className="font-mono text-ink-faint"> · {j.schedule}</span>}
+                      {j.description !== j.schedule && (
+                        <span className="font-mono text-ink-faint"> · {j.schedule}</span>
+                      )}
                       {j.enabled ? j.next_run && <> · next {inMinutes(j.next_run)}</> : " · paused"}
                     </div>
                   </div>
@@ -250,19 +304,38 @@ export default function Cron({ site }: { site: Site }) {
                     <>
                       <Checkbox label="On" checked={j.enabled} onChange={() => !toggle.isPending && toggle.mutate(j)} />
                       <Button size="sm" variant="secondary" disabled={run.isPending} onClick={() => run.mutate(j)}>
-                        <Play size={14} aria-hidden /> {run.isPending && run.variables?.id === j.id ? "Running…" : "Run now"}
+                        <Play size={14} aria-hidden />{" "}
+                        {run.isPending && run.variables?.id === j.id ? "Running…" : "Run now"}
                       </Button>
                     </>
                   )}
-                  <Button size="sm" variant="ghost" aria-label="Last output" title="Last output" onClick={() => setDialog({ kind: "log", job: j })}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Last output"
+                    title="Last output"
+                    onClick={() => setDialog({ kind: "log", job: j })}
+                  >
                     <FileText size={14} aria-hidden />
                   </Button>
                   {canEdit && (
                     <>
-                      <Button size="sm" variant="ghost" aria-label="Edit" title="Edit" onClick={() => setDialog({ kind: "edit", job: j })}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Edit"
+                        title="Edit"
+                        onClick={() => setDialog({ kind: "edit", job: j })}
+                      >
                         <Pencil size={14} aria-hidden />
                       </Button>
-                      <Button size="sm" variant="ghost" aria-label="Delete" title="Delete" onClick={() => setDialog({ kind: "delete", job: j })}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Delete"
+                        title="Delete"
+                        onClick={() => setDialog({ kind: "delete", job: j })}
+                      >
                         <Trash2 size={14} aria-hidden />
                       </Button>
                     </>

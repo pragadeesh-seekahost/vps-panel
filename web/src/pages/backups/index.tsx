@@ -1,6 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useEffect, useState } from "react";
-import { ArchiveRestore, CalendarClock, Cloud, Copy, HardDrive, KeyRound, Pause, Pencil, Play, Plus, Server, Trash2 } from "lucide-react";
+import {
+  ArchiveRestore,
+  CalendarClock,
+  Cloud,
+  Copy,
+  HardDrive,
+  KeyRound,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Server,
+  Trash2,
+} from "lucide-react";
 import {
   api,
   BackupDestination,
@@ -14,7 +27,22 @@ import {
   Job,
 } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, IconButton, Modal, Secrets, Segmented, Select, Tabs, Tile } from "../../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  EmptyState,
+  Field,
+  IconButton,
+  Modal,
+  Secrets,
+  Segmented,
+  Select,
+  Tabs,
+  Tile,
+} from "../../components/ui";
 import { formatBytes, formatDateTime, timeAgo, timeUntil } from "../../format";
 import { navigate } from "../../router";
 import RestoreDialog from "./RestoreDialog";
@@ -103,7 +131,9 @@ function PlanCard({
             p.enabled ? "bg-accent-soft text-accent-strong" : "bg-surface-sunken text-ink-muted"
           }`}
         >
-          <span className={`flex h-6 w-6 items-center justify-center rounded-pill ${p.enabled ? "bg-accent text-white" : "bg-white text-ink-faint"}`}>
+          <span
+            className={`flex h-6 w-6 items-center justify-center rounded-pill ${p.enabled ? "bg-accent text-white" : "bg-white text-ink-faint"}`}
+          >
             {p.enabled ? <Play size={11} fill="currentColor" aria-hidden /> : <Pause size={11} aria-hidden />}
           </span>
           {p.enabled ? "On" : "Paused"}
@@ -114,18 +144,25 @@ function PlanCard({
         <div className="text-4xl font-light tabular-nums leading-none text-ink">{hourLabel(p.hour)}</div>
         <div className="text-right">
           <div className="text-xs text-ink-faint">Next run</div>
-          <div className="text-sm font-medium text-ink">{p.enabled && p.next_run ? timeUntil(p.next_run) : "Paused"}</div>
+          <div className="text-sm font-medium text-ink">
+            {p.enabled && p.next_run ? timeUntil(p.next_run) : "Paused"}
+          </div>
         </div>
         <div className="text-sm text-ink-muted">
           {p.frequency === "daily" ? "Every day" : `Every ${weekdays[p.weekday]}`}, {tz}
         </div>
-        <div className="text-right text-xs text-ink-faint">{p.enabled && p.next_run ? formatDateTime(p.next_run) : ""}</div>
+        <div className="text-right text-xs text-ink-faint">
+          {p.enabled && p.next_run ? formatDateTime(p.next_run) : ""}
+        </div>
       </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <span className="mr-1 text-xs text-ink-faint">Keeps</span>
         {keeps.map((k) => (
-          <span key={k.label} className="inline-flex items-baseline gap-1 rounded-pill bg-surface-sunken px-3 py-1 text-xs text-ink-muted">
+          <span
+            key={k.label}
+            className="inline-flex items-baseline gap-1 rounded-pill bg-surface-sunken px-3 py-1 text-xs text-ink-muted"
+          >
             <span className="text-sm font-semibold tabular-nums text-ink">{k.n}</span> {k.label}
           </span>
         ))}
@@ -167,12 +204,28 @@ function PlanCard({
 }
 
 function useBackups() {
-  return useQuery({ queryKey: ["backups"], queryFn: api.backups, refetchInterval: (q) => (q.state.data?.runs.some((r) => r.state === "running") ? 4000 : false) });
+  return useQuery({
+    queryKey: ["backups"],
+    queryFn: api.backups,
+    refetchInterval: (q) => (q.state.data?.runs.some((r) => r.state === "running") ? 4000 : false),
+  });
 }
 
 // ---------------------------------------------------------------- plans
 
-function PlanForm({ plan, destinations, timeZone, onClose, onSaved }: { plan?: BackupPlan; destinations: BackupDestination[]; timeZone: string; onClose: () => void; onSaved: () => void }) {
+function PlanForm({
+  plan,
+  destinations,
+  timeZone,
+  onClose,
+  onSaved,
+}: {
+  plan?: BackupPlan;
+  destinations: BackupDestination[];
+  timeZone: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const sites = useQuery({ queryKey: ["sites"], queryFn: api.sites });
   const [p, setP] = useState<BackupPlanInput>(
     plan ?? {
@@ -207,7 +260,12 @@ function PlanForm({ plan, destinations, timeZone, onClose, onSaved }: { plan?: B
       <form onSubmit={submit} className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} required />
-          <Select label="Destination" value={String(p.destination_id)} onChange={(v) => setP({ ...p, destination_id: Number(v) })} options={destinations.map((d) => ({ value: String(d.id), label: d.name }))} />
+          <Select
+            label="Destination"
+            value={String(p.destination_id)}
+            onChange={(v) => setP({ ...p, destination_id: Number(v) })}
+            options={destinations.map((d) => ({ value: String(d.id), label: d.name }))}
+          />
         </div>
         <div className="space-y-2">
           <div className="text-sm font-medium">What to back up</div>
@@ -227,14 +285,22 @@ function PlanForm({ plan, destinations, timeZone, onClose, onSaved }: { plan?: B
                   key={s.id}
                   label={s.display_domain}
                   checked={p.site_ids.includes(s.id)}
-                  onChange={(v) => setP({ ...p, site_ids: v ? [...p.site_ids, s.id] : p.site_ids.filter((x) => x !== s.id) })}
+                  onChange={(v) =>
+                    setP({ ...p, site_ids: v ? [...p.site_ids, s.id] : p.site_ids.filter((x) => x !== s.id) })
+                  }
                 />
               ))}
               {sites.data?.sites.length === 0 && <p className="text-sm text-ink-muted">No websites yet.</p>}
             </div>
           )}
-          <p className="text-xs text-ink-faint">Websites include their files and databases. New websites are included automatically with “Every website”.</p>
-          <Checkbox label="Also back up the panel's own settings (users, sites, certificates)" checked={p.include_system} onChange={(v) => setP({ ...p, include_system: v })} />
+          <p className="text-xs text-ink-faint">
+            Websites include their files and databases. New websites are included automatically with “Every website”.
+          </p>
+          <Checkbox
+            label="Also back up the panel's own settings (users, sites, certificates)"
+            checked={p.include_system}
+            onChange={(v) => setP({ ...p, include_system: v })}
+          />
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <Select
@@ -247,7 +313,12 @@ function PlanForm({ plan, destinations, timeZone, onClose, onSaved }: { plan?: B
             ]}
           />
           {p.frequency === "weekly" && (
-            <Select label="Day" value={String(p.weekday)} onChange={(v) => setP({ ...p, weekday: Number(v) })} options={weekdays.map((d, i) => ({ value: String(i), label: d }))} />
+            <Select
+              label="Day"
+              value={String(p.weekday)}
+              onChange={(v) => setP({ ...p, weekday: Number(v) })}
+              options={weekdays.map((d, i) => ({ value: String(i), label: d }))}
+            />
           )}
           <Select
             label={`Time (${timeZone}, the server's time)`}
@@ -258,11 +329,34 @@ function PlanForm({ plan, destinations, timeZone, onClose, onSaved }: { plan?: B
         </div>
         <div>
           <div className="text-sm font-medium">Keep</div>
-          <p className="mb-2 text-xs text-ink-faint">The newest backup of each day, week and month is kept this many times; older ones are removed.</p>
+          <p className="mb-2 text-xs text-ink-faint">
+            The newest backup of each day, week and month is kept this many times; older ones are removed.
+          </p>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Daily" type="number" min={0} max={365} value={p.keep_daily} onChange={(e) => setP({ ...p, keep_daily: num(e.target.value) })} />
-            <Field label="Weekly" type="number" min={0} max={365} value={p.keep_weekly} onChange={(e) => setP({ ...p, keep_weekly: num(e.target.value) })} />
-            <Field label="Monthly" type="number" min={0} max={365} value={p.keep_monthly} onChange={(e) => setP({ ...p, keep_monthly: num(e.target.value) })} />
+            <Field
+              label="Daily"
+              type="number"
+              min={0}
+              max={365}
+              value={p.keep_daily}
+              onChange={(e) => setP({ ...p, keep_daily: num(e.target.value) })}
+            />
+            <Field
+              label="Weekly"
+              type="number"
+              min={0}
+              max={365}
+              value={p.keep_weekly}
+              onChange={(e) => setP({ ...p, keep_weekly: num(e.target.value) })}
+            />
+            <Field
+              label="Monthly"
+              type="number"
+              min={0}
+              max={365}
+              value={p.keep_monthly}
+              onChange={(e) => setP({ ...p, keep_monthly: num(e.target.value) })}
+            />
           </div>
         </div>
         <Checkbox label="Run on schedule" checked={p.enabled} onChange={(v) => setP({ ...p, enabled: v })} />
@@ -294,7 +388,11 @@ function Plans() {
     mutationFn: (p: BackupPlan) => api.updateBackupPlan(p.id, { ...p, enabled: !p.enabled }),
     onSettled: refresh,
   });
-  const del = useMutation({ mutationFn: (id: number) => api.deleteBackupPlan(id), onSuccess: () => setDeleting(undefined), onSettled: refresh });
+  const del = useMutation({
+    mutationFn: (id: number) => api.deleteBackupPlan(id),
+    onSuccess: () => setDeleting(undefined),
+    onSettled: refresh,
+  });
 
   if (q.isError) return <Alert>{errorMessage(q.error)}</Alert>;
   if (!q.data) return <p className="text-sm text-ink-muted">Loading…</p>;
@@ -306,7 +404,8 @@ function Plans() {
     return (
       <Card>
         <EmptyState icon={<ArchiveRestore size={22} aria-hidden />} title="Choose where backups go">
-          Backups can stay on this server, or better, go to separate storage (an S3-compatible bucket or an SFTP server) so they survive if this server is lost.
+          Backups can stay on this server, or better, go to separate storage (an S3-compatible bucket or an SFTP server)
+          so they survive if this server is lost.
           <div className="mt-4">
             <Button onClick={() => navigate("/backups/destinations")}>
               <Plus size={16} aria-hidden /> Add a destination
@@ -320,7 +419,16 @@ function Plans() {
   return (
     <div className="space-y-6">
       {(job || running?.job_id) && (
-        <Card title={job?.title ?? running?.title} actions={job && <Button variant="ghost" size="sm" onClick={() => setJob(undefined)}>Close</Button>}>
+        <Card
+          title={job?.title ?? running?.title}
+          actions={
+            job && (
+              <Button variant="ghost" size="sm" onClick={() => setJob(undefined)}>
+                Close
+              </Button>
+            )
+          }
+        >
           <JobProgress key={job?.id ?? running?.job_id} jobId={(job?.id ?? running?.job_id)!} onFinished={refresh} />
         </Card>
       )}
@@ -348,7 +456,13 @@ function Plans() {
                 key={p.id}
                 plan={p}
                 tz={tz}
-                sites={p.all_sites ? "Every website" : p.site_ids.length ? p.site_ids.map(siteName).join(", ") : "No websites"}
+                sites={
+                  p.all_sites
+                    ? "Every website"
+                    : p.site_ids.length
+                      ? p.site_ids.map(siteName).join(", ")
+                      : "No websites"
+                }
                 busy={run.isPending || !!running}
                 toggling={toggle.isPending}
                 onRun={() => run.mutate(p.id)}
@@ -392,7 +506,9 @@ function Plans() {
                       {runBadge(r)}
                       {r.error && <div className="mt-1 max-w-xs text-xs text-bad">{r.error}</div>}
                     </td>
-                    <td className="px-5 py-3 tabular-nums text-ink-muted">{r.state === "running" ? "…" : formatBytes(r.added)}</td>
+                    <td className="px-5 py-3 tabular-nums text-ink-muted">
+                      {r.state === "running" ? "…" : formatBytes(r.added)}
+                    </td>
                     <td className="px-5 py-3 text-right">
                       {r.job_id && (
                         <Button size="sm" variant="ghost" onClick={() => setShowJob(r.job_id)}>
@@ -408,11 +524,21 @@ function Plans() {
         )}
       </Card>
 
-      {editing && <PlanForm plan={editing === "new" ? undefined : editing} destinations={destinations} timeZone={tz} onClose={() => setEditing(undefined)} onSaved={refresh} />}
+      {editing && (
+        <PlanForm
+          plan={editing === "new" ? undefined : editing}
+          destinations={destinations}
+          timeZone={tz}
+          onClose={() => setEditing(undefined)}
+          onSaved={refresh}
+        />
+      )}
       {deleting && (
         <Modal title={`Delete the plan “${deleting.name}”?`} onClose={() => setDeleting(undefined)}>
           <div className="space-y-4">
-            <p className="text-sm text-ink-muted">The plan stops running. Backups it already made stay at {deleting.destination}.</p>
+            <p className="text-sm text-ink-muted">
+              The plan stops running. Backups it already made stay at {deleting.destination}.
+            </p>
             {del.isError && <Alert>{errorMessage(del.error)}</Alert>}
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setDeleting(undefined)}>
@@ -446,7 +572,11 @@ function Snapshots() {
   useEffect(() => {
     if (dests.length > 0 && !dests.some((d) => d.id === dest)) setDest(dests[0]!.id);
   }, [dests, dest]);
-  const snaps = useQuery({ queryKey: ["backup-snapshots", dest], queryFn: () => api.backupDestinationSnapshots(dest), enabled: dest > 0 });
+  const snaps = useQuery({
+    queryKey: ["backup-snapshots", dest],
+    queryFn: () => api.backupDestinationSnapshots(dest),
+    enabled: dest > 0,
+  });
   if (q.data && dests.length === 0) {
     return (
       <Card>
@@ -459,8 +589,18 @@ function Snapshots() {
   return (
     <div className="space-y-6">
       {job && (
-        <Card title={job.title} actions={<Button variant="ghost" size="sm" onClick={() => setJob(undefined)}>Close</Button>}>
-          <JobProgress jobId={job.id} onFinished={() => void qc.invalidateQueries({ queryKey: ["backup-snapshots", dest] })} />
+        <Card
+          title={job.title}
+          actions={
+            <Button variant="ghost" size="sm" onClick={() => setJob(undefined)}>
+              Close
+            </Button>
+          }
+        >
+          <JobProgress
+            jobId={job.id}
+            onFinished={() => void qc.invalidateQueries({ queryKey: ["backup-snapshots", dest] })}
+          />
         </Card>
       )}
       <Card
@@ -469,7 +609,12 @@ function Snapshots() {
         padded={false}
         actions={
           <div className="w-64">
-            <Select label="Destination" value={String(dest)} onChange={(v) => setDest(Number(v))} options={dests.map((d) => ({ value: String(d.id), label: d.name }))} />
+            <Select
+              label="Destination"
+              value={String(dest)}
+              onChange={(v) => setDest(Number(v))}
+              options={dests.map((d) => ({ value: String(d.id), label: d.name }))}
+            />
           </div>
         }
       >
@@ -479,7 +624,9 @@ function Snapshots() {
           </div>
         )}
         {snaps.isLoading && <p className="px-5 pb-5 text-sm text-ink-muted">Reading the destination…</p>}
-        {snaps.data && snaps.data.snapshots.length === 0 && <p className="px-5 pb-5 text-sm text-ink-muted">No backups here yet.</p>}
+        {snaps.data && snaps.data.snapshots.length === 0 && (
+          <p className="px-5 pb-5 text-sm text-ink-muted">No backups here yet.</p>
+        )}
         {snaps.data && snaps.data.snapshots.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
@@ -507,7 +654,9 @@ function Snapshots() {
                       {formatDateTime(s.time)}
                       <div className="text-xs text-ink-faint">{timeAgo(s.time)}</div>
                     </td>
-                    <td className="px-5 py-3 tabular-nums text-ink-muted">{s.files ? s.files.toLocaleString() : "—"}</td>
+                    <td className="px-5 py-3 tabular-nums text-ink-muted">
+                      {s.files ? s.files.toLocaleString() : "—"}
+                    </td>
                     <td className="px-5 py-3 tabular-nums text-ink-muted">{s.bytes ? formatBytes(s.bytes) : "—"}</td>
                     <td className="px-5 py-3 text-right">
                       {s.site_id ? (
@@ -543,9 +692,28 @@ function Snapshots() {
 
 // ---------------------------------------------------------------- destinations
 
-const emptyDest: DestinationInput = { name: "", kind: "local", path: "/var/backups/skpanel", endpoint: "", bucket: "", region: "", access_key: "", secret_key: "", host: "", port: 22, user: "", password: "" };
+const emptyDest: DestinationInput = {
+  name: "",
+  kind: "local",
+  path: "/var/backups/skpanel",
+  endpoint: "",
+  bucket: "",
+  region: "",
+  access_key: "",
+  secret_key: "",
+  host: "",
+  port: 22,
+  user: "",
+  password: "",
+};
 
-function AddDestination({ onClose, onCreated }: { onClose: () => void; onCreated: (name: string, password: string, created: boolean) => void }) {
+function AddDestination({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (name: string, password: string, created: boolean) => void;
+}) {
   const [d, setD] = useState<DestinationInput>({ ...emptyDest, name: "This server" });
   const [existing, setExisting] = useState(false);
   const key = useQuery({ queryKey: ["backup-ssh-key"], queryFn: api.backupSSHKey, enabled: d.kind === "sftp" });
@@ -554,13 +722,23 @@ function AddDestination({ onClose, onCreated }: { onClose: () => void; onCreated
     onSuccess: (r) => onCreated(r.destination.name, r.password, r.created),
   });
   const setKind = (k: DestinationKind) =>
-    setD({ ...emptyDest, kind: k, name: k === "local" ? "This server" : k === "s3" ? "Offsite storage" : "Backup server", path: k === "local" ? "/var/backups/skpanel" : k === "sftp" ? "/backups/" : "" });
+    setD({
+      ...emptyDest,
+      kind: k,
+      name: k === "local" ? "This server" : k === "s3" ? "Offsite storage" : "Backup server",
+      path: k === "local" ? "/var/backups/skpanel" : k === "sftp" ? "/backups/" : "",
+    });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     create.mutate();
   };
   return (
-    <Modal title="Add a backup destination" description="Backups are encrypted before they leave the server; only the repository password opens them." onClose={onClose} wide>
+    <Modal
+      title="Add a backup destination"
+      description="Backups are encrypted before they leave the server; only the repository password opens them."
+      onClose={onClose}
+      wide
+    >
       <form onSubmit={submit} className="space-y-5">
         <Segmented
           label="Destination type"
@@ -573,30 +751,90 @@ function AddDestination({ onClose, onCreated }: { onClose: () => void; onCreated
           ]}
         />
         {d.kind === "local" && (
-          <Alert tone="warning">A copy on the same server protects against mistakes and hacked websites, but not against losing the server or its disk. Add an offsite destination too.</Alert>
+          <Alert tone="warning">
+            A copy on the same server protects against mistakes and hacked websites, but not against losing the server
+            or its disk. Add an offsite destination too.
+          </Alert>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} required />
-          {d.kind === "local" && <Field label="Folder" value={d.path} onChange={(e) => setD({ ...d, path: e.target.value })} hint="An absolute path, e.g. /var/backups/skpanel or a mounted disk." required />}
+          {d.kind === "local" && (
+            <Field
+              label="Folder"
+              value={d.path}
+              onChange={(e) => setD({ ...d, path: e.target.value })}
+              hint="An absolute path, e.g. /var/backups/skpanel or a mounted disk."
+              required
+            />
+          )}
         </div>
         {d.kind === "s3" && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Endpoint" placeholder="s3.eu-central-1.amazonaws.com" value={d.endpoint} onChange={(e) => setD({ ...d, endpoint: e.target.value })} hint="Amazon S3, Backblaze B2, Wasabi, Cloudflare R2, MinIO…" required />
+            <Field
+              label="Endpoint"
+              placeholder="s3.eu-central-1.amazonaws.com"
+              value={d.endpoint}
+              onChange={(e) => setD({ ...d, endpoint: e.target.value })}
+              hint="Amazon S3, Backblaze B2, Wasabi, Cloudflare R2, MinIO…"
+              required
+            />
             <Field label="Bucket" value={d.bucket} onChange={(e) => setD({ ...d, bucket: e.target.value })} required />
-            <Field label="Access key" value={d.access_key} onChange={(e) => setD({ ...d, access_key: e.target.value })} autoComplete="off" required />
-            <Field label="Secret key" type="password" value={d.secret_key} onChange={(e) => setD({ ...d, secret_key: e.target.value })} autoComplete="new-password" required />
-            <Field label="Folder in the bucket (optional)" placeholder="server1" value={d.path} onChange={(e) => setD({ ...d, path: e.target.value })} />
-            <Field label="Region (optional)" placeholder="eu-central-1" value={d.region} onChange={(e) => setD({ ...d, region: e.target.value })} />
+            <Field
+              label="Access key"
+              value={d.access_key}
+              onChange={(e) => setD({ ...d, access_key: e.target.value })}
+              autoComplete="off"
+              required
+            />
+            <Field
+              label="Secret key"
+              type="password"
+              value={d.secret_key}
+              onChange={(e) => setD({ ...d, secret_key: e.target.value })}
+              autoComplete="new-password"
+              required
+            />
+            <Field
+              label="Folder in the bucket (optional)"
+              placeholder="server1"
+              value={d.path}
+              onChange={(e) => setD({ ...d, path: e.target.value })}
+            />
+            <Field
+              label="Region (optional)"
+              placeholder="eu-central-1"
+              value={d.region}
+              onChange={(e) => setD({ ...d, region: e.target.value })}
+            />
           </div>
         )}
         {d.kind === "sftp" && (
           <>
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Server" placeholder="backup.example.com" value={d.host} onChange={(e) => setD({ ...d, host: e.target.value })} required />
-              <Field label="Port" type="number" min={1} max={65535} value={d.port} onChange={(e) => setD({ ...d, port: Number(e.target.value) })} />
+              <Field
+                label="Server"
+                placeholder="backup.example.com"
+                value={d.host}
+                onChange={(e) => setD({ ...d, host: e.target.value })}
+                required
+              />
+              <Field
+                label="Port"
+                type="number"
+                min={1}
+                max={65535}
+                value={d.port}
+                onChange={(e) => setD({ ...d, port: Number(e.target.value) })}
+              />
               <Field label="User" value={d.user} onChange={(e) => setD({ ...d, user: e.target.value })} required />
             </div>
-            <Field label="Folder on the server" value={d.path} onChange={(e) => setD({ ...d, path: e.target.value })} hint="Absolute (/backups/server1) or relative to the user's home (server1)." required />
+            <Field
+              label="Folder on the server"
+              value={d.path}
+              onChange={(e) => setD({ ...d, path: e.target.value })}
+              hint="Absolute (/backups/server1) or relative to the user's home (server1)."
+              required
+            />
             <Tile className="space-y-2">
               <div className="text-sm font-medium">Allow this server's key on the SFTP server</div>
               <p className="text-xs text-ink-muted">
@@ -605,8 +843,14 @@ function AddDestination({ onClose, onCreated }: { onClose: () => void; onCreated
               {key.isError && <Alert>{errorMessage(key.error)}</Alert>}
               {key.data && (
                 <div className="flex items-start gap-2">
-                  <code className="min-w-0 flex-1 break-all rounded-control border border-line bg-surface px-3 py-2 font-mono text-xs">{key.data.public_key}</code>
-                  <Button size="sm" variant="secondary" onClick={() => void navigator.clipboard?.writeText(key.data.public_key)}>
+                  <code className="min-w-0 flex-1 break-all rounded-control border border-line bg-surface px-3 py-2 font-mono text-xs">
+                    {key.data.public_key}
+                  </code>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void navigator.clipboard?.writeText(key.data.public_key)}
+                  >
                     <Copy size={14} aria-hidden /> Copy
                   </Button>
                 </div>
@@ -615,8 +859,21 @@ function AddDestination({ onClose, onCreated }: { onClose: () => void; onCreated
           </>
         )}
         <div className="space-y-2">
-          <Checkbox label="This destination already holds backups from the panel (connect them)" checked={existing} onChange={setExisting} />
-          {existing && <Field label="Repository password" type="password" value={d.password} onChange={(e) => setD({ ...d, password: e.target.value })} hint="The password shown when the destination was first set up." required />}
+          <Checkbox
+            label="This destination already holds backups from the panel (connect them)"
+            checked={existing}
+            onChange={setExisting}
+          />
+          {existing && (
+            <Field
+              label="Repository password"
+              type="password"
+              value={d.password}
+              onChange={(e) => setD({ ...d, password: e.target.value })}
+              hint="The password shown when the destination was first set up."
+              required
+            />
+          )}
         </div>
         {create.isError && <Alert>{errorMessage(create.error)}</Alert>}
         <div className="flex justify-end gap-2">
@@ -642,12 +899,22 @@ function Destinations() {
   const refresh = () => void qc.invalidateQueries({ queryKey: ["backups"] });
   const reveal = useMutation({
     mutationFn: (d: BackupDestination) => api.backupDestinationPassword(d.id).then((r) => ({ d, r })),
-    onSuccess: ({ d, r }) => setShown({ title: `Repository password for ${d.name}`, name: d.name, password: r.password }),
+    onSuccess: ({ d, r }) =>
+      setShown({ title: `Repository password for ${d.name}`, name: d.name, password: r.password }),
   });
   const check = useMutation({ mutationFn: api.checkBackupDestination, onSuccess: (r) => setJob(r.job) });
-  const del = useMutation({ mutationFn: (id: number) => api.deleteBackupDestination(id), onSuccess: () => setDeleting(undefined), onSettled: refresh });
+  const del = useMutation({
+    mutationFn: (id: number) => api.deleteBackupDestination(id),
+    onSuccess: () => setDeleting(undefined),
+    onSettled: refresh,
+  });
   const download = (name: string, password: string) => {
-    const blob = new Blob([`Backup repository password for "${name}"\n\n${password}\n\nKeep this safe. Without it, these backups cannot be restored on a new server.\n`], { type: "text/plain" });
+    const blob = new Blob(
+      [
+        `Backup repository password for "${name}"\n\n${password}\n\nKeep this safe. Without it, these backups cannot be restored on a new server.\n`,
+      ],
+      { type: "text/plain" },
+    );
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `backup-password-${name.replace(/[^A-Za-z0-9]+/g, "-")}.txt`;
@@ -661,17 +928,33 @@ function Destinations() {
     <div className="space-y-6">
       {shown && (
         <div className="space-y-3">
-          <Secrets title={shown.title} items={[{ label: "Repository password", value: shown.password, secret: true }]} onDismiss={() => setShown(undefined)} />
+          <Secrets
+            title={shown.title}
+            items={[{ label: "Repository password", value: shown.password, secret: true }]}
+            onDismiss={() => setShown(undefined)}
+          />
           <Alert tone="warning">
-            Store this password somewhere safe outside this server (a password manager, or the file below). If the server is lost, it is the only way to open these backups.{" "}
-            <button type="button" className="font-medium underline" onClick={() => download(shown.name, shown.password)}>
+            Store this password somewhere safe outside this server (a password manager, or the file below). If the
+            server is lost, it is the only way to open these backups.{" "}
+            <button
+              type="button"
+              className="font-medium underline"
+              onClick={() => download(shown.name, shown.password)}
+            >
               Download as a file
             </button>
           </Alert>
         </div>
       )}
       {job && (
-        <Card title={job.title} actions={<Button variant="ghost" size="sm" onClick={() => setJob(undefined)}>Close</Button>}>
+        <Card
+          title={job.title}
+          actions={
+            <Button variant="ghost" size="sm" onClick={() => setJob(undefined)}>
+              Close
+            </Button>
+          }
+        >
           <JobProgress jobId={job.id} onFinished={refresh} />
         </Card>
       )}
@@ -724,7 +1007,12 @@ function Destinations() {
                   </div>
                   {d.last_check_error && <p className="text-xs text-bad">{d.last_check_error}</p>}
                   <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-                    <Button size="sm" variant="ghost" disabled={check.isPending || !!job} onClick={() => check.mutate(d.id)}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={check.isPending || !!job}
+                      onClick={() => check.mutate(d.id)}
+                    >
                       Check now
                     </Button>
                     <Button size="sm" variant="ghost" disabled={reveal.isPending} onClick={() => reveal.mutate(d)}>
@@ -746,21 +1034,34 @@ function Destinations() {
           onCreated={(name, password, created) => {
             setAdding(false);
             refresh();
-            setShown({ title: created ? `Destination “${name}” is ready` : `Connected to the backups at “${name}”`, name, password });
+            setShown({
+              title: created ? `Destination “${name}” is ready` : `Connected to the backups at “${name}”`,
+              name,
+              password,
+            });
           }}
         />
       )}
       {deleting && (
         <Modal title={`Remove “${deleting.name}”?`} onClose={() => setDeleting(undefined)}>
           <div className="space-y-4">
-            <p className="text-sm text-ink-muted">The panel stops using this destination. The backups stored there are not deleted; you can connect them again later with the repository password.</p>
-            {deleting.plans > 0 && <Alert tone="warning">Plans still back up here. Delete them or point them elsewhere first.</Alert>}
+            <p className="text-sm text-ink-muted">
+              The panel stops using this destination. The backups stored there are not deleted; you can connect them
+              again later with the repository password.
+            </p>
+            {deleting.plans > 0 && (
+              <Alert tone="warning">Plans still back up here. Delete them or point them elsewhere first.</Alert>
+            )}
             {del.isError && <Alert>{errorMessage(del.error)}</Alert>}
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setDeleting(undefined)}>
                 Cancel
               </Button>
-              <Button variant="danger" disabled={del.isPending || deleting.plans > 0} onClick={() => del.mutate(deleting.id)}>
+              <Button
+                variant="danger"
+                disabled={del.isPending || deleting.plans > 0}
+                onClick={() => del.mutate(deleting.id)}
+              >
                 Remove
               </Button>
             </div>
@@ -774,7 +1075,12 @@ function Destinations() {
 export default function Backups({ tab }: { tab: string }) {
   return (
     <div className="space-y-6">
-      <Tabs label="Backup sections" tabs={backupTabs} current={tab} onSelect={(id) => navigate(id === "plans" ? "/backups" : `/backups/${id}`)} />
+      <Tabs
+        label="Backup sections"
+        tabs={backupTabs}
+        current={tab}
+        onSelect={(id) => navigate(id === "plans" ? "/backups" : `/backups/${id}`)}
+      />
       {tab === "plans" && <Plans />}
       {tab === "snapshots" && <Snapshots />}
       {tab === "destinations" && <Destinations />}

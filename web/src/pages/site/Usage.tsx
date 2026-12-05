@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { HardDrive, RefreshCw } from "lucide-react";
 import { api, errorMessage, Job, Site, UsageDay, UsageItem } from "../../api";
+import { YAxis, niceBytes, ticks, useBoxSize } from "../../components/chart";
 import JobProgress from "../../components/JobProgress";
 import { Alert, Button, Card, EmptyState, Tile } from "../../components/ui";
 import { formatBytes, timeAgo } from "../../format";
@@ -20,19 +21,14 @@ type PartKey = (typeof parts)[number]["key"];
 
 function dayLabel(day: string, long = false): string {
   const [y, m, d] = day.split("-").map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString(undefined, long ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" });
+  return new Date(y!, m! - 1, d!).toLocaleDateString(
+    undefined,
+    long ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" },
+  );
 }
 
 /** An axis label: "512 MB", not "512.0 MB". */
 const axisBytes = (n: number) => formatBytes(n).replace(".0 ", " ");
-
-function niceMax(v: number): number {
-  if (v <= 0) return 1024 * 1024;
-  const exp = Math.pow(1024, Math.floor(Math.log(v) / Math.log(1024)));
-  const n = v / exp;
-  const steps = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
-  return (steps.find((s) => s >= n) ?? 1024) * exp;
-}
 
 /** One bar split into the parts, with a legend. */
 function Split({ values }: { values: Record<PartKey, number> }) {
@@ -43,7 +39,12 @@ function Split({ values }: { values: Record<PartKey, number> }) {
         {sum > 0 &&
           parts
             .filter((p) => values[p.key] > 0)
-            .map((p) => <div key={p.key} style={{ width: `${Math.max(0.5, (values[p.key] / sum) * 100)}%`, background: p.color }} />)}
+            .map((p) => (
+              <div
+                key={p.key}
+                style={{ width: `${Math.max(0.5, (values[p.key] / sum) * 100)}%`, background: p.color }}
+              />
+            ))}
       </div>
       <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-3">
         {parts.map((p) => (
@@ -60,26 +61,15 @@ function Split({ values }: { values: Record<PartKey, number> }) {
 
 /** The space on this server over the last year, stacked by part. */
 function History({ days }: { days: UsageDay[] }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(720);
+  const [box, { w }] = useBoxSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([e]) => {
-      const width = Math.round(e!.contentRect.width);
-      if (width > 0) setW(width);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
   const h = 220;
   const top = 12;
   const bottom = 26;
   const totals = days.map((d) => d.files + d.databases + d.backups_here);
-  const yMax = niceMax(Math.max(0, ...totals));
-  const ticks = [0, 0.5, 1].map((f) => f * yMax);
-  const left = Math.max(...ticks.map((t) => axisBytes(t).length)) * 7 + 14;
+  const yMax = niceBytes(Math.max(0, ...totals));
+  const yTicks = ticks(yMax, 2);
+  const left = Math.max(...yTicks.map((t) => axisBytes(t).length)) * 7 + 14;
   const plotH = h - top - bottom;
   const step = (w - left - 8) / Math.max(1, days.length - 1);
   const x = (i: number) => left + i * step;
@@ -123,15 +113,15 @@ function History({ days }: { days: UsageDay[] }) {
         if (e.key === "ArrowRight") setHover((v) => Math.min(days.length - 1, (v ?? -1) + 1));
       }}
     >
-      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Space on this server over ${days.length} days, now ${formatBytes(totals[totals.length - 1] ?? 0)}`} className="block">
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={left} x2={w} y1={y(t)} y2={y(t)} stroke="rgb(var(--line))" strokeDasharray={t === 0 ? undefined : "2 4"} />
-            <text x={left - 8} y={y(t) + 4} textAnchor="end" fontSize="12" fill="rgb(var(--ink-faint))">
-              {axisBytes(t)}
-            </text>
-          </g>
-        ))}
+      <svg
+        width={w}
+        height={h}
+        viewBox={`0 0 ${w} ${h}`}
+        role="img"
+        aria-label={`Space on this server over ${days.length} days, now ${formatBytes(totals[totals.length - 1] ?? 0)}`}
+        className="block"
+      >
+        <YAxis values={yTicks} y={y} left={left} right={w} label={axisBytes} />
         {bands.map((b) => (
           <path key={b.key} d={b.path} fill={b.color} opacity={0.85} />
         ))}
@@ -139,12 +129,21 @@ function History({ days }: { days: UsageDay[] }) {
           const last = days.length - 1;
           const show = i === last || (i % every === 0 && last - i >= every / 2);
           return show ? (
-            <text key={d.day} x={x(i)} y={h - 8} textAnchor={i === 0 ? "start" : i === last ? "end" : "middle"} fontSize="12" fill="rgb(var(--ink-faint))">
+            <text
+              key={d.day}
+              x={x(i)}
+              y={h - 8}
+              textAnchor={i === 0 ? "start" : i === last ? "end" : "middle"}
+              fontSize="12"
+              fill="rgb(var(--ink-faint))"
+            >
               {dayLabel(d.day)}
             </text>
           ) : null;
         })}
-        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={top} y2={top + plotH} stroke="rgb(var(--ink))" strokeOpacity={0.35} />}
+        {hover !== null && (
+          <line x1={x(hover)} x2={x(hover)} y1={top} y2={top + plotH} stroke="rgb(var(--ink))" strokeOpacity={0.35} />
+        )}
       </svg>
       {hd && hover !== null && (
         <div
@@ -179,11 +178,16 @@ function PathList({ title, items, empty }: { title: string; items: UsageItem[]; 
       ) : (
         <ol className="mt-3 space-y-1.5">
           {items.map((e) => (
-            <li key={e.path} className="relative flex items-center justify-between gap-3 overflow-hidden rounded-control px-2 py-1 text-sm">
-              <span className="absolute inset-y-0 left-0 rounded-control bg-accent/[0.12]" style={{ width: `${(e.bytes / first) * 100}%` }} aria-hidden />
-              <span className="relative min-w-0 break-all font-mono text-[13px] text-ink">
-                {e.path}
-              </span>
+            <li
+              key={e.path}
+              className="relative flex items-center justify-between gap-3 overflow-hidden rounded-control px-2 py-1 text-sm"
+            >
+              <span
+                className="absolute inset-y-0 left-0 rounded-control bg-accent/[0.12]"
+                style={{ width: `${(e.bytes / first) * 100}%` }}
+                aria-hidden
+              />
+              <span className="relative min-w-0 break-all font-mono text-[13px] text-ink">{e.path}</span>
               <span className="relative shrink-0 tabular-nums text-ink-muted">{formatBytes(e.bytes)}</span>
             </li>
           ))}
@@ -250,7 +254,8 @@ export default function Usage({ site }: { site: Site }) {
                 <div className="mt-1 text-4xl font-light tabular-nums text-ink">{formatBytes(sum.total)}</div>
               </div>
               <div className="text-sm text-ink-muted">
-                {nf.format(d.file_count)} files · {d.databases.length === 1 ? "1 database" : `${d.databases.length} databases`}
+                {nf.format(d.file_count)} files ·{" "}
+                {d.databases.length === 1 ? "1 database" : `${d.databases.length} databases`}
                 {sum.backups_elsewhere > 0 && <> · {formatBytes(sum.backups_elsewhere)} of backups elsewhere</>}
               </div>
             </div>
@@ -267,10 +272,15 @@ export default function Usage({ site }: { site: Site }) {
             )}
             {d.skipped > 0 && (
               <p className="text-xs text-ink-muted">
-                {nf.format(d.skipped)} {d.skipped === 1 ? "item" : "items"} could not be read by the website's own user and {d.skipped === 1 ? "is" : "are"} not counted.
+                {nf.format(d.skipped)} {d.skipped === 1 ? "item" : "items"} could not be read by the website's own user
+                and {d.skipped === 1 ? "is" : "are"} not counted.
               </p>
             )}
-            {d.truncated && <p className="text-xs text-ink-muted">The site has more than 5 million files: only the first 5 million were counted.</p>}
+            {d.truncated && (
+              <p className="text-xs text-ink-muted">
+                The site has more than 5 million files: only the first 5 million were counted.
+              </p>
+            )}
             <p className="text-xs text-ink-muted">
               Measured {timeAgo(d.measured_at)}. A file with several names (a hard link) is counted once.
             </p>
@@ -280,9 +290,14 @@ export default function Usage({ site }: { site: Site }) {
 
       {d && r && (
         <>
-          <Card title="Over the last year" info="The space on this server at the last measure of each day: files, databases and the backups kept here.">
+          <Card
+            title="Over the last year"
+            info="The space on this server at the last measure of each day: files, databases and the backups kept here."
+          >
             {r.history.length < 2 ? (
-              <p className="text-sm text-ink-muted">The chart appears once the site has been measured on two different days.</p>
+              <p className="text-sm text-ink-muted">
+                The chart appears once the site has been measured on two different days.
+              </p>
             ) : (
               <History days={r.history} />
             )}
@@ -304,7 +319,9 @@ export default function Usage({ site }: { site: Site }) {
                     {d.databases.map((db) => (
                       <li key={db.engine + db.name} className="flex items-center justify-between gap-3 px-2">
                         <span className="min-w-0 truncate font-mono text-[13px] text-ink">{db.name}</span>
-                        <span className="shrink-0 text-xs text-ink-muted">{db.engine === "postgres" ? "PostgreSQL" : "MariaDB"}</span>
+                        <span className="shrink-0 text-xs text-ink-muted">
+                          {db.engine === "postgres" ? "PostgreSQL" : "MariaDB"}
+                        </span>
                         <span className="ml-auto shrink-0 tabular-nums text-ink-muted">{formatBytes(db.bytes)}</span>
                       </li>
                     ))}
@@ -329,7 +346,9 @@ export default function Usage({ site }: { site: Site }) {
                     ))}
                   </ul>
                 )}
-                <p className="mt-3 text-xs text-ink-muted">Backups only store what changed, so this is the space each website's snapshots added.</p>
+                <p className="mt-3 text-xs text-ink-muted">
+                  Backups only store what changed, so this is the space each website's snapshots added.
+                </p>
               </Tile>
             </div>
           )}

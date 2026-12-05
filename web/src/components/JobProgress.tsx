@@ -5,7 +5,15 @@ import { api, errorMessage, Job } from "../api";
 import { Alert } from "./ui";
 
 /** Follows a background job: its steps, live log and outcome. */
-export default function JobProgress({ jobId, onFinished, compact = false }: { jobId: string; onFinished?: (job: Job) => void; compact?: boolean }) {
+export default function JobProgress({
+  jobId,
+  onFinished,
+  compact = false,
+}: {
+  jobId: string;
+  onFinished?: (job: Job) => void;
+  compact?: boolean;
+}) {
   const q = useQuery({
     queryKey: ["job", jobId],
     queryFn: () => api.job(jobId),
@@ -54,7 +62,10 @@ export default function JobProgress({ jobId, onFinished, compact = false }: { jo
       {!compact && job.log && (
         <details open={job.state !== "succeeded"}>
           <summary className="cursor-pointer text-xs text-ink-muted hover:text-ink">Details</summary>
-          <pre ref={logRef} className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-surface-sunken p-3 font-mono text-xs leading-relaxed text-ink-muted">
+          <pre
+            ref={logRef}
+            className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-surface-sunken p-3 font-mono text-xs leading-relaxed text-ink-muted"
+          >
             {job.log}
           </pre>
         </details>

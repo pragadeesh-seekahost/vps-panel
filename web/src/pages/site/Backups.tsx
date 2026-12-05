@@ -13,21 +13,32 @@ export default function SiteBackups({ site }: { site: Site }) {
   const qc = useQueryClient();
   const canEdit = useCanEdit();
   const isAdmin = useIsAdmin();
-  const dests = useQuery({ queryKey: ["site-backup-destinations", site.id], queryFn: () => api.siteBackupDestinations(site.id) });
+  const dests = useQuery({
+    queryKey: ["site-backup-destinations", site.id],
+    queryFn: () => api.siteBackupDestinations(site.id),
+  });
   const [dest, setDest] = useState(0);
   useEffect(() => {
     const list = dests.data?.destinations ?? [];
     if (list.length > 0 && !list.some((d) => d.id === dest)) setDest(list[0]!.id);
   }, [dests.data, dest]);
-  const snaps = useQuery({ queryKey: ["site-backups", site.id, dest], queryFn: () => api.siteBackups(site.id, dest), enabled: dest > 0 });
+  const snaps = useQuery({
+    queryKey: ["site-backups", site.id, dest],
+    queryFn: () => api.siteBackups(site.id, dest),
+    enabled: dest > 0,
+  });
   const running = useQuery({
     queryKey: ["jobs", site.slug],
     queryFn: () => api.jobs(100),
-    select: (d) => d.jobs.find((j) => j.target === `site:${site.slug}` && j.state === "running" && j.kind.startsWith("backup.")),
+    select: (d) =>
+      d.jobs.find((j) => j.target === `site:${site.slug}` && j.state === "running" && j.kind.startsWith("backup.")),
   });
   const [job, setJob] = useState<Job>();
   const [restoreFrom, setRestoreFrom] = useState<BackupSnapshot>();
-  const backupNow = useMutation({ mutationFn: () => api.siteBackupNow(site.id, dest), onSuccess: (r) => setJob(r.job) });
+  const backupNow = useMutation({
+    mutationFn: () => api.siteBackupNow(site.id, dest),
+    onSuccess: (r) => setJob(r.job),
+  });
   const active = job ?? running.data;
   const done = () => {
     setJob(undefined);
@@ -46,7 +57,11 @@ export default function SiteBackups({ site }: { site: Site }) {
           {isAdmin ? (
             <>
               Add a place to keep backups first.{" "}
-              <button type="button" className="font-medium text-accent-strong underline" onClick={() => navigate("/backups/destinations")}>
+              <button
+                type="button"
+                className="font-medium text-accent-strong underline"
+                onClick={() => navigate("/backups/destinations")}
+              >
                 Set up backups
               </button>
             </>
@@ -128,7 +143,9 @@ export default function SiteBackups({ site }: { site: Site }) {
                         {timeAgo(s.time)} · <span className="font-mono">{s.id.slice(0, 8)}</span>
                       </div>
                     </td>
-                    <td className="px-5 py-3 tabular-nums text-ink-muted">{s.files ? s.files.toLocaleString() : "—"}</td>
+                    <td className="px-5 py-3 tabular-nums text-ink-muted">
+                      {s.files ? s.files.toLocaleString() : "—"}
+                    </td>
                     <td className="px-5 py-3 tabular-nums text-ink-muted">{s.bytes ? formatBytes(s.bytes) : "—"}</td>
                     <td className="px-5 py-3 text-right">
                       {canEdit && (

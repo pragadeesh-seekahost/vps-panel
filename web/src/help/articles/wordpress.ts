@@ -5,18 +5,8 @@ export const wordpress: Article[] = [
     id: "wp-install",
     title: "Install WordPress",
     category: "WordPress",
-    summary:
-      "Install WordPress on a website in about a minute, with its database created for you.",
-    keywords: [
-      "wordpress",
-      "wp",
-      "install wordpress",
-      "blog",
-      "cms",
-      "one click",
-      "setup wordpress",
-      "new wordpress",
-    ],
+    summary: "Install WordPress on a website in about a minute, with its database created for you.",
+    keywords: ["wordpress", "wp", "install wordpress", "blog", "cms", "one click", "setup wordpress", "new wordpress"],
     body: [
       {
         p: "The website must be a **PHP** site and MariaDB must be installed (the WordPress tab tells you if it is not).",
@@ -73,8 +63,7 @@ export const wordpress: Article[] = [
     id: "wp-updates",
     title: "Update WordPress, plugins and themes",
     category: "WordPress",
-    summary:
-      "See what is out of date and update core, plugins and themes from the panel.",
+    summary: "See what is out of date and update core, plugins and themes from the panel.",
     keywords: [
       "update wordpress",
       "plugin update",
@@ -108,8 +97,7 @@ export const wordpress: Article[] = [
     id: "wp-security-check",
     title: "WordPress security check (changed files)",
     category: "WordPress",
-    summary:
-      "Compare WordPress's files with the official ones to spot tampering.",
+    summary: "Compare WordPress's files with the official ones to spot tampering.",
     keywords: [
       "verify",
       "checksums",
@@ -143,15 +131,8 @@ export const wordpress: Article[] = [
     id: "wp-maintenance",
     title: "Maintenance mode",
     category: "WordPress",
-    summary:
-      'Show visitors a short "briefly unavailable" message while you work on the site.',
-    keywords: [
-      "maintenance",
-      "under construction",
-      "offline",
-      "unavailable",
-      "coming soon",
-    ],
+    summary: 'Show visitors a short "briefly unavailable" message while you work on the site.',
+    keywords: ["maintenance", "under construction", "offline", "unavailable", "coming soon"],
     body: [
       {
         p: 'On the **WordPress** tab, tick **Maintenance mode**. Visitors see a "briefly unavailable for scheduled maintenance" page while you are signed in to wp-admin as normal.',
@@ -166,8 +147,7 @@ export const wordpress: Article[] = [
     id: "wp-admin-password",
     title: "Set a new WordPress admin password",
     category: "WordPress",
-    summary:
-      "Reset the administrator's password when it is lost or may have leaked.",
+    summary: "Reset the administrator's password when it is lost or may have leaked.",
     keywords: [
       "wordpress password",
       "reset password",
@@ -194,16 +174,8 @@ export const wordpress: Article[] = [
     id: "wp-switch-https",
     title: "Switch WordPress to HTTPS",
     category: "WordPress",
-    summary:
-      "Make WordPress use https:// in its address and links after HTTPS is on.",
-    keywords: [
-      "wordpress https",
-      "mixed content",
-      "wordpress ssl",
-      "padlock missing",
-      "site url",
-      "home url",
-    ],
+    summary: "Make WordPress use https:// in its address and links after HTTPS is on.",
+    keywords: ["wordpress https", "mixed content", "wordpress ssl", "padlock missing", "site url", "home url"],
     body: [
       {
         p: 'After the site has a certificate, WordPress may still think its address is `http://`, which causes "not fully secure" warnings (mixed content).',
@@ -223,13 +195,7 @@ export const wordpress: Article[] = [
     title: "Remove WordPress",
     category: "WordPress",
     summary: "Delete the WordPress files and its database to start over.",
-    keywords: [
-      "uninstall wordpress",
-      "remove wordpress",
-      "delete wordpress",
-      "start over",
-      "reinstall",
-    ],
+    keywords: ["uninstall wordpress", "remove wordpress", "delete wordpress", "start over", "reinstall"],
     body: [
       {
         warn: "This deletes the WordPress files and the WordPress database. Posts, pages, users and uploads are gone. Make a backup first if you might need them.",

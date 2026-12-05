@@ -9,10 +9,7 @@ import { categories } from "../help/types";
 export default function Help() {
   const { articles, open, article } = useHelp();
   const [query, setQuery] = useState("");
-  const found = useMemo(
-    () => (query.trim() ? search(articles, query, 30) : null),
-    [articles, query],
-  );
+  const found = useMemo(() => (query.trim() ? search(articles, query, 30) : null), [articles, query]);
   const groups = categories
     .map((c) => ({
       category: c,
@@ -30,15 +27,9 @@ export default function Help() {
       >
         <span className="min-w-0">
           <span className="block text-sm font-medium text-ink">{a.title}</span>
-          <span className="mt-0.5 line-clamp-2 block text-xs text-ink-muted">
-            {a.summary}
-          </span>
+          <span className="mt-0.5 line-clamp-2 block text-xs text-ink-muted">{a.summary}</span>
         </span>
-        <ChevronRight
-          size={16}
-          className="mt-[3px] shrink-0 text-ink-faint group-hover:text-ink"
-          aria-hidden
-        />
+        <ChevronRight size={16} className="mt-[3px] shrink-0 text-ink-faint group-hover:text-ink" aria-hidden />
       </button>
     </li>
   );
@@ -63,16 +54,11 @@ export default function Help() {
 
       {found ? (
         <Card
-          title={
-            found.length
-              ? `${found.length} matching guide${found.length === 1 ? "" : "s"}`
-              : "No matching guide"
-          }
+          title={found.length ? `${found.length} matching guide${found.length === 1 ? "" : "s"}` : "No matching guide"}
         >
           {found.length === 0 ? (
             <p className="text-sm text-ink-muted">
-              Try another word, or download a support file on the Overview page
-              and send it to SeekaHost support.
+              Try another word, or download a support file on the Overview page and send it to SeekaHost support.
             </p>
           ) : (
             <ul className="-mx-3 space-y-0.5">{found.map(row)}</ul>
@@ -86,8 +72,15 @@ export default function Help() {
             const other = groups[i % 2 === 0 ? i + 1 : i - 1];
             const longer = !!other && g.items.length > other.items.length;
             return (
-              <Card key={g.category} title={g.category} fill={longer} className={longer ? "xl:min-h-[280px] xl:[contain:size]" : ""}>
-                <ul className={`-mx-3 -mt-2 space-y-0.5 ${longer ? "min-h-0 flex-1 overflow-y-auto pr-1" : ""}`}>{g.items.map(row)}</ul>
+              <Card
+                key={g.category}
+                title={g.category}
+                fill={longer}
+                className={longer ? "xl:min-h-[280px] xl:[contain:size]" : ""}
+              >
+                <ul className={`-mx-3 -mt-2 space-y-0.5 ${longer ? "min-h-0 flex-1 overflow-y-auto pr-1" : ""}`}>
+                  {g.items.map(row)}
+                </ul>
               </Card>
             );
           })}

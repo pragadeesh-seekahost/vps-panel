@@ -5,17 +5,8 @@ export const data: Article[] = [
     id: "db-create",
     title: "Create a database",
     category: "Databases",
-    summary:
-      "Make a MariaDB database (and a user for it) for an app such as WordPress or Laravel.",
-    keywords: [
-      "database",
-      "mysql",
-      "mariadb",
-      "create database",
-      "new database",
-      "db",
-      "sql",
-    ],
+    summary: "Make a MariaDB database (and a user for it) for an app such as WordPress or Laravel.",
+    keywords: ["database", "mysql", "mariadb", "create database", "new database", "db", "sql"],
     body: [
       {
         steps: [
@@ -38,17 +29,8 @@ export const data: Article[] = [
     id: "db-postgres",
     title: "Use a PostgreSQL database",
     category: "Databases",
-    summary:
-      "Add PostgreSQL to the server and give a site its own PostgreSQL databases and users.",
-    keywords: [
-      "postgresql",
-      "postgres",
-      "psql",
-      "pg_dump",
-      "django",
-      "rails",
-      "database",
-    ],
+    summary: "Add PostgreSQL to the server and give a site its own PostgreSQL databases and users.",
+    keywords: ["postgresql", "postgres", "psql", "pg_dump", "django", "rails", "database"],
     body: [
       {
         steps: [
@@ -75,8 +57,7 @@ export const data: Article[] = [
     id: "db-users",
     title: "Database users and passwords",
     category: "Databases",
-    summary:
-      "Create users, choose which databases they can use, and reset their passwords.",
+    summary: "Create users, choose which databases they can use, and reset their passwords.",
     keywords: [
       "database user",
       "db user",
@@ -108,8 +89,7 @@ export const data: Article[] = [
     id: "db-connect-app",
     title: "Connect an app to its database",
     category: "Databases",
-    summary:
-      "The four settings every app needs: host, database name, user and password.",
+    summary: "The four settings every app needs: host, database name, user and password.",
     keywords: [
       "connect database",
       "db host",
@@ -146,17 +126,8 @@ export const data: Article[] = [
     id: "db-import",
     title: "Import a database (.sql file)",
     category: "Databases",
-    summary:
-      "Load a database dump from another host or a backup into a database here.",
-    keywords: [
-      "import",
-      "restore database",
-      "sql file",
-      "sql.gz",
-      "upload database",
-      "migrate database",
-      "dump",
-    ],
+    summary: "Load a database dump from another host or a backup into a database here.",
+    keywords: ["import", "restore database", "sql file", "sql.gz", "upload database", "migrate database", "dump"],
     body: [
       {
         steps: [
@@ -182,17 +153,8 @@ export const data: Article[] = [
     id: "db-export",
     title: "Export (download) a database",
     category: "Databases",
-    summary:
-      "Download a compressed copy of a database to keep or move elsewhere.",
-    keywords: [
-      "export",
-      "download database",
-      "backup database",
-      "dump",
-      "sql.gz",
-      "mysqldump",
-      "move site",
-    ],
+    summary: "Download a compressed copy of a database to keep or move elsewhere.",
+    keywords: ["export", "download database", "backup database", "dump", "sql.gz", "mysqldump", "move site"],
     body: [
       {
         p: "On the **Databases** tab, choose **Export** next to the database. Your browser downloads a `.sql.gz` file you can import here or on any other host.",
@@ -207,18 +169,8 @@ export const data: Article[] = [
     id: "phpmyadmin",
     title: "phpMyAdmin: browse and edit databases",
     category: "Databases",
-    summary:
-      "Open phpMyAdmin already signed in, with access to only this website's databases.",
-    keywords: [
-      "phpmyadmin",
-      "pma",
-      "browse tables",
-      "edit rows",
-      "run sql",
-      "query",
-      "database manager",
-      "adminer",
-    ],
+    summary: "Open phpMyAdmin already signed in, with access to only this website's databases.",
+    keywords: ["phpmyadmin", "pma", "browse tables", "edit rows", "run sql", "query", "database manager", "adminer"],
     body: [
       {
         p: "phpMyAdmin is a database manager in your browser: see tables, edit rows, run SQL, import and export.",
@@ -247,8 +199,7 @@ export const data: Article[] = [
     id: "cron-create",
     title: "Run a task on a schedule (cron jobs)",
     category: "Cron jobs",
-    summary:
-      "Run a command every few minutes, hourly, daily or monthly, as the website's user.",
+    summary: "Run a command every few minutes, hourly, daily or monthly, as the website's user.",
     keywords: [
       "cron",
       "cron job",
@@ -280,8 +231,7 @@ export const data: Article[] = [
     id: "cron-schedule",
     title: "Cron schedule expressions explained",
     category: "Cron jobs",
-    summary:
-      "How to read and write the five fields of a schedule like */5 * * * *.",
+    summary: "How to read and write the five fields of a schedule like */5 * * * *.",
     keywords: [
       "cron expression",
       "cron syntax",
@@ -312,14 +262,7 @@ export const data: Article[] = [
     title: "See what a cron job did",
     category: "Cron jobs",
     summary: "Check a job's last output, or run it now to test it.",
-    keywords: [
-      "cron output",
-      "cron log",
-      "cron not running",
-      "run now",
-      "cron failed",
-      "last run",
-    ],
+    keywords: ["cron output", "cron log", "cron not running", "run now", "cron failed", "last run"],
     body: [
       {
         list: [
@@ -338,8 +281,7 @@ export const data: Article[] = [
     id: "terminal-website",
     title: "Use the terminal in the browser (a website)",
     category: "SSH & SFTP",
-    summary:
-      "Type commands as the website's own user, without SSH keys or extra programs.",
+    summary: "Type commands as the website's own user, without SSH keys or extra programs.",
     keywords: [
       "terminal",
       "command line",
@@ -381,16 +323,7 @@ export const data: Article[] = [
     title: "Connect with SFTP (FileZilla or WinSCP)",
     category: "SSH & SFTP",
     summary: "Upload and download a website's files with a desktop program.",
-    keywords: [
-      "sftp",
-      "ftp",
-      "filezilla",
-      "winscp",
-      "cyberduck",
-      "connect",
-      "upload files",
-      "file transfer",
-    ],
+    keywords: ["sftp", "ftp", "filezilla", "winscp", "cyberduck", "connect", "upload files", "file transfer"],
     body: [
       {
         steps: [
@@ -453,8 +386,7 @@ export const data: Article[] = [
     id: "login-access",
     title: "Login access: no access, SFTP only or SSH shell",
     category: "SSH & SFTP",
-    summary:
-      "Choose whether people can log in as a website, and what they can do.",
+    summary: "Choose whether people can log in as a website, and what they can do.",
     keywords: [
       "ssh access",
       "shell",

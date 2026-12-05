@@ -92,7 +92,12 @@ export default function Logs() {
         </label>
         <label className="space-y-1.5">
           <span className="block text-xs font-medium text-ink-muted">Level</span>
-          <select className={selectClass} value={priority} onChange={(e) => setPriority(Number(e.target.value))} disabled={source === "panel-auth"}>
+          <select
+            className={selectClass}
+            value={priority}
+            onChange={(e) => setPriority(Number(e.target.value))}
+            disabled={source === "panel-auth"}
+          >
             {PRIORITIES.map((p) => (
               <option key={p.value} value={p.value}>
                 {p.label}
@@ -102,7 +107,12 @@ export default function Logs() {
         </label>
         <label className="space-y-1.5">
           <span className="block text-xs font-medium text-ink-muted">Time</span>
-          <select className={selectClass} value={since} onChange={(e) => setSince(e.target.value)} disabled={source === "panel-auth"}>
+          <select
+            className={selectClass}
+            value={since}
+            onChange={(e) => setSince(e.target.value)}
+            disabled={source === "panel-auth"}
+          >
             {SINCE.map((s) => (
               <option key={s.value} value={s.value}>
                 {s.label}
@@ -125,7 +135,11 @@ export default function Logs() {
             </Button>
           </div>
         </label>
-        <Button variant={live ? "primary" : "secondary"} onClick={() => setLive(!live)} disabled={source === "panel-auth"}>
+        <Button
+          variant={live ? "primary" : "secondary"}
+          onClick={() => setLive(!live)}
+          disabled={source === "panel-auth"}
+        >
           {live ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />} {live ? "Live" : "Go live"}
         </Button>
       </form>
@@ -139,9 +153,21 @@ export default function Logs() {
               <tbody>
                 {entries.map((e, i) => (
                   <tr key={(e.cursor || "") + i} className="align-top hover:bg-surface-raised">
-                    <td className="whitespace-nowrap px-3 py-1 text-ink-faint">{e.time ? new Date(e.time).toLocaleString(undefined, { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : ""}</td>
+                    <td className="whitespace-nowrap px-3 py-1 text-ink-faint">
+                      {e.time
+                        ? new Date(e.time).toLocaleString(undefined, {
+                            month: "short",
+                            day: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            second: "2-digit",
+                          })
+                        : ""}
+                    </td>
                     <td className={`whitespace-nowrap px-2 py-1 ${levelTone(e.priority)}`}>{levelName(e.priority)}</td>
-                    <td className="whitespace-nowrap px-2 py-1 text-accent-strong">{e.ident || e.unit.replace(/\.service$/, "")}</td>
+                    <td className="whitespace-nowrap px-2 py-1 text-accent-strong">
+                      {e.ident || e.unit.replace(/\.service$/, "")}
+                    </td>
                     <td className="w-full whitespace-pre-wrap break-all px-3 py-1 text-ink">{e.message}</td>
                   </tr>
                 ))}
@@ -150,7 +176,10 @@ export default function Logs() {
             <div ref={bottom} />
           </div>
         )}
-        <p className="mt-3 text-xs text-ink-faint">Showing the newest {entries.length} lines. Logs come from the server's system journal; only owners and admins can see them.</p>
+        <p className="mt-3 text-xs text-ink-faint">
+          Showing the newest {entries.length} lines. Logs come from the server's system journal; only owners and admins
+          can see them.
+        </p>
       </div>
     </Card>
   );

@@ -5,18 +5,8 @@ export const start: Article[] = [
     id: "what-is-the-panel",
     title: "What this panel does",
     category: "Getting started",
-    summary:
-      "A plain-language tour of what you can manage here and how the pieces fit together.",
-    keywords: [
-      "intro",
-      "introduction",
-      "basics",
-      "beginner",
-      "overview",
-      "start",
-      "control panel",
-      "what is",
-    ],
+    summary: "A plain-language tour of what you can manage here and how the pieces fit together.",
+    keywords: ["intro", "introduction", "basics", "beginner", "overview", "start", "control panel", "what is"],
     body: [
       {
         p: "This panel runs on your own server and lets you manage it from the browser, without typing commands. Everything you do here is applied to the server straight away, and recorded in the activity log.",
@@ -47,17 +37,8 @@ export const start: Article[] = [
     id: "navigating-the-panel",
     title: "Find your way around",
     category: "Getting started",
-    summary:
-      "What each item in the left-hand menu is for, and where to find your account settings.",
-    keywords: [
-      "menu",
-      "sidebar",
-      "navigation",
-      "where is",
-      "pages",
-      "layout",
-      "icons",
-    ],
+    summary: "What each item in the left-hand menu is for, and where to find your account settings.",
+    keywords: ["menu", "sidebar", "navigation", "where is", "pages", "layout", "icons"],
     body: [
       {
         p: "The column of icons on the left (at the top on a phone) is the main menu. Hover over an icon to see its name.",
@@ -73,7 +54,7 @@ export const start: Article[] = [
           "**Backups**: plans, destinations and restores.",
           "**Users**: who can sign in and what they can reach.",
           "**Activity log**: every sign-in and change, with who made it.",
-            "**Updates**: the panel's own version and update settings.",
+          "**Updates**: the panel's own version and update settings.",
           "**Help**: all the guides.",
         ],
       },
@@ -93,17 +74,7 @@ export const start: Article[] = [
     admin: true,
     summary:
       "How the first owner account is created with the claim code or root password, and how to sign in afterwards.",
-    keywords: [
-      "claim",
-      "first time",
-      "setup",
-      "owner",
-      "claim code",
-      "root password",
-      "welcome",
-      "sign in",
-      "login",
-    ],
+    keywords: ["claim", "first time", "setup", "owner", "claim code", "root password", "welcome", "sign in", "login"],
     body: [
       {
         p: "A new server must be claimed before anyone can use the panel. Claiming proves you own the server and creates the owner account.",
@@ -130,8 +101,7 @@ export const start: Article[] = [
     id: "two-step-login",
     title: "Two-step login (authenticator codes)",
     category: "Getting started",
-    summary:
-      "Why the panel asks for a 6-digit code, how to set it up, and what to do with a new phone.",
+    summary: "Why the panel asks for a 6-digit code, how to set it up, and what to do with a new phone.",
     keywords: [
       "2fa",
       "two factor",
@@ -173,17 +143,8 @@ export const start: Article[] = [
     id: "confirm-password",
     title: "Why the panel asks for your password again",
     category: "Getting started",
-    summary:
-      "Risky actions need your password if you have not entered it in the last 10 minutes.",
-    keywords: [
-      "confirm it's you",
-      "password again",
-      "sudo",
-      "re-enter",
-      "sensitive",
-      "asks password",
-      "confirm",
-    ],
+    summary: "Risky actions need your password if you have not entered it in the last 10 minutes.",
+    keywords: ["confirm it's you", "password again", "sudo", "re-enter", "sensitive", "asks password", "confirm"],
     body: [
       {
         p: "Some actions can do real damage, so the panel shows a **Confirm it's you** box before them if you have not entered your password in the last 10 minutes. Signing in counts, so you are not asked right after signing in.",

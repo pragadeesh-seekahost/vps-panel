@@ -44,8 +44,17 @@ export default function EnrollTOTP({ onDone, onSignOut }: { onDone: () => void; 
   }
 
   return (
-    <AuthLayout title="Set up two-step login" subtitle="Two-step login was reset from the server. Add your account to an authenticator app to continue.">
-      {setup ? <TOTPStep setup={setup} busy={busy} error={error} onSubmit={confirm} submitLabel="Turn on two-step login" /> : error ? <Alert>{error}</Alert> : <p className="text-sm text-ink-muted">Loading…</p>}
+    <AuthLayout
+      title="Set up two-step login"
+      subtitle="Two-step login was reset from the server. Add your account to an authenticator app to continue."
+    >
+      {setup ? (
+        <TOTPStep setup={setup} busy={busy} error={error} onSubmit={confirm} submitLabel="Turn on two-step login" />
+      ) : error ? (
+        <Alert>{error}</Alert>
+      ) : (
+        <p className="text-sm text-ink-muted">Loading…</p>
+      )}
       <Button variant="ghost" className="mt-3 w-full" onClick={onSignOut}>
         Sign out
       </Button>

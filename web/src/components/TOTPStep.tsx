@@ -26,7 +26,9 @@ export default function TOTPStep({
   return (
     <form onSubmit={submit} className="space-y-5">
       <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-muted">
-        <li>Open an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password, Authy…).</li>
+        <li>
+          Open an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password, Authy…).
+        </li>
         <li>Scan this QR code.</li>
         <li>Enter the 6-digit code the app shows.</li>
       </ol>
@@ -39,15 +41,30 @@ export default function TOTPStep({
         {showSecret ? (
           <div>
             <div className="text-ink-muted">Or enter this key manually:</div>
-            <code className="mt-1 block break-all font-mono text-base tracking-wider text-ink">{setup.totp_secret.replace(/(.{4})/g, "$1 ").trim()}</code>
+            <code className="mt-1 block break-all font-mono text-base tracking-wider text-ink">
+              {setup.totp_secret.replace(/(.{4})/g, "$1 ").trim()}
+            </code>
           </div>
         ) : (
-          <button type="button" className="font-medium text-accent-strong hover:underline" onClick={() => setShowSecret(true)}>
+          <button
+            type="button"
+            className="font-medium text-accent-strong hover:underline"
+            onClick={() => setShowSecret(true)}
+          >
             Can't scan? Enter a key instead
           </button>
         )}
       </div>
-      <Field label="6-digit code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required value={code} onChange={(e) => setCode(e.target.value)} />
+      <Field
+        label="6-digit code"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        pattern="[0-9 ]{6,7}"
+        maxLength={7}
+        required
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+      />
       {error && <Alert>{error}</Alert>}
       <Button type="submit" className="w-full" disabled={busy || code.replace(/\s/g, "").length !== 6}>
         {busy ? "Checking…" : submitLabel}

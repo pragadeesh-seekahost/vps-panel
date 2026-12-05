@@ -16,7 +16,10 @@ export default function Staging({ site, onJob }: { site: Site; onJob: (id: strin
   if (site.kind !== "php" && site.kind !== "static") return null;
   const copy = sites.data?.sites.find((s) => s.staging_of === site.id);
   return (
-    <Card title="Staging copy" info="A private copy of this site (files and databases) at its own address, to try changes safely. It is hidden from search engines. When the changes look right, push them back to this site.">
+    <Card
+      title="Staging copy"
+      info="A private copy of this site (files and databases) at its own address, to try changes safely. It is hidden from search engines. When the changes look right, push them back to this site."
+    >
       {copy ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
@@ -56,7 +59,10 @@ function CreateStaging({ site }: { site: Site }) {
         autoComplete="off"
         hint="Point this name's DNS at this server, like the site's own address."
       />
-      <Alert tone="info">The copy gets its own system user and databases. WordPress is set to the new address; other code that names its databases needs them changed in its settings.</Alert>
+      <Alert tone="info">
+        The copy gets its own system user and databases. WordPress is set to the new address; other code that names its
+        databases needs them changed in its settings.
+      </Alert>
       {create.isError && <Alert>{errorMessage(create.error)}</Alert>}
       <div className="flex gap-2">
         <Button disabled={create.isPending || !domain.trim()} onClick={() => create.mutate()}>
@@ -73,12 +79,19 @@ function CreateStaging({ site }: { site: Site }) {
 function StagingCopy({ site, live, onJob }: { site: Site; live?: Site; onJob: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
-    <Card title="Staging copy" info="This site is a copy for trying changes; search engines are asked not to index it. Pushing copies its files, databases or both over the live site, after a safety backup of the live site.">
+    <Card
+      title="Staging copy"
+      info="This site is a copy for trying changes; search engines are asked not to index it. Pushing copies its files, databases or both over the live site, after a safety backup of the live site."
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 text-sm">
           Copy of{" "}
           {live ? (
-            <button type="button" className="font-medium text-accent-strong hover:underline" onClick={() => navigate(`/sites/${live.id}`)}>
+            <button
+              type="button"
+              className="font-medium text-accent-strong hover:underline"
+              onClick={() => navigate(`/sites/${live.id}`)}
+            >
               {live.display_domain}
             </button>
           ) : (
@@ -104,12 +117,25 @@ function StagingCopy({ site, live, onJob }: { site: Site; live?: Site; onJob: (i
   );
 }
 
-function PushDialog({ site, live, onClose, onStarted }: { site: Site; live: Site; onClose: () => void; onStarted: (id: string) => void }) {
+function PushDialog({
+  site,
+  live,
+  onClose,
+  onStarted,
+}: {
+  site: Site;
+  live: Site;
+  onClose: () => void;
+  onStarted: (id: string) => void;
+}) {
   const [files, setFiles] = useState(true);
   const [databases, setDatabases] = useState(true);
   const [dest, setDest] = useState("");
   const [sure, setSure] = useState(false);
-  const dests = useQuery({ queryKey: ["site-backup-destinations", live.id], queryFn: () => api.siteBackupDestinations(live.id) });
+  const dests = useQuery({
+    queryKey: ["site-backup-destinations", live.id],
+    queryFn: () => api.siteBackupDestinations(live.id),
+  });
   const list = dests.data?.destinations ?? [];
   const destination = dest || (list[0] ? String(list[0].id) : "");
   const push = useMutation({
@@ -120,12 +146,23 @@ function PushDialog({ site, live, onClose, onStarted }: { site: Site; live: Site
     <Modal title="Push to live" description={`${site.display_domain} → ${live.display_domain}`} onClose={onClose}>
       <div className="space-y-4">
         <div className="space-y-2">
-          <Checkbox label="Website files (the live site keeps its own wp-config.php)" checked={files} onChange={setFiles} />
-          <Checkbox label="Databases (each replaces the live database of the same name)" checked={databases} onChange={setDatabases} />
+          <Checkbox
+            label="Website files (the live site keeps its own wp-config.php)"
+            checked={files}
+            onChange={setFiles}
+          />
+          <Checkbox
+            label="Databases (each replaces the live database of the same name)"
+            checked={databases}
+            onChange={setDatabases}
+          />
         </div>
         {dests.isError && <Alert>{errorMessage(dests.error)}</Alert>}
         {dests.isSuccess && list.length === 0 ? (
-          <Alert tone="warning">A safety backup of the live site is made first. Add a backup destination on the Backups page, then come back.</Alert>
+          <Alert tone="warning">
+            A safety backup of the live site is made first. Add a backup destination on the Backups page, then come
+            back.
+          </Alert>
         ) : (
           <Select
             label="Safety backup of the live site goes to"
@@ -136,12 +173,21 @@ function PushDialog({ site, live, onClose, onStarted }: { site: Site; live: Site
           />
         )}
         <Alert tone="warning">
-          Changes made on {live.display_domain} since the copy was made {files && databases ? "(files, orders, comments, sign-ups)" : databases ? "(orders, comments, sign-ups)" : "(uploaded files)"} are replaced.
+          Changes made on {live.display_domain} since the copy was made{" "}
+          {files && databases
+            ? "(files, orders, comments, sign-ups)"
+            : databases
+              ? "(orders, comments, sign-ups)"
+              : "(uploaded files)"}{" "}
+          are replaced.
         </Alert>
         <Checkbox label="I understand" checked={sure} onChange={setSure} />
         {push.isError && <Alert>{errorMessage(push.error)}</Alert>}
         <div className="flex gap-2">
-          <Button disabled={push.isPending || !sure || !destination || (!files && !databases)} onClick={() => push.mutate()}>
+          <Button
+            disabled={push.isPending || !sure || !destination || (!files && !databases)}
+            onClick={() => push.mutate()}
+          >
             Push to live
           </Button>
           <Button variant="ghost" onClick={onClose}>

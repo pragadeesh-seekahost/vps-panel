@@ -2,17 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Ban, ShieldCheck } from "lucide-react";
 import { api, errorMessage, Fail2banJail, Fail2banSettings } from "../../api";
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Checkbox,
-  Field,
-  Select,
-  TextArea,
-  Tile,
-} from "../../components/ui";
+import { Alert, Badge, Button, Card, Checkbox, Field, Select, TextArea, Tile } from "../../components/ui";
 import { durationLabel, ToolInstall } from "./common";
 
 const jailInfo: Record<string, { title: string; what: string }> = {
@@ -71,15 +61,11 @@ function JailCard({
       {jail.running && (
         <div className="grid grid-cols-2 gap-2 text-center">
           <div className="rounded-control border border-line bg-surface px-2 py-2">
-            <div className="text-lg font-semibold tabular-nums">
-              {jail.currently_banned}
-            </div>
+            <div className="text-lg font-semibold tabular-nums">{jail.currently_banned}</div>
             <div className="text-xs text-ink-faint">banned now</div>
           </div>
           <div className="rounded-control border border-line bg-surface px-2 py-2">
-            <div className="text-lg font-semibold tabular-nums">
-              {jail.total_failed}
-            </div>
+            <div className="text-lg font-semibold tabular-nums">{jail.total_failed}</div>
             <div className="text-xs text-ink-faint">failures seen</div>
           </div>
         </div>
@@ -92,12 +78,7 @@ function JailCard({
               className="flex items-center justify-between gap-2 rounded-control border border-line bg-surface px-3 py-1.5"
             >
               <span className="font-mono text-xs">{ip}</span>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => onUnban(ip)}
-              >
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => onUnban(ip)}>
                 Unban
               </Button>
             </li>
@@ -108,13 +89,7 @@ function JailCard({
   );
 }
 
-function SettingsForm({
-  settings,
-  onSaved,
-}: {
-  settings: Fail2banSettings;
-  onSaved: () => void;
-}) {
+function SettingsForm({ settings, onSaved }: { settings: Fail2banSettings; onSaved: () => void }) {
   const [s, setS] = useState(settings);
   const [ignore, setIgnore] = useState(settings.ignore_ip.join("\n"));
   useEffect(() => {
@@ -135,16 +110,11 @@ function SettingsForm({
   // The address this browser signs in from, so the owner can keep it from
   // being banned after a few mistyped passwords.
   const sessions = useQuery({ queryKey: ["sessions"], queryFn: api.sessions });
-  const myIP = sessions.data?.sessions.find(
-    (x) => x.id === sessions.data?.current,
-  )?.ip;
+  const myIP = sessions.data?.sessions.find((x) => x.id === sessions.data?.current)?.ip;
   const listed = ignore.split(/[\s,]+/).includes(myIP ?? "");
   const opt = (v: number) => ({ value: String(v), label: durationLabel(v) });
   return (
-    <Card
-      title="Settings"
-      info="An address that fails this many times within the window is banned for the ban time."
-    >
+    <Card title="Settings" info="An address that fails this many times within the window is banned for the ban time.">
       <div className="grid gap-4 md:grid-cols-3">
         <Field
           label="Failed attempts before a ban"
@@ -158,17 +128,13 @@ function SettingsForm({
           label="Counting window"
           value={String(s.find_time)}
           onChange={(v) => setS({ ...s, find_time: Number(v) })}
-          options={[...new Set([...findTimes, s.find_time])]
-            .sort((a, b) => a - b)
-            .map(opt)}
+          options={[...new Set([...findTimes, s.find_time])].sort((a, b) => a - b).map(opt)}
         />
         <Select
           label="Ban time"
           value={String(s.ban_time)}
           onChange={(v) => setS({ ...s, ban_time: Number(v) })}
-          options={[...new Set([...banTimes, s.ban_time])]
-            .sort((a, b) => a - b)
-            .map(opt)}
+          options={[...new Set([...banTimes, s.ban_time])].sort((a, b) => a - b).map(opt)}
         />
       </div>
       <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -185,9 +151,7 @@ function SettingsForm({
             <Button
               size="sm"
               variant="secondary"
-              onClick={() =>
-                setIgnore((v) => (v.trim() ? v.trimEnd() + "\n" : "") + myIP)
-              }
+              onClick={() => setIgnore((v) => (v.trim() ? v.trimEnd() + "\n" : "") + myIP)}
             >
               Add my address ({myIP})
             </Button>
@@ -212,9 +176,7 @@ function SettingsForm({
       )}
       {save.isSuccess && (
         <div className="mt-4">
-          <Alert tone="success">
-            Saved. Fail2ban reloaded with the new settings.
-          </Alert>
+          <Alert tone="success">Saved. Fail2ban reloaded with the new settings.</Alert>
         </div>
       )}
       <div className="mt-4 flex justify-end">
@@ -238,8 +200,7 @@ export default function Fail2ban() {
     void qc.invalidateQueries({ queryKey: ["security"] });
   };
   const unban = useMutation({
-    mutationFn: ({ jail, ip }: { jail: string; ip: string }) =>
-      api.fail2banUnban(jail, ip),
+    mutationFn: ({ jail, ip }: { jail: string; ip: string }) => api.fail2banUnban(jail, ip),
     onSuccess: refresh,
   });
   const setup = useMutation({
@@ -252,14 +213,9 @@ export default function Fail2ban() {
   if (!st) return <p className="text-sm text-ink-muted">Loading…</p>;
   if (!st.installed) {
     return (
-      <ToolInstall
-        tool="fail2ban"
-        title="Install Fail2ban"
-        icon={<Ban size={22} aria-hidden />}
-      >
-        Fail2ban watches the logs for failed logins to SSH, this panel and your
-        WordPress sites, and bans the addresses that keep trying. It is set up
-        with safe defaults right after installing.
+      <ToolInstall tool="fail2ban" title="Install Fail2ban" icon={<Ban size={22} aria-hidden />}>
+        Fail2ban watches the logs for failed logins to SSH, this panel and your WordPress sites, and bans the addresses
+        that keep trying. It is set up with safe defaults right after installing.
       </ToolInstall>
     );
   }
@@ -270,12 +226,7 @@ export default function Fail2ban() {
       <Card
         title={
           <span className="flex items-center gap-2">
-            Fail2ban{" "}
-            {st.running ? (
-              <Badge tone="good">Running</Badge>
-            ) : (
-              <Badge tone="bad">Stopped</Badge>
-            )}
+            Fail2ban {st.running ? <Badge tone="good">Running</Badge> : <Badge tone="bad">Stopped</Badge>}
           </span>
         }
         description={
@@ -285,12 +236,8 @@ export default function Fail2ban() {
         }
         actions={
           (!st.running || !st.configured) && (
-            <Button
-              disabled={setup.isPending}
-              onClick={() => setup.mutate(st.settings)}
-            >
-              <ShieldCheck size={16} aria-hidden />{" "}
-              {setup.isPending ? "Starting…" : "Set up and start"}
+            <Button disabled={setup.isPending} onClick={() => setup.mutate(st.settings)}>
+              <ShieldCheck size={16} aria-hidden /> {setup.isPending ? "Starting…" : "Set up and start"}
             </Button>
           )
         }

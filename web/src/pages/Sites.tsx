@@ -5,7 +5,20 @@ import { api, errorMessage, Site, SiteKind, StackStatus, WWWMode } from "../api"
 import { siteKindLabel } from "./SiteDetail";
 import { formatBytes, formatDateTime } from "../format";
 import JobProgress from "../components/JobProgress";
-import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, InfoTip, Segmented, Select, TextArea, Tile } from "../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  EmptyState,
+  Field,
+  InfoTip,
+  Segmented,
+  Select,
+  TextArea,
+  Tile,
+} from "../components/ui";
 import { navigate } from "../router";
 import { useIsAdmin } from "../session";
 
@@ -48,7 +61,10 @@ function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
   const toggle = (v: string, on: boolean) => setPHP(on ? [...php, v].sort() : php.filter((x) => x !== v));
 
   return (
-    <Card title="Set up the web server" info="Your server needs a web server before it can host sites. This installs everything in one go and takes a few minutes.">
+    <Card
+      title="Set up the web server"
+      info="Your server needs a web server before it can host sites. This installs everything in one go and takes a few minutes."
+    >
       {jobId ? (
         <JobProgress jobId={jobId} onFinished={() => void qc.invalidateQueries({ queryKey: ["stack"] })} />
       ) : busy ? (
@@ -57,24 +73,41 @@ function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
         <div className="space-y-5">
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <Tile>
-              <div className="flex items-center gap-1 text-sm font-medium">Nginx <InfoTip>The web server that answers visitors. Always installed.</InfoTip></div>
+              <div className="flex items-center gap-1 text-sm font-medium">
+                Nginx <InfoTip>The web server that answers visitors. Always installed.</InfoTip>
+              </div>
             </Tile>
             <Tile>
-              <div className="flex items-center gap-1 text-sm font-medium">PHP <InfoTip>Runs WordPress and other PHP sites. Pick one or more versions.</InfoTip></div>
+              <div className="flex items-center gap-1 text-sm font-medium">
+                PHP <InfoTip>Runs WordPress and other PHP sites. Pick one or more versions.</InfoTip>
+              </div>
               <div className="mt-3 space-y-2">
                 {stack.php.map((p) => (
-                  <Checkbox key={p.version} label={`PHP ${p.version}${p.native ? " (recommended)" : ""}`} checked={php.includes(p.version)} onChange={(on) => toggle(p.version, on)} />
+                  <Checkbox
+                    key={p.version}
+                    label={`PHP ${p.version}${p.native ? " (recommended)" : ""}`}
+                    checked={php.includes(p.version)}
+                    onChange={(on) => toggle(p.version, on)}
+                  />
                 ))}
               </div>
             </Tile>
             <Tile>
-              <div className="flex items-center gap-1 text-sm font-medium">MariaDB <InfoTip>The database most sites need, including WordPress.</InfoTip></div>
+              <div className="flex items-center gap-1 text-sm font-medium">
+                MariaDB <InfoTip>The database most sites need, including WordPress.</InfoTip>
+              </div>
               <div className="mt-3">
                 <Checkbox label="Install MariaDB" checked={mariadb} onChange={setMariaDB} />
               </div>
             </Tile>
             <Tile>
-              <div className="flex items-center gap-1 text-sm font-medium">PostgreSQL <InfoTip>A second database server, for apps built on PostgreSQL (many Python and Node.js apps). You can add it later too.</InfoTip></div>
+              <div className="flex items-center gap-1 text-sm font-medium">
+                PostgreSQL{" "}
+                <InfoTip>
+                  A second database server, for apps built on PostgreSQL (many Python and Node.js apps). You can add it
+                  later too.
+                </InfoTip>
+              </div>
               <div className="mt-3">
                 <Checkbox label="Install PostgreSQL" checked={postgres} onChange={setPostgres} />
               </div>
@@ -82,7 +115,8 @@ function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
           </div>
           {php.some((v) => !stack.php.find((p) => p.version === v)?.native) && (
             <p className="text-xs text-ink-muted">
-              Versions not shipped with {stack.system} come from the widely used <span className="font-mono">{stack.extra_php}</span> package archive.
+              Versions not shipped with {stack.system} come from the widely used{" "}
+              <span className="font-mono">{stack.extra_php}</span> package archive.
             </p>
           )}
           {install.isError && <Alert>{errorMessage(install.error)}</Alert>}
@@ -99,7 +133,8 @@ function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolean }) {
   const qc = useQueryClient();
   const [jobId, setJobId] = useState<string>();
   const install = useMutation({
-    mutationFn: (b: { php: string[]; mariadb: boolean; postgres?: boolean }) => api.installStack({ nginx: false, ...b }),
+    mutationFn: (b: { php: string[]; mariadb: boolean; postgres?: boolean }) =>
+      api.installStack({ nginx: false, ...b }),
     onSuccess: (r) => setJobId(r.job.id),
   });
   const missing = stack.php.filter((p) => !p.installed);
@@ -114,7 +149,11 @@ function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolean }) {
               PHP {p.version}
             </Badge>
           ))}
-        {stack.mariadb.installed ? <Badge tone="good">MariaDB {shortVersion(stack.mariadb.version)}</Badge> : <Badge>MariaDB not installed</Badge>}
+        {stack.mariadb.installed ? (
+          <Badge tone="good">MariaDB {shortVersion(stack.mariadb.version)}</Badge>
+        ) : (
+          <Badge>MariaDB not installed</Badge>
+        )}
         {stack.postgres?.installed && <Badge tone="good">PostgreSQL {stack.postgres.version}</Badge>}
       </div>
       {jobId ? (
@@ -124,17 +163,33 @@ function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolean }) {
       ) : (
         <div className="mt-4 flex flex-wrap gap-2">
           {missing.map((p) => (
-            <Button key={p.version} size="sm" variant="secondary" disabled={busy || install.isPending} onClick={() => install.mutate({ php: [p.version], mariadb: false })}>
+            <Button
+              key={p.version}
+              size="sm"
+              variant="secondary"
+              disabled={busy || install.isPending}
+              onClick={() => install.mutate({ php: [p.version], mariadb: false })}
+            >
               <Plus size={14} aria-hidden /> PHP {p.version}
             </Button>
           ))}
           {!stack.mariadb.installed && (
-            <Button size="sm" variant="secondary" disabled={busy || install.isPending} onClick={() => install.mutate({ php: [], mariadb: true })}>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy || install.isPending}
+              onClick={() => install.mutate({ php: [], mariadb: true })}
+            >
               <Plus size={14} aria-hidden /> MariaDB
             </Button>
           )}
           {stack.postgres && !stack.postgres.installed && (
-            <Button size="sm" variant="secondary" disabled={busy || install.isPending} onClick={() => install.mutate({ php: [], mariadb: false, postgres: true })}>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy || install.isPending}
+              onClick={() => install.mutate({ php: [], mariadb: false, postgres: true })}
+            >
               <Plus size={14} aria-hidden /> PostgreSQL
             </Button>
           )}
@@ -165,7 +220,14 @@ function RepairAll() {
     <Card
       title="Repair"
       info="Writes the server-wide settings and every site's configuration, cron jobs and SSH access again from the panel's settings. It runs by itself after each panel update."
-      actions={q.data && (drifted.length > 0 ? <Badge tone="bad">{drifted.length} need repair</Badge> : <Badge tone="good">In order</Badge>)}
+      actions={
+        q.data &&
+        (drifted.length > 0 ? (
+          <Badge tone="bad">{drifted.length} need repair</Badge>
+        ) : (
+          <Badge tone="good">In order</Badge>
+        ))
+      }
     >
       <div className="space-y-4">
         {drifted.length > 0 && (
@@ -193,13 +255,18 @@ function RepairAll() {
         ) : (
           last && (
             <p className="text-sm text-ink-muted">
-              Last run {formatDateTime(last.created_at)}: {last.title}, {last.state === "succeeded" ? "everything in order" : last.state}
+              Last run {formatDateTime(last.created_at)}: {last.title},{" "}
+              {last.state === "succeeded" ? "everything in order" : last.state}
               {last.error ? ` (${last.error})` : ""}.
             </p>
           )
         )}
         {run.isError && <Alert>{errorMessage(run.error)}</Alert>}
-        <Button variant={drifted.length > 0 ? "primary" : "secondary"} disabled={!!running || run.isPending} onClick={() => run.mutate()}>
+        <Button
+          variant={drifted.length > 0 ? "primary" : "secondary"}
+          disabled={!!running || run.isPending}
+          onClick={() => run.mutate()}
+        >
           <RefreshCw size={16} aria-hidden /> Repair everything
         </Button>
       </div>
@@ -229,18 +296,38 @@ export function parseAliases(text: string): string[] {
     .filter(Boolean);
 }
 
-function AddSite({ stack, nodeVersions, defaultNode, onClose }: { stack: StackStatus; nodeVersions: string[]; defaultNode: string; onClose: () => void }) {
+function AddSite({
+  stack,
+  nodeVersions,
+  defaultNode,
+  onClose,
+}: {
+  stack: StackStatus;
+  nodeVersions: string[];
+  defaultNode: string;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const installed = stack.php.filter((p) => p.installed);
   const [domain, setDomain] = useState("");
   const [kind, setKind] = useState<SiteKind>(installed.length ? "php" : "static");
   const [node, setNode] = useState(defaultNode);
-  const [php, setPHP] = useState(installed.find((p) => p.native)?.version ?? installed[installed.length - 1]?.version ?? "");
+  const [php, setPHP] = useState(
+    installed.find((p) => p.native)?.version ?? installed[installed.length - 1]?.version ?? "",
+  );
   const [www, setWWW] = useState<WWWMode>("apex");
   const [aliases, setAliases] = useState("");
   const [started, setStarted] = useState<{ job: string; site: number }>();
   const create = useMutation({
-    mutationFn: () => api.createSite({ domain, kind, php: kind === "php" ? php : "", node: kind === "node" ? node : undefined, www, aliases: parseAliases(aliases) }),
+    mutationFn: () =>
+      api.createSite({
+        domain,
+        kind,
+        php: kind === "php" ? php : "",
+        node: kind === "node" ? node : undefined,
+        www,
+        aliases: parseAliases(aliases),
+      }),
     onSuccess: (r) => {
       setStarted({ job: r.job.id, site: r.site!.id });
       void qc.invalidateQueries({ queryKey: ["sites"] });
@@ -271,10 +358,21 @@ function AddSite({ stack, nodeVersions, defaultNode, onClose }: { stack: StackSt
   }
 
   return (
-    <Card title="Add a site" info="Each site gets its own system user, folder and PHP process or app, so sites can't read each other's files.">
+    <Card
+      title="Add a site"
+      info="Each site gets its own system user, folder and PHP process or app, so sites can't read each other's files."
+    >
       <form onSubmit={submit} className="space-y-5">
         <div className="grid gap-5 md:grid-cols-2">
-          <Field label="Domain" placeholder="example.com" value={domain} onChange={(e) => setDomain(e.target.value)} required autoFocus hint="Point the domain's A record to this server's IP address." />
+          <Field
+            label="Domain"
+            placeholder="example.com"
+            value={domain}
+            onChange={(e) => setDomain(e.target.value)}
+            required
+            autoFocus
+            hint="Point the domain's A record to this server's IP address."
+          />
           <Select label="www address" value={www} onChange={(v) => setWWW(v as WWWMode)} options={wwwOptions(domain)} />
         </div>
         <div className="space-y-2">
@@ -304,8 +402,8 @@ function AddSite({ stack, nodeVersions, defaultNode, onClose }: { stack: StackSt
         )}
         {(kind === "node" || kind === "python") && (
           <p className="max-w-2xl text-sm text-ink-muted">
-            The site starts with a small starter app in its <code className="font-mono text-xs">app</code> folder. Upload your own code there, then set
-            the start command and install its dependencies on the site's App tab.
+            The site starts with a small starter app in its <code className="font-mono text-xs">app</code> folder.
+            Upload your own code there, then set the start command and install its dependencies on the site's App tab.
           </p>
         )}
         {kind === "php" && (
@@ -319,7 +417,14 @@ function AddSite({ stack, nodeVersions, defaultNode, onClose }: { stack: StackSt
             />
           </div>
         )}
-        <TextArea label="Extra domains (optional)" value={aliases} onChange={setAliases} placeholder="shop.example.net" hint="Other names that show this same site, one per line." rows={2} />
+        <TextArea
+          label="Extra domains (optional)"
+          value={aliases}
+          onChange={setAliases}
+          placeholder="shop.example.net"
+          hint="Other names that show this same site, one per line."
+          rows={2}
+        />
         {create.isError && <Alert>{errorMessage(create.error)}</Alert>}
         <div className="flex gap-2">
           <Button type="submit" disabled={create.isPending || !domain || (kind === "php" && !php)}>
@@ -335,8 +440,16 @@ function AddSite({ stack, nodeVersions, defaultNode, onClose }: { stack: StackSt
 }
 
 export default function Sites() {
-  const stackQ = useQuery({ queryKey: ["stack"], queryFn: api.stack, refetchInterval: (q) => (q.state.data?.busy ? 5000 : false) });
-  const sitesQ = useQuery({ queryKey: ["sites"], queryFn: api.sites, refetchInterval: (q) => (q.state.data?.sites.some((s) => s.busy) ? 3000 : false) });
+  const stackQ = useQuery({
+    queryKey: ["stack"],
+    queryFn: api.stack,
+    refetchInterval: (q) => (q.state.data?.busy ? 5000 : false),
+  });
+  const sitesQ = useQuery({
+    queryKey: ["sites"],
+    queryFn: api.sites,
+    refetchInterval: (q) => (q.state.data?.sites.some((s) => s.busy) ? 3000 : false),
+  });
   const [adding, setAdding] = useState(false);
   const admin = useIsAdmin();
 
@@ -359,10 +472,21 @@ export default function Sites() {
   const allSpace = measured.reduce((a, s) => a + sizes[s.id]!.total, 0);
   return (
     <div className="space-y-6">
-      {adding && <AddSite stack={stack} nodeVersions={stackQ.data.node_versions} defaultNode={stackQ.data.default_node} onClose={() => setAdding(false)} />}
+      {adding && (
+        <AddSite
+          stack={stack}
+          nodeVersions={stackQ.data.node_versions}
+          defaultNode={stackQ.data.default_node}
+          onClose={() => setAdding(false)}
+        />
+      )}
       <Card
         title="Sites"
-        description={list.length ? `${list.length} site${list.length === 1 ? "" : "s"} on this server${measured.length ? ` · ${formatBytes(allSpace)} of disk` : ""}` : undefined}
+        description={
+          list.length
+            ? `${list.length} site${list.length === 1 ? "" : "s"} on this server${measured.length ? ` · ${formatBytes(allSpace)} of disk` : ""}`
+            : undefined
+        }
         actions={
           admin &&
           !adding && (
@@ -380,7 +504,9 @@ export default function Sites() {
             </span>
             <div className="text-sm font-medium">No sites yet</div>
             <p className="max-w-sm text-sm text-ink-muted">
-              {admin ? "Add your first site. You can install WordPress on it or upload your own files." : "No sites have been shared with your account yet. Ask the server's owner."}
+              {admin
+                ? "Add your first site. You can install WordPress on it or upload your own files."
+                : "No sites have been shared with your account yet. Ask the server's owner."}
             </p>
           </div>
         )}
@@ -406,7 +532,10 @@ export default function Sites() {
                 </div>
                 <div className="flex items-center gap-2">
                   {sizes[s.id] && (
-                    <span className="mr-1 text-xs tabular-nums text-ink-muted" title="Disk space on this server: files, databases and backups kept here">
+                    <span
+                      className="mr-1 text-xs tabular-nums text-ink-muted"
+                      title="Disk space on this server: files, databases and backups kept here"
+                    >
                       {formatBytes(sizes[s.id]!.total)}
                     </span>
                   )}

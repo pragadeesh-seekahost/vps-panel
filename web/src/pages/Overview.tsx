@@ -13,16 +13,7 @@ import {
 } from "lucide-react";
 import { api, errorMessage, Me, ServiceStatus } from "../api";
 import LiveBars from "../components/LiveBars";
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Modal,
-  Segmented,
-  Stat,
-  Tile,
-} from "../components/ui";
+import { Alert, Badge, Button, Card, Modal, Segmented, Stat, Tile } from "../components/ui";
 import { formatBytes, formatUptime, timeAgo } from "../format";
 import { navigate } from "../router";
 
@@ -59,21 +50,17 @@ function stopImpact(unit: string): string {
   const php = /^php(\d+\.\d+)-fpm$/.exec(unit);
   if (php) return `Websites on PHP ${php[1]} stop working and show an error to visitors.`;
   if (unit === "nginx") return "All your websites go offline. Visitors see an error until you start it again.";
-  if (unit === "mariadb" || unit === "mysql") return "Every website that uses a database stops working, WordPress included.";
+  if (unit === "mariadb" || unit === "mysql")
+    return "Every website that uses a database stops working, WordPress included.";
   if (unit === "fail2ban") return "Attackers who keep guessing passwords are no longer blocked.";
-  if (unit === "cron") return "Scheduled tasks stop: every website's cron jobs, and WordPress's scheduled posts and updates.";
+  if (unit === "cron")
+    return "Scheduled tasks stop: every website's cron jobs, and WordPress's scheduled posts and updates.";
   if (unit.startsWith("redis")) return "Apps and caches that use Redis may stop working.";
   if (unit.startsWith("clamav")) return "Malware signatures stop updating, so new threats are missed.";
   return "Anything on the server that depends on it stops working.";
 }
 
-function ServiceActions({
-  s,
-  canManage,
-}: {
-  s: ServiceStatus;
-  canManage: boolean;
-}) {
+function ServiceActions({ s, canManage }: { s: ServiceStatus; canManage: boolean }) {
   const [stopping, setStopping] = useState(false);
   const qc = useQueryClient();
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -84,9 +71,7 @@ function ServiceActions({
   });
   if (!canManage) return null;
   const running = s.active_state === "active";
-  const actions = running
-    ? ["restart", ...(s.protected ? [] : ["stop"])]
-    : ["start"];
+  const actions = running ? ["restart", ...(s.protected ? [] : ["stop"])] : ["start"];
   if (stopping) {
     return (
       <>
@@ -109,12 +94,7 @@ function ServiceActions({
         >
           {m.isPending ? "Working…" : "Yes"}
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={m.isPending}
-          onClick={() => setConfirming(null)}
-        >
+        <Button size="sm" variant="ghost" disabled={m.isPending} onClick={() => setConfirming(null)}>
           Cancel
         </Button>
       </div>
@@ -136,9 +116,7 @@ function ServiceActions({
             </Button>
           ))}
         </div>
-        {m.isError && (
-          <span className="text-xs text-bad">{errorMessage(m.error)}</span>
-        )}
+        {m.isError && <span className="text-xs text-bad">{errorMessage(m.error)}</span>}
       </div>
     );
   }
@@ -162,9 +140,8 @@ function StopDialog({ s, onClose }: { s: ServiceStatus; onClose: () => void }) {
           <strong className="font-semibold">{stopImpact(s.unit)}</strong>
         </Alert>
         <p className="text-sm text-ink-muted">
-          It stays stopped until you start it again here, or the server
-          restarts. The panel will not start it by itself, and shows it as
-          stopped by you, not as a failure.
+          It stays stopped until you start it again here, or the server restarts. The panel will not start it by itself,
+          and shows it as stopped by you, not as a failure.
         </p>
         {m.isError && <Alert>{errorMessage(m.error)}</Alert>}
         <div className="flex flex-wrap justify-end gap-2">
@@ -263,9 +240,7 @@ function NeedsAttention({ me }: { me: Me }) {
         to: `/sites/${site.id}`,
       });
     else if (site.ssl_expires && site.ssl_state === "active") {
-      const days = Math.floor(
-        (new Date(site.ssl_expires).getTime() - Date.now()) / 86_400_000,
-      );
+      const days = Math.floor((new Date(site.ssl_expires).getTime() - Date.now()) / 86_400_000);
       if (days < 14)
         items.push({
           tone: days < 3 ? "bad" : "warn",
@@ -281,24 +256,18 @@ function NeedsAttention({ me }: { me: Me }) {
       items.push({
         tone: "warn",
         text: "No scheduled backups",
-        detail:
-          "Set up a backup plan so a mistake or a failed disk cannot cost you your websites.",
+        detail: "Set up a backup plan so a mistake or a failed disk cannot cost you your websites.",
         to: "/backups",
       });
     else if (last && (last.state === "failed" || last.state === "partial"))
       items.push({
         tone: "bad",
-        text:
-          last.state === "failed"
-            ? "The last backup failed"
-            : "The last backup partly failed",
+        text: last.state === "failed" ? "The last backup failed" : "The last backup partly failed",
         detail: last.title,
         to: "/backups",
       });
   }
-  for (const c of (sec.data?.checks ?? [])
-    .filter((c) => c.status === "fail")
-    .slice(0, 4)) {
+  for (const c of (sec.data?.checks ?? []).filter((c) => c.status === "fail").slice(0, 4)) {
     // The check's title states the goal ("Firewall is on"); its detail says what is wrong.
     items.push({ tone: "bad", text: c.detail || c.title, to: "/security" });
   }
@@ -318,8 +287,7 @@ function NeedsAttention({ me }: { me: Me }) {
     items.push({
       tone: "warn",
       text: `Only ${me.recovery_codes_left} recovery code${me.recovery_codes_left === 1 ? "" : "s"} left`,
-      detail:
-        "Create new ones so you can still sign in if you lose your phone.",
+      detail: "Create new ones so you can still sign in if you lose your phone.",
       to: "/settings/security",
     });
   if (verify.data && !verify.data.ok)
@@ -372,48 +340,33 @@ function NeedsAttention({ me }: { me: Me }) {
       <div className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-3">
         {!loading && items.length === 0 ? (
           <div className="flex items-start gap-3 rounded-control border border-line bg-surface-sunken p-4">
-            <CheckCircle2
-              size={20}
-              className="mt-0.5 shrink-0 text-good"
-              aria-hidden
-            />
+            <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-good" aria-hidden />
             <p className="text-sm text-ink-muted">
-              No alerts, security problems, failed backups or expiring
-              certificates. Two-step login is on and the activity log checks
-              out.
+              No alerts, security problems, failed backups or expiring certificates. Two-step login is on and the
+              activity log checks out.
             </p>
           </div>
         ) : (
           <ul className="-mr-2 max-h-[420px] min-h-0 flex-1 space-y-2 overflow-y-auto pr-2 xl:max-h-none">
-              {items.map((it, i) => (
-                <li key={i}>
-                  <button
-                    type="button"
-                    onClick={() => navigate(it.to)}
-                    className="flex w-full items-start gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3 text-left hover:border-line-strong"
-                  >
-                    <span
-                      className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${it.tone === "bad" ? "bg-bad" : "bg-warn"}`}
-                      aria-hidden
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 block text-sm font-medium text-ink">
-                        {it.text}
-                      </span>
-                      {it.detail && (
-                        <span className="mt-0.5 block truncate text-xs text-ink-muted">
-                          {it.detail}
-                        </span>
-                      )}
-                    </span>
-                    <ChevronRight
-                      size={16}
-                      className="mt-[3px] shrink-0 text-ink-faint"
-                      aria-hidden
-                    />
-                  </button>
-                </li>
-              ))}
+            {items.map((it, i) => (
+              <li key={i}>
+                <button
+                  type="button"
+                  onClick={() => navigate(it.to)}
+                  className="flex w-full items-start gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3 text-left hover:border-line-strong"
+                >
+                  <span
+                    className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${it.tone === "bad" ? "bg-bad" : "bg-warn"}`}
+                    aria-hidden
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 block text-sm font-medium text-ink">{it.text}</span>
+                    {it.detail && <span className="mt-0.5 block truncate text-xs text-ink-muted">{it.detail}</span>}
+                  </span>
+                  <ChevronRight size={16} className="mt-[3px] shrink-0 text-ink-faint" aria-hidden />
+                </button>
+              </li>
+            ))}
           </ul>
         )}
       </div>
@@ -439,43 +392,28 @@ export default function Overview({ me }: { me: Me }) {
 
   const d = info.data;
   const memUsed = d ? d.mem_total_bytes - d.mem_available_bytes : 0;
-  const memPct =
-    d && d.mem_total_bytes > 0
-      ? (memUsed / d.mem_total_bytes) * 100
-      : undefined;
-  const loadPct = d
-    ? Math.min(100, (d.load[0] / Math.max(1, d.cpus)) * 100)
-    : undefined;
+  const memPct = d && d.mem_total_bytes > 0 ? (memUsed / d.mem_total_bytes) * 100 : undefined;
+  const loadPct = d ? Math.min(100, (d.load[0] / Math.max(1, d.cpus)) * 100) : undefined;
   const diskUsed = d ? d.disk_total_bytes - d.disk_free_bytes : 0;
-  const diskPct =
-    d && d.disk_total_bytes > 0
-      ? (diskUsed / d.disk_total_bytes) * 100
-      : undefined;
+  const diskPct = d && d.disk_total_bytes > 0 ? (diskUsed / d.disk_total_bytes) * 100 : undefined;
   const hist = useQuery({
     queryKey: ["overview-history"],
     queryFn: () => api.metrics("1h", ["mem.used_pct", "cpu.used_pct"]),
     refetchInterval: 10_000,
   });
   const toSamples = (key: string) =>
-    (hist.data?.series[key] ?? [])
-      .slice(-24)
-      .map((p) => ({ t: p.t * 1000, value: p.v }));
+    (hist.data?.series[key] ?? []).slice(-24).map((p) => ({ t: p.t * 1000, value: p.v }));
   const memSamples = toSamples("mem.used_pct");
   const loadSamples = toSamples("cpu.used_pct");
 
-  const running =
-    services.data?.services.filter((s) => s.active_state === "active").length ??
-    0;
+  const running = services.data?.services.filter((s) => s.active_state === "active").length ?? 0;
   const total = services.data?.services.length ?? 0;
 
   return (
     <div className="space-y-5">
       {info.isError && <Alert>{errorMessage(info.error)}</Alert>}
 
-      <section
-        aria-label="Server summary"
-        className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4"
-      >
+      <section aria-label="Server summary" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <Stat
           icon={<Clock3 size={14} />}
           label="Uptime"
@@ -487,33 +425,21 @@ export default function Overview({ me }: { me: Me }) {
           icon={<Cpu size={14} />}
           label="CPU load"
           value={d ? d.load[0].toFixed(2) : "–"}
-          detail={
-            d
-              ? `${d.cpus} cores · 5 min ${d.load[1].toFixed(2)} · 15 min ${d.load[2].toFixed(2)}`
-              : undefined
-          }
+          detail={d ? `${d.cpus} cores · 5 min ${d.load[1].toFixed(2)} · 15 min ${d.load[2].toFixed(2)}` : undefined}
           meter={loadPct}
         />
         <Stat
           icon={<MemoryStick size={14} />}
           label="Memory"
           value={memPct !== undefined ? `${Math.round(memPct)}%` : "–"}
-          detail={
-            d
-              ? `${formatBytes(memUsed)} of ${formatBytes(d.mem_total_bytes)}`
-              : undefined
-          }
+          detail={d ? `${formatBytes(memUsed)} of ${formatBytes(d.mem_total_bytes)}` : undefined}
           meter={memPct}
         />
         <Stat
           icon={<HardDrive size={14} />}
           label="Disk"
           value={diskPct !== undefined ? `${Math.round(diskPct)}%` : "–"}
-          detail={
-            d
-              ? `${formatBytes(diskUsed)} of ${formatBytes(d.disk_total_bytes)} on /`
-              : undefined
-          }
+          detail={d ? `${formatBytes(diskUsed)} of ${formatBytes(d.disk_total_bytes)} on /` : undefined}
           meter={diskPct}
         />
       </section>
@@ -525,10 +451,7 @@ export default function Overview({ me }: { me: Me }) {
           title={series === "memory" ? "Memory in use" : "CPU usage"}
           info="The last 4 minutes, one bar every 10 seconds."
           description={
-            <button
-              className="font-medium text-accent-strong hover:underline"
-              onClick={() => navigate("/monitoring")}
-            >
+            <button className="font-medium text-accent-strong hover:underline" onClick={() => navigate("/monitoring")}>
               See full history
             </button>
           }
@@ -573,8 +496,7 @@ export default function Overview({ me }: { me: Me }) {
             {services.isError && <Alert>{errorMessage(services.error)}</Alert>}
             {services.data && total === 0 && (
               <p className="text-sm text-ink-muted">
-                No managed services are installed yet. Install the web stack
-                under Websites.
+                No managed services are installed yet. Install the web stack under Websites.
               </p>
             )}
             {services.data && total > 0 && (
@@ -591,13 +513,13 @@ export default function Overview({ me }: { me: Me }) {
                       />
                       <div className="min-w-0">
                         <div className="text-sm font-medium">{s.unit}</div>
-                        <div className="truncate text-xs text-ink-muted">
-                          {s.description}
-                        </div>
+                        <div className="truncate text-xs text-ink-muted">{s.description}</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span title={s.stopped_at ? `Stopped ${timeAgo(s.stopped_at)}` : `${s.active_state} · ${s.sub_state}`}>
+                      <span
+                        title={s.stopped_at ? `Stopped ${timeAgo(s.stopped_at)}` : `${s.active_state} · ${s.sub_state}`}
+                      >
                         <Badge tone={stateTone(s)}>{stateLabel(s, me)}</Badge>
                       </span>
                       <ServiceActions s={s} canManage={isAdmin} />
@@ -619,10 +541,7 @@ export default function Overview({ me }: { me: Me }) {
                 ["Architecture", d?.arch],
                 ["Panel version", d?.panel_version],
               ].map(([k, v]) => (
-                <Tile
-                  key={k}
-                  className="flex items-center justify-between gap-3 py-3"
-                >
+                <Tile key={k} className="flex items-center justify-between gap-3 py-3">
                   <dt className="text-ink-muted">{k}</dt>
                   <dd className="truncate font-medium">{v ?? "–"}</dd>
                 </Tile>
@@ -650,15 +569,7 @@ function ProtectionCard() {
   });
   const score = sec.data?.score;
   const scoreTone =
-    score === undefined
-      ? "neutral"
-      : score >= 90
-        ? "good"
-        : score >= 75
-          ? "accent"
-          : score >= 50
-            ? "warn"
-            : "bad";
+    score === undefined ? "neutral" : score >= 90 ? "good" : score >= 75 ? "accent" : score >= 50 ? "warn" : "bad";
   const last = bk.data?.runs.find((r) => r.origin !== "pre_restore");
   const plans = bk.data?.plans.filter((p) => p.enabled).length ?? 0;
   let backup: {
@@ -666,11 +577,9 @@ function ProtectionCard() {
     text: string;
   } = { tone: "neutral", text: "Checking…" };
   if (bk.data) {
-    if (bk.data.destinations.length === 0 || plans === 0)
-      backup = { tone: "bad", text: "No backup plan" };
+    if (bk.data.destinations.length === 0 || plans === 0) backup = { tone: "bad", text: "No backup plan" };
     else if (!last) backup = { tone: "warn", text: "No backup yet" };
-    else if (last.state === "running")
-      backup = { tone: "accent", text: "Backing up now" };
+    else if (last.state === "running") backup = { tone: "accent", text: "Backing up now" };
     else if (last.state === "done")
       backup = {
         tone: "good",
@@ -679,10 +588,7 @@ function ProtectionCard() {
     else
       backup = {
         tone: "bad",
-        text:
-          last.state === "partial"
-            ? "Last backup partly failed"
-            : "Last backup failed",
+        text: last.state === "partial" ? "Last backup partly failed" : "Last backup failed",
       };
   }
   return (
@@ -694,15 +600,10 @@ function ProtectionCard() {
           className="flex w-full items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3 text-left hover:border-line-strong"
         >
           <span className="flex items-center gap-2 text-sm">
-            <ShieldCheck size={16} className="text-ink-faint" aria-hidden />{" "}
-            Security score
+            <ShieldCheck size={16} className="text-ink-faint" aria-hidden /> Security score
           </span>
           <Badge tone={scoreTone}>
-            {score === undefined
-              ? sec.isError
-                ? "Unavailable"
-                : "Checking…"
-              : `${score} / 100`}
+            {score === undefined ? (sec.isError ? "Unavailable" : "Checking…") : `${score} / 100`}
           </Badge>
         </button>
         <button
@@ -711,12 +612,9 @@ function ProtectionCard() {
           className="flex w-full items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3 text-left hover:border-line-strong"
         >
           <span className="flex items-center gap-2 text-sm">
-            <ArchiveRestore size={16} className="text-ink-faint" aria-hidden />{" "}
-            Backups
+            <ArchiveRestore size={16} className="text-ink-faint" aria-hidden /> Backups
           </span>
-          <Badge tone={backup.tone}>
-            {bk.isError ? "Unavailable" : backup.text}
-          </Badge>
+          <Badge tone={backup.tone}>{bk.isError ? "Unavailable" : backup.text}</Badge>
         </button>
       </div>
     </Card>
@@ -744,14 +642,11 @@ function SupportCard() {
       info="The support file holds health checks, service states, versions and recent logs, for SeekaHost support. Passwords, keys and tokens are removed; your website files, databases and backups are never included."
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-xl text-sm text-ink">Send SeekaHost support a file that shows what is going on with this server.</p>
-        <Button
-          variant="secondary"
-          disabled={busy}
-          onClick={() => void download()}
-        >
-          <LifeBuoy size={16} aria-hidden />{" "}
-          {busy ? "Collecting… (up to a minute)" : "Download support file"}
+        <p className="max-w-xl text-sm text-ink">
+          Send SeekaHost support a file that shows what is going on with this server.
+        </p>
+        <Button variant="secondary" disabled={busy} onClick={() => void download()}>
+          <LifeBuoy size={16} aria-hidden /> {busy ? "Collecting… (up to a minute)" : "Download support file"}
         </Button>
       </div>
       {error && (

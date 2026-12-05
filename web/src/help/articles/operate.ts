@@ -6,19 +6,8 @@ export const operate: Article[] = [
     title: "The Overview page",
     category: "Monitoring & alerts",
     admin: true,
-    summary:
-      "Server health at a glance, and the list of things that need your attention.",
-    keywords: [
-      "overview",
-      "dashboard",
-      "home",
-      "needs attention",
-      "uptime",
-      "cpu load",
-      "memory",
-      "disk",
-      "status",
-    ],
+    summary: "Server health at a glance, and the list of things that need your attention.",
+    keywords: ["overview", "dashboard", "home", "needs attention", "uptime", "cpu load", "memory", "disk", "status"],
     body: [
       {
         list: [
@@ -37,8 +26,7 @@ export const operate: Article[] = [
     title: "Start, stop or restart a service",
     category: "Monitoring & alerts",
     admin: true,
-    summary:
-      "Restart the web server, PHP or the database when something is stuck.",
+    summary: "Restart the web server, PHP or the database when something is stuck.",
     keywords: [
       "service",
       "restart",
@@ -75,8 +63,7 @@ export const operate: Article[] = [
     title: "Monitoring charts",
     category: "Monitoring & alerts",
     admin: true,
-    summary:
-      "See CPU, memory, disk and network over time, up to two years back.",
+    summary: "See CPU, memory, disk and network over time, up to two years back.",
     keywords: [
       "monitoring",
       "graphs",
@@ -112,18 +99,8 @@ export const operate: Article[] = [
     title: "Read the logs",
     category: "Monitoring & alerts",
     admin: true,
-    summary:
-      "Search system, service and panel messages to find out what went wrong.",
-    keywords: [
-      "logs",
-      "error log",
-      "journal",
-      "nginx log",
-      "php error",
-      "syslog",
-      "messages",
-      "debug",
-    ],
+    summary: "Search system, service and panel messages to find out what went wrong.",
+    keywords: ["logs", "error log", "journal", "nginx log", "php error", "syslog", "messages", "debug"],
     body: [
       {
         list: [
@@ -143,17 +120,8 @@ export const operate: Article[] = [
     title: "Alert rules",
     category: "Monitoring & alerts",
     admin: true,
-    summary:
-      "Get warned when CPU, memory or disk runs high, or a service stops.",
-    keywords: [
-      "alerts",
-      "alert rules",
-      "threshold",
-      "notification",
-      "warning",
-      "disk full alert",
-      "cpu alert",
-    ],
+    summary: "Get warned when CPU, memory or disk runs high, or a service stops.",
+    keywords: ["alerts", "alert rules", "threshold", "notification", "warning", "disk full alert", "cpu alert"],
     body: [
       {
         p: "[Alerts](/alerts) watches the server and raises an alert when something crosses a line for long enough. The defaults:",
@@ -216,18 +184,8 @@ export const operate: Article[] = [
     title: "Add a user (for example a developer)",
     category: "Users & account",
     admin: true,
-    summary:
-      "Give someone their own sign-in, limited to the websites they work on.",
-    keywords: [
-      "add user",
-      "invite",
-      "developer access",
-      "team",
-      "give access",
-      "client access",
-      "new user",
-      "staff",
-    ],
+    summary: "Give someone their own sign-in, limited to the websites they work on.",
+    keywords: ["add user", "invite", "developer access", "team", "give access", "client access", "new user", "staff"],
     body: [
       {
         steps: [
@@ -249,8 +207,7 @@ export const operate: Article[] = [
     title: "Change, reset or remove a user",
     category: "Users & account",
     admin: true,
-    summary:
-      "Change someone's role or websites, give them a new password, or remove them.",
+    summary: "Change someone's role or websites, give them a new password, or remove them.",
     keywords: [
       "edit user",
       "remove user",
@@ -278,13 +235,7 @@ export const operate: Article[] = [
     title: "Change your password",
     category: "Users & account",
     summary: "Choose a new password for your account.",
-    keywords: [
-      "change password",
-      "new password",
-      "my password",
-      "password",
-      "strong password",
-    ],
+    keywords: ["change password", "new password", "my password", "password", "strong password"],
     body: [
       {
         steps: [
@@ -304,13 +255,7 @@ export const operate: Article[] = [
     title: "Recovery codes",
     category: "Users & account",
     summary: "One-time codes that let you sign in if you lose your phone.",
-    keywords: [
-      "recovery codes",
-      "backup codes",
-      "lost phone",
-      "can't sign in",
-      "emergency codes",
-    ],
+    keywords: ["recovery codes", "backup codes", "lost phone", "can't sign in", "emergency codes"],
     body: [
       {
         p: "You get 10 recovery codes when you set up two-step login. Each one works once, in place of the 6-digit code.",
@@ -329,17 +274,8 @@ export const operate: Article[] = [
     id: "signed-in-devices",
     title: "Signed-in devices",
     category: "Users & account",
-    summary:
-      "See where you are signed in and sign out devices you do not recognise.",
-    keywords: [
-      "sessions",
-      "devices",
-      "sign out",
-      "log out",
-      "other devices",
-      "active sessions",
-      "stolen laptop",
-    ],
+    summary: "See where you are signed in and sign out devices you do not recognise.",
+    keywords: ["sessions", "devices", "sign out", "log out", "other devices", "active sessions", "stolen laptop"],
     body: [
       {
         p: "In [Account security](/settings/security), **Signed-in devices** lists each browser where you are signed in, with its address and when it was last used. Sign out any you do not recognise.",
@@ -359,15 +295,7 @@ export const operate: Article[] = [
     category: "Users & account",
     admin: true,
     summary: "Every sign-in and change, with who made it, when and from where.",
-    keywords: [
-      "activity log",
-      "audit log",
-      "history",
-      "who did",
-      "changes",
-      "audit",
-      "tampered",
-    ],
+    keywords: ["activity log", "audit log", "history", "who did", "changes", "audit", "tampered"],
     body: [
       {
         p: "The [Activity log](/activity) records every sign-in (and failed attempt) and every change made through the panel: who, what, when, from which address, and whether it worked.",
@@ -383,17 +311,8 @@ export const operate: Article[] = [
     title: "Panel updates",
     category: "Panel",
     admin: true,
-    summary:
-      "How the panel updates itself safely, and the settings that control it.",
-    keywords: [
-      "panel update",
-      "new version",
-      "upgrade panel",
-      "auto update",
-      "channel",
-      "rollback",
-      "version",
-    ],
+    summary: "How the panel updates itself safely, and the settings that control it.",
+    keywords: ["panel update", "new version", "upgrade panel", "auto update", "channel", "rollback", "version"],
     body: [
       {
         p: "Every panel update is signed by SeekaHost and checked on this server before it is installed. If the new version does not start correctly, the panel goes back to the previous version by itself.",
@@ -413,17 +332,8 @@ export const operate: Article[] = [
     id: "support-file",
     title: "Get help from SeekaHost support",
     category: "Panel",
-    summary:
-      "Send support a file that shows what is going on, with your secrets removed.",
-    keywords: [
-      "support",
-      "help",
-      "ticket",
-      "support file",
-      "support bundle",
-      "diagnostics",
-      "contact",
-    ],
+    summary: "Send support a file that shows what is going on, with your secrets removed.",
+    keywords: ["support", "help", "ticket", "support file", "support bundle", "diagnostics", "contact"],
     body: [
       {
         steps: [
@@ -483,18 +393,8 @@ export const operate: Article[] = [
     title: "Commands for root (SSH or VNC console)",
     category: "Panel",
     admin: true,
-    summary:
-      "Recover access and check the panel from the server's command line.",
-    keywords: [
-      "command line",
-      "cli",
-      "ssh commands",
-      "skpanel",
-      "terminal",
-      "root",
-      "doctor",
-      "reset password",
-    ],
+    summary: "Recover access and check the panel from the server's command line.",
+    keywords: ["command line", "cli", "ssh commands", "skpanel", "terminal", "root", "doctor", "reset password"],
     body: [
       {
         p: "Log in to the server as root (over SSH, or the VNC console in your VPS control panel), then:",

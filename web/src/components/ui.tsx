@@ -23,7 +23,11 @@ function BrandMark({ size = 36 }: { size?: number }) {
  */
 export function Brand() {
   return (
-    <span className="inline-flex select-none items-center gap-2.5 rounded-pill bg-white/80 py-1.5 pl-1.5 pr-4 shadow-card ring-1 ring-white" role="img" aria-label="SeekaDock">
+    <span
+      className="inline-flex select-none items-center gap-2.5 rounded-pill bg-white/80 py-1.5 pl-1.5 pr-4 shadow-card ring-1 ring-white"
+      role="img"
+      aria-label="SeekaDock"
+    >
       <BrandMark size={32} />
       <Wordmark height={13} />
     </span>
@@ -55,7 +59,12 @@ export function Button({
   );
 }
 
-export function IconButton({ label, className = "", children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+export function IconButton({
+  label,
+  className = "",
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
     <button
       type="button"
@@ -106,7 +115,10 @@ const alertTones = {
 
 export function Alert({ tone = "error", children }: { tone?: keyof typeof alertTones; children: ReactNode }) {
   return (
-    <div role={tone === "error" ? "alert" : "status"} className={`rounded-tile border px-4 py-3 text-sm ${alertTones[tone]}`}>
+    <div
+      role={tone === "error" ? "alert" : "status"}
+      className={`rounded-tile border px-4 py-3 text-sm ${alertTones[tone]}`}
+    >
       {children}
     </div>
   );
@@ -120,7 +132,12 @@ export function InfoTip({ children, label = "More information" }: { children: Re
   const id = useId();
   return (
     <span className="group relative inline-flex align-middle">
-      <button type="button" aria-label={label} aria-describedby={id} className="inline-flex h-5 w-5 items-center justify-center rounded-pill text-ink-faint transition-colors hover:text-ink focus-visible:text-ink">
+      <button
+        type="button"
+        aria-label={label}
+        aria-describedby={id}
+        className="inline-flex h-5 w-5 items-center justify-center rounded-pill text-ink-faint transition-colors hover:text-ink focus-visible:text-ink"
+      >
         <Info size={15} strokeWidth={2} aria-hidden />
       </button>
       <span
@@ -183,7 +200,13 @@ export function Tile({ children, className = "" }: { children: ReactNode; classN
   return <div className={`rounded-tile border border-line/70 bg-surface-sunken/80 p-4 ${className}`}>{children}</div>;
 }
 
-export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "accent" | "good" | "warn" | "bad"; children: ReactNode }) {
+export function Badge({
+  tone = "neutral",
+  children,
+}: {
+  tone?: "neutral" | "accent" | "good" | "warn" | "bad";
+  children: ReactNode;
+}) {
   const styles = {
     neutral: "bg-surface-sunken text-ink-muted border-line",
     accent: "bg-accent-soft text-accent-strong border-accent/20",
@@ -191,7 +214,11 @@ export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "acce
     warn: "bg-warn/[0.13] text-warn-ink border-warn/25",
     bad: "bg-bad/[0.10] text-bad-ink border-bad/20",
   }[tone];
-  return <span className={`inline-flex items-center gap-1 rounded-pill border px-2.5 py-0.5 text-xs font-medium ${styles}`}>{children}</span>;
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-pill border px-2.5 py-0.5 text-xs font-medium ${styles}`}>
+      {children}
+    </span>
+  );
 }
 
 /** KPI card in the style of the overview header row. */
@@ -214,7 +241,9 @@ export function Stat({
     <div className="glass rounded-card p-6">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm font-medium text-ink-muted">
-          <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-surface-sunken text-ink-muted">{icon}</span>
+          <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-surface-sunken text-ink-muted">
+            {icon}
+          </span>
           {label}
         </div>
         {badge}
@@ -224,17 +253,41 @@ export function Stat({
       </div>
       {detail && <div className="mt-2.5 truncate text-xs text-ink-muted">{detail}</div>}
       {meter !== undefined && (
-        <div className="mt-5 h-2 overflow-hidden rounded-pill bg-surface-sunken" role="meter" aria-valuenow={meter} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
-          <div className={`h-full rounded-pill ${meter >= 90 ? "bg-bad" : meter >= 75 ? "bg-warn" : "bg-accent"}`} style={{ width: `${Math.min(100, Math.max(0, meter))}%` }} />
+        <div
+          className="mt-5 h-2 overflow-hidden rounded-pill bg-surface-sunken"
+          role="meter"
+          aria-valuenow={meter}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={label}
+        >
+          <div
+            className={`h-full rounded-pill ${meter >= 90 ? "bg-bad" : meter >= 75 ? "bg-warn" : "bg-accent"}`}
+            style={{ width: `${Math.min(100, Math.max(0, meter))}%` }}
+          />
         </div>
       )}
     </div>
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+  label: string;
+}) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-pill border border-white bg-white/70 p-1 shadow-card">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="inline-flex rounded-pill border border-white bg-white/70 p-1 shadow-card"
+    >
       {options.map((o) => (
         <button
           key={o.value}
@@ -252,7 +305,17 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 }
 
 // AuthLayout centres a single card for the claim and sign-in screens.
-export function AuthLayout({ title, subtitle, children, step }: { title: string; subtitle?: ReactNode; children: ReactNode; step?: string }) {
+export function AuthLayout({
+  title,
+  subtitle,
+  children,
+  step,
+}: {
+  title: string;
+  subtitle?: ReactNode;
+  children: ReactNode;
+  step?: string;
+}) {
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
@@ -299,10 +362,23 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
   );
 }
 
-export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
   return (
     <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ink">
-      <input type="checkbox" className="h-4 w-4 rounded accent-accent" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input
+        type="checkbox"
+        className="h-4 w-4 rounded accent-accent"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
       <span>{label}</span>
     </label>
   );
@@ -379,7 +455,17 @@ export function TextArea({
 }
 
 /** Tabs is a row of links that switch sub-pages (the URL holds the tab). */
-export function Tabs({ tabs, current, onSelect, label }: { tabs: { id: string; label: string; icon?: ReactNode }[]; current: string; onSelect: (id: string) => void; label: string }) {
+export function Tabs({
+  tabs,
+  current,
+  onSelect,
+  label,
+}: {
+  tabs: { id: string; label: string; icon?: ReactNode }[];
+  current: string;
+  onSelect: (id: string) => void;
+  label: string;
+}) {
   return (
     <nav aria-label={label} className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
       {tabs.map((t) => {
@@ -391,7 +477,9 @@ export function Tabs({ tabs, current, onSelect, label }: { tabs: { id: string; l
             aria-current={active ? "page" : undefined}
             onClick={() => onSelect(t.id)}
             className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-pill border px-4 text-sm font-medium transition-colors ${
-              active ? "border-ink bg-ink text-white" : "border-white bg-white/60 text-ink-muted hover:bg-white hover:text-ink"
+              active
+                ? "border-ink bg-ink text-white"
+                : "border-white bg-white/60 text-ink-muted hover:bg-white hover:text-ink"
             }`}
           >
             {t.icon}
@@ -404,14 +492,24 @@ export function Tabs({ tabs, current, onSelect, label }: { tabs: { id: string; l
 }
 
 /** Secrets shows values that are visible only once, with copy buttons. */
-export function Secrets({ title, items, onDismiss }: { title: string; items: { label: string; value: string; secret?: boolean }[]; onDismiss: () => void }) {
+export function Secrets({
+  title,
+  items,
+  onDismiss,
+}: {
+  title: string;
+  items: { label: string; value: string; secret?: boolean }[];
+  onDismiss: () => void;
+}) {
   const all = items.map((i) => `${i.label}: ${i.value}`).join("\n");
   return (
     <div className="rounded-tile border border-good/25 bg-good/[0.08] p-4" role="status">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="text-sm font-medium text-good-ink">{title}</div>
-          <p className="mt-1 text-xs text-ink-muted">Copy the password now. For your security it is not stored and won't be shown again.</p>
+          <p className="mt-1 text-xs text-ink-muted">
+            Copy the password now. For your security it is not stored and won't be shown again.
+          </p>
         </div>
         <div className="flex gap-2">
           <Button size="sm" variant="secondary" onClick={() => void navigator.clipboard?.writeText(all)}>
@@ -449,7 +547,9 @@ export function Secrets({ title, items, onDismiss }: { title: string; items: { l
 export function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-3 py-10 text-center">
-      <span className="flex h-14 w-14 items-center justify-center rounded-pill bg-accent-soft text-accent-strong">{icon}</span>
+      <span className="flex h-14 w-14 items-center justify-center rounded-pill bg-accent-soft text-accent-strong">
+        {icon}
+      </span>
       <div className="text-sm font-medium">{title}</div>
       {children && <div className="max-w-sm text-sm text-ink-muted">{children}</div>}
     </div>
@@ -457,7 +557,19 @@ export function EmptyState({ icon, title, children }: { icon: ReactNode; title: 
 }
 
 /** Modal is a centred dialog over a dimmed page; Escape and the backdrop close it. */
-export function Modal({ title, description, onClose, children, wide = false }: { title: string; description?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Modal({
+  title,
+  description,
+  onClose,
+  children,
+  wide = false,
+}: {
+  title: string;
+  description?: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+  wide?: boolean;
+}) {
   const id = useId();
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -465,8 +577,16 @@ export function Modal({ title, description, onClose, children, wide = false }: {
     return () => document.removeEventListener("keydown", esc);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/25 p-4 backdrop-blur-sm sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-labelledby={id} className={`page-enter max-h-[90vh] w-full overflow-auto rounded-card border border-white bg-white p-7 shadow-pop ${wide ? "max-w-3xl" : "max-w-lg"}`}>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/25 p-4 backdrop-blur-sm sm:items-center"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={id}
+        className={`page-enter max-h-[90vh] w-full overflow-auto rounded-card border border-white bg-white p-7 shadow-pop ${wide ? "max-w-3xl" : "max-w-lg"}`}
+      >
         <h2 id={id} className="text-xl font-semibold tracking-[-0.01em]">
           {title}
         </h2>

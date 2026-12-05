@@ -1,22 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { Flame, Plus, Trash2 } from "lucide-react";
-import {
-  api,
-  errorMessage,
-  FirewallChange,
-  FirewallRule,
-  FirewallRuleSpec,
-} from "../../api";
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Field,
-  Modal,
-  Select,
-} from "../../components/ui";
+import { api, errorMessage, FirewallChange, FirewallRule, FirewallRuleSpec } from "../../api";
+import { Alert, Badge, Button, Card, Field, Modal, Select } from "../../components/ui";
 import { PendingChange, ToolInstall } from "./common";
 
 const actionTone = {
@@ -79,13 +65,7 @@ const presets: { label: string; rules: FirewallRuleSpec[] }[] = [
   },
 ];
 
-function AddRule({
-  onAdded,
-  locked,
-}: {
-  onAdded: () => void;
-  locked: boolean;
-}) {
+function AddRule({ onAdded, locked }: { onAdded: () => void; locked: boolean }) {
   const empty: FirewallRuleSpec = {
     action: "allow",
     port: "",
@@ -97,8 +77,7 @@ function AddRule({
   const [source, setSource] = useState<"any" | "ip">("any");
   const add = useMutation({
     mutationFn: async (rules: FirewallRuleSpec[]) => {
-      for (const r of rules)
-        await api.firewallChange({ action: "add", rule: r });
+      for (const r of rules) await api.firewallChange({ action: "add", rule: r });
     },
     onSuccess: () => {
       setRule(empty);
@@ -124,8 +103,7 @@ function AddRule({
     >
       {locked && (
         <p className="mb-4 text-sm text-ink-muted">
-          Confirm the change above first (or let it undo itself), then add
-          rules.
+          Confirm the change above first (or let it undo itself), then add rules.
         </p>
       )}
       <div className="mb-4 flex flex-wrap gap-2">
@@ -142,16 +120,11 @@ function AddRule({
           </Button>
         ))}
       </div>
-      <form
-        onSubmit={submit}
-        className="grid gap-4 md:grid-cols-2 xl:grid-cols-6"
-      >
+      <form onSubmit={submit} className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
         <Select
           label="Action"
           value={rule.action}
-          onChange={(v) =>
-            setRule({ ...rule, action: v as FirewallRuleSpec["action"] })
-          }
+          onChange={(v) => setRule({ ...rule, action: v as FirewallRuleSpec["action"] })}
           options={[
             { value: "allow", label: "Allow" },
             { value: "limit", label: "Allow, rate-limited" },
@@ -168,9 +141,7 @@ function AddRule({
         <Select
           label="Protocol"
           value={rule.proto}
-          onChange={(v) =>
-            setRule({ ...rule, proto: v as FirewallRuleSpec["proto"] })
-          }
+          onChange={(v) => setRule({ ...rule, proto: v as FirewallRuleSpec["proto"] })}
           options={[
             { value: "tcp", label: "TCP" },
             { value: "udp", label: "UDP" },
@@ -202,11 +173,7 @@ function AddRule({
           />
         )}
         <div className="flex items-end">
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={add.isPending || locked}
-          >
+          <Button type="submit" className="w-full" disabled={add.isPending || locked}>
             {add.isPending ? "Adding…" : "Add rule"}
           </Button>
         </div>
@@ -257,21 +224,14 @@ export default function Firewall() {
   if (!st) return <p className="text-sm text-ink-muted">Loading…</p>;
   if (!st.installed) {
     return (
-      <ToolInstall
-        tool="ufw"
-        title="Install the firewall"
-        icon={<Flame size={22} aria-hidden />}
-      >
-        Once the firewall is on, only the ports you allow can be reached from
-        the internet. SSH (port {st.ssh_port}) and this panel (port{" "}
-        {st.panel_port}) always stay open.
+      <ToolInstall tool="ufw" title="Install the firewall" icon={<Flame size={22} aria-hidden />}>
+        Once the firewall is on, only the ports you allow can be reached from the internet. SSH (port {st.ssh_port}) and
+        this panel (port {st.panel_port}) always stay open.
       </ToolInstall>
     );
   }
   const ask = (r: FirewallRule) =>
-    r.protects
-      ? setConfirmDelete(r)
-      : change.mutate({ action: "delete", rule_id: r.id });
+    r.protects ? setConfirmDelete(r) : change.mutate({ action: "delete", rule_id: r.id });
 
   return (
     <div className="space-y-6">
@@ -279,12 +239,7 @@ export default function Firewall() {
       <Card
         title={
           <span className="flex items-center gap-2">
-            Firewall{" "}
-            {st.active ? (
-              <Badge tone="good">On</Badge>
-            ) : (
-              <Badge tone="bad">Off</Badge>
-            )}
+            Firewall {st.active ? <Badge tone="good">On</Badge> : <Badge tone="bad">Off</Badge>}
           </span>
         }
         description={
@@ -302,10 +257,7 @@ export default function Firewall() {
               Turn off
             </Button>
           ) : (
-            <Button
-              disabled={change.isPending || !!st.pending}
-              onClick={() => change.mutate({ action: "enable" })}
-            >
+            <Button disabled={change.isPending || !!st.pending} onClick={() => change.mutate({ action: "enable" })}>
               {change.isPending ? "Turning on…" : "Turn on"}
             </Button>
           )
@@ -313,17 +265,14 @@ export default function Firewall() {
       >
         {!st.active && (
           <Alert tone="info">
-            Turning it on keeps SSH (port {st.ssh_port}), this panel (port{" "}
-            {st.panel_port}) and, if the web server is installed, websites (80
-            and 443) open. You then have 60 seconds to confirm; if the panel
-            stops answering, it switches back off by itself.
+            Turning it on keeps SSH (port {st.ssh_port}), this panel (port {st.panel_port}) and, if the web server is
+            installed, websites (80 and 443) open. You then have 60 seconds to confirm; if the panel stops answering, it
+            switches back off by itself.
           </Alert>
         )}
         {added && added.length > 0 && (
           <div className="mt-3">
-            <Alert tone="info">
-              Opened to keep your access: {added.join(", ")}.
-            </Alert>
+            <Alert tone="info">Opened to keep your access: {added.join(", ")}.</Alert>
           </div>
         )}
         {change.isError && (
@@ -335,17 +284,12 @@ export default function Firewall() {
 
       <Card
         title="Rules"
-        description={
-          st.active
-            ? "These rules are in force now."
-            : "These rules apply once the firewall is on."
-        }
+        description={st.active ? "These rules are in force now." : "These rules apply once the firewall is on."}
         padded={false}
       >
         {st.rules.length === 0 ? (
           <p className="px-5 pb-5 text-sm text-ink-muted">
-            No rules yet. Turning the firewall on adds the ones you need to keep
-            access.
+            No rules yet. Turning the firewall on adds the ones you need to keep access.
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -366,19 +310,11 @@ export default function Firewall() {
                       <>
                         <td className="px-5 py-3">
                           <Badge tone={actionTone[r.action] ?? "neutral"}>
-                            {r.action === "limit"
-                              ? "allow (limited)"
-                              : r.action}
+                            {r.action === "limit" ? "allow (limited)" : r.action}
                           </Badge>
-                          {r.direction === "out" && (
-                            <span className="ml-2 text-xs text-ink-faint">
-                              outgoing
-                            </span>
-                          )}
+                          {r.direction === "out" && <span className="ml-2 text-xs text-ink-faint">outgoing</span>}
                         </td>
-                        <td className="px-5 py-3 font-mono text-xs">
-                          {describePort(r)}
-                        </td>
+                        <td className="px-5 py-3 font-mono text-xs">{describePort(r)}</td>
                         <td className="px-5 py-3 font-mono text-xs text-ink-muted">
                           {r.from === "any" ? "Anywhere" : r.from}
                         </td>
@@ -386,19 +322,14 @@ export default function Firewall() {
                     ) : (
                       <td colSpan={3} className="px-5 py-3">
                         <span className="font-mono text-xs">ufw {r.id}</span>
-                        <span className="ml-2 text-xs text-ink-faint">
-                          (set up outside the panel)
-                        </span>
+                        <span className="ml-2 text-xs text-ink-faint">(set up outside the panel)</span>
                       </td>
                     )}
                     <td className="px-5 py-3 text-ink-muted">
                       {r.comment}
                       {r.protects && (
                         <span className="ml-2">
-                          <Badge tone="accent">
-                            Keeps {r.protects === "ssh" ? "SSH" : "the panel"}{" "}
-                            reachable
-                          </Badge>
+                          <Badge tone="accent">Keeps {r.protects === "ssh" ? "SSH" : "the panel"} reachable</Badge>
                         </span>
                       )}
                     </td>
@@ -424,25 +355,16 @@ export default function Firewall() {
       <AddRule onAdded={refresh} locked={!!st.pending} />
 
       {confirmDelete && (
-        <Modal
-          title="Remove this rule?"
-          onClose={() => setConfirmDelete(undefined)}
-        >
+        <Modal title="Remove this rule?" onClose={() => setConfirmDelete(undefined)}>
           <div className="space-y-4">
             <Alert tone="warning">
               This rule is what keeps{" "}
-              {confirmDelete.protects === "ssh"
-                ? `SSH (port ${st.ssh_port})`
-                : `this panel (port ${st.panel_port})`}{" "}
-              reachable. Without it you may be locked out. If the panel stops
-              answering after you remove it, the rule comes back by itself after
-              60 seconds.
+              {confirmDelete.protects === "ssh" ? `SSH (port ${st.ssh_port})` : `this panel (port ${st.panel_port})`}{" "}
+              reachable. Without it you may be locked out. If the panel stops answering after you remove it, the rule
+              comes back by itself after 60 seconds.
             </Alert>
             <div className="flex justify-end gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => setConfirmDelete(undefined)}
-              >
+              <Button variant="secondary" onClick={() => setConfirmDelete(undefined)}>
                 Cancel
               </Button>
               <Button

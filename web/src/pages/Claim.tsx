@@ -5,7 +5,13 @@ import { Alert, AuthLayout, Button, Checkbox, Field, RecoveryCodes } from "../co
 
 type Step = "code" | "account" | "totp" | "codes";
 
-export default function Claim({ onDone, rootPasswordAvailable }: { onDone: () => void; rootPasswordAvailable: boolean }) {
+export default function Claim({
+  onDone,
+  rootPasswordAvailable,
+}: {
+  onDone: () => void;
+  rootPasswordAvailable: boolean;
+}) {
   const [step, setStep] = useState<Step>("code");
   const [code, setCode] = useState("");
   const [useRoot, setUseRoot] = useState(false);
@@ -71,19 +77,41 @@ export default function Claim({ onDone, rootPasswordAvailable }: { onDone: () =>
 
   if (step === "code") {
     return (
-      <AuthLayout step="Step 1 of 4" title="Claim this server" subtitle="Prove you own this server before creating the admin account.">
+      <AuthLayout
+        step="Step 1 of 4"
+        title="Claim this server"
+        subtitle="Prove you own this server before creating the admin account."
+      >
         <form onSubmit={submitCode} className="space-y-5">
           {useRoot ? (
             <>
               <Alert tone="info">Enter the root password from your server's welcome email.</Alert>
-              <Field key="root" label="Root password" type="password" autoComplete="off" required value={code} onChange={(e) => setCode(e.target.value)} />
+              <Field
+                key="root"
+                label="Root password"
+                type="password"
+                autoComplete="off"
+                required
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
             </>
           ) : (
             <>
               <Alert tone="info">
-                The claim code is shown when you log in to the server over SSH. You can also run <code className="font-mono">sudo skpanel claim-token</code>.
+                The claim code is shown when you log in to the server over SSH. You can also run{" "}
+                <code className="font-mono">sudo skpanel claim-token</code>.
               </Alert>
-              <Field key="code" label="Claim code" placeholder="xxxx-xxxx-xxxx-xxxx" autoComplete="off" spellCheck={false} required value={code} onChange={(e) => setCode(e.target.value)} />
+              <Field
+                key="code"
+                label="Claim code"
+                placeholder="xxxx-xxxx-xxxx-xxxx"
+                autoComplete="off"
+                spellCheck={false}
+                required
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
             </>
           )}
           {error && <Alert>{error}</Alert>}
@@ -110,9 +138,21 @@ export default function Claim({ onDone, rootPasswordAvailable }: { onDone: () =>
 
   if (step === "account") {
     return (
-      <AuthLayout step="Step 2 of 4" title="Create your admin account" subtitle="You'll use this to sign in to the panel.">
+      <AuthLayout
+        step="Step 2 of 4"
+        title="Create your admin account"
+        subtitle="You'll use this to sign in to the panel."
+      >
         <form onSubmit={submitAccount} className="space-y-4">
-          <Field label="Email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} error={accountError.email} />
+          <Field
+            label="Email"
+            type="email"
+            autoComplete="username"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            error={accountError.email}
+          />
           <Field
             label="Password"
             type="password"
@@ -123,7 +163,14 @@ export default function Claim({ onDone, rootPasswordAvailable }: { onDone: () =>
             hint="At least 12 characters. A short sentence is easy to remember and hard to guess."
             error={accountError.password}
           />
-          <Field label="Confirm password" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <Field
+            label="Confirm password"
+            type="password"
+            autoComplete="new-password"
+            required
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+          />
           <Button type="submit" className="w-full">
             Continue
           </Button>
@@ -134,7 +181,11 @@ export default function Claim({ onDone, rootPasswordAvailable }: { onDone: () =>
 
   if (step === "totp" && setup) {
     return (
-      <AuthLayout step="Step 3 of 4" title="Set up two-step login" subtitle="Every sign-in will need a code from your phone as well as your password.">
+      <AuthLayout
+        step="Step 3 of 4"
+        title="Set up two-step login"
+        subtitle="Every sign-in will need a code from your phone as well as your password."
+      >
         <TOTPStep setup={setup} busy={busy} error={error} onSubmit={submitTotp} submitLabel="Create account" />
         <Button variant="ghost" className="mt-2 w-full" onClick={() => setStep("account")}>
           Back

@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { MetricPoint } from "../api";
+import { YAxis, niceMax, nicePercent, ticks } from "./chart";
 
 export interface ChartSeries {
   key: string;
@@ -11,15 +12,6 @@ export interface ChartSeries {
 const W = 720;
 const H = 220;
 const PAD = { top: 16, right: 12, bottom: 26 };
-
-function niceMax(v: number, pct: boolean): number {
-  if (pct) return [10, 25, 50, 100].find((m) => v * 1.15 <= m) ?? 100;
-  if (v <= 0) return 1;
-  const exp = Math.pow(10, Math.floor(Math.log10(v)));
-  const n = v / exp;
-  const nice = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
-  return nice * exp;
-}
 
 function timeLabel(t: number, spanSeconds: number): string {
   const d = new Date(t * 1000);
@@ -53,10 +45,10 @@ export default function LineChart({
   const [hover, setHover] = useState<number | null>(null);
   const span = Math.max(1, to - from);
   const peak = Math.max(0, ...series.flatMap((s) => s.points.map((p) => p.v)));
-  const yMax = niceMax(peak, percent);
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax);
+  const yMax = percent ? nicePercent(peak, 1.15) : niceMax(peak);
+  const yTicks = ticks(yMax, 4);
   // The left margin fits the longest axis label, and no more.
-  const left = Math.ceil(Math.max(...ticks.map((v) => format(v).length)) * 7.6) + 12;
+  const left = Math.ceil(Math.max(...yTicks.map((v) => format(v).length)) * 7.6) + 12;
   const plotW = W - left - PAD.right;
   const plotH = H - PAD.top - PAD.bottom;
   const x = (t: number) => left + ((t - from) / span) * plotW;
@@ -116,22 +108,30 @@ export default function LineChart({
             <rect x={left} y={PAD.top} width={plotW} height={plotH} />
           </clipPath>
         </defs>
-        {ticks.map((v) => (
-          <g key={v}>
-            <line x1={left} x2={W - PAD.right} y1={y(v)} y2={y(v)} stroke="rgb(var(--line))" strokeDasharray={v === 0 ? undefined : "2 4"} />
-            <text x={left - 8} y={y(v) + 4} textAnchor="end" fontSize="13" fill="rgb(var(--ink-faint))">
-              {format(v)}
-            </text>
-          </g>
-        ))}
+        <YAxis values={yTicks} y={y} left={left} right={W - PAD.right} label={format} fontSize={13} />
         {timeTicks.map((t, i) => (
-          <text key={t} x={x(t)} y={H - 6} textAnchor={i === 0 ? "start" : i === 4 ? "end" : "middle"} fontSize="13" fill="rgb(var(--ink-faint))">
+          <text
+            key={t}
+            x={x(t)}
+            y={H - 6}
+            textAnchor={i === 0 ? "start" : i === 4 ? "end" : "middle"}
+            fontSize="13"
+            fill="rgb(var(--ink-faint))"
+          >
             {timeLabel(t, span)}
           </text>
         ))}
         <g clipPath={`url(#${clipId})`}>
           {series.map((s, i) => (
-            <path key={s.key} d={paths[i]} fill="none" stroke={s.color} strokeWidth={i === 0 ? 2 : 1.5} strokeLinejoin="round" strokeLinecap="round" />
+            <path
+              key={s.key}
+              d={paths[i]}
+              fill="none"
+              stroke={s.color}
+              strokeWidth={i === 0 ? 2 : 1.5}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
           ))}
           {/* The latest reading, so a fresh install with few points still shows something. */}
           {series.map((s) => {
@@ -141,12 +141,37 @@ export default function LineChart({
         </g>
         {anchor && (
           <g>
-            <line x1={x(anchor.t)} x2={x(anchor.t)} y1={PAD.top} y2={PAD.top + plotH} stroke="rgb(var(--line-strong))" />
-            {readings.map(({ s, p }) => p && <circle key={s.key} cx={x(p.t)} cy={y(p.v)} r={3.5} fill={s.color} stroke="rgb(var(--surface))" strokeWidth={1.5} />)}
+            <line
+              x1={x(anchor.t)}
+              x2={x(anchor.t)}
+              y1={PAD.top}
+              y2={PAD.top + plotH}
+              stroke="rgb(var(--line-strong))"
+            />
+            {readings.map(
+              ({ s, p }) =>
+                p && (
+                  <circle
+                    key={s.key}
+                    cx={x(p.t)}
+                    cy={y(p.v)}
+                    r={3.5}
+                    fill={s.color}
+                    stroke="rgb(var(--surface))"
+                    strokeWidth={1.5}
+                  />
+                ),
+            )}
           </g>
         )}
         {empty && (
-          <text x={left + plotW / 2} y={PAD.top + plotH / 2} textAnchor="middle" fontSize="13" fill="rgb(var(--ink-faint))">
+          <text
+            x={left + plotW / 2}
+            y={PAD.top + plotH / 2}
+            textAnchor="middle"
+            fontSize="13"
+            fill="rgb(var(--ink-faint))"
+          >
             Collecting data… the first points appear within a minute.
           </text>
         )}
@@ -156,7 +181,9 @@ export default function LineChart({
           className="pointer-events-none absolute top-2 rounded-control border border-line bg-surface-raised px-3 py-2 text-xs shadow-card"
           style={{ left: `${Math.min(70, Math.max(8, ((x(anchor.t) - left) / W) * 100 + 4))}%` }}
         >
-          <div className="mb-1 text-ink-muted">{new Date(anchor.t * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</div>
+          <div className="mb-1 text-ink-muted">
+            {new Date(anchor.t * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+          </div>
           {readings.map(
             ({ s, p }) =>
               p && (

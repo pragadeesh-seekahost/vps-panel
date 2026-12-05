@@ -27,7 +27,12 @@ export default {
         surface: { DEFAULT: token("surface"), raised: token("surface-raised"), sunken: token("surface-sunken") },
         line: { DEFAULT: token("line"), strong: token("line-strong") },
         ink: { DEFAULT: token("ink"), muted: token("ink-muted"), faint: token("ink-faint") },
-        accent: { DEFAULT: token("accent"), strong: token("accent-strong"), soft: token("accent-soft"), ink: token("accent-ink") },
+        accent: {
+          DEFAULT: token("accent"),
+          strong: token("accent-strong"),
+          soft: token("accent-soft"),
+          ink: token("accent-ink"),
+        },
         good: { DEFAULT: token("good"), ink: token("good-ink") },
         warn: { DEFAULT: token("warn"), ink: token("warn-ink") },
         bad: { DEFAULT: token("bad"), ink: token("bad-ink") },

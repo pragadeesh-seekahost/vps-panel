@@ -54,7 +54,15 @@ function pick(data: MetricsResponse | undefined, key: string) {
   return data?.series[key] ?? [];
 }
 
-function ChartCard({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+function ChartCard({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
   return (
     <Card title={title} info={description}>
       {children}
@@ -65,7 +73,11 @@ function ChartCard({ title, description, children }: { title: string; descriptio
 export default function Monitoring() {
   const [range, setRange] = useState<Range>("1h");
   const refetch = range === "1h" ? 10_000 : range === "6h" ? 60_000 : 300_000;
-  const q = useQuery({ queryKey: ["metrics", range], queryFn: () => api.metrics(range, SERIES), refetchInterval: refetch });
+  const q = useQuery({
+    queryKey: ["metrics", range],
+    queryFn: () => api.metrics(range, SERIES),
+    refetchInterval: refetch,
+  });
   const live = useLiveSample();
   const d = q.data;
   const common = d ? { from: d.from, to: d.to, step: d.step } : { from: 0, to: 1, step: 10 };
@@ -84,7 +96,12 @@ export default function Monitoring() {
     { key: "mem", label: "Memory used", color: C.a, points: pick(d, "mem.used_pct") },
     { key: "swap", label: "Swap used", color: C.c, points: pick(d, "swap.used_pct") },
   ];
-  const disk: ChartSeries[] = mounts.map((m, i) => ({ key: m, label: mountLabel(m), color: MOUNT_COLORS[i % MOUNT_COLORS.length]!, points: pick(d, `fs.used_pct:${m}`) }));
+  const disk: ChartSeries[] = mounts.map((m, i) => ({
+    key: m,
+    label: mountLabel(m),
+    color: MOUNT_COLORS[i % MOUNT_COLORS.length]!,
+    points: pick(d, `fs.used_pct:${m}`),
+  }));
   const net: ChartSeries[] = [
     { key: "rx", label: "Download (in)", color: C.a, points: pick(d, "net.rx_bps") },
     { key: "tx", label: "Upload (out)", color: C.b, points: pick(d, "net.tx_bps") },
@@ -105,17 +122,48 @@ export default function Monitoring() {
         <Segmented<Range> label="Time range" value={range} onChange={setRange} options={RANGES} />
         <div className="flex items-center gap-2 text-xs text-ink-muted">
           {live ? <Badge tone="good">Live</Badge> : <Badge>Connecting…</Badge>}
-          {d && <span>One point every {d.step >= 3600 ? `${d.step / 3600} h` : d.step >= 60 ? `${d.step / 60} min` : `${d.step} s`}</span>}
+          {d && (
+            <span>
+              One point every{" "}
+              {d.step >= 3600 ? `${d.step / 3600} h` : d.step >= 60 ? `${d.step / 60} min` : `${d.step} s`}
+            </span>
+          )}
         </div>
       </div>
 
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
 
       <section aria-label="Current values" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat icon={<Cpu size={14} />} label="CPU now" value={lv["cpu.used_pct"] !== undefined ? formatPct(lv["cpu.used_pct"]!) : "–"} detail={lv["load.1"] !== undefined ? `Load ${lv["load.1"]!.toFixed(2)}` : undefined} meter={lv["cpu.used_pct"]} />
-        <Stat icon={<MemoryStick size={14} />} label="Memory now" value={lv["mem.used_pct"] !== undefined ? formatPct(lv["mem.used_pct"]!) : "–"} detail={lv["mem.used_bytes"] !== undefined ? `${formatBytes(lv["mem.used_bytes"]!)} of ${formatBytes(lv["mem.total_bytes"] ?? 0)}` : undefined} meter={lv["mem.used_pct"]} />
-        <Stat icon={<Network size={14} />} label="Network now" value={lv["net.rx_bps"] !== undefined ? formatRate(lv["net.rx_bps"]!) : "–"} detail={lv["net.tx_bps"] !== undefined ? `in · ${formatRate(lv["net.tx_bps"]!)} out` : undefined} />
-        <Stat icon={<HardDrive size={14} />} label="Disk activity now" value={lv["disk.write_bps"] !== undefined ? formatRate(lv["disk.write_bps"]!) : "–"} detail={lv["disk.read_bps"] !== undefined ? `written · ${formatRate(lv["disk.read_bps"]!)} read` : undefined} />
+        <Stat
+          icon={<Cpu size={14} />}
+          label="CPU now"
+          value={lv["cpu.used_pct"] !== undefined ? formatPct(lv["cpu.used_pct"]!) : "–"}
+          detail={lv["load.1"] !== undefined ? `Load ${lv["load.1"]!.toFixed(2)}` : undefined}
+          meter={lv["cpu.used_pct"]}
+        />
+        <Stat
+          icon={<MemoryStick size={14} />}
+          label="Memory now"
+          value={lv["mem.used_pct"] !== undefined ? formatPct(lv["mem.used_pct"]!) : "–"}
+          detail={
+            lv["mem.used_bytes"] !== undefined
+              ? `${formatBytes(lv["mem.used_bytes"]!)} of ${formatBytes(lv["mem.total_bytes"] ?? 0)}`
+              : undefined
+          }
+          meter={lv["mem.used_pct"]}
+        />
+        <Stat
+          icon={<Network size={14} />}
+          label="Network now"
+          value={lv["net.rx_bps"] !== undefined ? formatRate(lv["net.rx_bps"]!) : "–"}
+          detail={lv["net.tx_bps"] !== undefined ? `in · ${formatRate(lv["net.tx_bps"]!)} out` : undefined}
+        />
+        <Stat
+          icon={<HardDrive size={14} />}
+          label="Disk activity now"
+          value={lv["disk.write_bps"] !== undefined ? formatRate(lv["disk.write_bps"]!) : "–"}
+          detail={lv["disk.read_bps"] !== undefined ? `written · ${formatRate(lv["disk.read_bps"]!)} read` : undefined}
+        />
       </section>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
@@ -134,12 +182,16 @@ export default function Monitoring() {
         <ChartCard title="Disk activity" description="Data read from and written to disk.">
           <LineChart label="Disk input and output" series={io} {...common} format={formatRate} />
         </ChartCard>
-        <ChartCard title="Load average" description="Programs waiting to run. Above your number of CPU cores means the server is overloaded.">
+        <ChartCard
+          title="Load average"
+          description="Programs waiting to run. Above your number of CPU cores means the server is overloaded."
+        >
           <LineChart label="Load average" series={load} {...common} format={(v) => v.toFixed(v < 10 ? 2 : 0)} />
         </ChartCard>
       </div>
       <p className="flex items-center gap-2 text-xs text-ink-faint">
-        <Activity size={14} aria-hidden /> History is kept for up to 2 years: every 10 seconds for 2 days, then as 1-minute, 5-minute and hourly averages.
+        <Activity size={14} aria-hidden /> History is kept for up to 2 years: every 10 seconds for 2 days, then as
+        1-minute, 5-minute and hourly averages.
       </p>
     </div>
   );

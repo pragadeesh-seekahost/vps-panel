@@ -55,8 +55,8 @@ export function PendingChange({ pending }: { pending: FirewallPending }) {
           <div>
             <div className="font-medium text-ink">{pending.summary}. Keep this change?</div>
             <p className="mt-1 text-sm text-ink-muted">
-              If you can still use the panel, keep it. If the change cut you off, do nothing: it is undone automatically in{" "}
-              <span className="font-semibold tabular-nums text-ink">{left}s</span>.
+              If you can still use the panel, keep it. If the change cut you off, do nothing: it is undone automatically
+              in <span className="font-semibold tabular-nums text-ink">{left}s</span>.
             </p>
           </div>
         </div>
@@ -97,7 +97,9 @@ export function ToolInstall({
   return (
     <Card>
       <div className="flex flex-col items-center gap-4 py-8 text-center">
-        <span className="flex h-12 w-12 items-center justify-center rounded-card bg-accent/15 text-accent-strong">{icon}</span>
+        <span className="flex h-12 w-12 items-center justify-center rounded-card bg-accent/15 text-accent-strong">
+          {icon}
+        </span>
         <div className="text-base font-semibold">{title}</div>
         <div className="max-w-lg text-sm text-ink-muted">{children}</div>
         {!job && (

@@ -10,15 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  BookOpen,
-  Lightbulb,
-  Search,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpen, Lightbulb, Search, Sparkles, X } from "lucide-react";
 import { navigate, usePath } from "../router";
 import { useIsAdmin } from "../session";
 import { allArticles } from "./articles";
@@ -46,23 +38,13 @@ export function useHelp(): HelpState {
 
 export function HelpProvider({ children }: { children: ReactNode }) {
   const isAdmin = useIsAdmin();
-  const articles = useMemo(
-    () => allArticles.filter((a) => isAdmin || !a.admin),
-    [isAdmin],
-  );
+  const articles = useMemo(() => allArticles.filter((a) => isAdmin || !a.admin), [isAdmin]);
   const [history, setHistory] = useState<string[]>([]);
   const article = articles.find((a) => a.id === history[history.length - 1]);
-  const open = useCallback(
-    (id: string) =>
-      setHistory((h) => (h[h.length - 1] === id ? h : [...h, id])),
-    [],
-  );
+  const open = useCallback((id: string) => setHistory((h) => (h[h.length - 1] === id ? h : [...h, id])), []);
   const close = useCallback(() => setHistory([]), []);
   const back = useCallback(() => setHistory((h) => h.slice(0, -1)), []);
-  const value = useMemo(
-    () => ({ article, open, close, articles }),
-    [article, open, close, articles],
-  );
+  const value = useMemo(() => ({ article, open, close, articles }), [article, open, close, articles]);
   return (
     <HelpContext.Provider value={value}>
       {children}
@@ -99,10 +81,7 @@ function Inline({ text }: { text: string }) {
       );
     else if (m[2])
       parts.push(
-        <code
-          key={m.index}
-          className="rounded-md bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-ink"
-        >
+        <code key={m.index} className="rounded-md bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-ink">
           {m[2]}
         </code>,
       );
@@ -113,9 +92,7 @@ function Inline({ text }: { text: string }) {
           key={m.index}
           type="button"
           className="font-medium text-accent-strong hover:underline"
-          onClick={() =>
-            to.startsWith("#") ? help?.open(to.slice(1)) : navigate(to)
-          }
+          onClick={() => (to.startsWith("#") ? help?.open(to.slice(1)) : navigate(to))}
         >
           {m[3]}
         </button>,
@@ -140,8 +117,7 @@ function BlockView({ b }: { b: Block }) {
         <Inline text={b.p} />
       </p>
     );
-  if ("h" in b)
-    return <h3 className="pt-2 text-sm font-semibold text-ink">{b.h}</h3>;
+  if ("h" in b) return <h3 className="pt-2 text-sm font-semibold text-ink">{b.h}</h3>;
   if ("steps" in b)
     return (
       <ol className="space-y-3">
@@ -162,10 +138,7 @@ function BlockView({ b }: { b: Block }) {
       <ul className="space-y-2">
         {b.list.map((s, i) => (
           <li key={i} className="flex gap-3">
-            <span
-              className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-ink-faint"
-              aria-hidden
-            />
+            <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-ink-faint" aria-hidden />
             <span>
               <Inline text={s} />
             </span>
@@ -176,11 +149,7 @@ function BlockView({ b }: { b: Block }) {
   if ("tip" in b)
     return (
       <div className="flex gap-3 rounded-control border border-accent/25 bg-accent/10 p-3.5 text-ink">
-        <Lightbulb
-          size={18}
-          className="mt-0.5 shrink-0 text-accent-strong"
-          aria-hidden
-        />
+        <Lightbulb size={18} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden />
         <p>
           <Inline text={b.tip} />
         </p>
@@ -189,11 +158,7 @@ function BlockView({ b }: { b: Block }) {
   if ("warn" in b)
     return (
       <div className="flex gap-3 rounded-control border border-warn/30 bg-warn/10 p-3.5 text-ink">
-        <AlertTriangle
-          size={18}
-          className="mt-0.5 shrink-0 text-warn"
-          aria-hidden
-        />
+        <AlertTriangle size={18} className="mt-0.5 shrink-0 text-warn" aria-hidden />
         <p>
           <Inline text={b.warn} />
         </p>
@@ -234,10 +199,7 @@ function ArticlePanel({
     heading.current?.focus();
   }, [article.id]);
   useEffect(() => {
-    const esc = (e: KeyboardEvent) =>
-      e.key === "Escape" &&
-      !(e.target instanceof HTMLInputElement) &&
-      onClose();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !(e.target instanceof HTMLInputElement) && onClose();
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [onClose]);
@@ -275,11 +237,7 @@ function ArticlePanel({
         </button>
       </header>
       <div ref={scroller} className="flex-1 overflow-y-auto px-6 pb-10 pt-5">
-        <h2
-          ref={heading}
-          tabIndex={-1}
-          className="text-xl font-semibold text-ink outline-none"
-        >
+        <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold text-ink outline-none">
           {article.title}
         </h2>
         <p className="mt-2 text-sm text-ink-muted">{article.summary}</p>
@@ -346,11 +304,7 @@ export function HelpDock() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      const typing =
-        t &&
-        (t.tagName === "INPUT" ||
-          t.tagName === "TEXTAREA" ||
-          t.isContentEditable);
+      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
       if (e.key === "\\" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         input.current?.focus();
@@ -401,8 +355,7 @@ export function HelpDock() {
           >
             {results.length === 0 ? (
               <div className="px-4 py-3.5 text-sm text-ink-muted">
-                No guide matches “{q.trim()}”. Try another word, or see all
-                guides on the{" "}
+                No guide matches “{q.trim()}”. Try another word, or see all guides on the{" "}
                 <button
                   type="button"
                   className="font-medium text-accent-strong hover:underline"
@@ -428,12 +381,8 @@ export function HelpDock() {
                       onClick={() => choose(a)}
                       className={`flex w-full flex-col items-start gap-0.5 px-4 py-2.5 text-left ${i === active ? "bg-accent-soft/70" : ""}`}
                     >
-                      <span className="text-sm font-medium text-ink">
-                        {a.title}
-                      </span>
-                      <span className="line-clamp-1 text-xs text-ink-muted">
-                        {a.summary}
-                      </span>
+                      <span className="text-sm font-medium text-ink">{a.title}</span>
+                      <span className="line-clamp-1 text-xs text-ink-muted">{a.summary}</span>
                     </button>
                   </li>
                 ))}

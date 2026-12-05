@@ -27,10 +27,15 @@ export default function Redirects({ site, onJob }: { site: Site; onJob: (id: str
   const current = rows.map(({ from, to, code }) => ({ from, to, code }));
   const dirty = !same(current, saved);
   const save = useMutation({
-    mutationFn: () => api.updateRedirects(site.id, current.filter((r) => r.from.trim() || r.to.trim())),
+    mutationFn: () =>
+      api.updateRedirects(
+        site.id,
+        current.filter((r) => r.from.trim() || r.to.trim()),
+      ),
     onSuccess: (r) => onJob(r.job.id),
   });
-  const set = (key: number, patch: Partial<Redirect>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const set = (key: number, patch: Partial<Redirect>) =>
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const add = () => setRows((rs) => [...rs, { key: nextKey++, from: "", to: "", code: 301 }]);
 
   return (
@@ -47,7 +52,9 @@ export default function Redirects({ site, onJob }: { site: Site; onJob: (id: str
     >
       {rows.length === 0 ? (
         <EmptyState icon={<CornerUpRight size={22} aria-hidden />} title="No redirects">
-          {canEdit ? "Add one to send an old address, such as /old-page, somewhere new." : "Nothing on this site is redirected."}
+          {canEdit
+            ? "Add one to send an old address, such as /old-page, somewhere new."
+            : "Nothing on this site is redirected."}
         </EmptyState>
       ) : (
         <div className="space-y-2">
@@ -58,10 +65,33 @@ export default function Redirects({ site, onJob }: { site: Site; onJob: (id: str
             <span />
           </div>
           {rows.map((r, i) => (
-            <div key={r.key} className="grid gap-2 rounded-control border border-line bg-surface-sunken p-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_11rem_2.5rem] md:border-0 md:bg-transparent md:p-0">
-              <input className={inputClass} aria-label={`Redirect ${i + 1}: from`} placeholder="/old-page" value={r.from} disabled={!canEdit} onChange={(e) => set(r.key, { from: e.target.value })} />
-              <input className={inputClass} aria-label={`Redirect ${i + 1}: to`} placeholder="/new-page or https://example.com/page" value={r.to} disabled={!canEdit} onChange={(e) => set(r.key, { to: e.target.value })} />
-              <select className={inputClass} aria-label={`Redirect ${i + 1}: type`} value={r.code} disabled={!canEdit} onChange={(e) => set(r.key, { code: Number(e.target.value) })}>
+            <div
+              key={r.key}
+              className="grid gap-2 rounded-control border border-line bg-surface-sunken p-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_11rem_2.5rem] md:border-0 md:bg-transparent md:p-0"
+            >
+              <input
+                className={inputClass}
+                aria-label={`Redirect ${i + 1}: from`}
+                placeholder="/old-page"
+                value={r.from}
+                disabled={!canEdit}
+                onChange={(e) => set(r.key, { from: e.target.value })}
+              />
+              <input
+                className={inputClass}
+                aria-label={`Redirect ${i + 1}: to`}
+                placeholder="/new-page or https://example.com/page"
+                value={r.to}
+                disabled={!canEdit}
+                onChange={(e) => set(r.key, { to: e.target.value })}
+              />
+              <select
+                className={inputClass}
+                aria-label={`Redirect ${i + 1}: type`}
+                value={r.code}
+                disabled={!canEdit}
+                onChange={(e) => set(r.key, { code: Number(e.target.value) })}
+              >
                 <option value={301}>301 permanent</option>
                 <option value={302}>302 temporary</option>
               </select>
@@ -94,7 +124,9 @@ export default function Redirects({ site, onJob }: { site: Site; onJob: (id: str
               Undo changes
             </Button>
           )}
-          <span className="text-xs text-ink-faint">Checked by the web server before it is used; if it is rejected, nothing changes.</span>
+          <span className="text-xs text-ink-faint">
+            Checked by the web server before it is used; if it is rejected, nothing changes.
+          </span>
         </div>
       )}
     </Card>

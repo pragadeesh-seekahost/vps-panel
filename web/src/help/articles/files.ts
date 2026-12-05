@@ -5,8 +5,7 @@ export const files: Article[] = [
     id: "files-basics",
     title: "The file manager",
     category: "Files",
-    summary:
-      "Browse, create, rename and organise a website's files in your browser.",
+    summary: "Browse, create, rename and organise a website's files in your browser.",
     keywords: [
       "file manager",
       "files",
@@ -42,15 +41,7 @@ export const files: Article[] = [
     title: "Upload files",
     category: "Files",
     summary: "Upload files or a whole website as a zip, then extract it.",
-    keywords: [
-      "upload",
-      "upload website",
-      "drag and drop",
-      "zip upload",
-      "move site",
-      "transfer files",
-      "put files",
-    ],
+    keywords: ["upload", "upload website", "drag and drop", "zip upload", "move site", "transfer files", "put files"],
     body: [
       {
         steps: [
@@ -78,18 +69,8 @@ export const files: Article[] = [
     id: "files-zip",
     title: "Zip and unzip files",
     category: "Files",
-    summary:
-      "Compress files into a zip, extract archives, or download a folder as a zip.",
-    keywords: [
-      "zip",
-      "unzip",
-      "extract",
-      "compress",
-      "archive",
-      "tar",
-      "tar.gz",
-      "download folder",
-    ],
+    summary: "Compress files into a zip, extract archives, or download a folder as a zip.",
+    keywords: ["zip", "unzip", "extract", "compress", "archive", "tar", "tar.gz", "download folder"],
     body: [
       {
         list: [
@@ -108,18 +89,8 @@ export const files: Article[] = [
     id: "files-edit",
     title: "Edit a file in the browser",
     category: "Files",
-    summary:
-      "Change text files such as .htaccess-style configs, PHP or HTML with the built-in editor.",
-    keywords: [
-      "edit file",
-      "editor",
-      "code editor",
-      "wp-config",
-      "change file",
-      "html",
-      "php file",
-      "css",
-    ],
+    summary: "Change text files such as .htaccess-style configs, PHP or HTML with the built-in editor.",
+    keywords: ["edit file", "editor", "code editor", "wp-config", "change file", "html", "php file", "css"],
     body: [
       {
         steps: [
@@ -142,17 +113,7 @@ export const files: Article[] = [
     title: "File permissions",
     category: "Files",
     summary: "What permissions mean, and the safe values for websites.",
-    keywords: [
-      "permissions",
-      "chmod",
-      "755",
-      "644",
-      "777",
-      "forbidden",
-      "403",
-      "read write",
-      "owner",
-    ],
+    keywords: ["permissions", "chmod", "755", "644", "777", "forbidden", "403", "read write", "owner"],
     body: [
       {
         p: "Permissions say who may read, change or run a file. Choose **Permissions** in a file's menu to change them.",
@@ -175,15 +136,7 @@ export const files: Article[] = [
     title: "Copy, move and delete files",
     category: "Files",
     summary: "Organise files and remove ones you no longer need.",
-    keywords: [
-      "delete file",
-      "remove file",
-      "move file",
-      "copy file",
-      "rename",
-      "trash",
-      "undo delete",
-    ],
+    keywords: ["delete file", "remove file", "move file", "copy file", "rename", "trash", "undo delete"],
     body: [
       {
         list: [

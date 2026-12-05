@@ -63,15 +63,30 @@ const theme = EditorView.theme(
     ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", lineHeight: "1.6" },
     ".cm-content": { caretColor: "rgb(var(--accent))", padding: "12px 0" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "rgb(var(--accent))" },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: "rgb(var(--accent) / 0.22) !important" },
-    ".cm-gutters": { backgroundColor: "rgb(var(--surface-sunken))", color: "rgb(var(--ink-faint))", border: "none", borderRight: "1px solid rgb(var(--line))" },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
+      backgroundColor: "rgb(var(--accent) / 0.22) !important",
+    },
+    ".cm-gutters": {
+      backgroundColor: "rgb(var(--surface-sunken))",
+      color: "rgb(var(--ink-faint))",
+      border: "none",
+      borderRight: "1px solid rgb(var(--line))",
+    },
     ".cm-activeLine": { backgroundColor: "rgb(var(--accent-soft) / 0.35)" },
     ".cm-activeLineGutter": { backgroundColor: "transparent", color: "rgb(var(--ink-muted))" },
     ".cm-searchMatch": { backgroundColor: "rgb(201 138 31 / 0.22)", outline: "1px solid rgb(201 138 31 / 0.55)" },
-    ".cm-panels": { backgroundColor: "rgb(var(--surface-raised))", color: "rgb(var(--ink))", borderColor: "rgb(var(--line))" },
+    ".cm-panels": {
+      backgroundColor: "rgb(var(--surface-raised))",
+      color: "rgb(var(--ink))",
+      borderColor: "rgb(var(--line))",
+    },
     ".cm-panel input, .cm-panel button": { fontSize: "13px" },
     ".cm-tooltip": { backgroundColor: "rgb(var(--surface-raised))", border: "1px solid rgb(var(--line))" },
-    ".cm-foldPlaceholder": { backgroundColor: "rgb(var(--surface-raised))", border: "none", color: "rgb(var(--ink-muted))" },
+    ".cm-foldPlaceholder": {
+      backgroundColor: "rgb(var(--surface-raised))",
+      border: "none",
+      color: "rgb(var(--ink-muted))",
+    },
   },
   { dark: false },
 );
@@ -94,7 +109,17 @@ const highlight = HighlightStyle.define([
 // The page's CSP allows the editor's <style> element through this nonce.
 const cspNonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content ?? "";
 
-export default function CodeEditor({ name, value, onChange, onSave }: { name: string; value: string; onChange: (v: string) => void; onSave: () => void }) {
+export default function CodeEditor({
+  name,
+  value,
+  onChange,
+  onSave,
+}: {
+  name: string;
+  value: string;
+  onChange: (v: string) => void;
+  onSave: () => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>();
   const handlers = useRef({ onChange, onSave });

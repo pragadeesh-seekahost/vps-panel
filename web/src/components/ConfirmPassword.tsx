@@ -62,7 +62,15 @@ export default function ConfirmPassword() {
           This protects your server if someone else gets hold of your open browser.
         </div>
         {error && <Alert>{error}</Alert>}
-        <Field label="Password" type="password" autoComplete="current-password" autoFocus required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Field
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          autoFocus
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => finish(false)}>
             Cancel

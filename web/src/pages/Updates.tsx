@@ -26,7 +26,8 @@ function Summary({ info }: { info: UpdateInfo }) {
       title="Panel version"
       actions={
         <Button variant="secondary" size="sm" disabled={check.isPending} onClick={() => check.mutate()}>
-          <RefreshCw size={14} className={check.isPending ? "animate-spin" : ""} aria-hidden /> {check.isPending ? "Checking…" : "Check now"}
+          <RefreshCw size={14} className={check.isPending ? "animate-spin" : ""} aria-hidden />{" "}
+          {check.isPending ? "Checking…" : "Check now"}
         </Button>
       }
     >
@@ -55,7 +56,13 @@ function Summary({ info }: { info: UpdateInfo }) {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-accent/30 bg-accent/10 px-4 py-3">
             <div className="text-sm">
               <span className="font-medium">Version {st.latest} is ready to install.</span>{" "}
-              {st.forced ? <span className="text-warn">Required: {st.reason}.</span> : <span className="text-ink-muted">The panel restarts for a few seconds; if anything goes wrong it rolls back by itself.</span>}
+              {st.forced ? (
+                <span className="text-warn">Required: {st.reason}.</span>
+              ) : (
+                <span className="text-ink-muted">
+                  The panel restarts for a few seconds; if anything goes wrong it rolls back by itself.
+                </span>
+              )}
             </div>
             <Button disabled={apply.isPending || st.state === "applying"} onClick={() => apply.mutate()}>
               <Download size={15} aria-hidden /> {st.state === "applying" ? "Installing…" : "Install now"}
@@ -64,11 +71,14 @@ function Summary({ info }: { info: UpdateInfo }) {
         ) : (
           <p className="flex items-center gap-2 text-sm text-ink-muted">
             <CheckCircle2 size={16} className="text-good" aria-hidden />
-            {st.last_check ? `You're up to date (${st.reason ?? "no newer release"}). Last checked ${timeAgo(st.last_check)}.` : "Not checked yet. Updates are checked every hour."}
+            {st.last_check
+              ? `You're up to date (${st.reason ?? "no newer release"}). Last checked ${timeAgo(st.last_check)}.`
+              : "Not checked yet. Updates are checked every hour."}
           </p>
         )}
         <p className="flex items-center gap-2 text-xs text-ink-faint">
-          <ShieldCheck size={14} aria-hidden /> Every update is signed and verified on this server before it is installed.
+          <ShieldCheck size={14} aria-hidden /> Every update is signed and verified on this server before it is
+          installed.
         </p>
       </div>
     </Card>
@@ -79,7 +89,10 @@ function PolicyCard({ policy }: { policy: UpdatePolicy }) {
   const qc = useQueryClient();
   const [p, setP] = useState(policy);
   useEffect(() => setP(policy), [policy]);
-  const save = useMutation({ mutationFn: () => api.updatePolicy(p), onSuccess: (d) => qc.setQueryData(["updates"], d) });
+  const save = useMutation({
+    mutationFn: () => api.updatePolicy(p),
+    onSuccess: (d) => qc.setQueryData(["updates"], d),
+  });
   const [start, end] = (p.window || "-").split("-");
   const dirty = JSON.stringify(p) !== JSON.stringify(policy);
   const submit = (e: FormEvent) => {
@@ -104,8 +117,18 @@ function PolicyCard({ policy }: { policy: UpdatePolicy }) {
           <p className="text-xs text-ink-faint">Beta gets new features first and may be less polished.</p>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Window starts" type="time" value={start ?? ""} onChange={(e) => setP({ ...p, window: e.target.value && end ? `${e.target.value}-${end}` : "" })} />
-          <Field label="Window ends" type="time" value={end ?? ""} onChange={(e) => setP({ ...p, window: start && e.target.value ? `${start}-${e.target.value}` : "" })} />
+          <Field
+            label="Window starts"
+            type="time"
+            value={start ?? ""}
+            onChange={(e) => setP({ ...p, window: e.target.value && end ? `${e.target.value}-${end}` : "" })}
+          />
+          <Field
+            label="Window ends"
+            type="time"
+            value={end ?? ""}
+            onChange={(e) => setP({ ...p, window: start && e.target.value ? `${start}-${e.target.value}` : "" })}
+          />
         </div>
         <p className="-mt-2 text-xs text-ink-faint">Server time. Leave empty to allow updates at any time.</p>
         {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
@@ -121,13 +144,23 @@ function PolicyCard({ policy }: { policy: UpdatePolicy }) {
 function History({ info }: { info: UpdateInfo }) {
   const events = info.status.history ?? [];
   return (
-    <Card title="History" description={info.status.bad_versions?.length ? `Never retried after failing here: ${info.status.bad_versions.join(", ")}` : undefined}>
+    <Card
+      title="History"
+      description={
+        info.status.bad_versions?.length
+          ? `Never retried after failing here: ${info.status.bad_versions.join(", ")}`
+          : undefined
+      }
+    >
       {events.length === 0 ? (
         <p className="text-sm text-ink-muted">No updates installed yet.</p>
       ) : (
         <ul className="space-y-2">
           {events.map((e) => (
-            <li key={e.time + e.to} className="flex items-start gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3">
+            <li
+              key={e.time + e.to}
+              className="flex items-start gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3"
+            >
               {e.result === "updated" ? (
                 <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-good" aria-hidden />
               ) : e.result === "rolled_back" ? (
@@ -137,7 +170,8 @@ function History({ info }: { info: UpdateInfo }) {
               )}
               <div className="min-w-0 text-sm">
                 <div className="font-medium">
-                  {e.from} → {e.to} · {e.result === "updated" ? "updated" : e.result === "rolled_back" ? "rolled back" : "failed"}
+                  {e.from} → {e.to} ·{" "}
+                  {e.result === "updated" ? "updated" : e.result === "rolled_back" ? "rolled back" : "failed"}
                 </div>
                 <div className="text-xs text-ink-muted">{formatDateTime(e.time)}</div>
                 {e.detail && <div className="mt-1 text-xs text-ink-muted">{e.detail}</div>}

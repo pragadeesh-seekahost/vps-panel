@@ -62,7 +62,12 @@ export default function RestoreDialog({
   const crumbs = path ? path.split("/") : [];
 
   return (
-    <Modal title="Restore from this backup" description={`${snapshot.site ?? "Site"} · ${formatDateTime(snapshot.time)}`} onClose={onClose} wide>
+    <Modal
+      title="Restore from this backup"
+      description={`${snapshot.site ?? "Site"} · ${formatDateTime(snapshot.time)}`}
+      onClose={onClose}
+      wide
+    >
       <div className="space-y-5">
         <div role="radiogroup" aria-label="What to restore" className="grid gap-2 sm:grid-cols-2">
           {modes.map((m) => {
@@ -79,7 +84,9 @@ export default function RestoreDialog({
                   setConfirmed(false);
                 }}
                 className={`rounded-control border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                  mode === m.id ? "border-accent/50 bg-accent/10" : "border-line bg-surface-sunken hover:border-line-strong"
+                  mode === m.id
+                    ? "border-accent/50 bg-accent/10"
+                    : "border-line bg-surface-sunken hover:border-line-strong"
                 }`}
               >
                 <div className="text-sm font-medium">{m.title}</div>
@@ -98,7 +105,12 @@ export default function RestoreDialog({
               <p className="text-sm text-ink-muted">This backup has no databases.</p>
             ) : (
               allDBs.map((d) => (
-                <Checkbox key={d} label={d.startsWith("pg:") ? `${d.slice(3)} (PostgreSQL)` : d} checked={chosenDBs.includes(d)} onChange={(v) => setDBs(v ? [...chosenDBs, d] : chosenDBs.filter((x) => x !== d))} />
+                <Checkbox
+                  key={d}
+                  label={d.startsWith("pg:") ? `${d.slice(3)} (PostgreSQL)` : d}
+                  checked={chosenDBs.includes(d)}
+                  onChange={(v) => setDBs(v ? [...chosenDBs, d] : chosenDBs.filter((x) => x !== d))}
+                />
               ))
             )}
           </div>
@@ -113,7 +125,11 @@ export default function RestoreDialog({
               {crumbs.map((c, i) => (
                 <span key={i} className="flex items-center gap-1">
                   <ChevronRight size={14} className="text-ink-faint" aria-hidden />
-                  <button type="button" className="text-accent-strong hover:underline" onClick={() => setPath(crumbs.slice(0, i + 1).join("/"))}>
+                  <button
+                    type="button"
+                    className="text-accent-strong hover:underline"
+                    onClick={() => setPath(crumbs.slice(0, i + 1).join("/"))}
+                  >
                     {c}
                   </button>
                 </span>
@@ -126,25 +142,46 @@ export default function RestoreDialog({
                   <Alert>{errorMessage(dir.error)}</Alert>
                 </div>
               )}
-              {dir.data && dir.data.entries.length === 0 && <p className="p-4 text-sm text-ink-muted">This folder was empty.</p>}
+              {dir.data && dir.data.entries.length === 0 && (
+                <p className="p-4 text-sm text-ink-muted">This folder was empty.</p>
+              )}
               <ul>
                 {dir.data?.entries.map((e) => {
                   const full = path ? `${path}/${e.name}` : e.name;
                   return (
-                    <li key={e.name} className="flex items-center gap-3 border-t border-line px-3 py-2 text-sm first:border-t-0">
-                      <input type="checkbox" className="h-4 w-4 accent-accent" aria-label={`Restore ${full}`} checked={picked.includes(full)} onChange={() => toggle(full)} />
+                    <li
+                      key={e.name}
+                      className="flex items-center gap-3 border-t border-line px-3 py-2 text-sm first:border-t-0"
+                    >
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-accent"
+                        aria-label={`Restore ${full}`}
+                        checked={picked.includes(full)}
+                        onChange={() => toggle(full)}
+                      />
                       {e.type === "dir" ? (
-                        <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-accent-strong" onClick={() => setPath(full)}>
+                        <button
+                          type="button"
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-accent-strong"
+                          onClick={() => setPath(full)}
+                        >
                           <Folder size={16} className="shrink-0 text-accent-strong" aria-hidden />
                           <span className="truncate">{e.name}</span>
                         </button>
                       ) : (
                         <span className="flex min-w-0 flex-1 items-center gap-2">
-                          {e.type === "symlink" ? <Link2 size={16} className="shrink-0 text-ink-faint" aria-hidden /> : <File size={16} className="shrink-0 text-ink-faint" aria-hidden />}
+                          {e.type === "symlink" ? (
+                            <Link2 size={16} className="shrink-0 text-ink-faint" aria-hidden />
+                          ) : (
+                            <File size={16} className="shrink-0 text-ink-faint" aria-hidden />
+                          )}
                           <span className="truncate">{e.name}</span>
                         </span>
                       )}
-                      <span className="shrink-0 text-xs text-ink-faint">{e.type === "dir" ? "" : formatBytes(e.size)}</span>
+                      <span className="shrink-0 text-xs text-ink-faint">
+                        {e.type === "dir" ? "" : formatBytes(e.size)}
+                      </span>
                     </li>
                   );
                 })}
@@ -167,13 +204,22 @@ export default function RestoreDialog({
               : "The chosen databases are replaced by the backup: changes made since then are lost. "}
           A safety backup of the site as it is now is taken first, so you can undo this.
         </Alert>
-        {replacesAll && <Checkbox label="I understand that newer files and changes will be replaced" checked={confirmed} onChange={setConfirmed} />}
+        {replacesAll && (
+          <Checkbox
+            label="I understand that newer files and changes will be replaced"
+            checked={confirmed}
+            onChange={setConfirmed}
+          />
+        )}
         {restore.isError && <Alert>{errorMessage(restore.error)}</Alert>}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={restore.isPending || nothing || !root.isSuccess || (replacesAll && !confirmed)} onClick={() => restore.mutate()}>
+          <Button
+            disabled={restore.isPending || nothing || !root.isSuccess || (replacesAll && !confirmed)}
+            onClick={() => restore.mutate()}
+          >
             {restore.isPending ? "Starting…" : "Restore"}
           </Button>
         </div>

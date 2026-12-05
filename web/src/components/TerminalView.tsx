@@ -7,9 +7,7 @@ import { Button } from "./ui";
 
 // xterm adds its own <style> elements. The panel's content security policy
 // only accepts style elements carrying this page's nonce, so give it to them.
-const cspNonce =
-  document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content ??
-  "";
+const cspNonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content ?? "";
 const flagged = window as unknown as { __skpStyleNonce?: boolean };
 if (cspNonce && !flagged.__skpStyleNonce) {
   flagged.__skpStyleNonce = true;
@@ -21,15 +19,10 @@ if (cspNonce && !flagged.__skpStyleNonce) {
   }) as typeof document.createElement;
 }
 
-type State =
-  | { kind: "connecting" }
-  | { kind: "open" }
-  | { kind: "ended"; text: string; tone: "muted" | "bad" };
+type State = { kind: "connecting" } | { kind: "open" } | { kind: "ended"; text: string; tone: "muted" | "bad" };
 
 function token(name: string): string {
-  const v = getComputedStyle(document.documentElement)
-    .getPropertyValue(`--${name}`)
-    .trim();
+  const v = getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
   return v ? `rgb(${v.split(/\s+/).join(", ")})` : "";
 }
 
@@ -37,13 +30,7 @@ function token(name: string): string {
  * TerminalView connects a terminal to a shell on the server over a
  * WebSocket at path. It is loaded only when a terminal is opened.
  */
-export default function TerminalView({
-  path,
-  label,
-}: {
-  path: string;
-  label: string;
-}) {
+export default function TerminalView({ path, label }: { path: string; label: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>({ kind: "connecting" });
   const [attempt, setAttempt] = useState(0);
@@ -53,8 +40,7 @@ export default function TerminalView({
     if (!el) return;
     const term = new Terminal({
       cursorBlink: true,
-      fontFamily:
-        'ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace',
+      fontFamily: 'ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace',
       fontSize: 14,
       lineHeight: 1.25,
       scrollback: 5000,
@@ -74,9 +60,7 @@ export default function TerminalView({
     term.focus();
 
     const scheme = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(
-      `${scheme}://${location.host}${path}?cols=${term.cols}&rows=${term.rows}`,
-    );
+    const ws = new WebSocket(`${scheme}://${location.host}${path}?cols=${term.cols}&rows=${term.rows}`);
     ws.binaryType = "arraybuffer";
     const enc = new TextEncoder();
     let ended = false;
@@ -100,36 +84,20 @@ export default function TerminalView({
           message?: string;
           reason?: string;
         };
-        if (m.type === "exit")
-          end(
-            m.code
-              ? `The shell ended (exit code ${m.code}).`
-              : "The shell ended.",
-            "muted",
-          );
-        else if (m.type === "error")
-          end(m.message ?? "The terminal could not start.", "bad");
-        else if (m.type === "closed" && m.reason === "idle")
-          end("Closed after 30 minutes without typing.", "muted");
+        if (m.type === "exit") end(m.code ? `The shell ended (exit code ${m.code}).` : "The shell ended.", "muted");
+        else if (m.type === "error") end(m.message ?? "The terminal could not start.", "bad");
+        else if (m.type === "closed" && m.reason === "idle") end("Closed after 30 minutes without typing.", "muted");
         else if (m.type === "closed" && m.reason === "signed_out")
-          end(
-            "Closed: you were signed out, or your account may no longer use this terminal.",
-            "bad",
-          );
+          end("Closed: you were signed out, or your account may no longer use this terminal.", "bad");
       } catch {
         // not a control message
       }
     };
     ws.onclose = () => end("Disconnected.", "muted");
     ws.onerror = () =>
-      end(
-        "Could not connect to the terminal. Check that you are still signed in, then reconnect.",
-        "bad",
-      );
+      end("Could not connect to the terminal. Check that you are still signed in, then reconnect.", "bad");
 
-    const data = term.onData(
-      (d) => ws.readyState === WebSocket.OPEN && ws.send(enc.encode(d)),
-    );
+    const data = term.onData((d) => ws.readyState === WebSocket.OPEN && ws.send(enc.encode(d)));
     const sendSize = () => {
       try {
         fit.fit();
@@ -137,9 +105,7 @@ export default function TerminalView({
         return;
       }
       if (ws.readyState === WebSocket.OPEN)
-        ws.send(
-          JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }),
-        );
+        ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
     };
     const ro = new ResizeObserver(sendSize);
     ro.observe(el);
@@ -168,20 +134,13 @@ export default function TerminalView({
               : "Not connected"}
         </div>
         {state.kind === "ended" && (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => setAttempt((a) => a + 1)}
-          >
+          <Button size="sm" variant="secondary" onClick={() => setAttempt((a) => a + 1)}>
             <RotateCcw size={14} aria-hidden /> Reconnect
           </Button>
         )}
       </div>
       {state.kind === "ended" && (
-        <p
-          role="status"
-          className={`text-sm ${state.tone === "bad" ? "text-bad" : "text-ink-muted"}`}
-        >
+        <p role="status" className={`text-sm ${state.tone === "bad" ? "text-bad" : "text-ink-muted"}`}>
           {state.text}
         </p>
       )}

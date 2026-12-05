@@ -1,6 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChangeEvent, useState } from "react";
-import { ArchiveRestore, BarChart3, HardDrive, CornerUpRight, Cpu, SquareTerminal, Boxes, Clock, Database, FolderOpen as FolderIcon, KeyRound, ExternalLink, FolderOpen, LayoutGrid, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
+import {
+  ArchiveRestore,
+  BarChart3,
+  HardDrive,
+  CornerUpRight,
+  Cpu,
+  SquareTerminal,
+  Boxes,
+  Clock,
+  Database,
+  FolderOpen as FolderIcon,
+  KeyRound,
+  ExternalLink,
+  FolderOpen,
+  LayoutGrid,
+  Lock,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { api, errorMessage, Job, PHPSettings, Site, WWWMode } from "../api";
 import JobProgress from "../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, Field, Modal, Select, Tabs, TextArea, Tile } from "../components/ui";
@@ -64,7 +83,13 @@ function useSiteJobs(site?: Site) {
   });
 }
 
-const phpDefaults: PHPSettings = { memory_mb: 256, upload_mb: 128, max_execution: 300, max_input_vars: 3000, display_errors: false };
+const phpDefaults: PHPSettings = {
+  memory_mb: 256,
+  upload_mb: 128,
+  max_execution: 300,
+  max_input_vars: 3000,
+  display_errors: false,
+};
 
 function choices(values: number[], current: number, label: (n: number) => string) {
   return [...new Set([...values, current])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: label(n) }));
@@ -78,7 +103,14 @@ function PHPLimits({ site, onJob }: { site: Site; onJob: (id: string) => void })
   const cur = site.php_settings!;
   const [p, setP] = useState<PHPSettings>(cur);
   const save = useMutation({
-    mutationFn: (next: PHPSettings) => api.updateSite(site.id, { php: site.php ?? "", www: site.www, aliases: site.aliases, force_https: site.force_https, php_settings: next }),
+    mutationFn: (next: PHPSettings) =>
+      api.updateSite(site.id, {
+        php: site.php ?? "",
+        www: site.www,
+        aliases: site.aliases,
+        force_https: site.force_https,
+        php_settings: next,
+      }),
     onSuccess: (r) => onJob(r.job.id),
   });
   const dirty = JSON.stringify(p) !== JSON.stringify(cur);
@@ -87,17 +119,60 @@ function PHPLimits({ site, onJob }: { site: Site; onJob: (id: string) => void })
     <Card
       title="PHP settings"
       info="Limits for this website's PHP. The web server's upload limit and timeouts follow them."
-      actions={!isDefault && <Button size="sm" variant="ghost" disabled={save.isPending || site.busy} onClick={() => save.mutate(phpDefaults)}>Reset to defaults</Button>}
+      actions={
+        !isDefault && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={save.isPending || site.busy}
+            onClick={() => save.mutate(phpDefaults)}
+          >
+            Reset to defaults
+          </Button>
+        )
+      }
     >
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Select label="Memory limit" value={String(p.memory_mb)} onChange={(v) => setP({ ...p, memory_mb: Number(v) })} options={choices([128, 256, 512, 768, 1024, 2048], p.memory_mb, mb)} hint="Per PHP process. WordPress needs 256 MB or more." />
-        <Select label="Max upload size" value={String(p.upload_mb)} onChange={(v) => setP({ ...p, upload_mb: Number(v) })} options={choices([8, 32, 64, 128, 256, 512, 1024, 2048], p.upload_mb, mb)} hint="Largest file a visitor or admin can upload." />
-        <Select label="Max execution time" value={String(p.max_execution)} onChange={(v) => setP({ ...p, max_execution: Number(v) })} options={choices([30, 60, 120, 300, 600, 1200], p.max_execution, secs)} hint="How long one request may run." />
-        <Select label="Max input vars" value={String(p.max_input_vars)} onChange={(v) => setP({ ...p, max_input_vars: Number(v) })} options={choices([1000, 3000, 5000, 10000, 20000], p.max_input_vars, String)} hint="Raise it if long menus or forms do not save." />
+        <Select
+          label="Memory limit"
+          value={String(p.memory_mb)}
+          onChange={(v) => setP({ ...p, memory_mb: Number(v) })}
+          options={choices([128, 256, 512, 768, 1024, 2048], p.memory_mb, mb)}
+          hint="Per PHP process. WordPress needs 256 MB or more."
+        />
+        <Select
+          label="Max upload size"
+          value={String(p.upload_mb)}
+          onChange={(v) => setP({ ...p, upload_mb: Number(v) })}
+          options={choices([8, 32, 64, 128, 256, 512, 1024, 2048], p.upload_mb, mb)}
+          hint="Largest file a visitor or admin can upload."
+        />
+        <Select
+          label="Max execution time"
+          value={String(p.max_execution)}
+          onChange={(v) => setP({ ...p, max_execution: Number(v) })}
+          options={choices([30, 60, 120, 300, 600, 1200], p.max_execution, secs)}
+          hint="How long one request may run."
+        />
+        <Select
+          label="Max input vars"
+          value={String(p.max_input_vars)}
+          onChange={(v) => setP({ ...p, max_input_vars: Number(v) })}
+          options={choices([1000, 3000, 5000, 10000, 20000], p.max_input_vars, String)}
+          hint="Raise it if long menus or forms do not save."
+        />
       </div>
       <div className="mt-4 space-y-2">
-        <Checkbox label="Show PHP errors on the page (only while debugging)" checked={p.display_errors} onChange={(v) => setP({ ...p, display_errors: v })} />
-        {p.display_errors && <Alert tone="warning">Visitors will see error details, which can reveal file paths. Turn this off when you are done.</Alert>}
+        <Checkbox
+          label="Show PHP errors on the page (only while debugging)"
+          checked={p.display_errors}
+          onChange={(v) => setP({ ...p, display_errors: v })}
+        />
+        {p.display_errors && (
+          <Alert tone="warning">
+            Visitors will see error details, which can reveal file paths. Turn this off when you are done.
+          </Alert>
+        )}
       </div>
       {save.isError && (
         <div className="mt-4">
@@ -119,24 +194,53 @@ function Settings({ site, onJob }: { site: Site; onJob: (id: string) => void }) 
   const [www, setWWW] = useState<WWWMode>(site.www);
   const [aliases, setAliases] = useState(site.aliases.join("\n"));
   const save = useMutation({
-    mutationFn: () => api.updateSite(site.id, { php, www, aliases: parseAliases(aliases), force_https: site.force_https }),
+    mutationFn: () =>
+      api.updateSite(site.id, { php, www, aliases: parseAliases(aliases), force_https: site.force_https }),
     onSuccess: (r) => onJob(r.job.id),
   });
-  const dirty = php !== (site.php ?? "") || www !== site.www || parseAliases(aliases).join(",") !== site.aliases.join(",");
+  const dirty =
+    php !== (site.php ?? "") || www !== site.www || parseAliases(aliases).join(",") !== site.aliases.join(",");
   const installed = stack.data?.stack.php.filter((p) => p.installed || p.version === site.php) ?? [];
 
   return (
-    <Card title="Settings" info="Changes are checked before they go live; if the web server rejects them, nothing changes.">
+    <Card
+      title="Settings"
+      info="Changes are checked before they go live; if the web server rejects them, nothing changes."
+    >
       <div className="space-y-5">
         <div className="grid gap-5 md:grid-cols-2">
-          <Select label="www address" value={www} onChange={(v) => setWWW(v as WWWMode)} options={wwwOptions(site.display_domain)} />
+          <Select
+            label="www address"
+            value={www}
+            onChange={(v) => setWWW(v as WWWMode)}
+            options={wwwOptions(site.display_domain)}
+          />
           {site.kind === "php" && (
-            <Select label="PHP version" value={php} onChange={setPHP} options={installed.map((p) => ({ value: p.version, label: `PHP ${p.version}` }))} hint="Switching takes effect without downtime." />
+            <Select
+              label="PHP version"
+              value={php}
+              onChange={setPHP}
+              options={installed.map((p) => ({ value: p.version, label: `PHP ${p.version}` }))}
+              hint="Switching takes effect without downtime."
+            />
           )}
         </div>
-        <TextArea label="Extra domains" value={aliases} onChange={setAliases} placeholder="shop.example.net" hint="Other names that show this same site, one per line." rows={3} />
-        {site.ssl_state === "active" && dirty && site.ssl_source !== "custom" && <Alert tone="info">New names get the certificate extended to them when you save, once they point to this server.</Alert>}
-        {site.ssl_state === "active" && dirty && site.ssl_source === "custom" && <Alert tone="info">Your own certificate is not changed: upload one that covers any new names.</Alert>}
+        <TextArea
+          label="Extra domains"
+          value={aliases}
+          onChange={setAliases}
+          placeholder="shop.example.net"
+          hint="Other names that show this same site, one per line."
+          rows={3}
+        />
+        {site.ssl_state === "active" && dirty && site.ssl_source !== "custom" && (
+          <Alert tone="info">
+            New names get the certificate extended to them when you save, once they point to this server.
+          </Alert>
+        )}
+        {site.ssl_state === "active" && dirty && site.ssl_source === "custom" && (
+          <Alert tone="info">Your own certificate is not changed: upload one that covers any new names.</Alert>
+        )}
         {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
         <div className="flex gap-2">
           <Button disabled={!dirty || site.busy || save.isPending} onClick={() => save.mutate()}>
@@ -151,7 +255,8 @@ function Settings({ site, onJob }: { site: Site; onJob: (id: string) => void }) 
 function HTTPS({ site, onJob, readOnly }: { site: Site; onJob: (id: string) => void; readOnly: boolean }) {
   const issue = useMutation({ mutationFn: () => api.issueCert(site.id), onSuccess: (r) => onJob(r.job.id) });
   const force = useMutation({
-    mutationFn: (on: boolean) => api.updateSite(site.id, { php: site.php ?? "", www: site.www, aliases: site.aliases, force_https: on }),
+    mutationFn: (on: boolean) =>
+      api.updateSite(site.id, { php: site.php ?? "", www: site.www, aliases: site.aliases, force_https: on }),
     onSuccess: (r) => onJob(r.job.id),
   });
   const [uploading, setUploading] = useState(false);
@@ -174,7 +279,9 @@ function HTTPS({ site, onJob, readOnly }: { site: Site; onJob: (id: string) => v
         {hasCert ? (
           <div className="grid gap-3 md:grid-cols-2">
             <Tile>
-              <div className="text-xs text-ink-muted">{custom ? "Your certificate, valid until" : "Let's Encrypt, valid until"}</div>
+              <div className="text-xs text-ink-muted">
+                {custom ? "Your certificate, valid until" : "Let's Encrypt, valid until"}
+              </div>
               <div className="mt-1 text-sm font-medium">
                 {formatDateTime(site.ssl_expires!)} <span className="text-ink-muted">({days} days)</span>
               </div>
@@ -186,28 +293,44 @@ function HTTPS({ site, onJob, readOnly }: { site: Site; onJob: (id: string) => v
           </div>
         ) : (
           <p className="text-sm text-ink-muted">
-            Before you start, point <span className="font-medium text-ink">{canonical(site)}</span> to this server in your domain's DNS settings. Let's Encrypt checks it can reach
-            the site over HTTP.
+            Before you start, point <span className="font-medium text-ink">{canonical(site)}</span> to this server in
+            your domain's DNS settings. Let's Encrypt checks it can reach the site over HTTP.
           </p>
         )}
         {site.ssl_error && <Alert tone={site.ssl_state === "active" ? "warning" : "error"}>{site.ssl_error}</Alert>}
         {uncovered.length > 0 && (
           <Alert tone="info">
-            Not covered by the certificate: {uncovered.join(", ")}. {custom ? "Get a certificate that includes them to serve them over HTTPS." : "Renew to include them once their DNS points here."}
+            Not covered by the certificate: {uncovered.join(", ")}.{" "}
+            {custom
+              ? "Get a certificate that includes them to serve them over HTTPS."
+              : "Renew to include them once their DNS points here."}
           </Alert>
         )}
-        {custom && days <= 30 && <Alert tone={days <= 7 ? "error" : "warning"}>Your certificate expires in {days} days. Upload the renewed certificate, or switch to Let's Encrypt.</Alert>}
+        {custom && days <= 30 && (
+          <Alert tone={days <= 7 ? "error" : "warning"}>
+            Your certificate expires in {days} days. Upload the renewed certificate, or switch to Let's Encrypt.
+          </Alert>
+        )}
         {issue.isError && <Alert>{errorMessage(issue.error)}</Alert>}
         {force.isError && <Alert>{errorMessage(force.error)}</Alert>}
         <div className={`flex flex-wrap items-center gap-4 ${readOnly ? "hidden" : ""}`}>
           <Button disabled={site.busy || site.state !== "active" || issue.isPending} onClick={() => issue.mutate()}>
-            <Lock size={16} aria-hidden /> {!hasCert ? "Get free certificate" : custom ? "Switch to Let's Encrypt" : "Renew now"}
+            <Lock size={16} aria-hidden />{" "}
+            {!hasCert ? "Get free certificate" : custom ? "Switch to Let's Encrypt" : "Renew now"}
           </Button>
-          <Button variant="secondary" disabled={site.busy || site.state !== "active"} onClick={() => setUploading(true)}>
+          <Button
+            variant="secondary"
+            disabled={site.busy || site.state !== "active"}
+            onClick={() => setUploading(true)}
+          >
             <Upload size={16} aria-hidden /> {custom ? "Upload renewed certificate" : "Upload your own"}
           </Button>
           {hasCert && (
-            <Checkbox label="Always use HTTPS (redirect http:// visitors)" checked={site.force_https} onChange={(on) => !site.busy && force.mutate(on)} />
+            <Checkbox
+              label="Always use HTTPS (redirect http:// visitors)"
+              checked={site.force_https}
+              onChange={(on) => !site.busy && force.mutate(on)}
+            />
           )}
         </div>
       </div>
@@ -239,12 +362,35 @@ function UploadCert({ site, onClose, onJob }: { site: Site; onClose: () => void;
     if (f) void f.text().then(set);
   };
   return (
-    <Modal title="Upload your own certificate" description={`For ${canonical(site)}. Paste the PEM text or choose the files your certificate provider sent.`} onClose={onClose} wide>
+    <Modal
+      title="Upload your own certificate"
+      description={`For ${canonical(site)}. Paste the PEM text or choose the files your certificate provider sent.`}
+      onClose={onClose}
+      wide
+    >
       <div className="space-y-4">
         {[
-          { label: "Certificate", value: certificate, set: setCertificate, hint: "Starts with -----BEGIN CERTIFICATE-----. The full chain may go here too.", accept: ".crt,.pem,.cer" },
-          { label: "Private key", value: key, set: setKey, hint: "Starts with -----BEGIN PRIVATE KEY----- (or RSA / EC PRIVATE KEY). It never leaves this server.", accept: ".key,.pem" },
-          { label: "Intermediate certificates (CA bundle)", value: chain, set: setChain, hint: "Optional if the certificate field already holds the full chain.", accept: ".crt,.pem,.ca-bundle,.cer" },
+          {
+            label: "Certificate",
+            value: certificate,
+            set: setCertificate,
+            hint: "Starts with -----BEGIN CERTIFICATE-----. The full chain may go here too.",
+            accept: ".crt,.pem,.cer",
+          },
+          {
+            label: "Private key",
+            value: key,
+            set: setKey,
+            hint: "Starts with -----BEGIN PRIVATE KEY----- (or RSA / EC PRIVATE KEY). It never leaves this server.",
+            accept: ".key,.pem",
+          },
+          {
+            label: "Intermediate certificates (CA bundle)",
+            value: chain,
+            set: setChain,
+            hint: "Optional if the certificate field already holds the full chain.",
+            accept: ".crt,.pem,.ca-bundle,.cer",
+          },
         ].map((f) => (
           <div key={f.label} className="space-y-1.5">
             <div className="flex items-center justify-between gap-3">
@@ -265,7 +411,11 @@ function UploadCert({ site, onClose, onJob }: { site: Site; onClose: () => void;
             <p className="text-xs text-ink-faint">{f.hint}</p>
           </div>
         ))}
-        <Checkbox label="It is self-signed or from a private CA (browsers will show a warning)" checked={untrusted} onChange={setUntrusted} />
+        <Checkbox
+          label="It is self-signed or from a private CA (browsers will show a warning)"
+          checked={untrusted}
+          onChange={setUntrusted}
+        />
         {upload.isError && <Alert>{errorMessage(upload.error)}</Alert>}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
@@ -296,10 +446,19 @@ function DeleteSite({ site, onJob }: { site: Site; onJob: (id: string) => void }
       ) : (
         <div className="max-w-md space-y-4">
           <Alert tone="warning">This cannot be undone. Download anything you need first.</Alert>
-          <Field label={`Type ${site.display_domain} to confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
+          <Field
+            label={`Type ${site.display_domain} to confirm`}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            autoComplete="off"
+          />
           {del.isError && <Alert>{errorMessage(del.error)}</Alert>}
           <div className="flex gap-2">
-            <Button variant="danger" disabled={del.isPending || confirm.trim().toLowerCase() !== site.display_domain.toLowerCase()} onClick={() => del.mutate()}>
+            <Button
+              variant="danger"
+              disabled={del.isPending || confirm.trim().toLowerCase() !== site.display_domain.toLowerCase()}
+              onClick={() => del.mutate()}
+            >
               Delete permanently
             </Button>
             <Button variant="ghost" onClick={() => setOpen(false)}>
@@ -315,7 +474,11 @@ function DeleteSite({ site, onJob }: { site: Site; onJob: (id: string) => void }
 /** Configuration: the site's files on the server, compared with its
  * settings, and a repair that writes them again. */
 function Configuration({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
-  const q = useQuery({ queryKey: ["site-check", site.id, site.busy], queryFn: () => api.siteCheck(site.id), enabled: !site.busy });
+  const q = useQuery({
+    queryKey: ["site-check", site.id, site.busy],
+    queryFn: () => api.siteCheck(site.id),
+    enabled: !site.busy,
+  });
   const repair = useMutation({ mutationFn: () => api.repairSite(site.id), onSuccess: (r) => onJob(r.job.id) });
   const problems = q.data?.problems ?? [];
   const broken = problems.length > 0 || site.state === "error";
@@ -344,10 +507,16 @@ function Configuration({ site, onJob }: { site: Site; onJob: (id: string) => voi
           <p className="text-sm text-ink-muted">Everything matches the panel's settings.</p>
         )}
         <p className="text-xs text-ink-muted">
-          Repair writes the configuration, cron jobs and SSH access again from the panel's settings and reloads only what changed. Edits made by hand to these files are replaced. Your website's own files and databases are not touched.
+          Repair writes the configuration, cron jobs and SSH access again from the panel's settings and reloads only
+          what changed. Edits made by hand to these files are replaced. Your website's own files and databases are not
+          touched.
         </p>
         {repair.isError && <Alert>{errorMessage(repair.error)}</Alert>}
-        <Button variant={broken ? "primary" : "secondary"} disabled={site.busy || repair.isPending} onClick={() => repair.mutate()}>
+        <Button
+          variant={broken ? "primary" : "secondary"}
+          disabled={site.busy || repair.isPending}
+          onClick={() => repair.mutate()}
+        >
           <RefreshCw size={16} aria-hidden /> Repair
         </Button>
       </div>
@@ -365,7 +534,9 @@ function History({ jobs }: { jobs: Job[] }) {
             <span>{j.title}</span>
             <span className="flex items-center gap-2 text-xs text-ink-muted">
               {timeAgo(j.created_at)}
-              <Badge tone={j.state === "succeeded" ? "good" : j.state === "running" ? "accent" : "bad"}>{j.state}</Badge>
+              <Badge tone={j.state === "succeeded" ? "good" : j.state === "running" ? "accent" : "bad"}>
+                {j.state}
+              </Badge>
             </span>
           </li>
         ))}
@@ -378,7 +549,11 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
   const qc = useQueryClient();
   const admin = useIsAdmin();
   const canEdit = useCanEdit();
-  const q = useQuery({ queryKey: ["site", id], queryFn: () => api.site(id), refetchInterval: (query) => (query.state.data?.site.busy ? 3000 : false) });
+  const q = useQuery({
+    queryKey: ["site", id],
+    queryFn: () => api.site(id),
+    refetchInterval: (query) => (query.state.data?.site.busy ? 3000 : false),
+  });
   const site = q.data?.site;
   const jobs = useSiteJobs(site);
   const [jobId, setJobId] = useState<string>();
@@ -426,7 +601,9 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
             <div className="flex items-center gap-2 text-xs text-ink-muted">
               <FolderOpen size={14} aria-hidden /> {site.app ? "App folder" : "Files folder"}
             </div>
-            <div className="mt-1 break-all font-mono text-sm">{site.app ? site.doc_root.replace(/\/public$/, "/app") : site.doc_root}</div>
+            <div className="mt-1 break-all font-mono text-sm">
+              {site.app ? site.doc_root.replace(/\/public$/, "/app") : site.doc_root}
+            </div>
           </Tile>
           <Tile>
             <div className="text-xs text-ink-muted">System user</div>
@@ -455,26 +632,43 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
 
       {site.state !== "deleting" && (
         <>
-          <Tabs label="Site sections" tabs={siteTabs.filter((t) => (t.id !== "app" || site.app) && (t.id !== "wordpress" || site.kind === "php"))} current={tab} onSelect={(t) => navigate(t === "overview" ? `/sites/${site.id}` : `/sites/${site.id}/${t}`)} />
+          <Tabs
+            label="Site sections"
+            tabs={siteTabs.filter((t) => (t.id !== "app" || site.app) && (t.id !== "wordpress" || site.kind === "php"))}
+            current={tab}
+            onSelect={(t) => navigate(t === "overview" ? `/sites/${site.id}` : `/sites/${site.id}/${t}`)}
+          />
           {tab === "overview" && (
             <>
               <HTTPS site={site} onJob={setJobId} readOnly={!canEdit} />
-              {canEdit && <Settings key={`${site.php}-${site.www}-${site.aliases.join()}`} site={site} onJob={setJobId} />}
-              {canEdit && site.kind === "php" && site.php_settings && <PHPLimits key={JSON.stringify(site.php_settings)} site={site} onJob={setJobId} />}
+              {canEdit && (
+                <Settings key={`${site.php}-${site.www}-${site.aliases.join()}`} site={site} onJob={setJobId} />
+              )}
+              {canEdit && site.kind === "php" && site.php_settings && (
+                <PHPLimits key={JSON.stringify(site.php_settings)} site={site} onJob={setJobId} />
+              )}
               {canEdit && <Configuration site={site} onJob={setJobId} />}
               {admin && (site.state === "active" || site.state === "error") && <Staging site={site} onJob={setJobId} />}
               <History jobs={jobs.data ?? []} />
               {admin && <DeleteSite site={site} onJob={setJobId} />}
             </>
           )}
-          {tab !== "overview" && site.state !== "active" && site.state !== "error" && <Alert tone="info">The site is still being set up.</Alert>}
-          {tab === "app" && site.app && (site.state === "active" || site.state === "error") && <AppTab site={site} onJob={setJobId} />}
-          {tab === "wordpress" && site.kind === "php" && (site.state === "active" || site.state === "error") && <WordPress site={site} />}
+          {tab !== "overview" && site.state !== "active" && site.state !== "error" && (
+            <Alert tone="info">The site is still being set up.</Alert>
+          )}
+          {tab === "app" && site.app && (site.state === "active" || site.state === "error") && (
+            <AppTab site={site} onJob={setJobId} />
+          )}
+          {tab === "wordpress" && site.kind === "php" && (site.state === "active" || site.state === "error") && (
+            <WordPress site={site} />
+          )}
           {tab === "stats" && (site.state === "active" || site.state === "error") && <Stats site={site} />}
           {tab === "usage" && (site.state === "active" || site.state === "error") && <Usage site={site} />}
           {tab === "files" && (site.state === "active" || site.state === "error") && <Files site={site} />}
           {tab === "databases" && (site.state === "active" || site.state === "error") && <Databases site={site} />}
-          {tab === "redirects" && (site.state === "active" || site.state === "error") && <Redirects key={JSON.stringify(site.redirects)} site={site} onJob={setJobId} />}
+          {tab === "redirects" && (site.state === "active" || site.state === "error") && (
+            <Redirects key={JSON.stringify(site.redirects)} site={site} onJob={setJobId} />
+          )}
           {tab === "cron" && (site.state === "active" || site.state === "error") && <Cron site={site} />}
           {tab === "access" && (site.state === "active" || site.state === "error") && <Access site={site} />}
           {tab === "terminal" && (site.state === "active" || site.state === "error") && <TerminalTab site={site} />}

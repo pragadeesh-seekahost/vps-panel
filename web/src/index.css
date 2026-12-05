@@ -16,28 +16,28 @@
 :root {
   color-scheme: light;
 
-  --canvas: 237 241 234;       /* #EDF1EA page wash */
-  --surface: 255 255 255;      /* #FFFFFF cards (drawn at 80% over the wash) */
+  --canvas: 237 241 234; /* #EDF1EA page wash */
+  --surface: 255 255 255; /* #FFFFFF cards (drawn at 80% over the wash) */
   --surface-sunken: 243 246 241; /* #F3F6F1 wells, table heads, tiles */
   --surface-raised: 247 249 245; /* #F7F9F5 hover, segmented controls */
-  --line: 225 231 222;         /* #E1E7DE hairlines */
-  --line-strong: 199 209 195;  /* #C7D1C3 control borders on hover */
+  --line: 225 231 222; /* #E1E7DE hairlines */
+  --line-strong: 199 209 195; /* #C7D1C3 control borders on hover */
 
-  --ink: 23 32 27;             /* #17201B text and primary buttons */
-  --ink-muted: 70 79 74;       /* #464F4A secondary text, used sparingly */
-  --ink-faint: 112 121 116;    /* #707974 axis labels and tiny hints only */
+  --ink: 23 32 27; /* #17201B text and primary buttons */
+  --ink-muted: 70 79 74; /* #464F4A secondary text, used sparingly */
+  --ink-faint: 112 121 116; /* #707974 axis labels and tiny hints only */
 
-  --accent: 93 154 78;         /* #5D9A4E sage green: progress, meters, focus */
-  --accent-strong: 63 117 51;  /* #3F7533 green text on white (5.4:1) */
-  --accent-soft: 221 237 213;  /* #DDEDD5 green wash for chips and bars */
+  --accent: 93 154 78; /* #5D9A4E sage green: progress, meters, focus */
+  --accent-strong: 63 117 51; /* #3F7533 green text on white (5.4:1) */
+  --accent-soft: 221 237 213; /* #DDEDD5 green wash for chips and bars */
   --accent-ink: 255 255 255;
 
-  --good: 58 157 93;           /* #3A9D5D */
-  --good-ink: 31 112 62;       /* #1F703E */
-  --warn: 201 138 31;          /* #C98A1F */
-  --warn-ink: 138 87 6;        /* #8A5706 */
-  --bad: 213 80 74;            /* #D5504A */
-  --bad-ink: 163 44 38;        /* #A32C26 */
+  --good: 58 157 93; /* #3A9D5D */
+  --good-ink: 31 112 62; /* #1F703E */
+  --warn: 201 138 31; /* #C98A1F */
+  --warn-ink: 138 87 6; /* #8A5706 */
+  --bad: 213 80 74; /* #D5504A */
+  --bad-ink: 163 44 38; /* #A32C26 */
 
   --radius-card: 28px;
   --radius-tile: 20px;
@@ -54,8 +54,7 @@
        bottom right, fixed so it does not scroll with long pages. */
     background:
       radial-gradient(1200px 700px at 8% -10%, rgb(214 233 204 / 0.9), transparent 60%),
-      radial-gradient(900px 600px at 100% 110%, rgb(205 225 196 / 0.7), transparent 60%),
-      rgb(var(--canvas));
+      radial-gradient(900px 600px at 100% 110%, rgb(205 225 196 / 0.7), transparent 60%), rgb(var(--canvas));
     background-attachment: fixed;
   }
   ::selection {

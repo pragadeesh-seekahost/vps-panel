@@ -8,12 +8,28 @@ import { useMe } from "../session";
 
 const roleInfo: Record<Role, { label: string; text: string; tone: "accent" | "good" | "warn" | "neutral" }> = {
   owner: { label: "Owner", text: "Full control, including other admins.", tone: "accent" },
-  admin: { label: "Admin", text: "Everything on the server: sites, services, updates and site accounts. Needs two-step login.", tone: "warn" },
-  site_manager: { label: "Site manager", text: "Files, databases, cron jobs, SSH and HTTPS of the chosen sites only.", tone: "good" },
+  admin: {
+    label: "Admin",
+    text: "Everything on the server: sites, services, updates and site accounts. Needs two-step login.",
+    tone: "warn",
+  },
+  site_manager: {
+    label: "Site manager",
+    text: "Files, databases, cron jobs, SSH and HTTPS of the chosen sites only.",
+    tone: "good",
+  },
   viewer: { label: "Viewer", text: "Can look at the chosen sites but not change anything.", tone: "neutral" },
 };
 
-function RolePicker({ value, onChange, allowAdmin }: { value: Role; onChange: (r: Role) => void; allowAdmin: boolean }) {
+function RolePicker({
+  value,
+  onChange,
+  allowAdmin,
+}: {
+  value: Role;
+  onChange: (r: Role) => void;
+  allowAdmin: boolean;
+}) {
   const roles: Role[] = allowAdmin ? ["site_manager", "viewer", "admin"] : ["site_manager", "viewer"];
   return (
     <div role="radiogroup" aria-label="Role" className="space-y-2">
@@ -43,21 +59,37 @@ function SitePicker({ value, onChange }: { value: number[]; onChange: (ids: numb
       {q.data && sites.length === 0 && <p className="text-sm text-ink-muted">Create a site first.</p>}
       <div className="grid max-h-52 gap-2 overflow-auto sm:grid-cols-2">
         {sites.map((s) => (
-          <Checkbox key={s.id} label={s.display_domain} checked={value.includes(s.id)} onChange={(on) => onChange(on ? [...value, s.id] : value.filter((x) => x !== s.id))} />
+          <Checkbox
+            key={s.id}
+            label={s.display_domain}
+            checked={value.includes(s.id)}
+            onChange={(on) => onChange(on ? [...value, s.id] : value.filter((x) => x !== s.id))}
+          />
         ))}
       </div>
     </fieldset>
   );
 }
 
-function UserEditor({ user, onClose, onCreated }: { user?: UserInfo; onClose: () => void; onCreated: (email: string, password: string) => void }) {
+function UserEditor({
+  user,
+  onClose,
+  onCreated,
+}: {
+  user?: UserInfo;
+  onClose: () => void;
+  onCreated: (email: string, password: string) => void;
+}) {
   const qc = useQueryClient();
   const me = useMe();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>(user?.role ?? "site_manager");
   const [sites, setSites] = useState<number[]>(user?.site_ids ?? []);
   const save = useMutation({
-    mutationFn: () => (user ? api.updateUser(user.id, { role, site_ids: sites }).then(() => undefined) : api.createUser({ email, role, site_ids: sites })),
+    mutationFn: () =>
+      user
+        ? api.updateUser(user.id, { role, site_ids: sites }).then(() => undefined)
+        : api.createUser({ email, role, site_ids: sites }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ["users"] });
       if (r) onCreated(email, r.password);
@@ -70,9 +102,28 @@ function UserEditor({ user, onClose, onCreated }: { user?: UserInfo; onClose: ()
   };
   const scoped = role === "site_manager" || role === "viewer";
   return (
-    <Modal title={user ? `Edit ${user.email}` : "Add a user"} description={user ? "Changing the role signs the user out so the new rights apply at once." : "They sign in with a temporary password and choose their own."} onClose={onClose} wide>
+    <Modal
+      title={user ? `Edit ${user.email}` : "Add a user"}
+      description={
+        user
+          ? "Changing the role signs the user out so the new rights apply at once."
+          : "They sign in with a temporary password and choose their own."
+      }
+      onClose={onClose}
+      wide
+    >
       <form onSubmit={submit} className="space-y-5">
-        {!user && <Field label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus required autoComplete="off" />}
+        {!user && (
+          <Field
+            label="Email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoFocus
+            required
+            autoComplete="off"
+          />
+        )}
         <RolePicker value={role} onChange={setRole} allowAdmin={me.user.role === "owner"} />
         {scoped && <SitePicker value={sites} onChange={setSites} />}
         {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
@@ -89,7 +140,11 @@ function UserEditor({ user, onClose, onCreated }: { user?: UserInfo; onClose: ()
   );
 }
 
-type Dialog = { kind: "edit"; user?: UserInfo } | { kind: "delete"; user: UserInfo } | { kind: "reset"; user: UserInfo } | { kind: "totp"; user: UserInfo };
+type Dialog =
+  | { kind: "edit"; user?: UserInfo }
+  | { kind: "delete"; user: UserInfo }
+  | { kind: "reset"; user: UserInfo }
+  | { kind: "totp"; user: UserInfo };
 
 export default function Users() {
   const qc = useQueryClient();
@@ -101,7 +156,10 @@ export default function Users() {
   const close = () => setDialog(undefined);
   const invalidate = () => void qc.invalidateQueries({ queryKey: ["users"] });
 
-  const del = useMutation({ mutationFn: (u: UserInfo) => api.deleteUser(u.id), onSuccess: () => (invalidate(), close()) });
+  const del = useMutation({
+    mutationFn: (u: UserInfo) => api.deleteUser(u.id),
+    onSuccess: () => (invalidate(), close()),
+  });
   const reset = useMutation({
     mutationFn: (u: UserInfo) => api.resetUserPassword(u.id).then((r) => ({ email: u.email, password: r.password })),
     onSuccess: (r) => {
@@ -110,10 +168,16 @@ export default function Users() {
       close();
     },
   });
-  const totp = useMutation({ mutationFn: (u: UserInfo) => api.resetUserTOTP(u.id), onSuccess: () => (invalidate(), close()) });
+  const totp = useMutation({
+    mutationFn: (u: UserInfo) => api.resetUserTOTP(u.id),
+    onSuccess: () => (invalidate(), close()),
+  });
 
   const siteName = (id: number) => sitesQ.data?.sites.find((s) => s.id === id)?.display_domain ?? `site ${id}`;
-  const canManage = (u: UserInfo) => u.id !== me.user.id && u.role !== "owner" && (me.user.role === "owner" || u.role === "site_manager" || u.role === "viewer");
+  const canManage = (u: UserInfo) =>
+    u.id !== me.user.id &&
+    u.role !== "owner" &&
+    (me.user.role === "owner" || u.role === "site_manager" || u.role === "viewer");
 
   return (
     <div className="space-y-6">
@@ -138,7 +202,9 @@ export default function Users() {
         }
       >
         {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-        {q.data && q.data.users.length === 0 && <EmptyState icon={<UsersIcon size={22} aria-hidden />} title="No users" />}
+        {q.data && q.data.users.length === 0 && (
+          <EmptyState icon={<UsersIcon size={22} aria-hidden />} title="No users" />
+        )}
         <ul className="divide-y divide-line">
           {q.data?.users.map((u) => (
             <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
@@ -148,11 +214,17 @@ export default function Users() {
                   <Badge tone={roleInfo[u.role].tone}>{roleInfo[u.role].label}</Badge>
                   {u.id === me.user.id && <Badge>You</Badge>}
                   {u.must_change_password && <Badge tone="warn">Hasn't signed in yet</Badge>}
-                  {!u.totp_enabled && (u.role === "owner" || u.role === "admin") && <Badge tone="warn">No two-step login</Badge>}
+                  {!u.totp_enabled && (u.role === "owner" || u.role === "admin") && (
+                    <Badge tone="warn">No two-step login</Badge>
+                  )}
                   {u.totp_enabled && <Badge tone="good">Two-step login</Badge>}
                 </div>
                 <div className="mt-1 text-xs text-ink-muted">
-                  {u.role === "site_manager" || u.role === "viewer" ? (u.site_ids.length ? u.site_ids.map(siteName).join(", ") : "No sites") : "All sites and the server"}
+                  {u.role === "site_manager" || u.role === "viewer"
+                    ? u.site_ids.length
+                      ? u.site_ids.map(siteName).join(", ")
+                      : "No sites"
+                    : "All sites and the server"}
                   {" · "}
                   {u.last_seen ? `active ${timeAgo(u.last_seen)}` : "never signed in"}
                 </div>
@@ -170,7 +242,12 @@ export default function Users() {
                       <ShieldOff size={14} aria-hidden /> Reset two-step
                     </Button>
                   )}
-                  <Button size="sm" variant="ghost" aria-label={`Delete ${u.email}`} onClick={() => setDialog({ kind: "delete", user: u })}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Delete ${u.email}`}
+                    onClick={() => setDialog({ kind: "delete", user: u })}
+                  >
                     <Trash2 size={14} aria-hidden />
                   </Button>
                 </div>
@@ -180,9 +257,19 @@ export default function Users() {
         </ul>
       </Card>
 
-      {dialog?.kind === "edit" && <UserEditor user={dialog.user} onClose={close} onCreated={(email, password) => setSecret({ email, password })} />}
+      {dialog?.kind === "edit" && (
+        <UserEditor
+          user={dialog.user}
+          onClose={close}
+          onCreated={(email, password) => setSecret({ email, password })}
+        />
+      )}
       {dialog?.kind === "delete" && (
-        <Modal title={`Delete ${dialog.user.email}?`} description="They are signed out and can no longer sign in. Their activity stays in the activity log." onClose={close}>
+        <Modal
+          title={`Delete ${dialog.user.email}?`}
+          description="They are signed out and can no longer sign in. Their activity stays in the activity log."
+          onClose={close}
+        >
           {del.isError && <Alert>{errorMessage(del.error)}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={close}>
@@ -195,7 +282,11 @@ export default function Users() {
         </Modal>
       )}
       {dialog?.kind === "reset" && (
-        <Modal title={`New password for ${dialog.user.email}?`} description="Their current password stops working and they are signed out. Share the temporary password with them securely." onClose={close}>
+        <Modal
+          title={`New password for ${dialog.user.email}?`}
+          description="Their current password stops working and they are signed out. Share the temporary password with them securely."
+          onClose={close}
+        >
           {reset.isError && <Alert>{errorMessage(reset.error)}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={close}>
@@ -208,7 +299,11 @@ export default function Users() {
         </Modal>
       )}
       {dialog?.kind === "totp" && (
-        <Modal title={`Reset two-step login for ${dialog.user.email}?`} description="Use this when they lost their phone. They are signed out and set up two-step login again at next sign-in." onClose={close}>
+        <Modal
+          title={`Reset two-step login for ${dialog.user.email}?`}
+          description="Use this when they lost their phone. They are signed out and set up two-step login again at next sign-in."
+          onClose={close}
+        >
           {totp.isError && <Alert>{errorMessage(totp.error)}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={close}>

@@ -2,14 +2,36 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, ReactNode, useState } from "react";
 import { FolderLock, KeyRound, Plus, Terminal, Trash2, Ban } from "lucide-react";
 import { api, errorMessage, Site, SSHAccess, SSHKey, SSHMode } from "../../api";
-import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Modal, Secrets, TextArea, Tile } from "../../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  EmptyState,
+  Field,
+  Modal,
+  Secrets,
+  TextArea,
+  Tile,
+} from "../../components/ui";
 import { formatDateTime } from "../../format";
 import { useCanEdit } from "../../session";
 
 const modes: { id: SSHMode; title: string; text: string; icon: ReactNode }[] = [
   { id: "none", title: "No access", text: "Nobody can log in as this site.", icon: <Ban size={18} aria-hidden /> },
-  { id: "sftp", title: "SFTP only", text: "Upload and edit files with FileZilla or WinSCP. Locked to the site's own folder.", icon: <FolderLock size={18} aria-hidden /> },
-  { id: "shell", title: "SSH shell", text: "Command line as the site user, for git, Composer or WP-CLI. Can't read other sites.", icon: <Terminal size={18} aria-hidden /> },
+  {
+    id: "sftp",
+    title: "SFTP only",
+    text: "Upload and edit files with FileZilla or WinSCP. Locked to the site's own folder.",
+    icon: <FolderLock size={18} aria-hidden />,
+  },
+  {
+    id: "shell",
+    title: "SSH shell",
+    text: "Command line as the site user, for git, Composer or WP-CLI. Can't read other sites.",
+    icon: <Terminal size={18} aria-hidden />,
+  },
 ];
 
 function ModePicker({ value, onChange }: { value: SSHMode; onChange: (m: SSHMode) => void }) {
@@ -26,7 +48,9 @@ function ModePicker({ value, onChange }: { value: SSHMode; onChange: (m: SSHMode
             onClick={() => onChange(m.id)}
             className={`rounded-control border p-4 text-left transition-colors ${active ? "border-accent/60 bg-accent/10" : "border-line bg-surface-sunken hover:border-line-strong"}`}
           >
-            <div className={`flex items-center gap-2 text-sm font-medium ${active ? "text-accent-strong" : "text-ink"}`}>
+            <div
+              className={`flex items-center gap-2 text-sm font-medium ${active ? "text-accent-strong" : "text-ink"}`}
+            >
               {m.icon}
               {m.title}
               {m.id === "sftp" && <Badge tone="accent">Recommended</Badge>}
@@ -59,10 +83,18 @@ function ConnectionDetails({ access }: { access: SSHAccess }) {
       </div>
       {access.mode === "shell" && (
         <p className="text-xs text-ink-muted">
-          From a terminal: <span className="font-mono text-ink">ssh {access.port !== 22 ? `-p ${access.port} ` : ""}{access.user}@{host}</span>
+          From a terminal:{" "}
+          <span className="font-mono text-ink">
+            ssh {access.port !== 22 ? `-p ${access.port} ` : ""}
+            {access.user}@{host}
+          </span>
         </p>
       )}
-      {access.mode === "sftp" && <p className="text-xs text-ink-muted">After logging in you start in the site's public folder (the files visitors see).</p>}
+      {access.mode === "sftp" && (
+        <p className="text-xs text-ink-muted">
+          After logging in you start in the site's public folder (the files visitors see).
+        </p>
+      )}
     </div>
   );
 }
@@ -83,17 +115,37 @@ function AddKey({ site, onClose }: { site: Site; onClose: () => void }) {
     add.mutate();
   };
   return (
-    <Modal title="Add an SSH key" description="Paste the public key (the .pub file). Keep the private key on your computer." onClose={onClose} wide>
+    <Modal
+      title="Add an SSH key"
+      description="Paste the public key (the .pub file). Keep the private key on your computer."
+      onClose={onClose}
+      wide
+    >
       <form onSubmit={submit} className="space-y-5">
-        <Field label="Name" placeholder="My laptop" value={label} maxLength={100} onChange={(e) => setLabel(e.target.value)} />
-        <TextArea label="Public key" value={key} onChange={setKey} rows={4} placeholder="ssh-ed25519 AAAAC3Nza… you@laptop" />
+        <Field
+          label="Name"
+          placeholder="My laptop"
+          value={label}
+          maxLength={100}
+          onChange={(e) => setLabel(e.target.value)}
+        />
+        <TextArea
+          label="Public key"
+          value={key}
+          onChange={setKey}
+          rows={4}
+          placeholder="ssh-ed25519 AAAAC3Nza… you@laptop"
+        />
         <details className="rounded-control border border-line bg-surface-sunken p-3 text-sm">
           <summary className="cursor-pointer text-ink-muted hover:text-ink">I don't have a key yet</summary>
           <div className="mt-3 space-y-2 text-xs text-ink-muted">
             <p>On Windows (PowerShell), macOS or Linux, run:</p>
-            <pre className="rounded-control border border-line bg-surface p-2 font-mono text-ink">ssh-keygen -t ed25519</pre>
+            <pre className="rounded-control border border-line bg-surface p-2 font-mono text-ink">
+              ssh-keygen -t ed25519
+            </pre>
             <p>
-              Press Enter to accept the defaults. Then show the public key with <span className="font-mono text-ink">cat ~/.ssh/id_ed25519.pub</span> (PowerShell:{" "}
+              Press Enter to accept the defaults. Then show the public key with{" "}
+              <span className="font-mono text-ink">cat ~/.ssh/id_ed25519.pub</span> (PowerShell:{" "}
               <span className="font-mono text-ink">type $HOME\.ssh\id_ed25519.pub</span>) and paste it above.
             </p>
           </div>
@@ -121,7 +173,8 @@ export default function Access({ site }: { site: Site }) {
   const [dialog, setDialog] = useState<{ kind: "add" } | { kind: "delete"; key: SSHKey }>();
 
   const save = useMutation({
-    mutationFn: (b: { mode: SSHMode; password_enabled: boolean; reset_password?: boolean }) => api.updateSSH(site.id, b),
+    mutationFn: (b: { mode: SSHMode; password_enabled: boolean; reset_password?: boolean }) =>
+      api.updateSSH(site.id, b),
     onSuccess: (r) => {
       if (r.password) setPassword(r.password);
       setDraft(undefined);
@@ -160,13 +213,22 @@ export default function Access({ site }: { site: Site }) {
         />
       )}
 
-      <Card title="Login access" info={`Log in as the site's own user, ${access.user}. It can only touch this site's files.`}>
+      <Card
+        title="Login access"
+        info={`Log in as the site's own user, ${access.user}. It can only touch this site's files.`}
+      >
         <div className={`space-y-5 ${canEdit ? "" : "pointer-events-none opacity-70"}`} aria-disabled={!canEdit}>
           <ModePicker value={mode} onChange={(m) => setDraft({ mode: m, password: m === "none" ? false : pwOn })} />
           {mode !== "none" && (
             <div className="rounded-control border border-line bg-surface-sunken p-4">
-              <Checkbox label="Also allow logging in with a password" checked={pwOn} onChange={(v) => setDraft({ mode, password: v })} />
-              <p className="mt-1.5 pl-6 text-xs text-ink-muted">SSH keys are safer. A strong password is generated for you and shown once.</p>
+              <Checkbox
+                label="Also allow logging in with a password"
+                checked={pwOn}
+                onChange={(v) => setDraft({ mode, password: v })}
+              />
+              <p className="mt-1.5 pl-6 text-xs text-ink-muted">
+                SSH keys are safer. A strong password is generated for you and shown once.
+              </p>
             </div>
           )}
           {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
@@ -175,7 +237,11 @@ export default function Access({ site }: { site: Site }) {
               Save access
             </Button>
             {access.password_enabled && !dirty && (
-              <Button variant="secondary" disabled={save.isPending} onClick={() => save.mutate({ mode: access.mode, password_enabled: true, reset_password: true })}>
+              <Button
+                variant="secondary"
+                disabled={save.isPending}
+                onClick={() => save.mutate({ mode: access.mode, password_enabled: true, reset_password: true })}
+              >
                 <KeyRound size={16} aria-hidden /> New password
               </Button>
             )}
@@ -196,7 +262,11 @@ export default function Access({ site }: { site: Site }) {
 
       <Card
         title="SSH keys"
-        info={access.mode === "none" ? "Keys are kept but unused while access is off." : "Each key lets one computer log in without a password."}
+        info={
+          access.mode === "none"
+            ? "Keys are kept but unused while access is off."
+            : "Each key lets one computer log in without a password."
+        }
         actions={
           canEdit && (
             <Button variant="secondary" onClick={() => setDialog({ kind: "add" })}>
@@ -224,7 +294,12 @@ export default function Access({ site }: { site: Site }) {
                   </div>
                 </div>
                 {canEdit && (
-                  <Button size="sm" variant="ghost" aria-label={`Remove ${k.label}`} onClick={() => setDialog({ kind: "delete", key: k })}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Remove ${k.label}`}
+                    onClick={() => setDialog({ kind: "delete", key: k })}
+                  >
                     <Trash2 size={14} aria-hidden />
                   </Button>
                 )}
@@ -236,7 +311,11 @@ export default function Access({ site }: { site: Site }) {
 
       {dialog?.kind === "add" && <AddKey site={site} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "delete" && (
-        <Modal title={`Remove ${dialog.key.label}?`} description="That computer can no longer log in with this key." onClose={() => setDialog(undefined)}>
+        <Modal
+          title={`Remove ${dialog.key.label}?`}
+          description="That computer can no longer log in with this key."
+          onClose={() => setDialog(undefined)}
+        >
           {del.isError && <Alert>{errorMessage(del.error)}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setDialog(undefined)}>

@@ -50,7 +50,16 @@ export const apps: Article[] = [
     title: "Start, stop or restart an app",
     category: "Websites",
     summary: "See whether your app is running, how much memory it uses, and control it.",
-    keywords: ["start app", "stop app", "restart app", "crashed", "running", "memory limit", "node restart", "python restart"],
+    keywords: [
+      "start app",
+      "stop app",
+      "restart app",
+      "crashed",
+      "running",
+      "memory limit",
+      "node restart",
+      "python restart",
+    ],
     body: [
       {
         p: "Open the website and go to the **App** tab. The top card shows if the app is **Running**, **Starting**, **Crashed** or **Stopped**, how long it has been running and how much memory it uses.",
@@ -79,7 +88,7 @@ export const apps: Article[] = [
     keywords: ["environment variables", "env", ".env", "api key", "secret", "config", "process.env", "os.environ"],
     body: [
       {
-        p: "Environment variables are named settings your app reads while it runs, such as `DATABASE_PASSWORD`. In Node.js you read them with `process.env.NAME`, in Python with `os.environ[\"NAME\"]`.",
+        p: 'Environment variables are named settings your app reads while it runs, such as `DATABASE_PASSWORD`. In Node.js you read them with `process.env.NAME`, in Python with `os.environ["NAME"]`.',
       },
       {
         steps: [
@@ -99,7 +108,16 @@ export const apps: Article[] = [
     title: "Install an app's packages (npm or pip)",
     category: "Websites",
     summary: "Install the packages listed in package.json or requirements.txt.",
-    keywords: ["npm install", "pip install", "package.json", "requirements.txt", "node_modules", "dependencies", "packages", "modules"],
+    keywords: [
+      "npm install",
+      "pip install",
+      "package.json",
+      "requirements.txt",
+      "node_modules",
+      "dependencies",
+      "packages",
+      "modules",
+    ],
     body: [
       {
         p: "Your app usually needs packages: Node.js apps list them in `package.json`, Python apps in `requirements.txt`. Both files belong in the **app** folder.",
@@ -125,7 +143,16 @@ export const apps: Article[] = [
     title: "My Node.js or Python app shows an error or 502",
     category: "Troubleshooting",
     summary: "Find out why an app has crashed or does not answer.",
-    keywords: ["502", "bad gateway", "app crashed", "app not working", "cannot find module", "module not found", "command not found", "log"],
+    keywords: [
+      "502",
+      "bad gateway",
+      "app crashed",
+      "app not working",
+      "cannot find module",
+      "module not found",
+      "command not found",
+      "log",
+    ],
     body: [
       {
         p: "A **502 Bad Gateway** page means the app is not running, or not listening on its port. The **Log** card on the **App** tab shows what the app printed, including errors.",

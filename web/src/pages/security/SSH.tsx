@@ -44,7 +44,8 @@ export default function SSHServer() {
       </Card>
     );
   }
-  const noKeyConflict = save.error instanceof ApiError && save.error.status === 409 && /SSH key/.test(save.error.message);
+  const noKeyConflict =
+    save.error instanceof ApiError && save.error.status === 409 && /SSH key/.test(save.error.message);
   const newPort = port.trim() ? Number(port) : st.port;
   const portChanging = newPort !== st.port;
 
@@ -69,7 +70,10 @@ export default function SSHServer() {
         </Tile>
       </div>
 
-      <Card title="SSH settings" info="Server-wide settings for SSH. Website users' SFTP access is set per website and is not affected.">
+      <Card
+        title="SSH settings"
+        info="Server-wide settings for SSH. Website users' SFTP access is set per website and is not affected."
+      >
         <div className="grid gap-4 md:grid-cols-3">
           <Select
             label="Root can log in with"
@@ -92,26 +96,44 @@ export default function SSHServer() {
               { value: "yes", label: "Allowed" },
             ]}
           />
-          <Field label="Port" type="number" min={1} max={65535} placeholder={String(st.port)} value={port} onChange={(e) => setPort(e.target.value)} hint="Leave empty to keep the current port." />
+          <Field
+            label="Port"
+            type="number"
+            min={1}
+            max={65535}
+            placeholder={String(st.port)}
+            value={port}
+            onChange={(e) => setPort(e.target.value)}
+            hint="Leave empty to keep the current port."
+          />
         </div>
         {st.root_keys === 0 && (
           <div className="mt-4">
             <Alert tone="warning">
-              Root has no SSH key on this server. Add your public key to <span className="font-mono">/root/.ssh/authorized_keys</span> before switching root to keys only, or you will need the VNC console to get back in.
+              Root has no SSH key on this server. Add your public key to{" "}
+              <span className="font-mono">/root/.ssh/authorized_keys</span> before switching root to keys only, or you
+              will need the VNC console to get back in.
             </Alert>
           </div>
         )}
         {portChanging && (
           <div className="mt-4">
             <Alert tone="info">
-              After saving, connect with <span className="font-mono">ssh -p {newPort} root@your-server</span>. The firewall opens the new port first (if it is on), and sessions already open stay connected.
+              After saving, connect with <span className="font-mono">ssh -p {newPort} root@your-server</span>. The
+              firewall opens the new port first (if it is on), and sessions already open stay connected.
             </Alert>
           </div>
         )}
         {save.isError && (
           <div className="mt-4 space-y-3">
             <Alert>{errorMessage(save.error)}</Alert>
-            {noKeyConflict && <Checkbox label="I can still get in another way (another account with a key, or the VNC console). Change it anyway." checked={force} onChange={setForce} />}
+            {noKeyConflict && (
+              <Checkbox
+                label="I can still get in another way (another account with a key, or the VNC console). Change it anyway."
+                checked={force}
+                onChange={setForce}
+              />
+            )}
           </div>
         )}
         {save.isSuccess && (

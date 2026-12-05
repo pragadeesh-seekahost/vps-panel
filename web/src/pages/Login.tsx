@@ -53,11 +53,23 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
     return (
       <AuthLayout
         title="Two-step login"
-        subtitle={useRecovery ? "Enter one of your recovery codes. Each code works once." : "Enter the 6-digit code from your authenticator app."}
+        subtitle={
+          useRecovery
+            ? "Enter one of your recovery codes. Each code works once."
+            : "Enter the 6-digit code from your authenticator app."
+        }
       >
         <form onSubmit={submitCode} className="space-y-4">
           {useRecovery ? (
-            <Field key="rc" label="Recovery code" autoComplete="off" spellCheck={false} required value={code} onChange={(e) => setCode(e.target.value)} />
+            <Field
+              key="rc"
+              label="Recovery code"
+              autoComplete="off"
+              spellCheck={false}
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
           ) : (
             <Field
               key="totp"
@@ -95,8 +107,23 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
     <AuthLayout title="Sign in">
       <form onSubmit={submitPassword} className="space-y-4">
         {notice && <Alert tone="info">{notice}</Alert>}
-        <Field label="Email" type="email" autoComplete="username" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Field
+          label="Email"
+          type="email"
+          autoComplete="username"
+          required
+          autoFocus
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <Field
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
         {error && <Alert>{error}</Alert>}
         <Button type="submit" className="w-full" disabled={busy}>
           {busy ? "Signing in…" : "Continue"}

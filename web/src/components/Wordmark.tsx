@@ -7,7 +7,14 @@ const WORDMARK_PATH =
 /** Wordmark is "SeekaDock" as a drawing, in the ink colour. */
 export default function Wordmark({ height = 13 }: { height?: number }) {
   return (
-    <svg height={height} width={(height * 5216) / 732} viewBox="45 -720 5216 732" aria-hidden focusable="false" className="block">
+    <svg
+      height={height}
+      width={(height * 5216) / 732}
+      viewBox="45 -720 5216 732"
+      aria-hidden
+      focusable="false"
+      className="block"
+    >
       <path d={WORDMARK_PATH} fill="rgb(var(--ink))" />
     </svg>
   );

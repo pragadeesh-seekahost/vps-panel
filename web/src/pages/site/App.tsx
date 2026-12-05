@@ -7,7 +7,10 @@ import { Alert, Badge, Button, Card, Field, InfoTip, Select, Tile } from "../../
 import { formatBytes, timeAgo } from "../../format";
 import { useCanEdit } from "../../session";
 
-const memoryOptions = [256, 512, 768, 1024, 1536, 2048, 4096].map((m) => ({ value: String(m), label: m >= 1024 ? `${m / 1024} GB` : `${m} MB` }));
+const memoryOptions = [256, 512, 768, 1024, 1536, 2048, 4096].map((m) => ({
+  value: String(m),
+  label: m >= 1024 ? `${m / 1024} GB` : `${m} MB`,
+}));
 
 function runtimeName(site: Site, version?: string): string {
   return site.kind === "node" ? `Node.js ${version ?? site.app?.version ?? ""}` : "Python 3";
@@ -15,7 +18,11 @@ function runtimeName(site: Site, version?: string): string {
 
 /** Switched on but not running: it stopped with an error (systemd keeps restarting it). */
 function crashed(st: AppStatus): boolean {
-  return st.enabled && st.active !== "active" && (st.active === "failed" || st.active === "inactive" || st.sub === "auto-restart");
+  return (
+    st.enabled &&
+    st.active !== "active" &&
+    (st.active === "failed" || st.active === "inactive" || st.sub === "auto-restart")
+  );
 }
 
 function stateBadge(st: AppStatus) {
@@ -50,7 +57,9 @@ function StatusCard({ site, status }: { site: Site; status: AppStatus }) {
         </Tile>
         <Tile>
           <div className="text-xs text-ink-muted">Memory in use</div>
-          <div className="mt-1 text-sm font-medium">{running && status.memory_bytes > 0 ? formatBytes(status.memory_bytes) : "–"}</div>
+          <div className="mt-1 text-sm font-medium">
+            {running && status.memory_bytes > 0 ? formatBytes(status.memory_bytes) : "–"}
+          </div>
         </Tile>
         <Tile>
           <div className="text-xs text-ink-muted">Restarts after a crash</div>
@@ -59,7 +68,10 @@ function StatusCard({ site, status }: { site: Site; status: AppStatus }) {
       </div>
       {status.exists && crashed(status) && (
         <div className="mt-4">
-          <Alert>The app stopped with an error and keeps being restarted. Look at the log below to see why, then fix it. If it needs packages, install the dependencies.</Alert>
+          <Alert>
+            The app stopped with an error and keeps being restarted. Look at the log below to see why, then fix it. If
+            it needs packages, install the dependencies.
+          </Alert>
         </div>
       )}
       {canEdit && status.exists && (
@@ -92,8 +104,24 @@ function StatusCard({ site, status }: { site: Site; status: AppStatus }) {
 type Row = { key: string; value: string };
 
 /** Settings: version, start command, memory and environment variables. */
-function SettingsCard({ site, app, nodeVersions, onJob }: { site: Site; app: AppSettings; nodeVersions: string[]; onJob: (id: string) => void }) {
-  const initial = useMemo(() => Object.entries(app.env).sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => ({ key, value })), [app.env]);
+function SettingsCard({
+  site,
+  app,
+  nodeVersions,
+  onJob,
+}: {
+  site: Site;
+  app: AppSettings;
+  nodeVersions: string[];
+  onJob: (id: string) => void;
+}) {
+  const initial = useMemo(
+    () =>
+      Object.entries(app.env)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, value]) => ({ key, value })),
+    [app.env],
+  );
   const [version, setVersion] = useState(app.version ?? "");
   const [command, setCommand] = useState(app.command);
   const [memory, setMemory] = useState(String(app.memory_mb));
@@ -107,7 +135,10 @@ function SettingsCard({ site, app, nodeVersions, onJob }: { site: Site; app: App
     onSuccess: (r) => onJob(r.job.id),
   });
   const dirty =
-    version !== (app.version ?? "") || command !== app.command || memory !== String(app.memory_mb) || JSON.stringify(rows) !== JSON.stringify(initial);
+    version !== (app.version ?? "") ||
+    command !== app.command ||
+    memory !== String(app.memory_mb) ||
+    JSON.stringify(rows) !== JSON.stringify(initial);
   const setRow = (i: number, r: Partial<Row>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...r } : x)));
 
   return (
@@ -115,11 +146,27 @@ function SettingsCard({ site, app, nodeVersions, onJob }: { site: Site; app: App
       <div className="space-y-5">
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
           {site.kind === "node" ? (
-            <Select label="Node.js version" value={version} onChange={setVersion} options={nodeVersions.map((v) => ({ value: v, label: `Node.js ${v} LTS` }))} />
+            <Select
+              label="Node.js version"
+              value={version}
+              onChange={setVersion}
+              options={nodeVersions.map((v) => ({ value: v, label: `Node.js ${v} LTS` }))}
+            />
           ) : (
-            <Field label="Python" value="Python 3 (the server's)" readOnly hint="Packages go into the app's own virtual environment (.venv)." />
+            <Field
+              label="Python"
+              value="Python 3 (the server's)"
+              readOnly
+              hint="Packages go into the app's own virtual environment (.venv)."
+            />
           )}
-          <Select label="Memory limit" value={memory} onChange={setMemory} options={memoryOptions} hint="The app restarts if it uses more." />
+          <Select
+            label="Memory limit"
+            value={memory}
+            onChange={setMemory}
+            options={memoryOptions}
+            hint="The app restarts if it uses more."
+          />
           <Field label="Port" value={String(app.port)} readOnly hint="Set in PORT. Your app must listen on it." />
         </div>
         <Field
@@ -137,7 +184,10 @@ function SettingsCard({ site, app, nodeVersions, onJob }: { site: Site; app: App
           <div>
             <div className="flex items-center gap-1 text-sm font-medium">
               Environment variables
-              <InfoTip>Settings your app reads, such as database passwords or API keys. They are stored encrypted. PORT, HOST and HOME are set by the panel.</InfoTip>
+              <InfoTip>
+                Settings your app reads, such as database passwords or API keys. They are stored encrypted. PORT, HOST
+                and HOME are set by the panel.
+              </InfoTip>
             </div>
           </div>
           {rows.length === 0 && <p className="text-sm text-ink-muted">No variables yet.</p>}
@@ -157,7 +207,12 @@ function SettingsCard({ site, app, nodeVersions, onJob }: { site: Site; app: App
                 placeholder="value"
                 className="h-11 min-w-0 flex-1 rounded-control border border-line bg-surface-sunken px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
               />
-              <Button variant="ghost" aria-label={`Remove ${r.key || "this variable"}`} className="h-11" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+              <Button
+                variant="ghost"
+                aria-label={`Remove ${r.key || "this variable"}`}
+                className="h-11"
+                onClick={() => setRows(rows.filter((_, j) => j !== i))}
+              >
                 <Trash2 size={16} aria-hidden />
               </Button>
             </div>
@@ -254,7 +309,9 @@ export default function AppTab({ site, onJob }: { site: Site; onJob: (id: string
   return (
     <div className="space-y-5">
       <StatusCard site={site} status={status} />
-      {canEdit && app && <SettingsCard key={JSON.stringify(app)} site={site} app={app} nodeVersions={node_versions} onJob={onJob} />}
+      {canEdit && app && (
+        <SettingsCard key={JSON.stringify(app)} site={site} app={app} nodeVersions={node_versions} onJob={onJob} />
+      )}
       {canEdit && <DepsCard site={site} />}
       {canEdit && <LogCard site={site} />}
     </div>

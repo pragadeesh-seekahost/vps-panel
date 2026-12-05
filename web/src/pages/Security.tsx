@@ -8,25 +8,38 @@ import { describeBrowser, formatDateTime, timeAgo } from "../format";
 function Sessions() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["sessions"], queryFn: api.sessions });
-  const revoke = useMutation({ mutationFn: api.revokeSession, onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }) });
+  const revoke = useMutation({
+    mutationFn: api.revokeSession,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+  });
   return (
-    <Card title="Signed-in devices" info="Sign out any device you don't recognise. Sessions end after 30 minutes of inactivity or 12 hours.">
+    <Card
+      title="Signed-in devices"
+      info="Sign out any device you don't recognise. Sessions end after 30 minutes of inactivity or 12 hours."
+    >
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
       <ul className="space-y-2">
         {q.data?.sessions.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3">
+          <li
+            key={s.id}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3"
+          >
             <div className="flex items-center gap-3">
               <span className="flex h-9 w-9 items-center justify-center rounded-control bg-surface-raised text-ink-muted">
-                {/Android|iPhone|iPad/.test(s.user_agent) ? <Smartphone size={17} aria-hidden /> : <Monitor size={17} aria-hidden />}
+                {/Android|iPhone|iPad/.test(s.user_agent) ? (
+                  <Smartphone size={17} aria-hidden />
+                ) : (
+                  <Monitor size={17} aria-hidden />
+                )}
               </span>
               <div>
-              <div className="flex items-center gap-2 text-sm font-medium">
-                {describeBrowser(s.user_agent)}
-                {s.id === q.data.current && <Badge tone="accent">This device</Badge>}
-              </div>
-              <div className="text-xs text-ink-muted">
-                {s.ip} · signed in {formatDateTime(s.created_at)} · active {timeAgo(s.last_seen)}
-              </div>
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  {describeBrowser(s.user_agent)}
+                  {s.id === q.data.current && <Badge tone="accent">This device</Badge>}
+                </div>
+                <div className="text-xs text-ink-muted">
+                  {s.ip} · signed in {formatDateTime(s.created_at)} · active {timeAgo(s.last_seen)}
+                </div>
               </div>
             </div>
             {s.id !== q.data.current && (
@@ -66,9 +79,33 @@ function ChangePassword() {
   return (
     <Card title="Password" info="Changing your password signs out every other device.">
       <form onSubmit={submit} className="max-w-sm space-y-4">
-        <Field label="Current password" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
-        <Field label="New password" type="password" autoComplete="new-password" required minLength={12} hint="At least 12 characters." value={next} onChange={(e) => setNext(e.target.value)} />
-        <Field label="Confirm new password" type="password" autoComplete="new-password" required value={confirm} error={mismatch ? "The passwords don't match." : undefined} onChange={(e) => setConfirm(e.target.value)} />
+        <Field
+          label="Current password"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={current}
+          onChange={(e) => setCurrent(e.target.value)}
+        />
+        <Field
+          label="New password"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={12}
+          hint="At least 12 characters."
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+        />
+        <Field
+          label="Confirm new password"
+          type="password"
+          autoComplete="new-password"
+          required
+          value={confirm}
+          error={mismatch ? "The passwords don't match." : undefined}
+          onChange={(e) => setConfirm(e.target.value)}
+        />
         {m.isError && <Alert>{errorMessage(m.error)}</Alert>}
         {done && <Alert tone="success">Password changed.</Alert>}
         <Button type="submit" disabled={m.isPending || mismatch}>
@@ -111,7 +148,14 @@ function RecoveryCodesCard({ me }: { me: Me }) {
               m.mutate();
             }}
           >
-            <Field label="Confirm your password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Field
+              label="Confirm your password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
             {m.isError && <Alert>{errorMessage(m.error)}</Alert>}
             <div className="flex gap-2">
               <Button type="submit" disabled={m.isPending}>

@@ -47,7 +47,11 @@ export default function Activity() {
       info="Each entry is chained to the one before it, so edits or deletions are detected."
       actions={
         verify.data &&
-        (verify.data.ok ? <Badge tone="good">Log intact · {verify.data.entries} entries checked</Badge> : <Badge tone="bad">Tampering detected at entry #{verify.data.broken_at}</Badge>)
+        (verify.data.ok ? (
+          <Badge tone="good">Log intact · {verify.data.entries} entries checked</Badge>
+        ) : (
+          <Badge tone="bad">Tampering detected at entry #{verify.data.broken_at}</Badge>
+        ))
       }
     >
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
@@ -67,7 +71,9 @@ export default function Activity() {
                 <td className="whitespace-nowrap px-4 py-3 text-ink-muted">{formatDateTime(e.time)}</td>
                 <td className="px-4 py-3">
                   <span className={e.result === "failed" ? "text-bad" : ""}>{describe(e)}</span>
-                  {e.result === "failed" && e.details?.reason && <span className="ml-2 text-xs text-ink-faint">({e.details.reason.replace(/_/g, " ")})</span>}
+                  {e.result === "failed" && e.details?.reason && (
+                    <span className="ml-2 text-xs text-ink-faint">({e.details.reason.replace(/_/g, " ")})</span>
+                  )}
                 </td>
                 <td className="px-4 py-3">{e.actor}</td>
                 <td className="px-4 py-3 font-mono text-xs text-ink-muted">{e.ip}</td>
@@ -77,7 +83,12 @@ export default function Activity() {
         </table>
       </div>
       {q.hasNextPage && (
-        <Button variant="secondary" className="mt-4" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+        <Button
+          variant="secondary"
+          className="mt-4"
+          disabled={q.isFetchingNextPage}
+          onClick={() => void q.fetchNextPage()}
+        >
           {q.isFetchingNextPage ? "Loading…" : "Show older entries"}
         </Button>
       )}

@@ -6,19 +6,8 @@ export const websites: Article[] = [
     title: "Set up the web server (Nginx, PHP and MariaDB)",
     category: "Websites",
     admin: true,
-    summary:
-      "Install the software your websites run on before adding the first site.",
-    keywords: [
-      "install",
-      "nginx",
-      "php",
-      "mariadb",
-      "mysql",
-      "web server",
-      "stack",
-      "software",
-      "php version install",
-    ],
+    summary: "Install the software your websites run on before adding the first site.",
+    keywords: ["install", "nginx", "php", "mariadb", "mysql", "web server", "stack", "software", "php version install"],
     body: [
       {
         p: "Websites need three pieces of software: **Nginx** (the web server that answers visitors), **PHP** (runs WordPress, Laravel and other PHP apps) and **MariaDB** (stores databases). The panel installs and configures them for you.",
@@ -42,18 +31,8 @@ export const websites: Article[] = [
     title: "Add a website",
     category: "Websites",
     admin: true,
-    summary:
-      "Create a site for your domain; it is ready to receive files or WordPress in seconds.",
-    keywords: [
-      "new site",
-      "create site",
-      "add site",
-      "domain",
-      "website",
-      "host",
-      "new website",
-      "add domain",
-    ],
+    summary: "Create a site for your domain; it is ready to receive files or WordPress in seconds.",
+    keywords: ["new site", "create site", "add site", "domain", "website", "host", "new website", "add domain"],
     body: [
       {
         steps: [
@@ -79,8 +58,7 @@ export const websites: Article[] = [
     id: "point-domain",
     title: "Point your domain to this server (DNS)",
     category: "Websites",
-    summary:
-      "Create an A record at your domain company so the domain opens your site here.",
+    summary: "Create an A record at your domain company so the domain opens your site here.",
     keywords: [
       "dns",
       "a record",
@@ -124,8 +102,7 @@ export const websites: Article[] = [
     id: "www-and-extra-domains",
     title: "www address and extra domains",
     category: "Websites",
-    summary:
-      "Choose between example.com and www.example.com, and show the same site on other names.",
+    summary: "Choose between example.com and www.example.com, and show the same site on other names.",
     keywords: [
       "www",
       "redirect",
@@ -158,8 +135,7 @@ export const websites: Article[] = [
     id: "https-free",
     title: "Turn on HTTPS (free SSL certificate)",
     category: "Websites",
-    summary:
-      "Get a free Let's Encrypt certificate so your site shows the padlock; it renews by itself.",
+    summary: "Get a free Let's Encrypt certificate so your site shows the padlock; it renews by itself.",
     keywords: [
       "ssl",
       "https",
@@ -196,8 +172,7 @@ export const websites: Article[] = [
     id: "https-own-cert",
     title: "Use your own SSL certificate",
     category: "Websites",
-    summary:
-      "Install a certificate you bought elsewhere, and renew it yourself before it expires.",
+    summary: "Install a certificate you bought elsewhere, and renew it yourself before it expires.",
     keywords: [
       "custom ssl",
       "upload certificate",
@@ -241,16 +216,7 @@ export const websites: Article[] = [
     title: "Change a website's PHP version",
     category: "Websites",
     summary: "Move a site to a newer (or older) PHP without downtime.",
-    keywords: [
-      "php version",
-      "upgrade php",
-      "php 8.3",
-      "php 8.2",
-      "php 8.1",
-      "php 8.4",
-      "change php",
-      "end of life",
-    ],
+    keywords: ["php version", "upgrade php", "php 8.3", "php 8.2", "php 8.1", "php 8.4", "change php", "end of life"],
     body: [
       {
         steps: [
@@ -272,8 +238,7 @@ export const websites: Article[] = [
     id: "php-settings",
     title: "PHP settings: memory, upload size, time limit",
     category: "Websites",
-    summary:
-      "Raise a site's memory or upload limit, give long tasks more time, or show errors while fixing a problem.",
+    summary: "Raise a site's memory or upload limit, give long tasks more time, or show errors while fixing a problem.",
     keywords: [
       "php settings",
       "memory limit",
@@ -312,17 +277,8 @@ export const websites: Article[] = [
     id: "redirects",
     title: "Redirect an old address to a new one",
     category: "Websites",
-    summary:
-      "Send visitors from an old page of your site, such as /old-page, to a new page or another website.",
-    keywords: [
-      "redirect",
-      "301",
-      "302",
-      "moved",
-      "forward",
-      "old url",
-      "seo",
-    ],
+    summary: "Send visitors from an old page of your site, such as /old-page, to a new page or another website.",
+    keywords: ["redirect", "301", "302", "moved", "forward", "old url", "seo"],
     body: [
       {
         steps: [
@@ -398,16 +354,7 @@ export const websites: Article[] = [
     category: "Websites",
     summary:
       "The space a website's files, databases and backups take, its largest folders and files, and how it grew over the last year.",
-    keywords: [
-      "disk usage",
-      "disk space",
-      "storage",
-      "size",
-      "quota",
-      "largest files",
-      "full disk",
-      "space",
-    ],
+    keywords: ["disk usage", "disk space", "storage", "size", "quota", "largest files", "full disk", "space"],
     body: [
       {
         steps: [
@@ -438,15 +385,7 @@ export const websites: Article[] = [
     category: "Websites",
     summary:
       "Copy a site to a private address such as staging.example.com, try changes there, then push them back to the live site.",
-    keywords: [
-      "staging",
-      "test site",
-      "copy",
-      "clone",
-      "duplicate",
-      "push to live",
-      "development",
-    ],
+    keywords: ["staging", "test site", "copy", "clone", "duplicate", "push to live", "development"],
     body: [
       {
         p: "A staging copy is a full copy of a PHP or static website: its files and its MariaDB and PostgreSQL databases. It runs as a separate website with its own system user and databases, so a mistake there cannot touch the live site.",
@@ -501,15 +440,8 @@ export const websites: Article[] = [
     title: "Delete a website",
     category: "Websites",
     admin: true,
-    summary:
-      "Remove a site with all its files, databases, users and certificate.",
-    keywords: [
-      "delete site",
-      "remove site",
-      "remove website",
-      "close site",
-      "delete domain",
-    ],
+    summary: "Remove a site with all its files, databases, users and certificate.",
+    keywords: ["delete site", "remove site", "remove website", "close site", "delete domain"],
     body: [
       {
         warn: "Deleting a website removes its files, databases, database users, cron jobs, SSH keys and certificate. It cannot be undone. Make a backup first if you might need anything.",
@@ -531,17 +463,8 @@ export const websites: Article[] = [
     id: "site-change-failed",
     title: '"The last change did not complete"',
     category: "Websites",
-    summary:
-      "What it means when a website shows an error state, and how to fix it.",
-    keywords: [
-      "error",
-      "failed",
-      "did not complete",
-      "try again",
-      "site error",
-      "change failed",
-      "stuck",
-    ],
+    summary: "What it means when a website shows an error state, and how to fix it.",
+    keywords: ["error", "failed", "did not complete", "try again", "site error", "change failed", "stuck"],
     body: [
       {
         p: "Every change to a website (creating it, changing PHP, renewing HTTPS) runs as a background job. If one fails, the website page shows **The last change did not complete** with the reason, and the site keeps its previous working configuration.",

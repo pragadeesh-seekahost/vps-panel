@@ -18,7 +18,12 @@ export const securityTabs = [
 export default function ServerSecurity({ tab }: { tab: string }) {
   return (
     <div className="space-y-6">
-      <Tabs label="Security sections" tabs={securityTabs} current={tab} onSelect={(id) => navigate(id === "overview" ? "/security" : `/security/${id}`)} />
+      <Tabs
+        label="Security sections"
+        tabs={securityTabs}
+        current={tab}
+        onSelect={(id) => navigate(id === "overview" ? "/security" : `/security/${id}`)}
+      />
       {tab === "overview" && <SecurityOverview />}
       {tab === "firewall" && <Firewall />}
       {tab === "fail2ban" && <Fail2ban />}

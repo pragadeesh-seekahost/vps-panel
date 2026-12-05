@@ -6,18 +6,8 @@ export const protect: Article[] = [
     title: "How backups work",
     category: "Backups",
     admin: true,
-    summary:
-      "What is backed up, where it goes, and how the pieces (destinations, plans, snapshots) fit together.",
-    keywords: [
-      "backup",
-      "backups",
-      "how backups work",
-      "snapshot",
-      "restic",
-      "encrypted",
-      "offsite",
-      "copy",
-    ],
+    summary: "What is backed up, where it goes, and how the pieces (destinations, plans, snapshots) fit together.",
+    keywords: ["backup", "backups", "how backups work", "snapshot", "restic", "encrypted", "offsite", "copy"],
     body: [
       {
         p: "A backup is a copy of a website's files and databases from one moment, called a **snapshot**. Snapshots are compressed, encrypted and stored so only the changes since last time take up new space.",
@@ -43,8 +33,7 @@ export const protect: Article[] = [
     title: "Add a backup destination",
     category: "Backups",
     admin: true,
-    summary:
-      "Choose where backups are stored: this server, S3-compatible storage or an SFTP server.",
+    summary: "Choose where backups are stored: this server, S3-compatible storage or an SFTP server.",
     keywords: [
       "destination",
       "s3",
@@ -93,8 +82,7 @@ export const protect: Article[] = [
     title: "Schedule backups with a plan",
     category: "Backups",
     admin: true,
-    summary:
-      "Back up websites automatically every day or week, and keep a sensible number of copies.",
+    summary: "Back up websites automatically every day or week, and keep a sensible number of copies.",
     keywords: [
       "backup plan",
       "schedule backup",
@@ -126,12 +114,7 @@ export const protect: Article[] = [
     title: "Back up a website now",
     category: "Backups",
     summary: "Make an extra backup before an update or a big change.",
-    keywords: [
-      "back up now",
-      "manual backup",
-      "backup before update",
-      "snapshot now",
-    ],
+    keywords: ["back up now", "manual backup", "backup before update", "snapshot now"],
     body: [
       {
         steps: [
@@ -183,16 +166,8 @@ export const protect: Article[] = [
     id: "restore-files",
     title: "Restore single files or folders",
     category: "Backups",
-    summary:
-      "Bring back a deleted or broken file without touching the rest of the site.",
-    keywords: [
-      "restore file",
-      "deleted file",
-      "recover file",
-      "single file",
-      "folder restore",
-      "accidentally deleted",
-    ],
+    summary: "Bring back a deleted or broken file without touching the rest of the site.",
+    keywords: ["restore file", "deleted file", "recover file", "single file", "folder restore", "accidentally deleted"],
     body: [
       {
         steps: [
@@ -209,17 +184,8 @@ export const protect: Article[] = [
     title: "If the whole server is lost",
     category: "Backups",
     admin: true,
-    summary:
-      "How to bring your websites back on a new server from an offsite backup.",
-    keywords: [
-      "disaster",
-      "server lost",
-      "server died",
-      "migrate server",
-      "new server",
-      "rebuild",
-      "recovery",
-    ],
+    summary: "How to bring your websites back on a new server from an offsite backup.",
+    keywords: ["disaster", "server lost", "server died", "migrate server", "new server", "rebuild", "recovery"],
     body: [
       {
         p: "This works when backups went to S3 or SFTP storage (not only this server) and you kept the repository password.",
@@ -244,18 +210,8 @@ export const protect: Article[] = [
     title: "The security score",
     category: "Security",
     admin: true,
-    summary:
-      "What the score means, and how to raise it with the one-click fixes.",
-    keywords: [
-      "security score",
-      "score",
-      "hardening",
-      "checks",
-      "fix",
-      "secure server",
-      "red",
-      "warnings",
-    ],
+    summary: "What the score means, and how to raise it with the one-click fixes.",
+    keywords: ["security score", "score", "hardening", "checks", "fix", "secure server", "red", "warnings"],
     body: [
       {
         p: "[Security](/security) gives the server a score out of 100 from a list of checks, each worth more or less depending on how much it matters.",
@@ -278,18 +234,8 @@ export const protect: Article[] = [
     title: "The firewall",
     category: "Security",
     admin: true,
-    summary:
-      "Close every port except the ones you need, without risk of locking yourself out.",
-    keywords: [
-      "firewall",
-      "ufw",
-      "port",
-      "open port",
-      "close port",
-      "block ip",
-      "allow ip",
-      "iptables",
-    ],
+    summary: "Close every port except the ones you need, without risk of locking yourself out.",
+    keywords: ["firewall", "ufw", "port", "open port", "close port", "block ip", "allow ip", "iptables"],
     body: [
       {
         p: "A firewall decides which network ports anyone on the internet can reach. With it on, only the services you choose are reachable.",
@@ -316,8 +262,7 @@ export const protect: Article[] = [
     title: "Blocking password guessers (Fail2ban)",
     category: "Security",
     admin: true,
-    summary:
-      "Automatically block addresses that keep failing to log in, and unblock someone by mistake.",
+    summary: "Automatically block addresses that keep failing to log in, and unblock someone by mistake.",
     keywords: [
       "fail2ban",
       "brute force",
@@ -353,16 +298,7 @@ export const protect: Article[] = [
     category: "Security",
     admin: true,
     summary: "Change the SSH port and how root and other accounts may log in.",
-    keywords: [
-      "ssh",
-      "ssh port",
-      "root login",
-      "password login",
-      "disable root",
-      "key only",
-      "change port",
-      "sshd",
-    ],
+    keywords: ["ssh", "ssh port", "root login", "password login", "disable root", "key only", "change port", "sshd"],
     body: [
       {
         p: "[Security → SSH](/security/ssh) controls SSH for the whole server (not the website logins).",
@@ -386,19 +322,8 @@ export const protect: Article[] = [
     title: "Scan for malware",
     category: "Security",
     admin: true,
-    summary:
-      "Look for hacked files and backdoors in your websites, by hand or every night.",
-    keywords: [
-      "malware",
-      "virus",
-      "scan",
-      "clamav",
-      "hacked",
-      "backdoor",
-      "infected",
-      "webshell",
-      "suspicious",
-    ],
+    summary: "Look for hacked files and backdoors in your websites, by hand or every night.",
+    keywords: ["malware", "virus", "scan", "clamav", "hacked", "backdoor", "infected", "webshell", "suspicious"],
     body: [
       {
         steps: [
@@ -421,17 +346,8 @@ export const protect: Article[] = [
     title: "What to do with a malware finding",
     category: "Security",
     admin: true,
-    summary:
-      "Quarantine, delete or ignore a suspicious file, and restore one if it was a mistake.",
-    keywords: [
-      "quarantine",
-      "finding",
-      "infected file",
-      "delete malware",
-      "false positive",
-      "restore file",
-      "ignore",
-    ],
+    summary: "Quarantine, delete or ignore a suspicious file, and restore one if it was a mistake.",
+    keywords: ["quarantine", "finding", "infected file", "delete malware", "false positive", "restore file", "ignore"],
     body: [
       {
         list: [
@@ -454,8 +370,7 @@ export const protect: Article[] = [
     title: "Server updates (security fixes for the system)",
     category: "Security",
     admin: true,
-    summary:
-      "Keep the operating system patched automatically, and install waiting updates.",
+    summary: "Keep the operating system patched automatically, and install waiting updates.",
     keywords: [
       "updates",
       "ubuntu updates",

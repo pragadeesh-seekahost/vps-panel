@@ -1,9 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, FormEvent, useContext, useRef, useState } from "react";
-import { Database, Download, ExternalLink, KeyRound, Plus, Table2, Trash2, Upload, UserRound, Users } from "lucide-react";
+import {
+  Database,
+  Download,
+  ExternalLink,
+  KeyRound,
+  Plus,
+  Table2,
+  Trash2,
+  Upload,
+  UserRound,
+  Users,
+} from "lucide-react";
 import { api, DBEngine, DBInfo, DBUser, errorMessage, Job, Site } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Modal, Secrets, Segmented } from "../../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  EmptyState,
+  Field,
+  Modal,
+  Secrets,
+  Segmented,
+} from "../../components/ui";
 import { formatBytes } from "../../format";
 import { navigate } from "../../router";
 import { useCanEdit, useIsAdmin } from "../../session";
@@ -101,11 +123,18 @@ function PhpMyAdminCard({ pma }: { pma: ReturnType<typeof usePhpMyAdmin> }) {
       </div>
     );
   } else {
-    body = <p className="text-sm text-ink-muted">phpMyAdmin is not set up on this server yet. Ask the server's owner or an admin to set it up.</p>;
+    body = (
+      <p className="text-sm text-ink-muted">
+        phpMyAdmin is not set up on this server yet. Ask the server's owner or an admin to set it up.
+      </p>
+    );
   }
 
   return (
-    <Card title="phpMyAdmin" info="A full database manager, one click away. You are signed in automatically with a temporary login that can reach only this site's databases; it is removed when you sign out.">
+    <Card
+      title="phpMyAdmin"
+      info="A full database manager, one click away. You are signed in automatically with a temporary login that can reach only this site's databases; it is removed when you sign out."
+    >
       <div className="space-y-3">
         {setupError && <Alert>{setupError}</Alert>}
         {pma.error && <Alert>{pma.error}</Alert>}
@@ -116,13 +145,29 @@ function PhpMyAdminCard({ pma }: { pma: ReturnType<typeof usePhpMyAdmin> }) {
 }
 
 /** PrefixedInput shows the fixed "<slug>_" part in front of the typed name. */
-function PrefixedInput({ label, prefix, value, onChange, hint, autoFocus }: { label: string; prefix: string; value: string; onChange: (v: string) => void; hint?: string; autoFocus?: boolean }) {
+function PrefixedInput({
+  label,
+  prefix,
+  value,
+  onChange,
+  hint,
+  autoFocus,
+}: {
+  label: string;
+  prefix: string;
+  value: string;
+  onChange: (v: string) => void;
+  hint?: string;
+  autoFocus?: boolean;
+}) {
   return (
     <div className="space-y-1.5">
       <label className="block text-sm font-medium text-ink">
         {label}
         <div className="mt-1.5 flex h-11 overflow-hidden rounded-control border border-line bg-surface-sunken focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/30">
-          <span className="flex items-center border-r border-line bg-surface-raised px-3 font-mono text-sm text-ink-muted">{prefix}</span>
+          <span className="flex items-center border-r border-line bg-surface-raised px-3 font-mono text-sm text-ink-muted">
+            {prefix}
+          </span>
           <input
             className="min-w-0 flex-1 bg-transparent px-3 font-mono text-sm text-ink placeholder:text-ink-faint focus:outline-none"
             value={value}
@@ -138,7 +183,15 @@ function PrefixedInput({ label, prefix, value, onChange, hint, autoFocus }: { la
   );
 }
 
-function CreateDatabase({ site, onCreated, onClose }: { site: Site; onCreated: (s: Shown) => void; onClose: () => void }) {
+function CreateDatabase({
+  site,
+  onCreated,
+  onClose,
+}: {
+  site: Site;
+  onCreated: (s: Shown) => void;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const engine = useContext(EngineContext);
   const [name, setName] = useState("");
@@ -166,10 +219,25 @@ function CreateDatabase({ site, onCreated, onClose }: { site: Site; onCreated: (
     create.mutate();
   };
   return (
-    <Modal title="New database" description="Each name starts with the site's ID so databases of different sites never clash." onClose={onClose}>
+    <Modal
+      title="New database"
+      description="Each name starts with the site's ID so databases of different sites never clash."
+      onClose={onClose}
+    >
       <form onSubmit={submit} className="space-y-5">
-        <PrefixedInput label="Database name" prefix={`${site.slug}_`} value={name} onChange={setName} autoFocus hint="Lowercase letters, digits and _." />
-        <Checkbox label={`Also create a user ${site.slug}_${name || "…"} with a strong password`} checked={withUser} onChange={setWithUser} />
+        <PrefixedInput
+          label="Database name"
+          prefix={`${site.slug}_`}
+          value={name}
+          onChange={setName}
+          autoFocus
+          hint="Lowercase letters, digits and _."
+        />
+        <Checkbox
+          label={`Also create a user ${site.slug}_${name || "…"} with a strong password`}
+          checked={withUser}
+          onChange={setWithUser}
+        />
         {create.isError && <Alert>{errorMessage(create.error)}</Alert>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -196,7 +264,11 @@ function ImportDatabase({ site, db, onClose }: { site: Site; db: string; onClose
   });
   const pct = Math.round(progress * 100);
   return (
-    <Modal title={`Import into ${db}`} description="Upload a .sql or .sql.gz file. Its statements run with access to this database only." onClose={() => !run.isPending && onClose()}>
+    <Modal
+      title={`Import into ${db}`}
+      description="Upload a .sql or .sql.gz file. Its statements run with access to this database only."
+      onClose={() => !run.isPending && onClose()}
+    >
       <div className="space-y-4">
         <input
           ref={input}
@@ -230,13 +302,23 @@ function ImportDatabase({ site, db, onClose }: { site: Site; db: string; onClose
               <span>{pct < 100 ? "Uploading…" : "Importing… this can take a while for big files"}</span>
               <span className="tabular-nums">{pct}%</span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-pill bg-surface-raised" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+            <div
+              className="h-1.5 overflow-hidden rounded-pill bg-surface-raised"
+              role="progressbar"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
               <div className="h-full rounded-pill bg-accent transition-[width]" style={{ width: `${pct}%` }} />
             </div>
           </div>
         )}
         {run.isError && <Alert>{errorMessage(run.error)}</Alert>}
-        {run.isSuccess && <Alert tone="success">Imported {formatBytes(run.data.bytes)} of SQL into {db}.</Alert>}
+        {run.isSuccess && (
+          <Alert tone="success">
+            Imported {formatBytes(run.data.bytes)} of SQL into {db}.
+          </Alert>
+        )}
         <Alert tone="warning">Tables in the file replace tables with the same name in {db}.</Alert>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" disabled={run.isPending} onClick={onClose}>
@@ -265,9 +347,19 @@ function DropDatabase({ site, db, onClose }: { site: Site; db: string; onClose: 
     },
   });
   return (
-    <Modal title={`Delete ${db}?`} description="All tables and data in this database are deleted permanently. Export it first if you may need it." onClose={onClose}>
+    <Modal
+      title={`Delete ${db}?`}
+      description="All tables and data in this database are deleted permanently. Export it first if you may need it."
+      onClose={onClose}
+    >
       <div className="space-y-4">
-        <Field label={`Type ${db} to confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoFocus autoComplete="off" />
+        <Field
+          label={`Type ${db} to confirm`}
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          autoFocus
+          autoComplete="off"
+        />
         {drop.isError && <Alert>{errorMessage(drop.error)}</Alert>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -282,18 +374,40 @@ function DropDatabase({ site, db, onClose }: { site: Site; db: string; onClose: 
   );
 }
 
-function UserEditor({ site, dbs, user, onSaved, onClose }: { site: Site; dbs: DBInfo[]; user?: DBUser; onSaved: (s?: Shown) => void; onClose: () => void }) {
+function UserEditor({
+  site,
+  dbs,
+  user,
+  onSaved,
+  onClose,
+}: {
+  site: Site;
+  dbs: DBInfo[];
+  user?: DBUser;
+  onSaved: (s?: Shown) => void;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const engine = useContext(EngineContext);
   const [name, setName] = useState("");
   const [access, setAccess] = useState<string[]>(user?.dbs ?? (dbs.length === 1 ? [dbs[0]!.name] : []));
   const save = useMutation({
-    mutationFn: () => (user ? api.updateDatabaseUser(site.id, user.name, { dbs: access }, engine) : api.createDatabaseUser(site.id, name, access, engine)),
+    mutationFn: () =>
+      user
+        ? api.updateDatabaseUser(site.id, user.name, { dbs: access }, engine)
+        : api.createDatabaseUser(site.id, name, access, engine),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ["databases", site.id] });
       onSaved(
         r.password
-          ? { title: `User ${r.name} created`, items: [{ label: "User", value: r.name }, { label: "Password", value: r.password, secret: true }, { label: "Host", value: "localhost" }] }
+          ? {
+              title: `User ${r.name} created`,
+              items: [
+                { label: "User", value: r.name },
+                { label: "Password", value: r.password, secret: true },
+                { label: "Host", value: "localhost" },
+              ],
+            }
           : undefined,
       );
       onClose();
@@ -301,14 +415,32 @@ function UserEditor({ site, dbs, user, onSaved, onClose }: { site: Site; dbs: DB
   });
   const toggle = (db: string, on: boolean) => setAccess(on ? [...access, db] : access.filter((x) => x !== db));
   return (
-    <Modal title={user ? `Access for ${user.name}` : "New database user"} description="A user can read and change only the databases ticked here." onClose={onClose}>
+    <Modal
+      title={user ? `Access for ${user.name}` : "New database user"}
+      description="A user can read and change only the databases ticked here."
+      onClose={onClose}
+    >
       <div className="space-y-5">
-        {!user && <PrefixedInput label="User name" prefix={`${site.slug}_`} value={name} onChange={setName} autoFocus hint="A strong password is generated for you." />}
+        {!user && (
+          <PrefixedInput
+            label="User name"
+            prefix={`${site.slug}_`}
+            value={name}
+            onChange={setName}
+            autoFocus
+            hint="A strong password is generated for you."
+          />
+        )}
         <fieldset className="space-y-2">
           <legend className="mb-2 text-sm font-medium">Databases</legend>
           {dbs.length === 0 && <p className="text-sm text-ink-muted">Create a database first.</p>}
           {dbs.map((d) => (
-            <Checkbox key={d.name} label={d.name} checked={access.includes(d.name)} onChange={(on) => toggle(d.name, on)} />
+            <Checkbox
+              key={d.name}
+              label={d.name}
+              checked={access.includes(d.name)}
+              onChange={(on) => toggle(d.name, on)}
+            />
           ))}
         </fieldset>
         {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
@@ -376,7 +508,13 @@ function EngineDatabases({ site }: { site: Site }) {
   const reset = useMutation({
     mutationFn: (u: DBUser) => api.updateDatabaseUser(site.id, u.name, { dbs: u.dbs, generate_password: true }, engine),
     onSuccess: (r) => {
-      setShown({ title: `New password for ${r.name}`, items: [{ label: "User", value: r.name }, { label: "Password", value: r.password, secret: true }] });
+      setShown({
+        title: `New password for ${r.name}`,
+        items: [
+          { label: "User", value: r.name },
+          { label: "Password", value: r.password, secret: true },
+        ],
+      });
       close();
     },
   });
@@ -414,7 +552,11 @@ function EngineDatabases({ site }: { site: Site }) {
 
       <Card
         title="Databases"
-        description={engine === "postgres" ? `PostgreSQL ${data.version ?? ""} · connect from the site with host 127.0.0.1, port 5432` : `MariaDB ${data.version ?? ""} · connect from the site with host localhost`}
+        description={
+          engine === "postgres"
+            ? `PostgreSQL ${data.version ?? ""} · connect from the site with host 127.0.0.1, port 5432`
+            : `MariaDB ${data.version ?? ""} · connect from the site with host localhost`
+        }
         actions={
           canEdit && (
             <Button onClick={() => setDialog({ kind: "create" })}>
@@ -441,7 +583,9 @@ function EngineDatabases({ site }: { site: Site }) {
                       <div className="truncate font-mono text-sm font-medium">{d.name}</div>
                       <div className="text-xs text-ink-muted">
                         {formatBytes(d.bytes)} · {d.tables} table{d.tables === 1 ? "" : "s"}
-                        {users.length > 0 ? ` · used by ${users.map((u) => u.name).join(", ")}` : " · no user has access"}
+                        {users.length > 0
+                          ? ` · used by ${users.map((u) => u.name).join(", ")}`
+                          : " · no user has access"}
                       </div>
                     </div>
                   </div>
@@ -455,14 +599,24 @@ function EngineDatabases({ site }: { site: Site }) {
                     {canEdit && (
                       <>
                         {pmaStatus.data?.ready && (
-                          <Button size="sm" variant="secondary" disabled={pma.opening} onClick={() => void pma.open(d.name)}>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={pma.opening}
+                            onClick={() => void pma.open(d.name)}
+                          >
                             <Table2 size={14} aria-hidden /> Browse
                           </Button>
                         )}
                         <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "import", db: d.name })}>
                           <Upload size={14} aria-hidden /> Import
                         </Button>
-                        <Button size="sm" variant="ghost" aria-label={`Delete ${d.name}`} onClick={() => setDialog({ kind: "drop", db: d.name })}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Delete ${d.name}`}
+                          onClick={() => setDialog({ kind: "drop", db: d.name })}
+                        >
                           <Trash2 size={14} aria-hidden />
                         </Button>
                       </>
@@ -501,7 +655,11 @@ function EngineDatabases({ site }: { site: Site }) {
                   <div className="min-w-0">
                     <div className="truncate font-mono text-sm font-medium">{u.name}</div>
                     <div className="mt-1 flex flex-wrap gap-1">
-                      {u.dbs.length === 0 ? <span className="text-xs text-ink-muted">No database access</span> : u.dbs.map((d) => <Badge key={d}>{d}</Badge>)}
+                      {u.dbs.length === 0 ? (
+                        <span className="text-xs text-ink-muted">No database access</span>
+                      ) : (
+                        u.dbs.map((d) => <Badge key={d}>{d}</Badge>)
+                      )}
                     </div>
                   </div>
                 </div>
@@ -512,7 +670,12 @@ function EngineDatabases({ site }: { site: Site }) {
                   <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "reset", user: u })}>
                     <KeyRound size={14} aria-hidden /> New password
                   </Button>
-                  <Button size="sm" variant="ghost" aria-label={`Delete ${u.name}`} onClick={() => setDialog({ kind: "dropUser", user: u })}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Delete ${u.name}`}
+                    onClick={() => setDialog({ kind: "dropUser", user: u })}
+                  >
                     <Trash2 size={14} aria-hidden />
                   </Button>
                 </div>
@@ -525,9 +688,15 @@ function EngineDatabases({ site }: { site: Site }) {
       {dialog?.kind === "create" && <CreateDatabase site={site} onCreated={setShown} onClose={close} />}
       {dialog?.kind === "import" && <ImportDatabase site={site} db={dialog.db} onClose={close} />}
       {dialog?.kind === "drop" && <DropDatabase site={site} db={dialog.db} onClose={close} />}
-      {dialog?.kind === "user" && <UserEditor site={site} dbs={data.dbs} user={dialog.user} onSaved={(s) => s && setShown(s)} onClose={close} />}
+      {dialog?.kind === "user" && (
+        <UserEditor site={site} dbs={data.dbs} user={dialog.user} onSaved={(s) => s && setShown(s)} onClose={close} />
+      )}
       {dialog?.kind === "reset" && (
-        <Modal title={`New password for ${dialog.user.name}?`} description="Apps using the old password stop connecting until you update their settings (for WordPress: wp-config.php)." onClose={close}>
+        <Modal
+          title={`New password for ${dialog.user.name}?`}
+          description="Apps using the old password stop connecting until you update their settings (for WordPress: wp-config.php)."
+          onClose={close}
+        >
           {reset.isError && <Alert>{errorMessage(reset.error)}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={close}>
@@ -540,7 +709,11 @@ function EngineDatabases({ site }: { site: Site }) {
         </Modal>
       )}
       {dialog?.kind === "dropUser" && (
-        <Modal title={`Delete user ${dialog.user.name}?`} description="Apps that sign in with this user stop working. The databases themselves are kept." onClose={close}>
+        <Modal
+          title={`Delete user ${dialog.user.name}?`}
+          description="Apps that sign in with this user stop working. The databases themselves are kept."
+          onClose={close}
+        >
           {dropUser.isError && <Alert>{errorMessage(dropUser.error)}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={close}>

@@ -23,7 +23,12 @@ function ScoreRing({ score }: { score: number }) {
   const c = 2 * Math.PI * r;
   const { color } = scoreLabel(score);
   return (
-    <svg viewBox="0 0 144 144" className="h-36 w-36 shrink-0" role="img" aria-label={`Security score ${score} out of 100`}>
+    <svg
+      viewBox="0 0 144 144"
+      className="h-36 w-36 shrink-0"
+      role="img"
+      aria-label={`Security score ${score} out of 100`}
+    >
       <circle cx="72" cy="72" r={r} fill="none" stroke="rgb(var(--surface-sunken))" strokeWidth="14" />
       <circle
         cx="72"
@@ -37,7 +42,13 @@ function ScoreRing({ score }: { score: number }) {
         transform="rotate(-90 72 72)"
         style={{ transition: "stroke-dasharray 700ms cubic-bezier(0.2, 0.8, 0.2, 1)" }}
       />
-      <text x="72" y="78" textAnchor="middle" className="fill-ink" style={{ fontSize: 44, fontWeight: 300, letterSpacing: "-0.03em" }}>
+      <text
+        x="72"
+        y="78"
+        textAnchor="middle"
+        className="fill-ink"
+        style={{ fontSize: 44, fontWeight: 300, letterSpacing: "-0.03em" }}
+      >
         {score}
       </text>
       <text x="72" y="100" textAnchor="middle" className="fill-ink-faint" style={{ fontSize: 12 }}>
@@ -101,7 +112,11 @@ function ProtectionTile({
   );
   const cls = "glass flex flex-col rounded-tile p-5 text-left";
   return go ? (
-    <button type="button" onClick={go} className={`group ${cls} transition-transform duration-200 hover:-translate-y-0.5`}>
+    <button
+      type="button"
+      onClick={go}
+      className={`group ${cls} transition-transform duration-200 hover:-translate-y-0.5`}
+    >
       {body}
     </button>
   ) : (
@@ -117,7 +132,11 @@ function CheckRow({ check, onFix, busy }: { check: SecurityCheck; onFix: (id: st
       className="group inline-flex items-center gap-1 text-left text-sm font-medium text-ink hover:text-accent-strong"
     >
       {check.title}
-      <ChevronRight size={14} className="shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-accent-strong" aria-hidden />
+      <ChevronRight
+        size={14}
+        className="shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-accent-strong"
+        aria-hidden
+      />
     </button>
   ) : (
     <div className={`text-sm font-medium ${check.status === "na" ? "text-ink-muted" : "text-ink"}`}>{check.title}</div>
@@ -131,7 +150,12 @@ function CheckRow({ check, onFix, busy }: { check: SecurityCheck; onFix: (id: st
       </div>
       {check.fix && (
         <div className="col-start-2 sm:col-start-3">
-          <Button size="sm" variant={check.status === "pass" ? "secondary" : "primary"} disabled={busy} onClick={() => onFix(check.fix!)}>
+          <Button
+            size="sm"
+            variant={check.status === "pass" ? "secondary" : "primary"}
+            disabled={busy}
+            onClick={() => onFix(check.fix!)}
+          >
             {check.fix_label}
           </Button>
         </div>
@@ -143,7 +167,11 @@ function CheckRow({ check, onFix, busy }: { check: SecurityCheck; onFix: (id: st
 export default function SecurityOverview() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["security"], queryFn: api.security, staleTime: 30_000 });
-  const fw = useQuery({ queryKey: ["firewall"], queryFn: api.firewall, refetchInterval: (s) => (s.state.data?.pending ? 2000 : false) });
+  const fw = useQuery({
+    queryKey: ["firewall"],
+    queryFn: api.firewall,
+    refetchInterval: (s) => (s.state.data?.pending ? 2000 : false),
+  });
   const [result, setResult] = useState<FixResult>();
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["security"] });
@@ -184,7 +212,9 @@ export default function SecurityOverview() {
                 {label.text}
               </div>
               <p className="mt-2 text-sm text-ink-muted">
-                {counts.fail === 0 && counts.warn === 0 ? "Every check passes." : "Fix the red checks below to raise it."}
+                {counts.fail === 0 && counts.warn === 0
+                  ? "Every check passes."
+                  : "Fix the red checks below to raise it."}
               </p>
             </div>
           </div>
@@ -193,7 +223,11 @@ export default function SecurityOverview() {
             {(["fail", "warn", "pass"] as const).map(
               (k) =>
                 counts[k] > 0 && (
-                  <span key={k} className={`rounded-pill ${k === "fail" ? "bg-bad" : k === "warn" ? "bg-warn" : "bg-good"}`} style={{ flexGrow: counts[k] }} />
+                  <span
+                    key={k}
+                    className={`rounded-pill ${k === "fail" ? "bg-bad" : k === "warn" ? "bg-warn" : "bg-good"}`}
+                    style={{ flexGrow: counts[k] }}
+                  />
                 ),
             )}
           </div>
@@ -211,7 +245,8 @@ export default function SecurityOverview() {
           <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-4">
             <span className="text-xs text-ink-faint">Checked {timeAgo(q.data.checked)}</span>
             <Button variant="secondary" size="sm" disabled={q.isFetching} onClick={refresh}>
-              <RefreshCw size={14} className={q.isFetching ? "animate-spin" : ""} aria-hidden /> {q.isFetching ? "Checking…" : "Check again"}
+              <RefreshCw size={14} className={q.isFetching ? "animate-spin" : ""} aria-hidden />{" "}
+              {q.isFetching ? "Checking…" : "Check again"}
             </Button>
           </div>
         </section>
@@ -222,7 +257,13 @@ export default function SecurityOverview() {
             to="/security/firewall"
             tone={audit.firewall_active ? "good" : "bad"}
             state={audit.firewall_active ? "On" : audit.firewall_installed ? "Off" : "Missing"}
-            value={audit.firewall_active ? "Only allowed ports are open" : audit.firewall_installed ? "Turned off" : "Not installed"}
+            value={
+              audit.firewall_active
+                ? "Only allowed ports are open"
+                : audit.firewall_installed
+                  ? "Turned off"
+                  : "Not installed"
+            }
           />
           <ProtectionTile
             icon={<ShieldCheck size={20} aria-hidden />}
@@ -230,14 +271,22 @@ export default function SecurityOverview() {
             to="/security/fail2ban"
             tone={audit.fail2ban_running ? "good" : "bad"}
             state={audit.fail2ban_running ? "On" : audit.fail2ban_installed ? "Stopped" : "Missing"}
-            value={audit.fail2ban_running ? "Blocking attackers" : audit.fail2ban_installed ? "Not running" : "Not installed"}
+            value={
+              audit.fail2ban_running ? "Blocking attackers" : audit.fail2ban_installed ? "Not running" : "Not installed"
+            }
           />
           <ProtectionTile
             icon={<Lock size={20} aria-hidden />}
             label="System updates"
             action={
               audit.pending_updates > 0
-                ? { label: "See the check", run: () => document.getElementById("security-checks")?.scrollIntoView({ behavior: "smooth", block: "start" }) }
+                ? {
+                    label: "See the check",
+                    run: () =>
+                      document
+                        .getElementById("security-checks")
+                        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                  }
                 : undefined
             }
             tone={audit.pending_updates === 0 ? "good" : audit.security_updates > 0 ? "warn" : "neutral"}
@@ -253,7 +302,15 @@ export default function SecurityOverview() {
             label="Malware"
             to="/security/malware"
             tone={!audit.clamav_installed ? "warn" : malware.open > 0 ? "bad" : malware.last_scan ? "good" : "neutral"}
-            state={!audit.clamav_installed ? "Missing" : malware.open > 0 ? "Found" : malware.last_scan ? "Clean" : "Not scanned"}
+            state={
+              !audit.clamav_installed
+                ? "Missing"
+                : malware.open > 0
+                  ? "Found"
+                  : malware.last_scan
+                    ? "Clean"
+                    : "Not scanned"
+            }
             value={
               !audit.clamav_installed
                 ? "Scanner not installed"
@@ -269,10 +326,19 @@ export default function SecurityOverview() {
 
       {fix.isError && <Alert>{errorMessage(fix.error)}</Alert>}
       {result?.added && result.added.length > 0 && (
-        <Alert tone="info">Before turning the firewall on, these ports were opened so you keep access: {result.added.join(", ")}.</Alert>
+        <Alert tone="info">
+          Before turning the firewall on, these ports were opened so you keep access: {result.added.join(", ")}.
+        </Alert>
       )}
       {result?.job && (
-        <Card title={result.job.title} actions={<Button variant="ghost" size="sm" onClick={() => setResult(undefined)}>Close</Button>}>
+        <Card
+          title={result.job.title}
+          actions={
+            <Button variant="ghost" size="sm" onClick={() => setResult(undefined)}>
+              Close
+            </Button>
+          }
+        >
           <JobProgress jobId={result.job.id} onFinished={refresh} />
         </Card>
       )}

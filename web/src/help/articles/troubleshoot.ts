@@ -5,8 +5,7 @@ export const troubleshoot: Article[] = [
     id: "site-not-loading",
     title: "My website does not open",
     category: "Troubleshooting",
-    summary:
-      "Work through the usual causes: DNS, HTTPS, the web server and the site itself.",
+    summary: "Work through the usual causes: DNS, HTTPS, the web server and the site itself.",
     keywords: [
       "site down",
       "not loading",
@@ -68,15 +67,7 @@ export const troubleshoot: Article[] = [
     title: "502 Bad Gateway or 504 Gateway Timeout",
     category: "Troubleshooting",
     summary: "The web server could not get an answer from PHP in time.",
-    keywords: [
-      "502",
-      "504",
-      "bad gateway",
-      "gateway timeout",
-      "php-fpm",
-      "timeout",
-      "site slow error",
-    ],
+    keywords: ["502", "504", "bad gateway", "gateway timeout", "php-fpm", "timeout", "site slow error"],
     body: [
       {
         list: [
@@ -144,8 +135,7 @@ export const troubleshoot: Article[] = [
     id: "wp-white-screen",
     title: 'WordPress shows a blank page or "critical error"',
     category: "Troubleshooting",
-    summary:
-      "Find the plugin or theme that broke the site, and roll back if needed.",
+    summary: "Find the plugin or theme that broke the site, and roll back if needed.",
     keywords: [
       "white screen",
       "blank page",
@@ -175,16 +165,7 @@ export const troubleshoot: Article[] = [
     title: "My website is slow",
     category: "Troubleshooting",
     summary: "Find out whether the server or the site is the bottleneck.",
-    keywords: [
-      "slow",
-      "performance",
-      "speed",
-      "high load",
-      "high cpu",
-      "out of memory",
-      "optimise",
-      "cache",
-    ],
+    keywords: ["slow", "performance", "speed", "high load", "high cpu", "out of memory", "optimise", "cache"],
     body: [
       {
         list: [
@@ -202,14 +183,7 @@ export const troubleshoot: Article[] = [
     title: "The disk is full",
     category: "Troubleshooting",
     summary: "Free up space before websites and databases stop working.",
-    keywords: [
-      "disk full",
-      "no space",
-      "storage full",
-      "out of space",
-      "disk usage",
-      "clean up",
-    ],
+    keywords: ["disk full", "no space", "storage full", "out of space", "disk usage", "clean up"],
     body: [
       {
         p: "When the disk is full, databases stop saving, uploads fail and sites may go down.",
@@ -229,8 +203,7 @@ export const troubleshoot: Article[] = [
     id: "locked-out",
     title: "I can't sign in to the panel",
     category: "Troubleshooting",
-    summary:
-      "Forgotten password, lost phone or a blocked address: how to get back in.",
+    summary: "Forgotten password, lost phone or a blocked address: how to get back in.",
     keywords: [
       "locked out",
       "can't sign in",
@@ -258,14 +231,7 @@ export const troubleshoot: Article[] = [
     title: "The panel page does not open",
     category: "Troubleshooting",
     summary: "The browser cannot reach the panel at all.",
-    keywords: [
-      "panel down",
-      "can't open panel",
-      "8443",
-      "connection refused",
-      "timed out",
-      "panel not loading",
-    ],
+    keywords: ["panel down", "can't open panel", "8443", "connection refused", "timed out", "panel not loading"],
     body: [
       {
         steps: [
@@ -282,8 +248,7 @@ export const troubleshoot: Article[] = [
     id: "email-not-sending",
     title: "My website cannot send email",
     category: "Troubleshooting",
-    summary:
-      "Why contact forms and password resets may not arrive, and how to fix it.",
+    summary: "Why contact forms and password resets may not arrive, and how to fix it.",
     keywords: [
       "email",
       "mail",
@@ -312,8 +277,19 @@ export const troubleshoot: Article[] = [
     id: "repair",
     title: "Repair a website or the whole server",
     category: "Troubleshooting",
-    summary: "Put a site's configuration back when it was changed by hand, partly deleted, or written by an older panel.",
-    keywords: ["repair", "fix", "broken", "configuration", "changed outside the panel", "drift", "reset config", "try again", "needs repair"],
+    summary:
+      "Put a site's configuration back when it was changed by hand, partly deleted, or written by an older panel.",
+    keywords: [
+      "repair",
+      "fix",
+      "broken",
+      "configuration",
+      "changed outside the panel",
+      "drift",
+      "reset config",
+      "try again",
+      "needs repair",
+    ],
     body: [
       {
         p: "The panel keeps every website's settings in its own database and writes the server's configuration from them: the web server, PHP or the app, cron jobs and SSH access. **Repair** writes them again and reloads only what changed.",
