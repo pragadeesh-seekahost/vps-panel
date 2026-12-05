@@ -235,8 +235,13 @@ func TestInstallStackJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.InstallStack(context.Background(), StackRequest{Nginx: true}, 1); !errors.Is(err, jobs.ErrBusy) {
-		t.Logf("second install: %v (may already have finished)", err)
+	// Refused while the first runs; accepted if the first already finished.
+	want := 4
+	switch _, err := svc.InstallStack(context.Background(), StackRequest{Nginx: true}, 1); {
+	case err == nil:
+		want++
+	case !errors.Is(err, jobs.ErrBusy):
+		t.Fatalf("second install: %v", err)
 	}
 	r.Wait()
 	j, _ := r.Get(context.Background(), job.ID)
@@ -249,8 +254,8 @@ func TestInstallStackJob(t *testing.T) {
 			n++
 		}
 	}
-	if n != 4 {
-		t.Errorf("%d install calls", n)
+	if n != want {
+		t.Errorf("%d install calls, want %d", n, want)
 	}
 }
 
