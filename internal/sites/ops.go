@@ -341,6 +341,12 @@ func (svc *Service) Delete(ctx context.Context, id int64, confirm string, actorI
 	if site.Busy {
 		return jobs.Job{}, jobs.ErrBusy
 	}
+	// A push from a staging copy holds only the live site's job slot.
+	if site.StagingOf != 0 {
+		if live, err := svc.Get(ctx, site.StagingOf); err == nil && live.Busy {
+			return jobs.Job{}, jobs.ErrBusy
+		}
+	}
 	if stg, err := svc.StagingOf(ctx, site.ID); err != nil {
 		return jobs.Job{}, err
 	} else if stg != nil {

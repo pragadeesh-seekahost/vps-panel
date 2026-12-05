@@ -345,3 +345,26 @@ func TestRenameDB(t *testing.T) {
 		t.Error("otherScheme")
 	}
 }
+
+// A staging copy cannot be deleted while it is being pushed to live.
+func TestDeleteStagingDuringPush(t *testing.T) {
+	svc, _, r, live := newStagingService(t)
+	ctx := context.Background()
+	stg, _, err := svc.CreateStaging(ctx, live, StagingRequest{}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	stg, _ = svc.Get(ctx, stg.ID)
+	release := make(chan struct{})
+	hold := jobs.Step{Name: "Safety backup", Run: func(context.Context, *jobs.Progress) error { <-release; return nil }}
+	if _, err := svc.PushStaging(ctx, stg, PushRequest{Files: true}, 1, hold); err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.Delete(ctx, stg.ID, stg.Domain, 1)
+	close(release)
+	r.Wait()
+	if !errors.Is(err, jobs.ErrBusy) {
+		t.Fatalf("deleting the staging copy during a push: %v", err)
+	}
+}
