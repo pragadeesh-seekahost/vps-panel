@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, Search } from "lucide-react";
 import { Card } from "../components/ui";
 import { useHelp } from "../help/Help";
@@ -7,7 +7,8 @@ import { categories } from "../help/types";
 
 /** Help lists every guide by topic; a guide opens beside the page. */
 export default function Help() {
-  const { articles, open, article } = useHelp();
+  const { articles, open, article, load } = useHelp();
+  useEffect(load, [load]);
   const [query, setQuery] = useState("");
   const found = useMemo(() => (query.trim() ? search(articles, query, 30) : null), [articles, query]);
   const groups = categories

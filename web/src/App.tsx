@@ -1,31 +1,36 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
-import { ReactNode, useEffect, useState } from "react";
+import { lazy, ReactNode, Suspense, useEffect, useState } from "react";
 import { api, ApiError, errorMessage, Me, setCsrfToken, setUnauthenticatedHandler } from "./api";
 import ConfirmPassword from "./components/ConfirmPassword";
 import { HelpProvider } from "./help/Help";
 import Shell from "./components/Shell";
 import { Alert, AuthLayout, Button } from "./components/ui";
-import Activity from "./pages/Activity";
 import Claim from "./pages/Claim";
 import EnrollTOTP from "./pages/EnrollTOTP";
 import Login from "./pages/Login";
-import Help from "./pages/Help";
-import ServerTerminal from "./pages/ServerTerminal";
-import Logs from "./pages/Logs";
-import Monitoring from "./pages/Monitoring";
-import Alerts from "./pages/Alerts";
-import Overview from "./pages/Overview";
-import Security from "./pages/Security";
-import ServerSecurity, { securityTabs } from "./pages/security";
-import Backups, { backupTabs } from "./pages/backups";
-import SiteDetail, { siteTabs } from "./pages/SiteDetail";
-import Sites from "./pages/Sites";
-import Updates from "./pages/Updates";
-import Users from "./pages/Users";
 import ChangePassword from "./pages/ChangePassword";
+import { securityTabs } from "./pages/security/tabs";
+import { backupTabs } from "./pages/backups/tabs";
+import { siteTabs } from "./pages/site/tabs";
 import { MeContext } from "./session";
 import { navigate, usePath } from "./router";
+
+// Each page is loaded the first time it is opened.
+const Activity = lazy(() => import("./pages/Activity"));
+const Alerts = lazy(() => import("./pages/Alerts"));
+const Backups = lazy(() => import("./pages/backups"));
+const Help = lazy(() => import("./pages/Help"));
+const Logs = lazy(() => import("./pages/Logs"));
+const Monitoring = lazy(() => import("./pages/Monitoring"));
+const Overview = lazy(() => import("./pages/Overview"));
+const Security = lazy(() => import("./pages/Security"));
+const ServerSecurity = lazy(() => import("./pages/security"));
+const ServerTerminal = lazy(() => import("./pages/ServerTerminal"));
+const SiteDetail = lazy(() => import("./pages/SiteDetail"));
+const Sites = lazy(() => import("./pages/Sites"));
+const Updates = lazy(() => import("./pages/Updates"));
+const Users = lazy(() => import("./pages/Users"));
 
 function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const path = usePath();
@@ -105,7 +110,7 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     <MeContext.Provider value={me}>
       <HelpProvider>
         <Shell me={me} onSignOut={onSignOut} title={title} subtitle={subtitle} action={action} banner={banner}>
-          {page}
+          <Suspense fallback={<p className="text-sm text-ink-muted">Loading…</p>}>{page}</Suspense>
         </Shell>
       </HelpProvider>
       <ConfirmPassword />

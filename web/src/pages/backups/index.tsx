@@ -46,12 +46,7 @@ import {
 import { formatBytes, formatDateTime, timeAgo, timeUntil } from "../../format";
 import { navigate } from "../../router";
 import RestoreDialog from "./RestoreDialog";
-
-export const backupTabs = [
-  { id: "plans", label: "Plans", icon: <CalendarClock size={16} aria-hidden /> },
-  { id: "snapshots", label: "Snapshots", icon: <ArchiveRestore size={16} aria-hidden /> },
-  { id: "destinations", label: "Destinations", icon: <HardDrive size={16} aria-hidden /> },
-];
+import { backupTabs } from "./tabs";
 
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00`;

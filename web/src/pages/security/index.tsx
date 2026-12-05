@@ -1,19 +1,12 @@
-import { Ban, Bug, Flame, ShieldCheck, Terminal } from "lucide-react";
+import {} from "lucide-react";
 import { Tabs } from "../../components/ui";
+import { securityTabs } from "./tabs";
 import { navigate } from "../../router";
 import Fail2ban from "./Fail2ban";
 import Firewall from "./Firewall";
 import Malware from "./Malware";
 import SecurityOverview from "./Overview";
 import SSHServer from "./SSH";
-
-export const securityTabs = [
-  { id: "overview", label: "Score", icon: <ShieldCheck size={16} aria-hidden /> },
-  { id: "firewall", label: "Firewall", icon: <Flame size={16} aria-hidden /> },
-  { id: "fail2ban", label: "Fail2ban", icon: <Ban size={16} aria-hidden /> },
-  { id: "ssh", label: "SSH", icon: <Terminal size={16} aria-hidden /> },
-  { id: "malware", label: "Malware", icon: <Bug size={16} aria-hidden /> },
-];
 
 export default function ServerSecurity({ tab }: { tab: string }) {
   return (

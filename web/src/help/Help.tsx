@@ -13,7 +13,6 @@ import {
 import { AlertTriangle, ArrowLeft, BookOpen, Lightbulb, Search, Sparkles, X } from "lucide-react";
 import { navigate, usePath } from "../router";
 import { useIsAdmin } from "../session";
-import { allArticles } from "./articles";
 import { search } from "./search";
 import type { Article, Block } from "./types";
 
@@ -24,8 +23,9 @@ interface HelpState {
   article?: Article;
   open: (id: string) => void;
   close: () => void;
-  /** Articles this account may read. */
+  /** Articles this account may read (empty until load is called). */
   articles: Article[];
+  load: () => void;
 }
 
 const HelpContext = createContext<HelpState | null>(null);
@@ -38,13 +38,29 @@ export function useHelp(): HelpState {
 
 export function HelpProvider({ children }: { children: ReactNode }) {
   const isAdmin = useIsAdmin();
-  const articles = useMemo(() => allArticles.filter((a) => isAdmin || !a.admin), [isAdmin]);
+  // The articles are loaded the first time help is used, not with the app.
+  const [all, setAll] = useState<Article[]>([]);
+  const loading = useRef(false);
+  const load = useCallback(() => {
+    if (loading.current) return;
+    loading.current = true;
+    import("./articles")
+      .then((m) => setAll(m.allArticles))
+      .catch(() => (loading.current = false));
+  }, []);
+  const articles = useMemo(() => all.filter((a) => isAdmin || !a.admin), [all, isAdmin]);
   const [history, setHistory] = useState<string[]>([]);
   const article = articles.find((a) => a.id === history[history.length - 1]);
-  const open = useCallback((id: string) => setHistory((h) => (h[h.length - 1] === id ? h : [...h, id])), []);
+  const open = useCallback(
+    (id: string) => {
+      load();
+      setHistory((h) => (h[h.length - 1] === id ? h : [...h, id]));
+    },
+    [load],
+  );
   const close = useCallback(() => setHistory([]), []);
   const back = useCallback(() => setHistory((h) => h.slice(0, -1)), []);
-  const value = useMemo(() => ({ article, open, close, articles }), [article, open, close, articles]);
+  const value = useMemo(() => ({ article, open, close, articles, load }), [article, open, close, articles, load]);
   return (
     <HelpContext.Provider value={value}>
       {children}
@@ -276,7 +292,7 @@ function ArticlePanel({
  * to jump to it; matching articles appear above it and open beside the page.
  */
 export function HelpDock() {
-  const { open, articles, article } = useHelp();
+  const { open, articles, article, load } = useHelp();
   const [q, setQ] = useState("");
   const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(0);
@@ -410,7 +426,10 @@ export function HelpDock() {
               type="text"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              onFocus={() => setFocused(true)}
+              onFocus={() => {
+                load();
+                setFocused(true);
+              }}
               onBlur={() => setFocused(false)}
               onKeyDown={onKeyDown}
               placeholder="Search the guides: what do you want to do?"

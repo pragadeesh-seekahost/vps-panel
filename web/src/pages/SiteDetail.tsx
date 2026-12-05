@@ -1,25 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChangeEvent, useState } from "react";
-import {
-  ArchiveRestore,
-  BarChart3,
-  HardDrive,
-  CornerUpRight,
-  Cpu,
-  SquareTerminal,
-  Boxes,
-  Clock,
-  Database,
-  FolderOpen as FolderIcon,
-  KeyRound,
-  ExternalLink,
-  FolderOpen,
-  LayoutGrid,
-  Lock,
-  RefreshCw,
-  Trash2,
-  Upload,
-} from "lucide-react";
+import { ExternalLink, FolderOpen, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
 import { api, errorMessage, Job, PHPSettings, Site, WWWMode } from "../api";
 import JobProgress from "../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, Field, Modal, Select, Tabs, TextArea, Tile } from "../components/ui";
@@ -38,22 +19,8 @@ import Staging from "./site/Staging";
 import Redirects from "./site/Redirects";
 import Stats from "./site/Stats";
 import Usage from "./site/Usage";
+import { siteTabs } from "./site/tabs";
 import { useCanEdit, useIsAdmin } from "../session";
-
-export const siteTabs = [
-  { id: "overview", label: "Overview", icon: <LayoutGrid size={16} aria-hidden /> },
-  { id: "app", label: "App", icon: <Cpu size={16} aria-hidden /> },
-  { id: "wordpress", label: "WordPress", icon: <Boxes size={16} aria-hidden /> },
-  { id: "stats", label: "Stats", icon: <BarChart3 size={16} aria-hidden /> },
-  { id: "usage", label: "Disk usage", icon: <HardDrive size={16} aria-hidden /> },
-  { id: "files", label: "Files", icon: <FolderIcon size={16} aria-hidden /> },
-  { id: "databases", label: "Databases", icon: <Database size={16} aria-hidden /> },
-  { id: "redirects", label: "Redirects", icon: <CornerUpRight size={16} aria-hidden /> },
-  { id: "cron", label: "Cron jobs", icon: <Clock size={16} aria-hidden /> },
-  { id: "access", label: "SSH & SFTP", icon: <KeyRound size={16} aria-hidden /> },
-  { id: "terminal", label: "Terminal", icon: <SquareTerminal size={16} aria-hidden /> },
-  { id: "backups", label: "Backups", icon: <ArchiveRestore size={16} aria-hidden /> },
-];
 
 export function siteKindLabel(s: Site): string {
   if (s.kind === "php") return `PHP ${s.php}`;
