@@ -140,7 +140,9 @@ func (db *DB) migrateWithoutFKs(ctx context.Context, version int, name, body str
 		return err
 	}
 	broken := rows.Next()
-	rows.Close()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
 	if broken {
 		return fmt.Errorf("%s: the migration would break links between tables; nothing was changed", name)
 	}

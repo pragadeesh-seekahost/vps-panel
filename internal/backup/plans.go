@@ -270,7 +270,9 @@ func (svc *Service) startDuePlan(ctx context.Context) (bool, error) {
 		lastRun[id] = day
 		ids = append(ids, id)
 	}
-	rows.Close()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return false, err
+	}
 	for _, id := range ids {
 		p, err := svc.Plan(ctx, id)
 		if err != nil || !due(p, lastRun[id], now) {
