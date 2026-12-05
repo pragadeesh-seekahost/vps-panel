@@ -20,7 +20,8 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { api, Me } from "../api";
 import { navigate, section, usePath } from "../router";
-import { HelpDock, useHelp } from "../help/Help";
+import { useHelp } from "../help/Help";
+import { HelpDock } from "../help/HelpDock";
 import { Brand } from "./ui";
 
 interface NavItem {
