@@ -167,7 +167,7 @@ function AddChannel({ onDone }: { onDone: () => void }) {
       return api.addAlertChannel({ kind, name: name || KINDS.find((k) => k.value === kind)!.label, config });
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["alert-channels"] });
+      void qc.invalidateQueries({ queryKey: ["alert-channels"] });
       onDone();
     },
   });

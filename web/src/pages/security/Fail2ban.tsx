@@ -110,7 +110,7 @@ function SettingsForm({ settings, onSaved }: { settings: Fail2banSettings; onSav
   // The address this browser signs in from, so the owner can keep it from
   // being banned after a few mistyped passwords.
   const sessions = useQuery({ queryKey: ["sessions"], queryFn: api.sessions });
-  const myIP = sessions.data?.sessions.find((x) => x.id === sessions.data?.current)?.ip;
+  const myIP = sessions.data?.sessions.find((x) => x.id === sessions.data.current)?.ip;
   const listed = ignore.split(/[\s,]+/).includes(myIP ?? "");
   const opt = (v: number) => ({ value: String(v), label: durationLabel(v) });
   return (

@@ -29,8 +29,8 @@ export const cronApi = {
   cronJobs: (site: number) => request<{ jobs: CronJob[] }>("GET", `/api/v1/sites/${site}/cron`),
   addCronJob: (site: number, j: CronInput) => request<{ id: number }>("POST", `/api/v1/sites/${site}/cron`, j),
   updateCronJob: (site: number, id: number, j: CronInput) =>
-    request<void>("PUT", `/api/v1/sites/${site}/cron/${id}`, j),
-  deleteCronJob: (site: number, id: number) => request<void>("DELETE", `/api/v1/sites/${site}/cron/${id}`),
+    request<undefined>("PUT", `/api/v1/sites/${site}/cron/${id}`, j),
+  deleteCronJob: (site: number, id: number) => request<undefined>("DELETE", `/api/v1/sites/${site}/cron/${id}`),
   runCronJob: (site: number, id: number) => request<CronRunResult>("POST", `/api/v1/sites/${site}/cron/${id}/run`),
   cronLog: (site: number, id: number) =>
     request<{ output: string; modified: number }>("GET", `/api/v1/sites/${site}/cron/${id}/log`),

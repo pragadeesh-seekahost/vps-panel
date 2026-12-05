@@ -93,7 +93,7 @@ export function FileDialogs({
           submitLabel={dialog.copy ? "Copy" : "Move"}
           onSubmit={async (dest) => {
             const target = dest.replace(/^\/+|\/+$/g, "");
-            await api.fileOp(site.id, { op: "mkdir", path: target }).catch((e) => {
+            await api.fileOp(site.id, { op: "mkdir", path: target }).catch((e: unknown) => {
               if (!(e instanceof ApiError && e.status === 409)) throw e;
             });
             for (const p of dialog.paths)

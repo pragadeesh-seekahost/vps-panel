@@ -158,7 +158,10 @@ export default function Users() {
 
   const del = useMutation({
     mutationFn: (u: UserInfo) => api.deleteUser(u.id),
-    onSuccess: () => (invalidate(), close()),
+    onSuccess: () => {
+      invalidate();
+      close();
+    },
   });
   const reset = useMutation({
     mutationFn: (u: UserInfo) => api.resetUserPassword(u.id).then((r) => ({ email: u.email, password: r.password })),
@@ -170,7 +173,10 @@ export default function Users() {
   });
   const totp = useMutation({
     mutationFn: (u: UserInfo) => api.resetUserTOTP(u.id),
-    onSuccess: () => (invalidate(), close()),
+    onSuccess: () => {
+      invalidate();
+      close();
+    },
   });
 
   const siteName = (id: number) => sitesQ.data?.sites.find((s) => s.id === id)?.display_domain ?? `site ${id}`;

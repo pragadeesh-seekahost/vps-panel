@@ -32,7 +32,7 @@ export interface PMAStatus {
 /** A database server: MariaDB ("") or PostgreSQL ("postgres"). */
 export type DBEngine = "" | "postgres";
 
-export const engineQuery = (e: DBEngine) => (e ? `?engine=${e}` : "");
+const engineQuery = (e: DBEngine) => (e ? `?engine=${e}` : "");
 
 export const databasesApi = {
   databases: (site: number, engine: DBEngine = "") =>
@@ -44,7 +44,7 @@ export const databasesApi = {
       { name, user },
     ),
   dropDatabase: (site: number, name: string, engine: DBEngine = "") =>
-    request<void>("DELETE", `/api/v1/sites/${site}/databases/${encodeURIComponent(name)}${engineQuery(engine)}`, {
+    request<undefined>("DELETE", `/api/v1/sites/${site}/databases/${encodeURIComponent(name)}${engineQuery(engine)}`, {
       confirm: name,
     }),
   createDatabaseUser: (site: number, name: string, dbs: string[], engine: DBEngine = "") =>
@@ -64,7 +64,10 @@ export const databasesApi = {
       b,
     ),
   dropDatabaseUser: (site: number, name: string, engine: DBEngine = "") =>
-    request<void>("DELETE", `/api/v1/sites/${site}/database-users/${encodeURIComponent(name)}${engineQuery(engine)}`),
+    request<undefined>(
+      "DELETE",
+      `/api/v1/sites/${site}/database-users/${encodeURIComponent(name)}${engineQuery(engine)}`,
+    ),
   phpMyAdmin: () => request<PMAStatus>("GET", "/api/v1/phpmyadmin"),
   phpMyAdminInstall: () => request<JobStarted>("POST", "/api/v1/phpmyadmin/install"),
   openPhpMyAdmin: (site: number, db?: string) =>

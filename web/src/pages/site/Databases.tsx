@@ -18,7 +18,7 @@ import { UserEditor } from "./databases/UserEditor";
 export default function Databases({ site }: { site: Site }) {
   const stack = useQuery({ queryKey: ["stack"], queryFn: api.stack });
   const [engine, setEngine] = useState<DBEngine>("");
-  const hasPostgres = !!stack.data?.stack.postgres?.installed;
+  const hasPostgres = !!stack.data?.stack.postgres.installed;
   return (
     <div className="space-y-6">
       {hasPostgres && (

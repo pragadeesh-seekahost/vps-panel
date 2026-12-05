@@ -94,7 +94,7 @@ export function request<T>(method: string, path: string, body?: unknown): Promis
 }
 
 /** saveDownload fetches a file (asking for the password if needed) and saves it. */
-export async function saveDownload(path: string, fallbackName: string): Promise<void> {
+export async function saveDownload(path: string, fallbackName: string): Promise<undefined> {
   const res = await withConfirm(async () => {
     const r = await fetch(path, { credentials: "same-origin" });
     if (!r.ok) {

@@ -30,7 +30,7 @@ export default function LiveBars({
   const plotH = h - top - bottom;
   const slotW = (w - left - right) / slots;
   const barW = Math.min(34, slotW * 0.62);
-  const padded: (Sample | null)[] = [...Array(Math.max(0, slots - samples.length)).fill(null), ...samples];
+  const padded: (Sample | null)[] = [...Array<null>(Math.max(0, slots - samples.length)).fill(null), ...samples];
   const last = samples[samples.length - 1];
   // Scale the axis to the data so low readings stay visible.
   const peak = Math.max(0, ...samples.map((s) => s.value));

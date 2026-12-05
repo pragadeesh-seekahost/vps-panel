@@ -103,7 +103,7 @@ export function HTTPS({ site, onJob, readOnly }: { site: Site; onJob: (id: strin
   );
 }
 
-export function UploadCert({ site, onClose, onJob }: { site: Site; onClose: () => void; onJob: (id: string) => void }) {
+function UploadCert({ site, onClose, onJob }: { site: Site; onClose: () => void; onJob: (id: string) => void }) {
   const [certificate, setCertificate] = useState("");
   const [key, setKey] = useState("");
   const [chain, setChain] = useState("");

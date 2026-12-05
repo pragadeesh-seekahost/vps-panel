@@ -18,6 +18,8 @@ export default tseslint.config(
       "react-hooks/exhaustive-deps": "error",
       "@typescript-eslint/no-confusing-void-expression": ["error", { ignoreArrowShorthand: true }],
       "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }],
+      // noUncheckedIndexedAccess is on, so "!" marks an index already checked.
+      "@typescript-eslint/no-non-null-assertion": "off",
     },
   },
 );

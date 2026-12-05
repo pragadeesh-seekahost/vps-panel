@@ -59,7 +59,7 @@ export const wordpressApi = {
   resetWordPressPassword: (site: number) =>
     request<{ user: string; password: string }>("POST", `/api/v1/sites/${site}/wordpress/reset-password`),
   wordpressSettings: (site: number, b: { maintenance?: boolean; plugin_auto_updates?: boolean; https?: boolean }) =>
-    request<void>("PUT", `/api/v1/sites/${site}/wordpress/settings`, b),
+    request<undefined>("PUT", `/api/v1/sites/${site}/wordpress/settings`, b),
   uninstallWordPress: (site: number, confirm: string) =>
     request<JobStarted>("POST", `/api/v1/sites/${site}/wordpress/uninstall`, { confirm }),
 };

@@ -137,17 +137,17 @@ export default function Monitoring() {
         <Stat
           icon={<Cpu size={14} />}
           label="CPU now"
-          value={lv["cpu.used_pct"] !== undefined ? formatPct(lv["cpu.used_pct"]!) : "–"}
-          detail={lv["load.1"] !== undefined ? `Load ${lv["load.1"]!.toFixed(2)}` : undefined}
+          value={lv["cpu.used_pct"] !== undefined ? formatPct(lv["cpu.used_pct"]) : "–"}
+          detail={lv["load.1"] !== undefined ? `Load ${lv["load.1"].toFixed(2)}` : undefined}
           meter={lv["cpu.used_pct"]}
         />
         <Stat
           icon={<MemoryStick size={14} />}
           label="Memory now"
-          value={lv["mem.used_pct"] !== undefined ? formatPct(lv["mem.used_pct"]!) : "–"}
+          value={lv["mem.used_pct"] !== undefined ? formatPct(lv["mem.used_pct"]) : "–"}
           detail={
             lv["mem.used_bytes"] !== undefined
-              ? `${formatBytes(lv["mem.used_bytes"]!)} of ${formatBytes(lv["mem.total_bytes"] ?? 0)}`
+              ? `${formatBytes(lv["mem.used_bytes"])} of ${formatBytes(lv["mem.total_bytes"] ?? 0)}`
               : undefined
           }
           meter={lv["mem.used_pct"]}
@@ -155,14 +155,14 @@ export default function Monitoring() {
         <Stat
           icon={<Network size={14} />}
           label="Network now"
-          value={lv["net.rx_bps"] !== undefined ? formatRate(lv["net.rx_bps"]!) : "–"}
-          detail={lv["net.tx_bps"] !== undefined ? `in · ${formatRate(lv["net.tx_bps"]!)} out` : undefined}
+          value={lv["net.rx_bps"] !== undefined ? formatRate(lv["net.rx_bps"]) : "–"}
+          detail={lv["net.tx_bps"] !== undefined ? `in · ${formatRate(lv["net.tx_bps"])} out` : undefined}
         />
         <Stat
           icon={<HardDrive size={14} />}
           label="Disk activity now"
-          value={lv["disk.write_bps"] !== undefined ? formatRate(lv["disk.write_bps"]!) : "–"}
-          detail={lv["disk.read_bps"] !== undefined ? `written · ${formatRate(lv["disk.read_bps"]!)} read` : undefined}
+          value={lv["disk.write_bps"] !== undefined ? formatRate(lv["disk.write_bps"]) : "–"}
+          detail={lv["disk.read_bps"] !== undefined ? `written · ${formatRate(lv["disk.read_bps"])} read` : undefined}
         />
       </section>
 

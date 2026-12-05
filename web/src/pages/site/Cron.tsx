@@ -305,7 +305,7 @@ export default function Cron({ site }: { site: Site }) {
                       <Checkbox label="On" checked={j.enabled} onChange={() => !toggle.isPending && toggle.mutate(j)} />
                       <Button size="sm" variant="secondary" disabled={run.isPending} onClick={() => run.mutate(j)}>
                         <Play size={14} aria-hidden />{" "}
-                        {run.isPending && run.variables?.id === j.id ? "Running…" : "Run now"}
+                        {run.isPending && run.variables.id === j.id ? "Running…" : "Run now"}
                       </Button>
                     </>
                   )}

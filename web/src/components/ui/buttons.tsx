@@ -1,8 +1,8 @@
 import { ButtonHTMLAttributes } from "react";
 
-export type Variant = "primary" | "secondary" | "danger" | "ghost";
+type Variant = "primary" | "secondary" | "danger" | "ghost";
 
-export const buttonStyles: Record<Variant, string> = {
+const buttonStyles: Record<Variant, string> = {
   primary: "bg-ink text-white hover:bg-ink/85 shadow-glow",
   secondary: "bg-white text-ink border border-line hover:border-line-strong",
   danger: "bg-bad text-white hover:bg-bad/90",

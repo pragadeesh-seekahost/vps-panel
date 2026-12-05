@@ -63,7 +63,7 @@ export function HelpDock() {
       setActive((i) => Math.max(i - 1, 0));
     } else if (e.key === "Enter" && results[active]) {
       e.preventDefault();
-      choose(results[active]!);
+      choose(results[active]);
     } else if (e.key === "Escape") {
       setQ("");
       input.current?.blur();

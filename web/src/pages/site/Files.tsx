@@ -90,7 +90,7 @@ export default function Files({ site }: { site: Site }) {
   const close = () => setDialog(undefined);
   const tryOp = (fn: () => Promise<unknown>) => {
     setError(undefined);
-    fn().catch((e) => setError(errorMessage(e)));
+    fn().catch((e: unknown) => setError(errorMessage(e)));
   };
 
   return (

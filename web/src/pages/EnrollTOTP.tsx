@@ -13,7 +13,7 @@ export default function EnrollTOTP({ onDone, onSignOut }: { onDone: () => void; 
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api.totpSetup().then(setSetup, (e) => setError(errorMessage(e)));
+    api.totpSetup().then(setSetup, (e: unknown) => setError(errorMessage(e)));
   }, []);
 
   const confirm = async (code: string) => {

@@ -4,7 +4,7 @@ import { api, Me } from "../../api";
 import { Card } from "../../components/ui";
 import { navigate } from "../../router";
 
-export type Attention = {
+type Attention = {
   tone: "bad" | "warn";
   text: string;
   detail?: string;

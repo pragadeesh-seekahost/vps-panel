@@ -113,7 +113,7 @@ export function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolea
         ) : (
           <Badge>MariaDB not installed</Badge>
         )}
-        {stack.postgres?.installed && <Badge tone="good">PostgreSQL {stack.postgres.version}</Badge>}
+        {stack.postgres.installed && <Badge tone="good">PostgreSQL {stack.postgres.version}</Badge>}
       </div>
       {jobId ? (
         <div className="mt-4">
@@ -142,7 +142,7 @@ export function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolea
               <Plus size={14} aria-hidden /> MariaDB
             </Button>
           )}
-          {stack.postgres && !stack.postgres.installed && (
+          {!stack.postgres.installed && (
             <Button
               size="sm"
               variant="secondary"
@@ -164,7 +164,7 @@ export function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolea
   );
 }
 
-export function shortVersion(v?: string): string {
+function shortVersion(v?: string): string {
   if (!v) return "";
   const m = v.match(/^(?:\d+:)?(\d+\.\d+(?:\.\d+)?)/);
   return m?.[1] ?? v;

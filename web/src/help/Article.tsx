@@ -50,7 +50,7 @@ export function Inline({ text }: { text: string }) {
   );
 }
 
-export function BlockView({ b }: { b: Block }) {
+function BlockView({ b }: { b: Block }) {
   if ("p" in b)
     return (
       <p>

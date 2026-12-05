@@ -22,8 +22,8 @@ const same = (a: Redirect[], b: Redirect[]) =>
 /** Redirects: old paths of the site sent to new pages or other addresses. */
 export default function Redirects({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
   const canEdit = useCanEdit();
-  const [rows, setRows] = useState<Row[]>(() => toRows(site.redirects ?? []));
-  const saved = site.redirects ?? [];
+  const [rows, setRows] = useState<Row[]>(() => toRows(site.redirects));
+  const saved = site.redirects;
   const current = rows.map(({ from, to, code }) => ({ from, to, code }));
   const dirty = !same(current, saved);
   const save = useMutation({

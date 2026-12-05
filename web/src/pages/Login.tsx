@@ -59,7 +59,7 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
             : "Enter the 6-digit code from your authenticator app."
         }
       >
-        <form onSubmit={submitCode} className="space-y-4">
+        <form onSubmit={(e) => void submitCode(e)} className="space-y-4">
           {useRecovery ? (
             <Field
               key="rc"
@@ -105,7 +105,7 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
 
   return (
     <AuthLayout title="Sign in">
-      <form onSubmit={submitPassword} className="space-y-4">
+      <form onSubmit={(e) => void submitPassword(e)} className="space-y-4">
         {notice && <Alert tone="info">{notice}</Alert>}
         <Field
           label="Email"

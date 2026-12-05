@@ -1,7 +1,7 @@
 import Wordmark from "../Wordmark";
 
 /** BrandMark is SeekaDock's logo: three stacked containers on a dark disc. */
-export function BrandMark({ size = 36 }: { size?: number }) {
+function BrandMark({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden>
       <circle cx="18" cy="18" r="18" fill="rgb(var(--ink))" />

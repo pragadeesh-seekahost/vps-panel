@@ -67,7 +67,7 @@ function ChangePassword() {
       setCurrent("");
       setNext("");
       setConfirm("");
-      qc.invalidateQueries({ queryKey: ["sessions"] });
+      void qc.invalidateQueries({ queryKey: ["sessions"] });
     },
   });
   const mismatch = confirm !== "" && confirm !== next;
@@ -124,7 +124,7 @@ function RecoveryCodesCard({ me }: { me: Me }) {
     mutationFn: () => api.regenerateRecoveryCodes(password),
     onSuccess: () => {
       setPassword("");
-      qc.invalidateQueries({ queryKey: ["me"] });
+      void qc.invalidateQueries({ queryKey: ["me"] });
     },
   });
   const left = me.recovery_codes_left;

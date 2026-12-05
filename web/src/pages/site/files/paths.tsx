@@ -37,6 +37,6 @@ export function permString(mode: string, dir: boolean): string {
   const m = parseInt(mode, 8);
   const bits = ["r", "w", "x"];
   let s = dir ? "d" : "-";
-  for (let i = 8; i >= 0; i--) s += m & (1 << i) ? bits[(8 - i) % 3] : "-";
+  for (let i = 8; i >= 0; i--) s += m & (1 << i) ? bits[(8 - i) % 3]! : "-";
   return s;
 }

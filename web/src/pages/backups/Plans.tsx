@@ -10,7 +10,7 @@ import { hourLabel, lastRunDot, lastRunText, runBadge, useBackups, weekdays } fr
 import { PlanForm } from "./PlanForm";
 
 /** PlanCard shows one backup plan: when it runs, what it keeps, how it went. */
-export function PlanCard({
+function PlanCard({
   plan: p,
   tz,
   sites,

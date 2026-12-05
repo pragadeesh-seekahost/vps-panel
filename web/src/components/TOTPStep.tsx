@@ -14,14 +14,14 @@ export default function TOTPStep({
   setup: TOTPSetup;
   busy: boolean;
   error?: string;
-  onSubmit: (code: string) => void;
+  onSubmit: (code: string) => Promise<void>;
   submitLabel: string;
 }) {
   const [code, setCode] = useState("");
   const [showSecret, setShowSecret] = useState(false);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onSubmit(code);
+    void onSubmit(code);
   };
   return (
     <form onSubmit={submit} className="space-y-5">

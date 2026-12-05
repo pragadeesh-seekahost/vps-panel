@@ -30,7 +30,7 @@ function pointLabel(p: StatsPoint, range: StatsRange, long = false): string {
       undefined,
       long ? { month: "long", year: "numeric" } : { month: "short" },
     );
-  return new Date(y!, m! - 1, d!).toLocaleDateString(
+  return new Date(y!, m! - 1, d).toLocaleDateString(
     undefined,
     long ? { weekday: "short", day: "numeric", month: "short" } : { day: "numeric", month: "short" },
   );

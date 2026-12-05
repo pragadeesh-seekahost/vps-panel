@@ -111,7 +111,7 @@ export const backupsApi = {
       "/api/v1/backups/destinations",
       d,
     ),
-  deleteBackupDestination: (id: number) => request<void>("DELETE", `/api/v1/backups/destinations/${id}`),
+  deleteBackupDestination: (id: number) => request<undefined>("DELETE", `/api/v1/backups/destinations/${id}`),
   backupDestinationPassword: (id: number) =>
     request<{ password: string }>("POST", `/api/v1/backups/destinations/${id}/password`),
   checkBackupDestination: (id: number) => request<JobStarted>("POST", `/api/v1/backups/destinations/${id}/check`),
@@ -119,7 +119,7 @@ export const backupsApi = {
     request<{ snapshots: BackupSnapshot[] }>("GET", `/api/v1/backups/destinations/${id}/snapshots`),
   createBackupPlan: (p: BackupPlanInput) => request<BackupPlan>("POST", "/api/v1/backups/plans", p),
   updateBackupPlan: (id: number, p: BackupPlanInput) => request<BackupPlan>("PUT", `/api/v1/backups/plans/${id}`, p),
-  deleteBackupPlan: (id: number) => request<void>("DELETE", `/api/v1/backups/plans/${id}`),
+  deleteBackupPlan: (id: number) => request<undefined>("DELETE", `/api/v1/backups/plans/${id}`),
   runBackupPlan: (id: number) => request<JobStarted>("POST", `/api/v1/backups/plans/${id}/run`),
   siteBackupDestinations: (site: number) =>
     request<{ destinations: { id: number; name: string; kind: DestinationKind }[] }>(

@@ -21,7 +21,7 @@ type PartKey = (typeof parts)[number]["key"];
 
 function dayLabel(day: string, long = false): string {
   const [y, m, d] = day.split("-").map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString(
+  return new Date(y!, m! - 1, d).toLocaleDateString(
     undefined,
     long ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" },
   );
@@ -288,7 +288,7 @@ export default function Usage({ site }: { site: Site }) {
         )}
       </Card>
 
-      {d && r && (
+      {d && (
         <>
           <Card
             title="Over the last year"

@@ -152,7 +152,7 @@ export default function Logs() {
             <table className="w-full">
               <tbody>
                 {entries.map((e, i) => (
-                  <tr key={(e.cursor || "") + i} className="align-top hover:bg-surface-raised">
+                  <tr key={`${e.cursor}${i}`} className="align-top hover:bg-surface-raised">
                     <td className="whitespace-nowrap px-3 py-1 text-ink-faint">
                       {e.time
                         ? new Date(e.time).toLocaleString(undefined, {

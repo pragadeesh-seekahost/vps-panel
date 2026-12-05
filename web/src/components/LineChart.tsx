@@ -88,7 +88,10 @@ export default function LineChart({
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect) return;
     const px = ((e.clientX - rect.left) / rect.width) * W;
-    if (px < left || px > W - PAD.right) return setHover(null);
+    if (px < left || px > W - PAD.right) {
+      setHover(null);
+      return;
+    }
     setHover(from + ((px - left) / plotW) * span);
   };
 

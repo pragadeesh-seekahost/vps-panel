@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useId } from "react";
 import { Info } from "lucide-react";
 
-export const alertTones = {
+const alertTones = {
   error: "border-bad/25 bg-bad/[0.07] text-bad-ink",
   info: "border-line bg-white/70 text-ink",
   success: "border-good/25 bg-good/[0.08] text-good-ink",

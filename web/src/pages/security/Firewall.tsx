@@ -5,7 +5,7 @@ import { api, errorMessage, FirewallChange, FirewallRule, FirewallRuleSpec } fro
 import { Alert, Badge, Button, Card, Field, Modal, Select } from "../../components/ui";
 import { PendingChange, ToolInstall } from "./common";
 
-const actionTone = {
+const actionTone: Partial<Record<FirewallRule["action"], "good" | "accent" | "bad">> = {
   allow: "good",
   limit: "accent",
   deny: "bad",

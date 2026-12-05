@@ -1,6 +1,12 @@
 import { Copy, Download } from "lucide-react";
 import { Button } from "./buttons";
 
+/** copyText puts text on the clipboard (there is none on plain HTTP). */
+export function copyText(text: string): Promise<void> {
+  const clip = navigator.clipboard as Clipboard | undefined;
+  return clip ? clip.writeText(text) : Promise.reject(new Error("The clipboard is not available."));
+}
+
 export function RecoveryCodes({ codes }: { codes: string[] }) {
   const text = codes.join("\n");
   const download = () => {
@@ -19,7 +25,7 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
         ))}
       </ul>
       <div className="flex gap-2">
-        <Button variant="secondary" size="sm" onClick={() => void navigator.clipboard?.writeText(text)}>
+        <Button variant="secondary" size="sm" onClick={() => void copyText(text)}>
           <Copy size={14} aria-hidden /> Copy
         </Button>
         <Button variant="secondary" size="sm" onClick={download}>
@@ -51,7 +57,7 @@ export function Secrets({
           </p>
         </div>
         <div className="flex gap-2">
-          <Button size="sm" variant="secondary" onClick={() => void navigator.clipboard?.writeText(all)}>
+          <Button size="sm" variant="secondary" onClick={() => void copyText(all)}>
             <Copy size={14} aria-hidden /> Copy all
           </Button>
           <Button size="sm" variant="ghost" onClick={onDismiss}>
@@ -70,7 +76,7 @@ export function Secrets({
                 aria-label={`Copy ${i.label}`}
                 title={`Copy ${i.label}`}
                 className="shrink-0 text-ink-faint hover:text-ink"
-                onClick={() => void navigator.clipboard?.writeText(i.value)}
+                onClick={() => void copyText(i.value)}
               >
                 <Copy size={14} aria-hidden />
               </button>

@@ -27,5 +27,5 @@ export const sshApi = {
     request<{ password: string }>("PUT", `/api/v1/sites/${site}/ssh`, { reset_password: false, ...b }),
   addSSHKey: (site: number, label: string, key: string) =>
     request<SSHKey>("POST", `/api/v1/sites/${site}/ssh/keys`, { label, key }),
-  deleteSSHKey: (site: number, id: number) => request<void>("DELETE", `/api/v1/sites/${site}/ssh/keys/${id}`),
+  deleteSSHKey: (site: number, id: number) => request<undefined>("DELETE", `/api/v1/sites/${site}/ssh/keys/${id}`),
 };

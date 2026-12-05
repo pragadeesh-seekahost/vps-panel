@@ -11,12 +11,14 @@ const cspNonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]
 const flagged = window as unknown as { __skpStyleNonce?: boolean };
 if (cspNonce && !flagged.__skpStyleNonce) {
   flagged.__skpStyleNonce = true;
+  /* eslint-disable @typescript-eslint/no-deprecated -- the plain string form is the one xterm calls */
   const create = document.createElement.bind(document);
-  document.createElement = ((tag: string, options?: ElementCreationOptions) => {
+  document.createElement = (tag: string, options?: ElementCreationOptions) => {
     const el = create(tag, options);
     if (tag.toLowerCase() === "style") el.nonce = cspNonce;
     return el;
-  }) as typeof document.createElement;
+  };
+  /* eslint-enable @typescript-eslint/no-deprecated */
 }
 
 type State = { kind: "connecting" } | { kind: "open" } | { kind: "ended"; text: string; tone: "muted" | "bad" };

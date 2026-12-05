@@ -32,7 +32,7 @@ export function stateLabel(s: ServiceStatus, me: Me) {
  * stopImpact says what stops working with a service, so a stop is never a
  * surprise. Units are the distribution's names (Ubuntu today).
  */
-export function stopImpact(unit: string): string {
+function stopImpact(unit: string): string {
   const php = /^php(\d+\.\d+)-fpm$/.exec(unit);
   if (php) return `Websites on PHP ${php[1]} stop working and show an error to visitors.`;
   if (unit === "nginx") return "All your websites go offline. Visitors see an error until you start it again.";
@@ -110,7 +110,7 @@ export function ServiceActions({ s, canManage }: { s: ServiceStatus; canManage: 
 }
 
 /** StopDialog asks before a stop and says plainly what goes down with it. */
-export function StopDialog({ s, onClose }: { s: ServiceStatus; onClose: () => void }) {
+function StopDialog({ s, onClose }: { s: ServiceStatus; onClose: () => void }) {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: () => api.serviceAction(s.unit, "stop"),

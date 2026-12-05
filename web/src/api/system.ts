@@ -151,7 +151,7 @@ export interface RepairStatus {
 }
 
 export const systemApi = {
-  terminalReady: () => request<void>("POST", "/api/v1/terminal/ready"),
+  terminalReady: () => request<undefined>("POST", "/api/v1/terminal/ready"),
   supportBundle: () => saveDownload("/api/v1/support-bundle", "skpanel-support.tar.gz"),
   systemInfo: () => request<SystemInfo>("GET", "/api/v1/system/info"),
   services: () => request<{ services: ServiceStatus[] }>("GET", "/api/v1/services"),

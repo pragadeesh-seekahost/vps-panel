@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArchiveRestore } from "lucide-react";
 import { api, BackupSnapshot, errorMessage, Job } from "../../api";
 import JobProgress from "../../components/JobProgress";
@@ -15,7 +15,7 @@ export function Snapshots() {
   const [dest, setDest] = useState(0);
   const [restoreFrom, setRestoreFrom] = useState<BackupSnapshot>();
   const [job, setJob] = useState<Job>();
-  const dests = q.data?.destinations ?? [];
+  const dests = useMemo(() => q.data?.destinations ?? [], [q.data]);
   useEffect(() => {
     if (dests.length > 0 && !dests.some((d) => d.id === dest)) setDest(dests[0]!.id);
   }, [dests, dest]);

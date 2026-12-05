@@ -82,7 +82,7 @@ export default function Claim({
         title="Claim this server"
         subtitle="Prove you own this server before creating the admin account."
       >
-        <form onSubmit={submitCode} className="space-y-5">
+        <form onSubmit={(e) => void submitCode(e)} className="space-y-5">
           {useRoot ? (
             <>
               <Alert tone="info">Enter the root password from your server's welcome email.</Alert>

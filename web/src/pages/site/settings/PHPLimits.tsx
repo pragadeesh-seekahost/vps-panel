@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api, errorMessage, PHPSettings, Site } from "../../../api";
 import { Alert, Button, Card, Checkbox, Select } from "../../../components/ui";
 
-export const phpDefaults: PHPSettings = {
+const phpDefaults: PHPSettings = {
   memory_mb: 256,
   upload_mb: 128,
   max_execution: 300,
@@ -11,12 +11,12 @@ export const phpDefaults: PHPSettings = {
   display_errors: false,
 };
 
-export function choices(values: number[], current: number, label: (n: number) => string) {
+function choices(values: number[], current: number, label: (n: number) => string) {
   return [...new Set([...values, current])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: label(n) }));
 }
 
 export const mb = (n: number) => (n >= 1024 && n % 1024 === 0 ? `${n / 1024} GB` : `${n} MB`);
-export const secs = (n: number) => (n >= 60 && n % 60 === 0 ? `${n / 60} min` : `${n} s`);
+const secs = (n: number) => (n >= 60 && n % 60 === 0 ? `${n / 60} min` : `${n} s`);
 
 /** PHPLimits edits the site's PHP limits; saving re-applies the site. */
 export function PHPLimits({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
