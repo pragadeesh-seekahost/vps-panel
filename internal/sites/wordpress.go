@@ -217,7 +217,7 @@ func (svc *Service) wordpressInstalled(ctx context.Context, site Site) (bool, er
 
 // describeEmptySite says what an install would need and would replace.
 func (svc *Service) describeEmptySite(ctx context.Context, site Site, st *WPStatus) {
-	dbs, err := svc.Databases(ctx, site)
+	dbs, err := svc.DBs("").List(ctx, site)
 	st.MariaDB = err == nil && dbs.Installed && dbs.Running
 	if l, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "list", Path: "public"}); err == nil {
 		for _, e := range l.Entries {

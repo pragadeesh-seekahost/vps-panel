@@ -16,7 +16,6 @@ const (
 	ErrInvalidCode             Message = "That code is not valid. Check your authenticator app and try again."
 	ErrInvalidClaimToken       Message = "That claim code is not valid or has expired."
 	ErrAlreadyClaimed          Message = "This server has already been claimed."
-	ErrNotClaimed              Message = "This server has not been claimed yet."
 	ErrTicketExpired           Message = "This setup step has expired. Start again with your claim code."
 	ErrChallengeExpired        Message = "Your sign-in has expired. Enter your email and password again."
 	ErrSessionInvalid          Message = "Your session has ended. Please sign in again."

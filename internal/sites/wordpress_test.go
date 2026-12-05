@@ -229,13 +229,13 @@ func TestInstallWordPress(t *testing.T) {
 	}
 	// What wp-config.php connects with can't be removed from the
 	// Databases page; it would take the site down.
-	if err := svc.DropDatabase(ctx, site, app.DBName); err == nil || !strings.Contains(err.Error(), "remove WordPress") {
+	if err := svc.DBs("").Drop(ctx, site, app.DBName); err == nil || !strings.Contains(err.Error(), "remove WordPress") {
 		t.Errorf("dropped WordPress's database: %v", err)
 	}
-	if err := svc.DropDatabaseUser(ctx, site, app.DBUser); err == nil {
+	if err := svc.DBs("").DropUser(ctx, site, app.DBUser); err == nil {
 		t.Error("dropped WordPress's database user")
 	}
-	if _, err := svc.ApplyDatabaseUser(ctx, site, app.DBUser, "", true, []string{app.DBName}); err == nil {
+	if _, err := svc.DBs("").ApplyUser(ctx, site, app.DBUser, "", true, []string{app.DBName}); err == nil {
 		t.Error("changed WordPress's database user")
 	}
 	// A one-time login link: random token, only its hash stored.

@@ -326,7 +326,7 @@ func (svc *Service) backupTarget(ctx context.Context, repo agentproto.BackupRepo
 		defer os.Remove(cp)
 	} else {
 		params.Slug = t.site.Slug
-		dbs, err := svc.sites.Databases(ctx, *t.site)
+		dbs, err := svc.sites.DBs("").List(ctx, *t.site)
 		switch {
 		case err != nil:
 			return res, fmt.Errorf("listing the site's databases: %w", err)

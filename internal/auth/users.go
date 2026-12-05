@@ -13,14 +13,13 @@ import (
 )
 
 const (
-	ErrUserExists     Message = "An account with that email already exists."
-	ErrInvalidRole    Message = "Choose a role: admin, site manager or viewer."
-	ErrCannotManage   Message = "You can't change that account."
-	ErrNeedSites      Message = "Choose at least one site for this account."
-	ErrUnknownSite    Message = "One of the chosen sites no longer exists."
-	MaxUsers                  = 200
-	ErrTooManyUsers   Message = "This server has the maximum number of accounts."
-	ErrPasswordChange Message = "Choose a new password to continue."
+	ErrUserExists   Message = "An account with that email already exists."
+	ErrInvalidRole  Message = "Choose a role: admin, site manager or viewer."
+	ErrCannotManage Message = "You can't change that account."
+	ErrNeedSites    Message = "Choose at least one site for this account."
+	ErrUnknownSite  Message = "One of the chosen sites no longer exists."
+	MaxUsers                = 200
+	ErrTooManyUsers Message = "This server has the maximum number of accounts."
 )
 
 // UserInfo is an account as shown on the Users page.

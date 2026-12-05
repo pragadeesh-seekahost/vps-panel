@@ -68,42 +68,6 @@ type DBs struct {
 // DBs returns the database operations for an engine ("" is MariaDB).
 func (svc *Service) DBs(engine string) DBs { return DBs{svc: svc, engine: engine} }
 
-// Databases lists the site's databases and users (MariaDB).
-func (svc *Service) Databases(ctx context.Context, site Site) (agentproto.DBListResult, error) {
-	return svc.DBs("").List(ctx, site)
-}
-
-func (svc *Service) CreateDatabase(ctx context.Context, site Site, suffix string) (string, error) {
-	return svc.DBs("").Create(ctx, site, suffix)
-}
-
-// DropDatabase deletes a MariaDB database the site's WordPress does not use.
-func (svc *Service) DropDatabase(ctx context.Context, site Site, name string) error {
-	return svc.DBs("").Drop(ctx, site, name)
-}
-
-func (svc *Service) dropDatabase(ctx context.Context, site Site, name string) error {
-	return svc.DBs("").drop(ctx, site, name)
-}
-
-// ApplyDatabaseUser creates or updates a MariaDB user.
-func (svc *Service) ApplyDatabaseUser(ctx context.Context, site Site, name, password string, generate bool, dbs []string) (string, error) {
-	return svc.DBs("").ApplyUser(ctx, site, name, password, generate, dbs)
-}
-
-func (svc *Service) applyDatabaseUser(ctx context.Context, site Site, name, password string, generate bool, dbs []string) (string, error) {
-	return svc.DBs("").applyUser(ctx, site, name, password, generate, dbs)
-}
-
-// DropDatabaseUser deletes a MariaDB user the site's WordPress does not use.
-func (svc *Service) DropDatabaseUser(ctx context.Context, site Site, name string) error {
-	return svc.DBs("").DropUser(ctx, site, name)
-}
-
-func (svc *Service) dropDatabaseUser(ctx context.Context, site Site, name string) error {
-	return svc.DBs("").dropUser(ctx, site, name)
-}
-
 // List returns the site's databases and users on this engine.
 func (d DBs) List(ctx context.Context, site Site) (agentproto.DBListResult, error) {
 	var res agentproto.DBListResult

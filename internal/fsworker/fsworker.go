@@ -19,7 +19,6 @@ import (
 	"io"
 	"os"
 	"path"
-	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -400,9 +399,4 @@ func writeResp(out io.Writer, res Response, err error) error {
 	b, _ := json.Marshal(res)
 	_, werr := out.Write(append(b, '\n'))
 	return werr
-}
-
-// ValidOp reports whether op is a worker operation.
-func ValidOp(op string) bool {
-	return slices.Contains([]string{"list", "stat", "read", "write", "mkdir", "rename", "copy", "delete", "chmod", "extract", "compress", "zip", "usage"}, op)
 }

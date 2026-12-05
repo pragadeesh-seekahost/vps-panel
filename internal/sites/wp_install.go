@@ -107,7 +107,7 @@ func (svc *Service) newWPInstall(ctx context.Context, site Site, req WPInstallRe
 	case a != nil:
 		return nil, fault.Invalid("WordPress is already installed on this site")
 	}
-	dbs, err := svc.Databases(ctx, site)
+	dbs, err := svc.DBs("").List(ctx, site)
 	if err != nil {
 		return nil, err
 	}
@@ -177,11 +177,11 @@ func (in *wpInstall) clearPublic(ctx context.Context, p *jobs.Progress) error {
 }
 
 func (in *wpInstall) createDatabase(ctx context.Context, p *jobs.Progress) error {
-	if _, err := in.svc.CreateDatabase(ctx, in.site, in.dbSuffix); err != nil {
+	if _, err := in.svc.DBs("").Create(ctx, in.site, in.dbSuffix); err != nil {
 		return err
 	}
 	in.dbCreated = true
-	if _, err := in.svc.applyDatabaseUser(ctx, in.site, in.dbName, in.dbPass, false, []string{in.dbName}); err != nil {
+	if _, err := in.svc.DBs("").applyUser(ctx, in.site, in.dbName, in.dbPass, false, []string{in.dbName}); err != nil {
 		return err
 	}
 	p.Logf("Database %s with user %s", in.dbName, in.dbName)
@@ -265,8 +265,8 @@ func (in *wpInstall) undo(ctx context.Context, err error) {
 	}
 	_ = in.clearPublic(ctx, nil)
 	if in.dbCreated {
-		_ = in.svc.dropDatabaseUser(ctx, in.site, in.dbName)
-		_ = in.svc.dropDatabase(ctx, in.site, in.dbName)
+		_ = in.svc.DBs("").dropUser(ctx, in.site, in.dbName)
+		_ = in.svc.DBs("").drop(ctx, in.site, in.dbName)
 	}
 }
 

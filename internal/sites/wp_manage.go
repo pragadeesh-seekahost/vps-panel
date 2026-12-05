@@ -228,12 +228,12 @@ func (svc *Service) UninstallWordPress(ctx context.Context, site Site, confirm s
 				}
 			}
 			if app.DBUser != "" {
-				if err := svc.dropDatabaseUser(ctx, site, app.DBUser); err != nil {
+				if err := svc.DBs("").dropUser(ctx, site, app.DBUser); err != nil {
 					return err
 				}
 			}
 			if app.DBName != "" {
-				if err := svc.dropDatabase(ctx, site, app.DBName); err != nil {
+				if err := svc.DBs("").drop(ctx, site, app.DBName); err != nil {
 					return err
 				}
 				p.Logf("Database %s removed", app.DBName)
