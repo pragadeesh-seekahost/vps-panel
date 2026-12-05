@@ -387,9 +387,11 @@ func TestTreeWalksSeeWholeFolders(t *testing.T) {
 	if err := os.Mkdir(big, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	n := MaxListEntries + 1
+	defer func(l int) { listLimit = l }(listLimit)
+	listLimit = 10
+	n := listLimit + 1
 	for i := range n {
-		f, err := os.Create(filepath.Join(big, fmt.Sprintf("f%05d", i)))
+		f, err := os.Create(filepath.Join(big, fmt.Sprintf("f%02d", i)))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -29,7 +29,6 @@ import (
 
 // Limits on what one request may do.
 const (
-	MaxListEntries  = 20000
 	MaxArchiveFiles = 50000
 	MaxArchiveBytes = 10 << 30
 	maxPathLen      = 4096
@@ -139,6 +138,9 @@ func mapErr(err error, what string) error {
 	return fail("error", "%s: %v", what, err)
 }
 
+// listLimit is how many entries a folder listing shows; tests lower it.
+var listLimit = 20000
+
 // walkOnly makes every lookup use the component-by-component walk; it is
 // set when openat2 is unavailable (an old kernel or a seccomp filter that
 // predates it) and by tests.
@@ -241,7 +243,7 @@ func (w *Worker) statAt(dirfd int, name string) (Entry, error) {
 
 // List returns a directory's entries, folders first.
 func (w *Worker) List(p string) (Response, error) {
-	return w.entries(p, MaxListEntries)
+	return w.entries(p, listLimit)
 }
 
 // contents lists a folder for a copy or zip, which must see all of it: a
