@@ -31,6 +31,14 @@
 - A new site's welcome page is created without following a link that might
   already sit in its folder.
 
+### Changed
+
+- **Faster first page:** the panel downloads 82 KB of script on the first
+  visit instead of 190 KB (compressed). Each page and the help guides load
+  when first opened.
+- The web app is checked by ESLint (strict, type-aware) and Prettier on every
+  CI run.
+
 ### Removed
 
 - Unused code: site database wrappers, two unused sign-in errors, an unused
