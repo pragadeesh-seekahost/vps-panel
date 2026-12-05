@@ -6,7 +6,7 @@ import { Copy, Download, Info } from "lucide-react";
 import Wordmark from "./Wordmark";
 
 /** BrandMark is SeekaDock's logo: three stacked containers on a dark disc. */
-export function BrandMark({ size = 36 }: { size?: number }) {
+function BrandMark({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden>
       <circle cx="18" cy="18" r="18" fill="rgb(var(--ink))" />
@@ -229,18 +229,6 @@ export function Stat({
         </div>
       )}
     </div>
-  );
-}
-
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
-  return (
-    <header className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-4xl font-light text-ink">{title}</h1>
-        {subtitle && <p className="mt-2 text-sm text-ink-muted">{subtitle}</p>}
-      </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
-    </header>
   );
 }
 

@@ -103,7 +103,7 @@ func newEnv(t *testing.T, agent *fakeAgent) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { mstore.Close() })
-	msvc := metrics.NewService(mstore, metrics.NewCollector("../metrics/testdata/root"), log)
+	msvc := metrics.NewService(mstore, metrics.NewCollector("../metrics/testdata/root"))
 	engine := alerts.NewEngine(alerts.Config{DB: db, Box: box, Log: log, Server: "test", Latest: msvc.Latest, Sender: &recordingSender{}})
 	runner := jobs.NewRunner(db, log)
 	sitesSvc := sites.New(sites.Config{DB: db, Agent: agent, Jobs: runner, Log: log})

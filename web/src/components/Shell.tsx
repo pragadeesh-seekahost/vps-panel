@@ -23,7 +23,7 @@ import { navigate, section, usePath } from "../router";
 import { HelpDock, useHelp } from "../help/Help";
 import { Brand } from "./ui";
 
-export interface NavItem {
+interface NavItem {
   path?: string;
   label: string;
   icon: LucideIcon;
@@ -31,7 +31,7 @@ export interface NavItem {
   adminOnly?: boolean;
 }
 
-export const navItems: NavItem[] = [
+const navItems: NavItem[] = [
   { path: "/", label: "Overview", icon: LayoutGrid, adminOnly: true },
   { path: "/sites", label: "Websites", icon: Globe },
   { path: "/monitoring", label: "Monitoring", icon: ActivityIcon, adminOnly: true },

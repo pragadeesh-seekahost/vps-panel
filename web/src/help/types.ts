@@ -13,7 +13,7 @@ export type Block =
   | { warn: string } // be careful
   | { code: string }; // a command or value to copy
 
-export type Category =
+type Category =
   | "Getting started"
   | "Websites"
   | "WordPress"

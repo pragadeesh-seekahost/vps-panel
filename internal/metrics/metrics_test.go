@@ -2,8 +2,6 @@ package metrics
 
 import (
 	"context"
-	"io"
-	"log/slog"
 	"path/filepath"
 	"testing"
 	"time"
@@ -137,7 +135,7 @@ func TestResolution(t *testing.T) {
 func TestServiceSubscribe(t *testing.T) {
 	st, _ := OpenStore(context.Background(), filepath.Join(t.TempDir(), "m.db"))
 	defer st.Close()
-	svc := NewService(st, NewCollector(fixture), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	svc := NewService(st, NewCollector(fixture))
 	ch, cancel := svc.Subscribe()
 	svc.Collect(context.Background(), time.Now())
 	select {

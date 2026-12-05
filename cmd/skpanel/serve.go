@@ -183,7 +183,7 @@ type app struct {
 func newApp(ctx context.Context, cfg config.Config, log *slog.Logger, p *panel, mstore *metrics.Store) (*app, error) {
 	a := &app{cfg: cfg, log: log, panel: p, jobs: jobs.NewRunner(p.db, log.With("component", "jobs"))}
 	agent := agentclient.New(cfg.AgentSocket)
-	a.metrics = metrics.NewService(mstore, metrics.NewCollector("/"), log.With("component", "metrics"))
+	a.metrics = metrics.NewService(mstore, metrics.NewCollector("/"))
 	host, _ := os.Hostname()
 	a.alerts = alerts.NewEngine(alerts.Config{
 		DB: p.db, Box: p.box, Log: log.With("component", "alerts"), Server: host, Latest: a.metrics.Latest,

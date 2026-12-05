@@ -92,7 +92,6 @@ func (b *BackupOps) repoArgs(r agentproto.BackupRepo) (repo string, opts []strin
 }
 
 type resticRun struct {
-	stdout []byte
 	stderr []byte
 	code   int
 }
@@ -140,13 +139,12 @@ func (b *BackupOps) restic(ctx context.Context, r agentproto.BackupRepo, stdout 
 	_ = os.MkdirAll(cache, 0o700)
 	full := append(append([]string{"--repo", repo, "--cache-dir", cache}, opts...), lockArgs(args)...)
 	full = append(full, args...)
-	var out bytes.Buffer
 	if stdout == nil {
-		stdout = &out
+		stdout = io.Discard
 	}
 	env = append(env, "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "LANG=C.UTF-8")
 	stderr, err := runProc(ctx, Proc{Name: bin, Args: full, Stdout: stdout, UID: -1, Env: env, Dir: "/", Low: true})
-	res := resticRun{stdout: out.Bytes(), stderr: stderr}
+	res := resticRun{stderr: stderr}
 	var ee interface{ ExitCode() int }
 	if errors.As(err, &ee) {
 		res.code = ee.ExitCode()

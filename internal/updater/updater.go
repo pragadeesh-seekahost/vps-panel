@@ -157,7 +157,6 @@ func (u *Updater) tuf() (*tufupdater.Updater, error) {
 
 // CheckResult says what the channel offers this server.
 type CheckResult struct {
-	Manifest  release.Manifest
 	Latest    string
 	Available bool   // a newer, installable release exists
 	Forced    bool   // must update regardless of policy
@@ -208,7 +207,7 @@ func (u *Updater) check(ctx context.Context, st Status) (CheckResult, error) {
 		return CheckResult{}, fmt.Errorf("manifest is for channel %q, not %q", m.Channel, u.cfg.Channel)
 	}
 
-	res := CheckResult{Manifest: m, Latest: m.Latest, client: client}
+	res := CheckResult{Latest: m.Latest, client: client}
 	cur := u.cfg.CurrentVersion
 	switch {
 	case m.IsRevoked(cur):

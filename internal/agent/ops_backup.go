@@ -258,7 +258,6 @@ func (b *BackupOps) Run(ctx context.Context, p agentproto.BackupRunParams) (agen
 	sum, warns := ParseBackupJSON(out.Bytes())
 	// Exit code 3: some files could not be read, but the snapshot was made.
 	if err != nil && !(run.code == 3 && sum.SnapshotID != "") {
-		run.stdout = out.Bytes()
 		return res, resticError("the backup", run, err)
 	}
 	res = agentproto.BackupRunResult{SnapshotID: sum.SnapshotID, Files: sum.TotalFiles, Bytes: sum.TotalBytes, Added: sum.DataAdded}

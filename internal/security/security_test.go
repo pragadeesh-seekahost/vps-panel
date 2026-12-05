@@ -306,11 +306,11 @@ func TestCheckUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 	ag.upload = agentproto.MalwareCheckResult{Checked: true}
-	if b, err := svc.CheckUpload(ctx, site, "public/clean.php"); err != nil || b != nil {
+	if b, err := svc.CheckUpload(ctx, site, "public/clean.php"); err != nil || b != "" {
 		t.Fatalf("clean upload: %+v %v", b, err)
 	}
 	ag.upload = agentproto.MalwareCheckResult{}
-	if b, err := svc.CheckUpload(ctx, site, "public/unchecked.php"); err != nil || b != nil {
+	if b, err := svc.CheckUpload(ctx, site, "public/unchecked.php"); err != nil || b != "" {
 		t.Fatalf("no scanner: %+v %v", b, err)
 	}
 	if fs, _ := svc.Findings(ctx); len(fs) != 0 {
@@ -319,7 +319,7 @@ func TestCheckUpload(t *testing.T) {
 
 	ag.upload = agentproto.MalwareCheckResult{Checked: true, Signature: "Skpanel.PHP.Backdoor.EvalPost", QuarantineID: "aabbccddeeff0011"}
 	b, err := svc.CheckUpload(ctx, site, "public/shell.php")
-	if err != nil || b == nil || b.Signature != "Skpanel.PHP.Backdoor.EvalPost" {
+	if err != nil || b != "Skpanel.PHP.Backdoor.EvalPost" {
 		t.Fatalf("infected upload: %+v %v", b, err)
 	}
 	fs, _ := svc.Findings(ctx)

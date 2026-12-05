@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"context"
-	"log/slog"
 	"sync"
 	"time"
 
@@ -17,16 +16,15 @@ const Interval = 10 * time.Second
 type Service struct {
 	store *Store
 	col   *Collector
-	log   *slog.Logger
 
 	mu     sync.RWMutex
 	latest Sample
 	subs   map[chan Sample]struct{}
 }
 
-func NewService(store *Store, col *Collector, log *slog.Logger) *Service {
+func NewService(store *Store, col *Collector) *Service {
 	col.Collect(time.Now()) // primes the counters, so the first stored sample has rates
-	return &Service{store: store, col: col, log: log, subs: map[chan Sample]struct{}{}}
+	return &Service{store: store, col: col, subs: map[chan Sample]struct{}{}}
 }
 
 func (s *Service) Store() *Store { return s.store }

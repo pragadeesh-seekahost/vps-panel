@@ -15,7 +15,7 @@ import {
 } from "../../components/ui";
 import { durationLabel, ToolInstall } from "./common";
 
-export const jailInfo: Record<string, { title: string; what: string }> = {
+const jailInfo: Record<string, { title: string; what: string }> = {
   sshd: {
     title: "SSH logins",
     what: "Wrong passwords or keys over SSH and SFTP",

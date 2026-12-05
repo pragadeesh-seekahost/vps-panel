@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-export interface Sample {
+interface Sample {
   t: number; // ms since epoch
   value: number; // 0-100
 }
