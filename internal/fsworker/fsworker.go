@@ -132,7 +132,7 @@ func mapErr(err error, what string) error {
 	case errors.Is(err, unix.EISDIR):
 		return fail("invalid", "%s is a folder", what)
 	case errors.Is(err, unix.ENOSPC), errors.Is(err, unix.EDQUOT):
-		return fail("error", "the disk is full")
+		return fail("no_space", "the disk is full")
 	case errors.Is(err, unix.ELOOP):
 		return fail("denied", "%s is a link that points outside the site's folder", what)
 	}
@@ -241,19 +241,33 @@ func (w *Worker) statAt(dirfd int, name string) (Entry, error) {
 
 // List returns a directory's entries, folders first.
 func (w *Worker) List(p string) (Response, error) {
+	return w.entries(p, MaxListEntries)
+}
+
+// contents lists a folder for a copy or zip, which must see all of it: a
+// folder over the whole archive's file limit fails rather than being cut.
+func (w *Worker) contents(p string) ([]Entry, error) {
+	res, err := w.entries(p, MaxArchiveFiles)
+	if err == nil && res.Truncated {
+		err = fail("too_large", "%s has more than %d files", p, MaxArchiveFiles)
+	}
+	return res.Entries, err
+}
+
+func (w *Worker) entries(p string, limit int) (Response, error) {
 	fd, err := w.open(p, unix.O_RDONLY|unix.O_DIRECTORY, 0)
 	if err != nil {
 		return Response{}, err
 	}
 	f := os.NewFile(uintptr(fd), "dir")
 	defer f.Close()
-	names, err := f.Readdirnames(MaxListEntries + 1)
+	names, err := f.Readdirnames(limit + 1)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return Response{}, mapErr(err, p)
 	}
 	res := Response{OK: true, Entries: []Entry{}}
-	if len(names) > MaxListEntries {
-		names, res.Truncated = names[:MaxListEntries], true
+	if len(names) > limit {
+		names, res.Truncated = names[:limit], true
 	}
 	for _, n := range names {
 		if strings.HasPrefix(n, tempPrefix) {

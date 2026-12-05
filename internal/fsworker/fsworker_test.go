@@ -9,11 +9,14 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func setup(t *testing.T) (*Worker, string, string) {
@@ -364,5 +367,49 @@ func TestExtractStopsBeforeTheDiskFills(t *testing.T) {
 	w.FreeBytes = func() (uint64, error) { return 5 << 30, nil }
 	if _, err := w.Extract("public/up.zip", "public/out", true); err != nil {
 		t.Fatalf("extract with room: %v", err)
+	}
+}
+
+func TestMapErrFullDisk(t *testing.T) {
+	for _, e := range []error{unix.ENOSPC, unix.EDQUOT} {
+		var fe *Error
+		if !errors.As(mapErr(e, "x"), &fe) || fe.Code != "no_space" {
+			t.Errorf("%v: %+v", e, fe)
+		}
+	}
+}
+
+// A folder with more entries than a listing shows is still copied and
+// zipped whole.
+func TestTreeWalksSeeWholeFolders(t *testing.T) {
+	w, root, _ := setup(t)
+	big := filepath.Join(root, "public", "cache")
+	if err := os.Mkdir(big, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	n := MaxListEntries + 1
+	for i := range n {
+		f, err := os.Create(filepath.Join(big, fmt.Sprintf("f%05d", i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+	var buf bytes.Buffer
+	if _, err := w.WriteZip([]string{"public/cache"}, &buf); err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(zr.File); got != n+1 { // the files and the folder itself
+		t.Errorf("zip has %d entries, want %d", got, n+1)
+	}
+	if _, err := w.Copy("public/cache", "public/cache2"); err != nil {
+		t.Fatal(err)
+	}
+	if names, _ := os.ReadDir(filepath.Join(root, "public", "cache2")); len(names) != n {
+		t.Errorf("copy has %d files, want %d", len(names), n)
 	}
 }

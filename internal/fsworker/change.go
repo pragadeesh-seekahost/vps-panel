@@ -233,11 +233,11 @@ func (w *Worker) copyTree(from, to string, b *archiveBudget) error {
 		if _, err := w.Mkdir(to); err != nil {
 			return err
 		}
-		list, err := w.List(from)
+		list, err := w.contents(from)
 		if err != nil {
 			return err
 		}
-		for _, e := range list.Entries {
+		for _, e := range list {
 			if err := w.copyTree(path.Join(from, e.Name), path.Join(to, e.Name), b); err != nil {
 				return err
 			}

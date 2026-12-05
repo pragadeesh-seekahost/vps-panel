@@ -246,11 +246,11 @@ func (z *zipper) addDir(p, name string, e *Entry) error {
 	if _, err := z.zw.CreateHeader(&zip.FileHeader{Name: name + "/", Modified: time.Unix(0, e.ModTime)}); err != nil {
 		return err
 	}
-	list, err := z.w.List(p)
+	list, err := z.w.contents(p)
 	if err != nil {
 		return err
 	}
-	for _, c := range list.Entries {
+	for _, c := range list {
 		if err := z.add(path.Join(p, c.Name), name+"/"+c.Name); err != nil {
 			return err
 		}
