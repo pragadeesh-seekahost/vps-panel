@@ -57,7 +57,7 @@ func agentDiesDuringBackup(c *client, s site, dest int64) {
 	})
 	time.Sleep(time.Second)
 	killService("skpanel-agent.service")
-	j := waitJob(c, started.Job.ID, 3*time.Minute)
+	j := waitJobEnd(c, started.Job.ID, 3*time.Minute)
 	expect(j.State == "failed", "a backup whose agent died is %q", j.State)
 	waitAgent(c)
 	expect(exec.Command("pgrep", "-f", "restic-.* backup").Run() != nil, "restic still runs after the agent died")

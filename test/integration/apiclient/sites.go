@@ -29,6 +29,12 @@ type site struct {
 }
 
 func waitJob(c *client, id string, timeout time.Duration) job {
+	j := waitJobEnd(c, id, timeout)
+	expect(j.State == "succeeded", "job %q %s: %s\n%s", j.Title, j.State, j.Error, j.Log)
+	return j
+}
+
+func waitJobEnd(c *client, id string, timeout time.Duration) job {
 	deadline := time.Now().Add(timeout)
 	var r struct {
 		Job job `json:"job"`
@@ -42,7 +48,6 @@ func waitJob(c *client, id string, timeout time.Duration) job {
 		expect(time.Now().Before(deadline), "job %q still running after %s:\n%s", r.Job.Title, timeout, r.Job.Log)
 		time.Sleep(2 * time.Second)
 	}
-	expect(r.Job.State == "succeeded", "job %q %s: %s\n%s", r.Job.Title, r.Job.State, r.Job.Error, r.Job.Log)
 	return r.Job
 }
 
