@@ -7,6 +7,9 @@ after its reinstall (release step).
 
 ## Memory
 
+On the test VPS (2 cores, 3.7 GB, Ubuntu 24.04), right after setting it up
+and signing in: panel 40 MB, agent 29 MB. The whole server used 427 MB.
+
 | What | Memory | How long | |
 |---|---|---|---|
 | Panel at rest | 26 MB | always | measured |
