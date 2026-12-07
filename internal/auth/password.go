@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -68,7 +69,13 @@ func VerifyPassword(password, encoded string) (bool, error) {
 
 func deriveKey(password, salt []byte, t, m uint32, p uint8, keyLen uint32) []byte {
 	hashSlots <- struct{}{}
-	defer func() { <-hashSlots }()
+	defer func() {
+		<-hashSlots
+		// Go keeps freed memory for minutes; a few logins would hold 200 MB on a small VPS.
+		if len(hashSlots) == 0 {
+			go debug.FreeOSMemory()
+		}
+	}()
 	return argon2.IDKey(password, salt, t, m, p, keyLen)
 }
 

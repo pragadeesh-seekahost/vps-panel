@@ -46,6 +46,12 @@
   without changing it.
 - **Monitoring** history takes about 40% less disk: each graph's name is
   stored once instead of with every point.
+- **Logins** give their memory back at once: 10 logins in a row left the
+  panel holding 222 MB (96 MB still after 3 minutes); now it is back to
+  26 MB right after.
+- The installer keeps the current and previous release, like the updater
+  (it kept three).
+- `docs/resources.md` lists the memory and disk the panel itself uses.
 
 ### Removed
 
