@@ -19,7 +19,7 @@ func upgradeCheck(c *client, domain string) error {
 	node := createApp(c, host, "node")
 	code, body := appGet(host, "Your Node.js app is running")
 	expect(code == 200, "a new Node.js site after the upgrade: %d %q", code, body)
-	appJob(c, "DELETE", fmt.Sprintf("/api/v1/sites/%d", node.ID), map[string]string{"confirm": host})
+	runJob(c, "DELETE", fmt.Sprintf("/api/v1/sites/%d", node.ID), map[string]string{"confirm": host})
 	expect(systemctlOut("is-active", "skp-app-"+node.Slug+".service") != "active", "app left running")
 	fmt.Printf("ok: %s, its database and cron jobs survived the upgrade; Node.js sites can be added\n", domain)
 	return nil

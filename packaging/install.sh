@@ -3,9 +3,6 @@
 #
 # Run from an extracted release directory (skpanel_<version>_linux_<arch>/):
 #   sudo ./install.sh
-#
-# Phase 0 installs from the local directory only. Downloading and verifying
-# a signed release from the update server arrives with the updater (Phase 1).
 set -euo pipefail
 
 PANEL_USER=skpanel

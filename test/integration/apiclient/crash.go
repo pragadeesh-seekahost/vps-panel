@@ -18,9 +18,17 @@ import (
 func crash(c *client, domain string) error {
 	main := findSite(c, domain)
 	expect(main.ID != 0, "site %s not found", domain)
+	s := panelDiesDuringSiteCreate(c, main, "crash."+domain)
+	dest := localDestination(c)
+	agentDiesDuringBackup(c, s, dest)
+	twoChangesAtOnce(c, s)
+	updateWaitsForBackup(c, s, dest)
+	runJob(c, "DELETE", fmt.Sprintf("/api/v1/sites/%d", s.ID), map[string]string{"confirm": s.Domain})
+	return nil
+}
 
-	// ---- 1. The panel dies while a site is being created.
-	crashDomain := "crash." + domain
+// panelDiesDuringSiteCreate kills the panel while a site is being created.
+func panelDiesDuringSiteCreate(c *client, main site, crashDomain string) site {
 	var created struct {
 		Site site `json:"site"`
 		Job  job  `json:"job"`
@@ -40,23 +48,24 @@ func crash(c *client, domain string) error {
 		expect(hasJob(c, "Repair "+crashDomain, "succeeded"), "no repair ran for %s after the restart", crashDomain)
 	}
 	fmt.Println("ok: the panel killed while creating a site: job marked interrupted, site repaired and serving after the restart")
+	return s
+}
 
-	// ---- 2. The agent dies during a backup (restic with it).
-	dest := localDestination(c)
-	pub := filepath.Join("/home", "s_"+s.Slug, "public")
-	big := filepath.Join(pub, "big.bin")
+// agentDiesDuringBackup kills the agent (restic with it) during a backup.
+func agentDiesDuringBackup(c *client, s site, dest int64) {
+	big := filepath.Join(sitePublic(s), "big.bin")
 	run("sh", "-c", fmt.Sprintf("head -c 1500M /dev/urandom > %s && chown s_%s:s_%s %s", big, s.Slug, s.Slug, big))
 	var started struct {
 		Job job `json:"job"`
 	}
-	code, err = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/backups", s.ID), map[string]any{"destination_id": dest}, &started)
+	code, err := c.do("POST", fmt.Sprintf("/api/v1/sites/%d/backups", s.ID), map[string]any{"destination_id": dest}, &started)
 	expect(err == nil && code == 202, "backup: %d %v", code, err)
 	waitFor("restic to start", 2*time.Minute, func() bool {
 		return exec.Command("pgrep", "-f", "restic-.* backup").Run() == nil
 	})
 	time.Sleep(time.Second)
 	killService("skpanel-agent.service")
-	j = waitDone(c, started.Job.ID, 3*time.Minute)
+	j := waitDone(c, started.Job.ID, 3*time.Minute)
 	expect(j.State == "failed", "a backup whose agent died is %q", j.State)
 	waitAgent(c)
 	expect(exec.Command("pgrep", "-f", "restic-.* backup").Run() != nil, "restic still runs after the agent died")
@@ -64,21 +73,19 @@ func crash(c *client, domain string) error {
 	fmt.Printf("locks left by the killed backup: %d\n", len(locks))
 	os.Remove(big)
 	// The check (an exclusive lock) and the next backup work at once.
-	code, err = c.do("POST", fmt.Sprintf("/api/v1/backups/destinations/%d/check", dest), nil, &started)
-	expect(err == nil && code == 202, "check: %d %v", code, err)
-	waitJob(c, started.Job.ID, 5*time.Minute)
-	code, err = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/backups", s.ID), map[string]any{"destination_id": dest}, &started)
-	expect(err == nil && code == 202, "backup after the crash: %d %v", code, err)
-	waitJob(c, started.Job.ID, 5*time.Minute)
+	runJob(c, "POST", fmt.Sprintf("/api/v1/backups/destinations/%d/check", dest), nil)
+	runJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/backups", s.ID), map[string]any{"destination_id": dest})
 	staging, _ := filepath.Glob("/var/lib/skpanel/backup-staging/*")
 	expect(len(staging) == 0, "backup staging left behind: %v", staging)
 	fmt.Println("ok: the agent killed during a backup: run failed honestly, stale lock cleared, check and the next backup work")
+}
 
-	// ---- 3. Two changes to one site at once: one runs, the other is told
-	// to wait; the settings are the ones that ran.
+// twoChangesAtOnce: of two changes to one site at once, one runs and the
+// other is told to wait; the settings are the ones that ran.
+func twoChangesAtOnce(c *client, s site) {
 	var wg sync.WaitGroup
 	codes := make([]int, 2)
-	for i, alias := range []string{"one." + crashDomain, "two." + crashDomain} {
+	for i, alias := range []string{"one." + s.Domain, "two." + s.Domain} {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -98,15 +105,22 @@ func crash(c *client, domain string) error {
 	}
 	expect(ok >= 1 && ok+busy == 2, "two changes at once: %v", codes)
 	waitIdle(c, s.Slug)
-	after := findSite(c, crashDomain)
+	after := findSite(c, s.Domain)
 	expect(len(after.Aliases) == 1, "site settings after two changes at once: %v", after.Aliases)
 	vhost, _ := os.ReadFile(fmt.Sprintf("/etc/nginx/skpanel/sites/%s.conf", s.Slug))
 	expect(strings.Contains(string(vhost), after.Aliases[0]), "the server runs other settings than the panel shows (%s)", after.Aliases[0])
 	fmt.Printf("ok: two changes at once: %d ran, %d told to wait; server and panel agree\n", ok, busy)
+}
 
-	// ---- 4. A panel update waits for a running backup.
+// updateWaitsForBackup: a panel update waits for a running backup.
+func updateWaitsForBackup(c *client, s site, dest int64) {
+	big := filepath.Join(sitePublic(s), "big.bin")
 	run("sh", "-c", fmt.Sprintf("head -c 400M /dev/urandom > %s && chown s_%s:s_%s %s", big, s.Slug, s.Slug, big))
-	code, err = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/backups", s.ID), map[string]any{"destination_id": dest}, &started)
+	defer os.Remove(big)
+	var started struct {
+		Job job `json:"job"`
+	}
+	code, err := c.do("POST", fmt.Sprintf("/api/v1/sites/%d/backups", s.ID), map[string]any{"destination_id": dest}, &started)
 	expect(err == nil && code == 202, "backup: %d %v", code, err)
 	busyOut, err := exec.Command("skpanel", "db", "busy").CombinedOutput()
 	expect(err == nil && strings.Contains(string(busyOut), "Back up "), "skpanel db busy during a backup: %s %v", busyOut, err)
@@ -120,13 +134,7 @@ func crash(c *client, domain string) error {
 	code, _, _ = c.send("POST", "/api/v1/updates/apply", nil, &e)
 	expect(code == http.StatusConflict && strings.Contains(e.Error.Message, "Back up "), "update now during a backup: %d %+v", code, e)
 	waitJob(c, started.Job.ID, 10*time.Minute)
-	os.Remove(big)
 	fmt.Println("ok: updates wait for a running backup (automatic and \"Update now\")")
-
-	code, err = c.do("DELETE", fmt.Sprintf("/api/v1/sites/%d", s.ID), map[string]string{"confirm": crashDomain}, &started)
-	expect(err == nil && code == 202, "delete %s: %d %v", crashDomain, code, err)
-	waitJob(c, started.Job.ID, 5*time.Minute)
-	return nil
 }
 
 func run(name string, args ...string) {

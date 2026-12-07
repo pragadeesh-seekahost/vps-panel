@@ -206,11 +206,7 @@ jobs:
           key: vm-image-${{ matrix.codename }}-${{ steps.week.outputs.week }}
       - name: Build the release and the test client
         run: |
-          v=1.0.0 name=skpanel_1.0.0_linux_amd64 d=build/skpanel_1.0.0_linux_amd64
-          mkdir -p "$d/systemd" "$d/motd" "$d/update"
-          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/pragadeesh-seekahost/vps-panel/internal/version.Version=$v" -o "$d/skpanel" ./cmd/skpanel
-          cp packaging/install.sh "$d/" && cp packaging/systemd/* "$d/systemd/" && cp packaging/motd/90-skpanel "$d/motd/"
-          tar -C build -czf "build/$name.tar.gz" "$name"
+          WORK=build GO=go && . test/integration/lib.sh && build_tarball "$PWD" 1.0.0
           CGO_ENABLED=0 go build -o build/apiclient ./test/integration/apiclient
       - name: Reboot, full disk and out of memory on a real VM
         run: test/vm/run.sh ${{ matrix.codename }} build/skpanel_1.0.0_linux_amd64.tar.gz build/apiclient
@@ -219,7 +215,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck packaging/install.sh packaging/motd/90-skpanel test/integration/run.sh test/integration/upgrade.sh test/vm/run.sh scripts/install-on-vps.sh
+      - run: shellcheck -x packaging/install.sh packaging/motd/90-skpanel test/integration/lib.sh test/integration/run.sh test/integration/upgrade.sh test/vm/run.sh scripts/install-on-vps.sh
 
   image-template:
     runs-on: ubuntu-24.04

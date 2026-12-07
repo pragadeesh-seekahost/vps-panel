@@ -18,8 +18,8 @@ ROOT_PASSWORD="Ci-Root-Pass-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n'
 STATE="$WORK/session.json"
 GO=${GO:-go}
 
-log() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
-fail() { printf '\n\033[1;31mFAIL: %s\033[0m\n' "$*" >&2; exit 1; }
+# shellcheck source=test/integration/lib.sh
+. "$REPO_ROOT/test/integration/lib.sh"
 
 on_exit() {
 	status=$?
@@ -45,23 +45,12 @@ if [ -e /opt/skpanel ] && [ -z "${SKPANEL_IT_REINSTALL:-}" ]; then
 fi
 
 cd "$REPO_ROOT"
-build() { # version -> tarball
-	local v=$1 name="skpanel_${1}_linux_amd64" dir="$WORK/build/skpanel_${1}_linux_amd64"
-	mkdir -p "$dir/systemd" "$dir/motd" "$dir/update"
-	CGO_ENABLED=0 "$GO" build -trimpath -ldflags "-s -w -X github.com/pragadeesh-seekahost/vps-panel/internal/version.Version=$v" -o "$dir/skpanel" ./cmd/skpanel
-	cp packaging/install.sh "$dir/"
-	cp packaging/systemd/* "$dir/systemd/"
-	cp packaging/motd/90-skpanel "$dir/motd/"
-	cp "$WORK/repo/metadata/1.root.json" "$dir/update/root.json"
-	tar -C "$WORK/build" -czf "$WORK/$name.tar.gz" "$name"
-	echo "$WORK/$name.tar.gz"
-}
+build() { build_tarball "$REPO_ROOT" "$1" "$WORK/repo/metadata/1.root.json"; }
 publish() { # version tarball [extra flags]
 	local v=$1 t=$2
 	shift 2
 	"$WORK/skpanel-release" publish --repo "$WORK/repo" --keys "$WORK/keys" --channel stable --version "$v" --artifact "amd64=$t" "$@"
 }
-current() { basename "$(readlink /opt/skpanel/current)"; }
 # expect_output PATTERN CMD...: run CMD, fail unless its output contains
 # PATTERN. Output is captured first so an early-exiting grep cannot SIGPIPE it.
 expect_output() {
@@ -72,14 +61,6 @@ expect_output() {
 	*"$pattern"*) ;;
 	*) fail "$*: expected \"$pattern\" in: $out" ;;
 	esac
-}
-healthy_version() { curl -fsk https://127.0.0.1:8443/healthz | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])'; }
-wait_healthy() { # version
-	for _ in $(seq 1 60); do
-		[ "$(healthy_version 2>/dev/null || true)" = "$1" ] && return 0
-		sleep 1
-	done
-	fail "panel did not report healthy version $1"
 }
 
 log "building the release tool, API client and a signed update repository"
@@ -437,4 +418,4 @@ done
 grep -q '"name"' "$WORK/support/skpanel-support/doctor.json" || fail "support bundle has no health checks"
 ! grep -rqF -e "integration-test-owner-pass-42" -e "$ROOT_PASSWORD" -e "$NEWPW" -e "PRIVATE KEY-----" "$WORK/support" || fail "a secret reached the support bundle"
 
-log "all integration checks passed on $(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release)"
+log "all integration checks passed on $(os_name)"

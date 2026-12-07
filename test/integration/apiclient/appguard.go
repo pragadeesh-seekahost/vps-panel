@@ -3,8 +3,6 @@ package main
 import (
 	"fmt"
 	"os/exec"
-	"os/user"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -57,35 +55,38 @@ func appIsolation(c *client, node, py site) {
 	out, err = curlAs("s_"+py.Slug, nodePort)
 	expect(err != nil && !strings.Contains(out, "ci-node"), "another website reached the app directly: %s", out)
 
-	// The app is stopped and another website listens on its port: nobody
-	// gets an answer from it, Nginx included.
+	hijackedPortNotServed(c, node, py, nodePort)
+	appControl(c, node.ID, "start")
+	code, body := appGet(nodeHost, "ci-node hello-ci")
+	expect(code == 200, "the app after the test: %d %q", code, body)
+	fmt.Printf("ok: app ports %d and %d answer only their own websites; another website can neither reach them nor answer on them\n", nodePort, pyPort)
+}
+
+func portListening(port int64) bool {
+	out, _ := exec.Command("ss", "-Hltn", fmt.Sprintf("sport = :%d", port)).Output()
+	return strings.Contains(string(out), "LISTEN")
+}
+
+// hijackedPortNotServed stops the app and has another website listen on its
+// port: nobody gets an answer from it, Nginx included.
+func hijackedPortNotServed(c *client, node, py site, port int64) {
 	appControl(c, node.ID, "stop")
-	unit := "skp-app-" + node.Slug + ".service"
+	unit := appUnit(node)
 	waitFor(unit+" to stop", 30*time.Second, func() bool { return systemctlOut("is-active", unit) != "active" })
 	// Started directly as the other site's user (not through runuser,
 	// whose child would outlive a kill and keep the port).
-	u, err := user.Lookup("s_" + py.Slug)
-	expect(err == nil, "user of %s: %v", py.Domain, err)
-	uid, _ := strconv.Atoi(u.Uid)
-	gid, _ := strconv.Atoi(u.Gid)
-	h := exec.Command("python3", "-c", hijacker, fmt.Sprint(nodePort))
+	acct := lookupSiteAccount(py)
+	h := exec.Command("python3", "-c", hijacker, fmt.Sprint(port))
 	h.Dir = "/"
-	h.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid), Groups: []uint32{}}}
+	h.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(acct.uid), Gid: uint32(acct.gid), Groups: []uint32{}}}
 	expect(h.Start() == nil, "start the listener")
-	stopped := false
-	stop := func() {
-		if !stopped {
-			stopped = true
-			_ = h.Process.Kill()
-			_ = h.Wait()
-		}
-	}
-	defer stop()
-	waitFor("the other website to listen", 20*time.Second, func() bool {
-		out, _ := exec.Command("ss", "-Hltn", fmt.Sprintf("sport = :%d", nodePort)).Output()
-		return strings.Contains(string(out), "LISTEN")
-	})
-	out, _ = curlAs("www-data", nodePort)
+	defer func() {
+		_ = h.Process.Kill()
+		_ = h.Wait()
+		waitFor("the other website's listener to go", 20*time.Second, func() bool { return !portListening(port) })
+	}()
+	waitFor("the other website to listen", 20*time.Second, func() bool { return portListening(port) })
+	out, _ := curlAs("www-data", port)
 	expect(!strings.Contains(out, "hijacked"), "another website answered on the app's port: %s", out)
 	if resp, err := appHTTP.Get("http://" + nodeHost + "/"); err == nil {
 		b := make([]byte, 512)
@@ -93,13 +94,4 @@ func appIsolation(c *client, node, py site) {
 		resp.Body.Close()
 		expect(!strings.Contains(string(b[:n]), "hijacked"), "Nginx served another website's answer for %s", nodeHost)
 	}
-	stop()
-	waitFor("the other website's listener to go", 20*time.Second, func() bool {
-		out, _ := exec.Command("ss", "-Hltn", fmt.Sprintf("sport = :%d", nodePort)).Output()
-		return !strings.Contains(string(out), "LISTEN")
-	})
-	appControl(c, node.ID, "start")
-	code, body := appGet(nodeHost, "ci-node hello-ci")
-	expect(code == 200, "the app after the test: %d %q", code, body)
-	fmt.Printf("ok: app ports %d and %d answer only their own websites; another website can neither reach them nor answer on them\n", nodePort, pyPort)
 }

@@ -19,8 +19,8 @@ SLUG=keepcitestexample
 GO=${GO:-go}
 DB=/var/lib/skpanel/state.db
 
-log() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
-fail() { printf '\n\033[1;31mFAIL: %s\033[0m\n' "$*" >&2; exit 1; }
+# shellcheck source=test/integration/lib.sh
+. "$REPO_ROOT/test/integration/lib.sh"
 
 on_exit() {
 	status=$?
@@ -37,23 +37,6 @@ trap on_exit EXIT
 [ "$(id -u)" -eq 0 ] || fail "run as root"
 [ ! -e /opt/skpanel ] || fail "/opt/skpanel exists; this test is for disposable machines"
 
-tarball() { # source tree, version -> tarball
-	local src=$1 v=$2 name="skpanel_${2}_linux_amd64" dir="$WORK/build/skpanel_${2}_linux_amd64"
-	mkdir -p "$dir/systemd" "$dir/motd"
-	(cd "$src" && CGO_ENABLED=0 "$GO" build -trimpath -ldflags "-s -w -X github.com/pragadeesh-seekahost/vps-panel/internal/version.Version=$v" -o "$dir/skpanel" ./cmd/skpanel)
-	cp "$src/packaging/install.sh" "$dir/"
-	cp "$src/packaging/systemd/"* "$dir/systemd/"
-	cp "$src/packaging/motd/90-skpanel" "$dir/motd/"
-	tar -C "$WORK/build" -czf "$WORK/$name.tar.gz" "$name"
-	echo "$WORK/$name.tar.gz"
-}
-wait_healthy() { # version
-	for _ in $(seq 1 60); do
-		[ "$(curl -fsk https://127.0.0.1:8443/healthz 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' 2>/dev/null || true)" = "$1" ] && return 0
-		sleep 1
-	done
-	fail "panel did not report healthy version $1"
-}
 # Row counts of every table but the ones that change by themselves.
 counts() {
 	python3 - "$DB" <<'PY'
@@ -70,8 +53,8 @@ cd "$REPO_ROOT"
 log "building $PREV_VERSION from $PREV_COMMIT, and this version as $NEW_VERSION"
 git -c safe.directory="$REPO_ROOT" worktree add --detach "$WORK/prev" "$PREV_COMMIT" >/dev/null
 (cd "$WORK/prev/web" && npm ci --no-audit --no-fund >/dev/null && npm run build >/dev/null)
-TPREV=$(tarball "$WORK/prev" "$PREV_VERSION")
-TNEW=$(tarball "$REPO_ROOT" "$NEW_VERSION")
+TPREV=$(build_tarball "$WORK/prev" "$PREV_VERSION")
+TNEW=$(build_tarball "$REPO_ROOT" "$NEW_VERSION")
 CGO_ENABLED=0 "$GO" build -o "$WORK/apiclient" ./test/integration/apiclient
 
 log "an unsupported system is refused by the installer"
@@ -123,12 +106,12 @@ case "$PREV_VERSION" in
 	*) fail "the installer's refusal does not say why: $out" ;;
 	esac
 	wait_healthy "$PREV_VERSION"
-	[ "$(basename "$(readlink /opt/skpanel/current)")" = "$PREV_VERSION" ] || fail "current release is $(readlink /opt/skpanel/current)"
+	[ "$(current)" = "$PREV_VERSION" ] || fail "current release is $(current)"
 	[ ! -e "/opt/skpanel/releases/$NEW_VERSION" ] || fail "the refused install left its release behind"
 	counts >"$WORK/after.txt"
 	diff -u "$WORK/before.txt" "$WORK/after.txt" || fail "rows changed during the refused upgrade"
 	[ "$(curl -fsS "http://$SITE/marker.txt")" = upgrade-marker ] || fail "site files after the refused upgrade"
-	log "refused upgrade from $PREV_VERSION passed on $(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release)"
+	log "refused upgrade from $PREV_VERSION passed on $(os_name)"
 	exit 0
 	;;
 esac
@@ -136,7 +119,7 @@ esac
 log "upgrading $PREV_VERSION -> $NEW_VERSION with install.sh"
 "$WORK/install-new/skpanel_${NEW_VERSION}_linux_amd64/install.sh"
 wait_healthy "$NEW_VERSION"
-[ "$(basename "$(readlink /opt/skpanel/current)")" = "$NEW_VERSION" ] || fail "current release is $(readlink /opt/skpanel/current)"
+[ "$(current)" = "$NEW_VERSION" ] || fail "current release is $(current)"
 
 log "nothing was lost"
 counts >"$WORK/after.txt"
@@ -164,4 +147,4 @@ esac
 "$WORK/apiclient" upgrade-check --state "$STATE" --domain "$SITE"
 /opt/skpanel/current/skpanel doctor || fail "doctor reports failures after the upgrade"
 
-log "upgrade from $PREV_VERSION passed on $(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release)"
+log "upgrade from $PREV_VERSION passed on $(os_name)"

@@ -38,6 +38,14 @@
   when first opened.
 - The web app is checked by ESLint (strict, type-aware) and Prettier on every
   CI run.
+- **Database:** the 17 step-by-step database changes of the 0.9 test
+  releases are now one schema. A server set up by a 0.9 test release is not
+  upgraded: the installer stops before changing anything, says why, and the
+  0.9 panel keeps running. Reinstall such a server.
+- `skpanel db check FILE` tells whether a panel database can be upgraded,
+  without changing it.
+- **Monitoring** history takes about 40% less disk: each graph's name is
+  stored once instead of with every point.
 
 ### Removed
 

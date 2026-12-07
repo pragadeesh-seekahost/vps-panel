@@ -30,7 +30,40 @@ func wordpress(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
 	base := fmt.Sprintf("/api/v1/sites/%d/wordpress", s.ID)
+	st := installWordPress(c, base)
+	browser := wpOneClickSignIn(c, base)
 
+	var integ struct {
+		Core struct {
+			OK      bool     `json:"ok"`
+			Changed []string `json:"changed"`
+		} `json:"core"`
+		Summary string `json:"summary"`
+	}
+	code, err := c.do("POST", base+"/verify", nil, &integ)
+	expect(err == nil && code == 200 && integ.Core.OK, "verify: %d %v %+v", code, err, integ)
+	var pw struct{ User, Password string }
+	code, err = c.do("POST", base+"/reset-password", nil, &pw)
+	expect(err == nil && code == 200 && pw.User == "cimanager" && pw.Password != "", "reset password: %d %v %+v", code, err, pw)
+
+	code, _ = c.do("PUT", base+"/settings", map[string]any{"maintenance": true}, nil)
+	expect(code == 204, "maintenance on: %d", code)
+	resp, err := browser.Get(st.URL + "/")
+	expect(err == nil && resp.StatusCode == 503, "maintenance mode not shown to visitors: %v %d", err, resp.StatusCode)
+	resp.Body.Close()
+	code, _ = c.do("PUT", base+"/settings", map[string]any{"maintenance": false, "plugin_auto_updates": true}, nil)
+	expect(code == 204, "maintenance off: %d", code)
+
+	runJob(c, "POST", base+"/update", map[string]any{"plugins": []string{"*"}, "themes": []string{"*"}})
+	cron, _ := listCron(c, s.ID)
+	expect(strings.Contains(cron, "php wp-cron.php"), "WordPress cron job missing: %s", cron)
+	fmt.Printf("ok: WordPress %s installed at %s; one-time sign-in, checksums, password reset, maintenance mode, updates\n", st.Version, st.URL)
+	return nil
+}
+
+// installWordPress installs WordPress over the starter page; the username
+// "admin" is refused.
+func installWordPress(c *client, base string) wpStatus {
 	var e map[string]any
 	code, _ := c.do("POST", base+"/install", map[string]any{"title": "CI shop", "admin_user": "admin", "admin_email": "owner@ci.example.com"}, &e)
 	expect(code == 422, "username admin accepted: %d", code)
@@ -43,14 +76,17 @@ func wordpress(c *client, domain string) error {
 	expect(err == nil && code == 202 && len(started.AdminPassword) >= 20, "install: %d %v %+v", code, err, started)
 	j := waitJob(c, started.Job.ID, 10*time.Minute)
 	expect(strings.Contains(j.Log, "official WordPress file") || strings.Contains(j.Log, "official checksums"), "install log lacks the checksum check:\n%s", j.Log)
-
 	var st wpStatus
 	code, err = c.do("GET", base, nil, &st)
 	expect(err == nil && code == 200 && st.Installed && st.Managed && st.Version != "" && strings.HasPrefix(st.URL, "https://"), "status: %d %+v", code, st)
+	return st
+}
 
-	// One-click sign-in works once.
+// wpOneClickSignIn checks the sign-in link reaches wp-admin once only. It
+// returns the browser that used it.
+func wpOneClickSignIn(c *client, base string) *http.Client {
 	var link struct{ URL string }
-	code, err = c.do("POST", base+"/login", nil, &link)
+	code, err := c.do("POST", base+"/login", nil, &link)
 	expect(err == nil && code == 200 && strings.Contains(link.URL, "skpanel_login="), "login link: %d %v", code, err)
 	jar, _ := cookiejar.New(nil)
 	browser := &http.Client{Jar: jar, Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, Proxy: nil}} //nolint:gosec // local test CA
@@ -62,38 +98,7 @@ func wordpress(c *client, domain string) error {
 	resp, err = (&http.Client{Timeout: 30 * time.Second, Transport: browser.Transport}).Get(link.URL)
 	expect(err == nil && resp.StatusCode == 403, "login link worked twice: %v %d", err, resp.StatusCode)
 	resp.Body.Close()
-
-	var integ struct {
-		Core struct {
-			OK      bool     `json:"ok"`
-			Changed []string `json:"changed"`
-		} `json:"core"`
-		Summary string `json:"summary"`
-	}
-	code, err = c.do("POST", base+"/verify", nil, &integ)
-	expect(err == nil && code == 200 && integ.Core.OK, "verify: %d %v %+v", code, err, integ)
-
-	var pw struct{ User, Password string }
-	code, err = c.do("POST", base+"/reset-password", nil, &pw)
-	expect(err == nil && code == 200 && pw.User == "cimanager" && pw.Password != "", "reset password: %d %v %+v", code, err, pw)
-
-	code, _ = c.do("PUT", base+"/settings", map[string]any{"maintenance": true}, nil)
-	expect(code == 204, "maintenance on: %d", code)
-	resp, err = browser.Get(st.URL + "/")
-	expect(err == nil && resp.StatusCode == 503, "maintenance mode not shown to visitors: %v %d", err, resp.StatusCode)
-	resp.Body.Close()
-	code, _ = c.do("PUT", base+"/settings", map[string]any{"maintenance": false, "plugin_auto_updates": true}, nil)
-	expect(code == 204, "maintenance off: %d", code)
-
-	var upd struct{ Job job }
-	code, err = c.do("POST", base+"/update", map[string]any{"plugins": []string{"*"}, "themes": []string{"*"}}, &upd)
-	expect(err == nil && code == 202, "update: %d %v", code, err)
-	waitJob(c, upd.Job.ID, 10*time.Minute)
-
-	cron, _ := listCron(c, s.ID)
-	expect(strings.Contains(cron, "php wp-cron.php"), "WordPress cron job missing: %s", cron)
-	fmt.Printf("ok: WordPress %s installed at %s; one-time sign-in, checksums, password reset, maintenance mode, updates\n", st.Version, st.URL)
-	return nil
+	return browser
 }
 
 func listCron(c *client, siteID int64) (string, error) {

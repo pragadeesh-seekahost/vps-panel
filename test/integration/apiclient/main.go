@@ -18,7 +18,6 @@ import (
 	"bytes"
 	"crypto/tls"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -137,25 +136,40 @@ func expect(cond bool, format string, args ...any) {
 	}
 }
 
+type options struct {
+	rootPW      string
+	wantVersion string
+	unit        string
+	action      string
+	autoUpd     bool
+	claimCode   string
+	domain      string
+	aliases     string
+	keyPath     string
+	ip          string
+	sftpUser    string
+}
+
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: apiclient <claim|check|login|service|policy> --state FILE ...")
+		fmt.Fprintln(os.Stderr, "usage: apiclient <command> --state FILE ...")
 		os.Exit(2)
 	}
 	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
 	stateFile := fs.String("state", "/tmp/skpanel-it-state.json", "session state file")
 	base := fs.String("base", "https://127.0.0.1:8443", "panel URL")
-	rootPW := fs.String("root-password", "", "root password for the claim")
-	wantVersion := fs.String("want-version", "", "expected panel version")
-	unit := fs.String("unit", "cron", "service")
-	action := fs.String("action", "restart", "service action")
-	autoUpd := fs.Bool("auto", true, "auto-update policy")
-	claimCode := fs.String("code", "", "claim code (instead of the root password)")
-	domain := fs.String("domain", "", "site domain")
-	aliases := fs.String("aliases", "", "comma-separated extra domains")
-	keyPath := fs.String("key", "/tmp/skpanel-it-key", "where to write the SSH private key")
-	ip := fs.String("ip", "", "IP address (fail2ban-unban)")
-	sftpUser := fs.String("sftp-user", "skpbackup", "SFTP account for remote backups")
+	var o options
+	fs.StringVar(&o.rootPW, "root-password", "", "root password for the claim")
+	fs.StringVar(&o.wantVersion, "want-version", "", "expected panel version")
+	fs.StringVar(&o.unit, "unit", "cron", "service")
+	fs.StringVar(&o.action, "action", "restart", "service action")
+	fs.BoolVar(&o.autoUpd, "auto", true, "auto-update policy")
+	fs.StringVar(&o.claimCode, "code", "", "claim code (instead of the root password)")
+	fs.StringVar(&o.domain, "domain", "", "site domain")
+	fs.StringVar(&o.aliases, "aliases", "", "comma-separated extra domains")
+	fs.StringVar(&o.keyPath, "key", "/tmp/skpanel-it-key", "where to write the SSH private key")
+	fs.StringVar(&o.ip, "ip", "", "IP address (fail2ban-unban)")
+	fs.StringVar(&o.sftpUser, "sftp-user", "skpbackup", "SFTP account for remote backups")
 	fs.Parse(os.Args[2:])
 
 	c := &client{st: &state{Base: *base}, path: *stateFile, http: &http.Client{
@@ -165,102 +179,12 @@ func main() {
 	if raw, err := os.ReadFile(*stateFile); err == nil {
 		json.Unmarshal(raw, c.st)
 	}
-	var err error
-	switch os.Args[1] {
-	case "claim":
-		err = claim(c, *rootPW, *claimCode)
-	case "check":
-		err = check(c, *wantVersion)
-	case "login":
-		err = login(c)
-	case "service":
-		err = service(c, *unit, *action)
-	case "monitoring":
-		err = monitoring(c)
-	case "stack-install":
-		err = stackInstall(c)
-	case "site-create":
-		err = siteCreate(c, *domain, *aliases)
-	case "site-update":
-		err = siteUpdate(c, *domain, *aliases)
-	case "site-ssl":
-		err = siteSSL(c, *domain)
-	case "site-delete":
-		err = siteDelete(c, *domain)
-	case "databases":
-		err = databases(c, *domain)
-	case "cron":
-		err = cronJobs(c, *domain)
-	case "files":
-		err = files(c, *domain)
-	case "ssh":
-		err = sshAccess(c, *domain, *keyPath)
-	case "roles":
-		err = roles(c, *domain)
-	case "wordpress":
-		err = wordpress(c, *domain)
-	case "security":
-		err = security(c)
-	case "fail2ban-unban":
-		err = fail2banUnban(c, *ip)
-	case "malware":
-		err = malware(c, *domain)
-	case "custom-cert":
-		err = customCert(c, *domain)
-	case "php-settings":
-		err = phpSettings(c, *domain)
-	case "phpmyadmin":
-		err = phpMyAdmin(c, *domain)
-	case "load":
-		err = loadTest(c, 30)
-	case "apps":
-		err = apps(c)
-	case "apps-backup":
-		err = appsBackup(c)
-	case "postgres":
-		err = postgres(c, *domain)
-	case "redirects":
-		err = redirects(c, *domain)
-	case "stats":
-		err = visitorStats(c, *domain)
-	case "usage":
-		err = diskUsage(c, *domain)
-	case "staging":
-		err = staging(c, *domain)
-	case "apps-final":
-		err = appsFinal(c)
-	case "no-space":
-		err = noSpace(c, *domain)
-	case "space-ok":
-		err = spaceOK(c, *domain)
-	case "repair":
-		err = repair(c, *domain)
-	case "repair-after-update":
-		err = repairAfterUpdate(c, *wantVersion)
-	case "upgrade-check":
-		err = upgradeCheck(c, *domain)
-	case "terminal":
-		err = terminals(c, *domain)
-	case "backups":
-		err = backups(c, *domain)
-	case "vm-setup":
-		err = vmSetup(c, *domain)
-	case "vm-verify":
-		err = vmVerify(c, *domain)
-	case "crash":
-		err = crash(c, *domain)
-	case "remote-backups":
-		err = remoteBackups(c, *domain, *sftpUser)
-	case "policy":
-		var info map[string]any
-		var code int
-		code, err = c.do("PUT", "/api/v1/updates/policy", map[string]any{"auto": *autoUpd, "channel": "stable", "window": "", "pin": ""}, &info)
-		expect(err == nil && code == 200, "set policy: %d %v", code, err)
-		fmt.Println("ok: update policy auto =", *autoUpd)
-	default:
-		err = errors.New("unknown command")
+	run, ok := commands(c, o)[os.Args[1]]
+	if !ok {
+		fmt.Fprintln(os.Stderr, "unknown command", os.Args[1])
+		os.Exit(2)
 	}
-	if err != nil {
+	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "FAIL:", err)
 		os.Exit(1)
 	}
@@ -268,6 +192,62 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func commands(c *client, o options) map[string]func() error {
+	return map[string]func() error{
+		"claim":               func() error { return claim(c, o.rootPW, o.claimCode) },
+		"check":               func() error { return check(c, o.wantVersion) },
+		"login":               func() error { return login(c) },
+		"service":             func() error { return service(c, o.unit, o.action) },
+		"monitoring":          func() error { return monitoring(c) },
+		"stack-install":       func() error { return stackInstall(c) },
+		"site-create":         func() error { return siteCreate(c, o.domain, o.aliases) },
+		"site-update":         func() error { return siteUpdate(c, o.domain, o.aliases) },
+		"site-ssl":            func() error { return siteSSL(c, o.domain) },
+		"site-delete":         func() error { return siteDelete(c, o.domain) },
+		"databases":           func() error { return databases(c, o.domain) },
+		"cron":                func() error { return cronJobs(c, o.domain) },
+		"files":               func() error { return files(c, o.domain) },
+		"ssh":                 func() error { return sshAccess(c, o.domain, o.keyPath) },
+		"roles":               func() error { return roles(c, o.domain) },
+		"wordpress":           func() error { return wordpress(c, o.domain) },
+		"security":            func() error { return security(c) },
+		"fail2ban-unban":      func() error { return fail2banUnban(c, o.ip) },
+		"malware":             func() error { return malware(c, o.domain) },
+		"custom-cert":         func() error { return customCert(c, o.domain) },
+		"php-settings":        func() error { return phpSettings(c, o.domain) },
+		"phpmyadmin":          func() error { return phpMyAdmin(c, o.domain) },
+		"load":                func() error { return loadTest(c, 30) },
+		"apps":                func() error { return apps(c) },
+		"apps-backup":         func() error { return appsBackup(c) },
+		"postgres":            func() error { return postgres(c, o.domain) },
+		"redirects":           func() error { return redirects(c, o.domain) },
+		"stats":               func() error { return visitorStats(c, o.domain) },
+		"usage":               func() error { return diskUsage(c, o.domain) },
+		"staging":             func() error { return staging(c, o.domain) },
+		"apps-final":          func() error { return appsFinal(c) },
+		"no-space":            func() error { return noSpace(c, o.domain) },
+		"space-ok":            func() error { return spaceOK(c, o.domain) },
+		"repair":              func() error { return repair(c, o.domain) },
+		"repair-after-update": func() error { return repairAfterUpdate(c, o.wantVersion) },
+		"upgrade-check":       func() error { return upgradeCheck(c, o.domain) },
+		"terminal":            func() error { return terminals(c, o.domain) },
+		"backups":             func() error { return backups(c, o.domain) },
+		"vm-setup":            func() error { return vmSetup(c, o.domain) },
+		"vm-verify":           func() error { return vmVerify(c, o.domain) },
+		"crash":               func() error { return crash(c, o.domain) },
+		"remote-backups":      func() error { return remoteBackups(c, o.domain, o.sftpUser) },
+		"policy":              func() error { return policy(c, o.autoUpd) },
+	}
+}
+
+func policy(c *client, auto bool) error {
+	var info map[string]any
+	code, err := c.do("PUT", "/api/v1/updates/policy", map[string]any{"auto": auto, "channel": "stable", "window": "", "pin": ""}, &info)
+	expect(err == nil && code == 200, "set policy: %d %v", code, err)
+	fmt.Println("ok: update policy auto =", auto)
+	return nil
 }
 
 func claim(c *client, rootPW, claimCode string) error {

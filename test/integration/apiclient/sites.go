@@ -47,6 +47,16 @@ func waitJob(c *client, id string, timeout time.Duration) job {
 	return r.Job
 }
 
+// runJob starts a job with one request and waits for it to succeed.
+func runJob(c *client, method, path string, body any) job {
+	var r struct {
+		Job job `json:"job"`
+	}
+	code, err := c.do(method, path, body, &r)
+	expect(err == nil && code == 202, "%s %s: %d %v", method, path, code, err)
+	return waitJob(c, r.Job.ID, 20*time.Minute)
+}
+
 func findSite(c *client, domain string) site {
 	var list struct {
 		Sites []site `json:"sites"`

@@ -65,32 +65,8 @@ func redirects(c *client, domain string) error {
 	conf, err := os.ReadFile("/etc/nginx/skpanel/sites/" + s.Slug + ".conf")
 	expect(err == nil && strings.Contains(string(conf), `location = "/ci-old"`), "the site's Nginx config lacks the redirect: %v", err)
 
-	var cur struct {
-		Site struct {
-			Redirects []struct {
-				From string `json:"from"`
-				To   string `json:"to"`
-				Code int    `json:"code"`
-			} `json:"redirects"`
-		} `json:"site"`
-	}
-	code, err = c.do("GET", fmt.Sprintf("/api/v1/sites/%d", s.ID), nil, &cur)
-	expect(err == nil && code == 200 && len(cur.Site.Redirects) == 3 && cur.Site.Redirects[2].From == "/ci-café" && cur.Site.Redirects[2].Code == 301,
-		"stored redirects: %d %v %+v", code, err, cur.Site.Redirects)
-
-	// Input that could change the config is refused; nothing changes.
-	for _, bad := range []map[string]any{
-		{"from": "/x", "to": `/y"; return 200 "owned`, "code": 301},
-		{"from": "/x", "to": "/y$request_uri", "code": 301},
-		{"from": `/x"; return 200 "owned`, "to": "/y", "code": 301},
-		{"from": "/x", "to": "/y{ }", "code": 301},
-		{"from": "/.well-known/acme-challenge/t", "to": "/y", "code": 301},
-	} {
-		code, body := setRedirects(c, s.ID, []map[string]any{bad})
-		expect(code == 422, "refused input %v: %d %s", bad, code, body)
-	}
-	got, loc = headSite(domain, "/ci-old")
-	expect(got == 301 && strings.HasSuffix(loc, "/ci-new"), "a refused change touched the redirects: %d %s", got, loc)
+	redirectsStored(c, s)
+	unsafeRedirectsRefused(c, s, domain)
 
 	// Cleared: the paths are the site's own again.
 	code, body = setRedirects(c, s.ID, []map[string]any{})
@@ -102,4 +78,39 @@ func redirects(c *client, domain string) error {
 
 	fmt.Println("ok: redirects (301 and 302, with and without the slash, query kept, decoded paths) answered by Nginx; unsafe input refused; cleared")
 	return nil
+}
+
+// redirectsStored: the API keeps the rules as entered, paths decoded.
+func redirectsStored(c *client, s site) {
+	var cur struct {
+		Site struct {
+			Redirects []struct {
+				From string `json:"from"`
+				To   string `json:"to"`
+				Code int    `json:"code"`
+			} `json:"redirects"`
+		} `json:"site"`
+	}
+	code, err := c.do("GET", fmt.Sprintf("/api/v1/sites/%d", s.ID), nil, &cur)
+	expect(err == nil && code == 200 && len(cur.Site.Redirects) == 3 && cur.Site.Redirects[2].From == "/ci-café" && cur.Site.Redirects[2].Code == 301,
+		"stored redirects: %d %v %+v", code, err, cur.Site.Redirects)
+
+}
+
+// unsafeRedirectsRefused: input that could change the config is refused and
+// nothing changes.
+func unsafeRedirectsRefused(c *client, s site, domain string) {
+	for _, bad := range []map[string]any{
+		{"from": "/x", "to": `/y"; return 200 "owned`, "code": 301},
+		{"from": "/x", "to": "/y$request_uri", "code": 301},
+		{"from": `/x"; return 200 "owned`, "to": "/y", "code": 301},
+		{"from": "/x", "to": "/y{ }", "code": 301},
+		{"from": "/.well-known/acme-challenge/t", "to": "/y", "code": 301},
+	} {
+		code, body := setRedirects(c, s.ID, []map[string]any{bad})
+		expect(code == 422, "refused input %v: %d %s", bad, code, body)
+	}
+	got, loc := headSite(domain, "/ci-old")
+	expect(got == 301 && strings.HasSuffix(loc, "/ci-new"), "a refused change touched the redirects: %d %s", got, loc)
+
 }

@@ -73,7 +73,7 @@ func repair(c *client, domain string) error {
 	code, err = c.do("GET", "/api/v1/repair", nil, &st)
 	expect(err == nil && code == 200 && len(st.Sites) == 1 && st.Sites[0].ID == s.ID, "repair status after damage: %d %v %+v", code, err, st.Sites)
 
-	j := appJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/repair", s.ID), nil)
+	j := runJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/repair", s.ID), nil)
 	expect(strings.Contains(j.Log, "was changed outside the panel") && strings.Contains(j.Log, "Put back."), "repair log:\n%s", j.Log)
 	expect(len(siteCheck(c, s.ID)) == 0, "problems after the repair: %v", siteCheck(c, s.ID))
 	expect(!strings.Contains(readFile(vhost), "edited by hand") && fileExists(pool), "files not put back")
@@ -81,7 +81,7 @@ func repair(c *client, domain string) error {
 		expect(!fileExists(stray), "left-over pool not removed")
 	}
 
-	j = appJob(c, "POST", "/api/v1/repair", nil)
+	j = runJob(c, "POST", "/api/v1/repair", nil)
 	expect(strings.Contains(j.Log, "Fail2ban jails: ") && !strings.Contains(j.Log, "FAILED") && strings.Contains(j.Log, "match the panel's settings"), "repair everything:\n%s", j.Log)
 	fmt.Println("ok: hand edits, missing and left-over files are found and repaired; repairing everything succeeds")
 	return nil

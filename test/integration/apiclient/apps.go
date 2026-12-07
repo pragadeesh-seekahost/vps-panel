@@ -82,15 +82,6 @@ func createApp(c *client, domain, kind string) site {
 	return s
 }
 
-func appJob(c *client, method, path string, body any) job {
-	var r struct {
-		Job job `json:"job"`
-	}
-	code, err := c.do(method, path, body, &r)
-	expect(err == nil && code == 202, "%s %s: %d %v", method, path, code, err)
-	return waitJob(c, r.Job.ID, 20*time.Minute)
-}
-
 type appStatus struct {
 	Exists   bool   `json:"exists"`
 	Active   string `json:"active"`
@@ -135,7 +126,7 @@ func appLog(c *client, id int64) string {
 }
 
 func updateApp(c *client, id int64, settings map[string]any) {
-	appJob(c, "PUT", fmt.Sprintf("/api/v1/sites/%d/app", id), settings)
+	runJob(c, "PUT", fmt.Sprintf("/api/v1/sites/%d/app", id), settings)
 }
 
 func mainPID(unit string) string {
@@ -189,7 +180,40 @@ const gunicorn = "gunicorn -w 2 -b 127.0.0.1:$PORT web:app"
 // stop/start and what a reboot does. The two sites stay for the backup and
 // update stages (apps-backup, apps-final).
 func apps(c *client) error {
-	// ---- Node.js: starter app, then our own with an npm package.
+	node := nodeApp(c)
+	nodeFailedInstall(c, node)
+	got := wsHello("ws://" + nodeHost + "/socket")
+	expect(got == "ws-hello http", "websocket over HTTP: %q", got)
+	appStopStart(c, node)
+	nodeVersionSwitch(c, node)
+	appMemoryLimit(c, node)
+	siteSSL(c, nodeHost)
+	code, body := appGet(nodeHost, "proto=https")
+	expect(code == 200, "node app over HTTPS: %d %q", code, body)
+	got = wsHello("wss://" + nodeHost + "/socket")
+	expect(got == "ws-hello https", "websocket over HTTPS: %q", got)
+
+	py := pythonApp(c)
+	appCrashRestarts(c, py)
+	appsAtBoot(c, node, py)
+
+	// Restarting the panel's agent leaves the apps alone.
+	unit := appUnit(node)
+	pid := mainPID(unit)
+	out, err := exec.Command("systemctl", "restart", "skpanel-agent").CombinedOutput()
+	expect(err == nil, "restart agent: %v %s", err, out)
+	expect(getAppStatus(c, node.ID).Active == "active" && mainPID(unit) == pid, "the app restarted with the agent")
+
+	appIsolation(c, node, py)
+	fmt.Println("ok: Node.js (npm, WebSockets, HTTPS, 22 -> 24, memory limit) and Python (Flask/gunicorn, crash restarts) apps run as their site users; stop, start and boot behave; terminals use the app's runtime")
+	return nil
+}
+
+func appUnit(s site) string { return "skp-app-" + s.Slug + ".service" }
+
+// nodeApp creates the Node.js site, checks its starter app, then installs
+// the test app with an npm package.
+func nodeApp(c *client) site {
 	node := createApp(c, nodeHost, "node")
 	code, body := appGet(nodeHost, "Your Node.js app is running")
 	expect(code == 200, "node starter app: %d %q", code, body)
@@ -197,18 +221,22 @@ func apps(c *client) error {
 	writeAs(node.Slug, dir+"/package.json", `{"name":"ci","private":true,"dependencies":{"ms":"2.1.3"}}`)
 	writeAs(node.Slug, dir+"/main.js", nodeMain)
 	updateApp(c, node.ID, nodeSettings("22", 256))
-	j := appJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/app/deps", node.ID), nil)
+	j := runJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/app/deps", node.ID), nil)
 	expect(strings.Contains(j.Log, "npm install"), "npm output missing from the job:\n%s", j.Log)
 	expect(fileExists(dir+"/node_modules/ms/package.json"), "npm did not install ms")
 	code, body = appGet(nodeHost, "ci-node hello-ci 7200000 v22.")
 	expect(code == 200, "node app: %d %q", code, body)
-	unit := "skp-app-" + node.Slug + ".service"
+	unit := appUnit(node)
 	expect(mainPIDUser(unit) == "s_"+node.Slug, "the app runs as %q, not the site's user", mainPIDUser(unit))
 	expect(strings.Contains(readFile("/etc/skpanel-apps/"+node.Slug+".env"), "hello-ci"), "env file lacks the variable")
 	expect(mode("/etc/skpanel-apps/"+node.Slug+".env") == "root:root 600", "env file: %s", mode("/etc/skpanel-apps/"+node.Slug+".env"))
 	expect(mode("/etc/skpanel-apps/"+node.Slug+".start") == "root:s_"+node.Slug+" 640", "start file: %s", mode("/etc/skpanel-apps/"+node.Slug+".start"))
+	return node
+}
 
-	// A failed install is reported with npm's own message.
+// nodeFailedInstall: a failed install is reported with npm's own message.
+func nodeFailedInstall(c *client, node site) {
+	dir := "/home/s_" + node.Slug + "/app"
 	writeAs(node.Slug, dir+"/package.json", `{"name":"ci","private":true,"dependencies":{"ms":"999.0.0"}}`)
 	var r struct {
 		Job job `json:"job"`
@@ -224,16 +252,15 @@ func apps(c *client) error {
 	}
 	expect(r.Job.State == "failed" && strings.Contains(r.Job.Log, "ETARGET"), "a failed npm install: %s\n%s", r.Job.State, r.Job.Log)
 	writeAs(node.Slug, dir+"/package.json", `{"name":"ci","private":true,"dependencies":{"ms":"2.1.3"}}`)
+}
 
-	// WebSockets pass through Nginx.
-	got := wsHello("ws://" + nodeHost + "/socket")
-	expect(got == "ws-hello http", "websocket over HTTP: %q", got)
-
-	// Stop keeps it stopped (also after a reboot); start brings it back.
+// appStopStart: stop keeps it stopped (also after a reboot); start brings it back.
+func appStopStart(c *client, node site) {
+	unit := appUnit(node)
 	st := appControl(c, node.ID, "stop")
 	expect(st.Active != "active" && !st.Enabled, "stop: %+v", st)
 	expect(systemctlOut("is-enabled", unit) == "disabled", "a stopped app would start again after a reboot")
-	code, _ = appGet(nodeHost, "never")
+	code, _ := appGet(nodeHost, "never")
 	expect(code == 502, "a stopped app still answered: %d", code)
 	appControl(c, node.ID, "start")
 	code, _ = appGet(nodeHost, "ci-node hello-ci")
@@ -241,18 +268,23 @@ func apps(c *client) error {
 	expect(systemctlOut("is-enabled", unit) == "enabled", "a started app would not start after a reboot")
 	expect(fileExists("/etc/systemd/system/multi-user.target.wants/"+unit), "app not wanted at boot")
 	expect(strings.Contains(appLog(c, node.ID), "ci app listening"), "the log lacks the app's output")
+}
 
-	// Node.js 22 -> 24; the website's terminal follows.
+// nodeVersionSwitch moves Node.js 22 -> 24; the website's terminal follows.
+func nodeVersionSwitch(c *client, node site) {
 	updateApp(c, node.ID, nodeSettings("24", 256))
-	code, body = appGet(nodeHost, "ci-node hello-ci 7200000 v24.")
+	code, body := appGet(nodeHost, "ci-node hello-ci 7200000 v24.")
 	expect(code == 200, "after switching to Node.js 24: %d %q", code, body)
 	termRun(c, fmt.Sprintf("/api/v1/sites/%d/terminal", node.ID),
 		"node -v; npm config get cache; cd app && npm ls ms; touch ~/tmp/.npm/ci-writable && echo cache-ok",
 		"v24.", "/tmp/.npm", "ms@2.1.3", "cache-ok")
+}
 
-	// Over its memory limit the app is restarted (no swapping).
+// appMemoryLimit: over its memory limit the app is restarted (no swapping).
+func appMemoryLimit(c *client, node site) {
+	unit := appUnit(node)
 	updateApp(c, node.ID, nodeSettings("24", 128))
-	code, _ = appGet(nodeHost, "ci-node hello-ci")
+	code, _ := appGet(nodeHost, "ci-node hello-ci")
 	expect(code == 200, "after lowering the memory limit: %d", code)
 	expect(systemctlOut("show", "-p", "MemoryMax", "--value", unit) == fmt.Sprint(128<<20), "MemoryMax: %s", systemctlOut("show", "-p", "MemoryMax", "--value", unit))
 	before := getAppStatus(c, node.ID).Restarts
@@ -260,124 +292,80 @@ func apps(c *client) error {
 	if resp, err := short.Get("http://" + nodeHost + "/eat"); err == nil {
 		resp.Body.Close()
 	}
-	deadline := time.Now().Add(90 * time.Second)
-	for getAppStatus(c, node.ID).Restarts <= before {
-		expect(time.Now().Before(deadline), "the app was not restarted after using more memory than its limit: %+v\n%s", getAppStatus(c, node.ID), appLog(c, node.ID))
-		time.Sleep(time.Second)
-	}
+	waitFor("the app to restart after using more memory than its limit", 90*time.Second, func() bool {
+		return getAppStatus(c, node.ID).Restarts > before
+	})
 	code, _ = appGet(nodeHost, "ci-node hello-ci")
 	expect(code == 200, "after the memory restart: %d", code)
 	expect(strings.Contains(strings.ToLower(appLog(c, node.ID)), "oom"), "the log does not say memory ran out:\n%s", appLog(c, node.ID))
 	updateApp(c, node.ID, nodeSettings("24", 256))
+}
 
-	// HTTPS: certificate, redirect, proxy headers and secure WebSockets.
-	siteSSL(c, nodeHost)
-	code, body = appGet(nodeHost, "proto=https")
-	expect(code == 200, "node app over HTTPS: %d %q", code, body)
-	got = wsHello("wss://" + nodeHost + "/socket")
-	expect(got == "ws-hello https", "websocket over HTTPS: %q", got)
-
-	// ---- Python: Flask under gunicorn, in the app's virtual environment.
+// pythonApp runs Flask under gunicorn, in the app's virtual environment.
+func pythonApp(c *client) site {
 	py := createApp(c, pyHost, "python")
-	code, body = appGet(pyHost, "Your Python app is running")
+	code, body := appGet(pyHost, "Your Python app is running")
 	expect(code == 200, "python starter app: %d %q", code, body)
 	pdir := "/home/s_" + py.Slug + "/app"
 	writeAs(py.Slug, pdir+"/requirements.txt", "flask==3.1.2\ngunicorn==23.0.0\n")
 	writeAs(py.Slug, pdir+"/web.py", "import os\nfrom flask import Flask\napp = Flask(__name__)\n\n@app.get('/')\ndef index():\n    return 'ci-python ' + os.environ.get('GREETING', '')\n")
 	updateApp(c, py.ID, pySettings(gunicorn))
-	appJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/app/deps", py.ID), nil)
+	runJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/app/deps", py.ID), nil)
 	code, body = appGet(pyHost, "ci-python hi-flask")
 	expect(code == 200, "python app: %d %q", code, body)
 	termRun(c, fmt.Sprintf("/api/v1/sites/%d/terminal", py.ID), "command -v python pip; pip show flask | head -2",
 		pdir+"/.venv/bin/python", pdir+"/.venv/bin/pip", "Version: 3.1.2")
+	return py
+}
 
-	// A crashing app is restarted again and again, and the log says why.
+// appCrashRestarts: a crashing app is restarted again and again, and the log says why.
+func appCrashRestarts(c *client, py site) {
 	updateApp(c, py.ID, pySettings(`python -c "import sys; print('ci-crash', flush=True); sys.exit(3)"`))
-	pyUnit := "skp-app-" + py.Slug + ".service"
-	deadline = time.Now().Add(90 * time.Second)
-	for st = getAppStatus(c, py.ID); st.Restarts < 2; st = getAppStatus(c, py.ID) {
-		expect(time.Now().Before(deadline), "a crashing app is not restarted: %+v", st)
-		time.Sleep(time.Second)
-	}
+	var st appStatus
+	waitFor("a crashing app to be restarted twice", 90*time.Second, func() bool {
+		st = getAppStatus(c, py.ID)
+		return st.Restarts >= 2
+	})
 	expect(st.Enabled, "a crashing app counts as stopped: %+v", st)
 	expect(strings.Contains(appLog(c, py.ID), "ci-crash"), "the crash output is not in the log")
 	updateApp(c, py.ID, pySettings(gunicorn))
-	code, _ = appGet(pyHost, "ci-python hi-flask")
+	code, _ := appGet(pyHost, "ci-python hi-flask")
 	expect(code == 200, "after fixing the crash: %d", code)
+}
 
-	// ---- What a reboot does: running apps start, stopped ones stay stopped.
+// appsAtBoot: running apps start at boot, stopped ones stay stopped.
+func appsAtBoot(c *client, node, py site) {
+	unit, pyUnit := appUnit(node), appUnit(py)
 	appControl(c, py.ID, "stop")
 	systemctlOut("stop", unit)
 	expect(systemctlOut("is-active", unit) != "active", "could not stop %s", unit)
 	out, err := exec.Command("systemctl", "start", "multi-user.target").CombinedOutput()
 	expect(err == nil, "start multi-user.target: %v %s", err, out)
-	code, _ = appGet(nodeHost, "ci-node hello-ci")
+	code, _ := appGet(nodeHost, "ci-node hello-ci")
 	expect(code == 200, "the running app did not come back at boot: %d", code)
 	time.Sleep(3 * time.Second)
 	expect(systemctlOut("is-active", pyUnit) != "active", "the stopped app started at boot")
 	appControl(c, py.ID, "start")
 	code, _ = appGet(pyHost, "ci-python hi-flask")
 	expect(code == 200, "python after start: %d", code)
-
-	// Restarting the panel's agent leaves the apps alone.
-	pid := mainPID(unit)
-	out, err = exec.Command("systemctl", "restart", "skpanel-agent").CombinedOutput()
-	expect(err == nil, "restart agent: %v %s", err, out)
-	expect(getAppStatus(c, node.ID).Active == "active" && mainPID(unit) == pid, "the app restarted with the agent")
-
-	appIsolation(c, node, py)
-
-	fmt.Println("ok: Node.js (npm, WebSockets, HTTPS, 22 -> 24, memory limit) and Python (Flask/gunicorn, crash restarts) apps run as their site users; stop, start and boot behave; terminals use the app's runtime")
-	return nil
 }
 
 // appsBackup backs up the Node.js site, breaks it and restores it.
 func appsBackup(c *client) error {
 	node := findSite(c, nodeHost)
 	expect(node.ID != 0, "%s not found", nodeHost)
-	var overview struct {
-		Destinations []struct {
-			ID   int64  `json:"id"`
-			Kind string `json:"kind"`
-		} `json:"destinations"`
-	}
-	code, err := c.do("GET", "/api/v1/backups", nil, &overview)
-	expect(err == nil && code == 200, "backups: %d %v", code, err)
-	var dest int64
-	for _, d := range overview.Destinations {
-		if d.Kind == "local" {
-			dest = d.ID
-		}
-	}
-	expect(dest != 0, "no local backup destination: %+v", overview)
+	dest := localDestination(c)
 	var plan struct {
 		ID int64 `json:"id"`
 	}
-	code, err = c.do("POST", "/api/v1/backups/plans", map[string]any{
+	code, err := c.do("POST", "/api/v1/backups/plans", map[string]any{
 		"name": "Node app", "destination_id": dest, "all_sites": false, "site_ids": []int64{node.ID}, "include_system": false,
 		"frequency": "daily", "weekday": 0, "hour": 4, "keep_daily": 7, "keep_weekly": 4, "keep_monthly": 6, "enabled": true,
 	}, &plan)
 	expect(err == nil && code == 201, "plan: %d %v", code, err)
-	appJob(c, "POST", fmt.Sprintf("/api/v1/backups/plans/%d/run", plan.ID), nil)
-
-	var snaps struct {
-		Snapshots []struct {
-			ID     string    `json:"id"`
-			Time   time.Time `json:"time"`
-			SiteID int64     `json:"site_id"`
-			Safety bool      `json:"safety"`
-		} `json:"snapshots"`
-	}
-	code, err = c.do("GET", fmt.Sprintf("/api/v1/backups/destinations/%d/snapshots", dest), nil, &snaps)
-	expect(err == nil && code == 200, "snapshots: %d %v", code, err)
-	var snap string
-	var newest time.Time
-	for _, s := range snaps.Snapshots {
-		if s.SiteID == node.ID && !s.Safety && s.Time.After(newest) {
-			snap, newest = s.ID, s.Time
-		}
-	}
-	expect(snap != "", "no snapshot of %s: %+v", nodeHost, snaps.Snapshots)
+	runJob(c, "POST", fmt.Sprintf("/api/v1/backups/plans/%d/run", plan.ID), nil)
+	snap := newestSiteSnapshot(c, dest, node.ID)
+	expect(snap != "", "no snapshot of %s", nodeHost)
 
 	// Break the app: new code that crashes, packages gone.
 	dir := "/home/s_" + node.Slug + "/app"
@@ -387,7 +375,7 @@ func appsBackup(c *client) error {
 	code, _ = appGet(nodeHost, "never")
 	expect(code == 502, "the broken app answered: %d", code)
 
-	appJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/backups/restore", node.ID), map[string]any{
+	runJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/backups/restore", node.ID), map[string]any{
 		"destination_id": dest, "snapshot": snap, "files": true, "paths": []string{}, "dbs": []string{},
 	})
 	code, body := appGet(nodeHost, "ci-node hello-ci 7200000 v24.")
@@ -396,6 +384,28 @@ func appsBackup(c *client) error {
 	expect(getAppStatus(c, node.ID).Enabled, "the restored app is not switched on")
 	fmt.Println("ok: a Node.js site's app folder and packages come back from a backup and the app restarts")
 	return nil
+}
+
+// newestSiteSnapshot is the site's newest snapshot that is not a safety copy.
+func newestSiteSnapshot(c *client, dest, siteID int64) string {
+	var snaps struct {
+		Snapshots []struct {
+			ID     string    `json:"id"`
+			Time   time.Time `json:"time"`
+			SiteID int64     `json:"site_id"`
+			Safety bool      `json:"safety"`
+		} `json:"snapshots"`
+	}
+	code, err := c.do("GET", fmt.Sprintf("/api/v1/backups/destinations/%d/snapshots", dest), nil, &snaps)
+	expect(err == nil && code == 200, "snapshots: %d %v", code, err)
+	var snap string
+	var newest time.Time
+	for _, s := range snaps.Snapshots {
+		if s.SiteID == siteID && !s.Safety && s.Time.After(newest) {
+			snap, newest = s.ID, s.Time
+		}
+	}
+	return snap
 }
 
 // appsFinal checks the apps after the panel updates, then deletes them.
@@ -407,7 +417,7 @@ func appsFinal(c *client) error {
 	for _, d := range []string{nodeHost, pyHost} {
 		s := findSite(c, d)
 		expect(s.ID != 0, "%s not found", d)
-		appJob(c, "DELETE", fmt.Sprintf("/api/v1/sites/%d", s.ID), map[string]string{"confirm": d})
+		runJob(c, "DELETE", fmt.Sprintf("/api/v1/sites/%d", s.ID), map[string]string{"confirm": d})
 		for _, p := range []string{
 			"/etc/systemd/system/skp-app-" + s.Slug + ".service",
 			"/etc/skpanel-apps/" + s.Slug + ".env",

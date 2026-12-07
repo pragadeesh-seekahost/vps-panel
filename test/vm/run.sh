@@ -22,21 +22,23 @@ ROOT_PASSWORD="vm-Root-$(head -c 9 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
 DOMAIN=shop.vm-test.example
 SSH_PORT=2222
 
-log() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
-fail() {
-	printf '\n\033[1;31mFAIL: %s\033[0m\n' "$*" >&2
-	echo "---- VM console (last lines) ----"
-	tail -n 60 "$WORK/serial.log" 2>/dev/null || true
-	vm 'journalctl -b --no-pager -n 120 -u skpanel -u skpanel-agent -u mariadb -u nginx' 2>/dev/null || true
-	exit 1
-}
-cleanup() {
+# shellcheck source=test/integration/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../integration/lib.sh"
+
+on_exit() {
+	status=$?
+	if [ "$status" -ne 0 ]; then
+		echo "---- VM console (last lines) ----"
+		tail -n 60 "$WORK/serial.log" 2>/dev/null || true
+		vm 'journalctl -b --no-pager -n 120 -u skpanel -u skpanel-agent -u mariadb -u nginx' 2>/dev/null || true
+	fi
 	if [ -f "$WORK/qemu.pid" ]; then
 		kill "$(cat "$WORK/qemu.pid")" 2>/dev/null || true
 	fi
 	rm -rf "$WORK"
+	exit "$status"
 }
-trap cleanup EXIT
+trap on_exit EXIT
 
 vm() {
 	ssh -i "$WORK/key" -p "$SSH_PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
