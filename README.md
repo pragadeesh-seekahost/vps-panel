@@ -1,24 +1,25 @@
-# skpanel — VPS control panel
+# SeekaDock (skpanel): VPS control panel
 
 A free, self-hosted control panel that ships pre-installed on every SeekaHost VPS. The customer opens `https://<server-ip>:8443`, claims the server, and manages it from the browser:
 
-- monitoring
-- websites and one-click WordPress
+- monitoring and alerts
+- websites, one-click WordPress, Node.js and Python apps, staging copies
+- files, MariaDB and PostgreSQL databases, cron, SSH/SFTP, a browser terminal
+- free SSL certificates
 - firewall, Fail2ban, SSH hardening and malware scans
 - scheduled backups with one-click restore
-- files, databases and cron
-- SSH/SFTP keys
-- SSL, firewall and backups
 
 The panel runs entirely on the customer's server. It needs no SeekaHost, Virtualizor or WHMCS connection; the only central service is a static update server for signed releases.
 
 - **Plan and roadmap:** [docs/PLAN.md](docs/PLAN.md)
 - **How it fits together:** [docs/architecture.md](docs/architecture.md)
 - **Security model:** [docs/threat-model.md](docs/threat-model.md)
+- **Memory and disk it uses:** [docs/resources.md](docs/resources.md)
+- **What changed:** [CHANGELOG.md](CHANGELOG.md)
 
 ## Status
 
-**Phases 0, 1 and 2 are done**, and the panel has been installed and verified on a real Ubuntu 24.04 VPS. Next: the web stack (Phase 3) and the update infrastructure (Phase R) — see [docs/PLAN.md](docs/PLAN.md).
+**1.0.0-beta.1.** Every feature below is built, and the code has been reviewed and cleaned up for release (one database schema, shared helpers, short functions; see [CHANGELOG.md](CHANGELOG.md)). At rest the panel and its agent use about 50 MB of memory. Next: install on the test VPS and an external pentest.
 
 - **Claim:** with the one-time claim code (shown in the SSH login message and by `sudo skpanel claim-token`) or with the server's root password.
 - **Owner account:** argon2id password checked against 46k leaked passwords, mandatory two-step login (TOTP) and 10 recovery codes.
@@ -48,6 +49,10 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
   - Cron jobs: presets, live schedule preview, run now with output, last-run log.
   - SSH/SFTP: SFTP locked to the site's folder or a shell as the site user, SSH keys, optional password.
   - Disk usage per site: files, databases and backups, with the largest folders and files and a year of history; measured every 6 hours as the site's own user, and an alert when a site grows fast.
+  - Staging copy of a site, pushed back to live when ready; redirects per site.
+  - PostgreSQL databases next to MariaDB; phpMyAdmin behind the panel's sign-in.
+  - Node.js and Python apps, each run as its site's user behind Nginx.
+  - Browser terminal as the site user (and a root terminal for owners and admins).
   - Visitor stats from the site's own web server log (no tracking code, no addresses kept): visitors, page views, top pages, referrers, countries, missing pages, answers and data sent; today, 7 days, 30 days and 12 months.
 - **One-click WordPress:** installs with its own database, verified files and hardened defaults; updates for core, plugins and themes; file integrity check; one-click wp-admin sign-in; admin password reset; maintenance mode; plugin auto-updates; automatic switch to HTTPS.
 - **Security:**
@@ -59,43 +64,21 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
   - Malware scans with ClamAV plus the panel's own web-malware signatures: on demand and nightly, quarantine, restore, delete, ignore; recently changed PHP files.
 - **Backups:** encrypted, deduplicated restic backups of every website (files and databases) and the panel's settings, to this server, S3-compatible storage or SFTP; daily or weekly plans with retention; restore everything, only files, only databases or chosen files, always after an automatic safety backup; weekly integrity checks and alerts on failure.
 - **Panel users:** admins, site managers and viewers, each limited to chosen sites; temporary passwords that must be changed at first sign-in.
-- **Dark UI** built on design tokens (`#2196F3` accent, 20px containers).
+- **Interface:** light sage-green design that works on desktop and phone; pages load on demand (87 KB on the first visit).
 
 Every push installs the panel on real Ubuntu 22.04 and 24.04 VMs in CI and runs claim, sign-in, service control, web stack install, site isolation, certificates (against a local ACME server), databases, cron, file manager, SFTP chroot, site-scoped users, WordPress, firewall with automatic undo, Fail2ban, SSH port change, malware detection and quarantine, backup and restore, update, rollback and forced-upgrade checks (`test/integration/run.sh`).
 
 ## Layout
 
 ```
-cmd/skpanel/          single binary: serve | agent | update | doctor | firstboot | image-prep | claim-token | admin | db | version
-cmd/skpanel-release/  update repository tool: init, publish, timestamp (never shipped to servers)
-internal/updater/     TUF client, staging, health gate, rollback, policy
-internal/release/     channel manifest, semver, repository signing
-internal/doctor/      health checks for `skpanel doctor`
-internal/metrics/     /proc collector, metrics.db tiers and rollups, live fan-out
-internal/alerts/      alert rules engine, history, notification channels
-internal/stack/       site validation, paths and Nginx/PHP-FPM templates (pure)
-internal/sites/       site lifecycle, Let's Encrypt (HTTP-01), renewals
-internal/jobs/        background jobs with persisted steps and log
-internal/fsworker/    file operations inside a site home (openat2, runs as the site user)
-internal/cron/        crontab schedule parser, next runs, descriptions
-internal/sshkeys/     SSH public key validation
-internal/backup/      backup destinations, plans, runs, restores (panel side)
-internal/security/    security score, malware scans and findings (panel side)
-internal/auth/        passwords, TOTP, recovery codes, claim, login, sessions, rate limits
-internal/audit/       hash-chained activity log
-internal/store/       SQLite state database and migrations
-internal/secretbox/   encryption of secrets at rest
-internal/agent/       root agent: socket server, peer-cred check, typed op registry, ops
-internal/agentproto/  wire contract shared by agent and API
-internal/agentclient/ API-side agent client
-internal/api/         HTTP API, security middleware, embedded SPA handler
-internal/config/      /etc/skpanel/config.toml
-internal/sysinfo/     host facts from /proc
-internal/tlsutil/     self-signed panel certificate
+cmd/skpanel/          the single binary: serve | agent | update | doctor | firstboot | image-prep | claim-token | admin | db | version
+cmd/skpanel-release/  update repository tool (never shipped to servers)
+internal/             one package per area; see docs/architecture.md (Code layout)
 web/                  React + TypeScript + Vite UI, embedded via go:embed
-packaging/            install.sh, systemd units (panel, agent, updater, first boot), SSH login message
+packaging/            install.sh, systemd units, SSH login message
 image/                Packer template for the Virtualizor OS image
-test/integration/     real-server test (CI runs it on Ubuntu 22.04 and 24.04 VMs)
+test/integration/     real-server tests (CI runs them on Ubuntu 22.04 and 24.04)
+test/vm/              reboot, full-disk and out-of-memory tests in a real VM
 scripts/              install a build on a disposable test VPS
 docs/runbooks/        testing on a real VPS; running the update server
 ```
@@ -107,6 +90,7 @@ Requires Go 1.26+ (the toolchain pinned in go.mod is fetched automatically) and 
 ```sh
 make web          # build the UI into web/dist (embedded into the binary)
 make check        # gofmt, vet, staticcheck, tests (-race), govulncheck
+make lint-web     # ESLint and Prettier for the UI
 make build        # bin/skpanel
 ```
 
@@ -123,8 +107,8 @@ cd web && npm run dev     # optional: Vite dev server with hot reload, proxies /
 Use an Ubuntu 22.04 or 24.04 test VPS:
 
 ```sh
-make dist VERSION=0.1.0-dev
-scp dist/skpanel_0.1.0-dev_linux_amd64.tar.gz root@test-vps:
+make dist VERSION=1.0.0-beta.1
+scp dist/skpanel_1.0.0-beta.1_linux_amd64.tar.gz root@test-vps:
 ssh root@test-vps 'tar xzf skpanel_*.tar.gz && cd skpanel_*/ && ./install.sh'
 ```
 

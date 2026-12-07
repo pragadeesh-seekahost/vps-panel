@@ -15,8 +15,6 @@ CREATE TABLE claim (
 );
 INSERT INTO claim (id) VALUES (1);
 
--- ---------------------------------------------------------------- accounts
-
 CREATE TABLE users (
     id                   INTEGER PRIMARY KEY,
     email                TEXT    NOT NULL UNIQUE COLLATE NOCASE,
@@ -82,8 +80,6 @@ CREATE TABLE audit_log (
 );
 CREATE INDEX audit_log_ts ON audit_log (ts);
 
--- ---------------------------------------------------------------- alerts
-
 -- series "fs.used_pct:*" means every filesystem; the condition must hold
 -- for_seconds before the alert fires.
 CREATE TABLE alert_rules (
@@ -131,8 +127,6 @@ CREATE TABLE notifiers (
     created_at   INTEGER NOT NULL
 );
 
--- ---------------------------------------------------------------- jobs
-
 -- target is what the job locks ("stack", "site:example.com"); steps is a
 -- JSON array of step names and step the current one.
 CREATE TABLE jobs (
@@ -150,8 +144,6 @@ CREATE TABLE jobs (
     finished_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX jobs_created ON jobs (created_at);
-
--- ---------------------------------------------------------------- sites
 
 -- domain is lowercase ASCII (IDNA); slug names the system user and files;
 -- ssl_hosts lists the names the certificate covers, space-separated;
@@ -236,8 +228,6 @@ CREATE TABLE apps (
     installed_at INTEGER NOT NULL
 );
 
--- ---------------------------------------------------------------- malware
-
 -- official: ClamAV's own signatures were used.
 CREATE TABLE malware_scans (
     id          INTEGER PRIMARY KEY,
@@ -270,8 +260,6 @@ CREATE TABLE malware_findings (
     source        TEXT    NOT NULL DEFAULT 'scan' CHECK (source IN ('scan', 'upload', 'watch')),
     UNIQUE (site_id, path, signature)
 );
-
--- ---------------------------------------------------------------- backups
 
 -- A restic repository. config_enc holds the whole destination with its
 -- keys and the repository password, sealed with secret.key; summary says
@@ -327,8 +315,6 @@ CREATE TABLE backup_runs (
     finished_at      INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX backup_runs_started ON backup_runs (started_at);
-
--- ---------------------------------------------------------------- visitor stats
 
 -- Read from each site's own web server log. Visitors are counted once a
 -- day from keyed hashes kept only until the day is over: no address is
@@ -394,8 +380,6 @@ CREATE TABLE site_stats_top (
     count   INTEGER NOT NULL,
     PRIMARY KEY (site_id, period, kind, key)
 ) WITHOUT ROWID;
-
--- ---------------------------------------------------------------- disk usage
 
 -- One row per site and day (the day's last measure), kept 13 months.
 CREATE TABLE site_usage (

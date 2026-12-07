@@ -1,12 +1,45 @@
 # Architecture
 
-See [PLAN.md](PLAN.md) §2 for the full target design. This page describes what is built and the rules new code follows.
+How the panel is built (version 1.0.0-beta.1) and the rules new code follows.
+
+## Code layout
+
+One Go binary, `skpanel`, holds every process below. `web/` is the React app, embedded into the binary at build time.
+
+| Package | Job |
+|---|---|
+| `cmd/skpanel` | Commands. `serve.go` builds the panel in steps (open stores, start services, schedule background work, serve) |
+| `cmd/skpanel-release` | Builds and signs the update repository |
+| `internal/agent` | The root agent: one file per area (`ops_site.go`, `ops_backup.go` …), one `Validate()` per request type |
+| `internal/agentproto` | Requests and results between panel and agent, one file per area |
+| `internal/agentclient` | The panel's client for the agent |
+| `internal/api` | HTTP routes (`routes.go`, one table), one `*_handlers.go` file per area |
+| `internal/auth`, `internal/audit` | Accounts, logins, sessions, claim; the hash-chained activity log |
+| `internal/sites`, `internal/stack` | Websites (panel side); validation and Nginx/PHP templates |
+| `internal/backup`, `internal/security`, `internal/stats`, `internal/usage` | Backups, protection and malware scans, visitor stats, disk usage |
+| `internal/metrics`, `internal/alerts` | Monitoring history; alert rules and notifications |
+| `internal/jobs`, `internal/schedule` | Background jobs with logs; the one timer loop for all periodic work |
+| `internal/store` | `state.db`: the schema (`migrations/0001_schema.sql`) and history clean-up |
+| `internal/updater`, `internal/release` | Signed updates with rollback; the repository format |
+| `internal/fsworker` | File operations as the site's own user |
+| `internal/fault`, `internal/format`, `internal/atomicfile`, `internal/secretbox` | Shared errors, sizes and short text, safe file replace, encryption at rest |
+| `internal/platform`, `internal/sysinfo`, `internal/doctor`, `internal/support` | Supported Ubuntu releases; host facts; `skpanel doctor`; support bundle |
+
+**Rules.**
+
+- Services return `fault.ErrNotFound`, `fault.Invalid`, `jobs.ErrBusy` or an agent error. `api.Server.fail` turns them into HTTP status codes in one place.
+- Periodic work is a `schedule.Task` returned by its service's `Tasks()`; nothing starts its own ticker.
+- The agent downloads tools (restic, WP-CLI, phpMyAdmin) only through `download.go`, which checks the size limit and checksum.
+- Sizes and shortened text for people come from `internal/format`.
+- Functions stay under 60 lines and files under 500. Comments only explain a security safeguard or an OS quirk.
+- The web app: one `request` in `web/src/api/`, one file per area; pages load on demand; ESLint and Prettier run in CI.
+
 
 ## Processes
 
 | Process | User | Listens on | Job |
 |---|---|---|---|
-| `skpanel serve` | `skpanel` | `:8443` (TLS) | HTTP API, embedded UI, auth (Phase 1), jobs, metrics |
+| `skpanel serve` | `skpanel` | `:8443` (TLS) | HTTP API, embedded UI, auth, jobs, metrics, background work |
 | `skpanel agent` | root | `/run/skpanel/agent.sock` | The only code that changes the system |
 | `skpanel update` | root, from `skpanel-update.timer` (hourly) or `skpanel-update-now.service` | — | TUF client, stage, switch, health gate, rollback |
 | `skpanel firstboot` | root, once, from `skpanel-firstboot.service` | — | Machine id, SSH host keys and swap on servers built from the image |
@@ -53,6 +86,8 @@ Every connection passes two checks before any byte is parsed:
 
 ## Identity and sessions (`internal/auth`)
 
+**Database.** `state.db` is created from one schema file. A database from a 0.9 test release is refused (`skpanel db check` says so before the installer changes anything). Jobs, alert history and the activity log are kept for one year; the activity log's chain stays verifiable from the first kept entry.
+
 **Claim.** On first start the panel issues a 16-character claim code:
 
 - Stored as a SHA-256 hash with a 7-day expiry.
@@ -62,7 +97,7 @@ Every connection passes two checks before any byte is parsed:
 
 **Sign-in.**
 
-1. The password is checked (argon2id; a missing account takes the same time).
+1. The password is checked (argon2id, 64 MB, at most 2 at once, memory returned right after; a missing account takes the same time).
 2. The panel issues a 5-minute challenge (5 attempts).
 3. The challenge is redeemed with a TOTP code or a recovery code.
 
@@ -94,7 +129,7 @@ Accepted TOTP steps only move forward (`totp_last_step`, updated conditionally),
 - process count
 - per filesystem: used %, bytes, total and inodes %
 
-**History.** Samples go to `/var/lib/skpanel/metrics.db` (0600, separate from `state.db`). Every minute, completed buckets are averaged into the next tier, and points past their tier's retention are deleted:
+**History.** Samples go to `/var/lib/skpanel/metrics.db` (0600, separate from `state.db`). Each series name is stored once in `series`; points refer to it by number. Every minute, completed buckets are averaged into the next tier, and points past their tier's retention are deleted:
 
 | Tier | Kept for |
 |---|---|
@@ -141,7 +176,7 @@ Firing and resolving are recorded in `alert_events`, and every enabled channel i
 
 **Default server.** Requests for host names no site claims get a 404 from the panel's own default server, which replaces Ubuntu's welcome page.
 
-## Files, databases, cron and SSH (Phase 4)
+## Files, databases, cron and SSH
 
 **Streaming.** `agentproto` frames carry bulk data: `upload: Request, frames…, end → Response` and `download: Request → Response, frames…, end, Response`. `Op.Upload`/`Op.Download` handlers receive an `io.Reader`/`io.Writer`; a download that fails before its first byte returns a plain error, and one that fails later reports it in the trailer (the HTTP handler then aborts the connection so the browser never keeps a truncated file).
 
@@ -155,7 +190,7 @@ Firing and resolving are recorded in `alert_events`, and every enabled channel i
 
 **Panel users.** Roles: owner, admin, site manager, viewer. Site managers and viewers see only the sites in `user_site_scopes`; other sites answer 404 everywhere; viewers cannot change anything. Owners and admins alone reach the server pages, users and site creation/deletion. Accounts created in the panel get a temporary password that must be replaced before any other request succeeds.
 
-## WordPress (Phase 5)
+## WordPress
 
 **WP-CLI.** Agent op `wp.run` runs the pinned WP-CLI (`/usr/local/lib/skpanel/wp-cli-2.12.0.phar`, SHA-512 checked on download) with the site's PHP version, as the site user, from its public folder, with an allow-list of commands and without `--require/--exec/--path`-style flags. Secrets travel on stdin.
 
@@ -163,7 +198,7 @@ Firing and resolving are recorded in `alert_events`, and every enabled channel i
 
 **Toolkit.** Status (version, update, plugins, themes, maintenance) from WP-CLI JSON output; updates run as jobs and end with a checksum check; one-time sign-in via `wp-content/mu-plugins/skpanel-login.php`; certificate issuance moves WordPress to https (`home`, `siteurl`, `search-replace`).
 
-## Security (Phase 6)
+## Security
 
 **Agent** (`internal/agent/ops_security.go`, `ops_firewall.go`, `ops_fail2ban.go`, `ops_sshd.go`, `ops_malware.go`):
 
@@ -176,7 +211,7 @@ Firing and resolving are recorded in `alert_events`, and every enabled channel i
 
 **Panel** (`internal/security`): the score is a weighted list of checks (pass = full weight, warning = half, not applicable = left out), each with an optional one-click fix. Malware scans run as jobs on the `malware` target, one site after another; findings are kept per site, path and signature (`malware_findings`), so ignored files stay quiet, quarantined files that reappear reopen, and files cleaned some other way become "no longer found". New findings are announced on every alert channel. A nightly scan runs at the chosen hour once ClamAV is installed.
 
-## Backups (Phase 7)
+## Backups
 
 **Agent** (`internal/agent/ops_backup.go`): restic 0.18.1, downloaded on first use to `/usr/local/lib/skpanel/restic-0.18.1` and refused unless the `.bz2` matches the release's published SHA-256. Each call gets the destination (kind, location, keys, repository password) from the panel and passes secrets to restic only in its environment. Operations: `backup.init` (create, or open an existing repository and prove the password), `backup.run` (one site: its home without `tmp` plus SQL dumps staged in `/var/lib/skpanel/backup-staging/<slug>`; or the `system` paths), `backup.forget`, `backup.check`, `backup.snapshots`, `backup.ls` (one folder of the site's public folder and the dumps in a snapshot), `backup.restore`, `backup.ssh_key` (`/etc/skpanel/backup_ssh_key` for SFTP; host keys pinned on first use in `/etc/skpanel/backup_known_hosts`).
 
@@ -244,7 +279,7 @@ The panel reaches the updater through the agent:
 
 | Path | Owner / mode | Contents |
 |---|---|---|
-| `/opt/skpanel/releases/<v>/skpanel` | root 0755 | Immutable releases (newest 3 kept) |
+| `/opt/skpanel/releases/<v>/skpanel` | root 0755 | Immutable releases (current and previous kept) |
 | `/opt/skpanel/current` | symlink | Switched atomically (`ln -sfn` + `mv -T`) |
 | `/etc/skpanel/config.toml` | root:skpanel 0640 | Config |
 | `/etc/skpanel/tls/` | skpanel 0700 | Panel cert/key (key 0600) |
