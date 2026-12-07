@@ -10,7 +10,7 @@ ARCHES  := amd64 arm64
 STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 
-.PHONY: help web build release-tool test lint vuln check dist dev-agent dev-serve clean
+.PHONY: help web build release-tool test lint lint-web vuln check dist dev-agent dev-serve clean
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -27,10 +27,12 @@ release-tool: ## build bin/skpanel-release (signing tool for the update reposito
 test: ## run Go tests with the race detector
 	go test -race ./...
 
-lint: ## gofmt, go vet, staticcheck, ESLint, Prettier
+lint: ## gofmt, go vet, staticcheck
 	@test -z "$$(gofmt -l . | grep -v '^web/node_modules/')" || (gofmt -l . ; exit 1)
 	go vet ./...
 	go run $(STATICCHECK) ./...
+
+lint-web: ## ESLint and Prettier for the web app (after `make web`)
 	cd web && npm run lint && npm run format:check
 
 vuln: ## scan dependencies for known vulnerabilities
