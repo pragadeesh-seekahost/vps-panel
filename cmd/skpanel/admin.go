@@ -15,6 +15,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/config"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
 // The admin commands are for the server's owner at the root shell (SSH or
@@ -148,8 +149,11 @@ func runDB(args []string) error {
 	if len(args) > 0 && args[0] == "busy" {
 		return runDBBusy(args[1:])
 	}
+	if len(args) == 2 && args[0] == "check" {
+		return store.CheckUpgradable(context.Background(), args[1])
+	}
 	if len(args) == 0 || args[0] != "backup" {
-		return errors.New("usage: skpanel db backup --out FILE | skpanel db busy")
+		return errors.New("usage: skpanel db backup --out FILE | skpanel db busy | skpanel db check FILE")
 	}
 	f := newFlags("db backup")
 	out := f.String("out", "", "destination file (must not exist)")

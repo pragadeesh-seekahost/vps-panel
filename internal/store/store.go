@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"os"
 	"path"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -58,8 +57,49 @@ func Open(ctx context.Context, file string) (*DB, error) {
 	return db, nil
 }
 
+// ErrTestRelease is returned for a database made by a 0.9 test release:
+// 1.0 starts from a new schema and does not upgrade those.
+var ErrTestRelease = errors.New("this database comes from a 0.9 test release: reinstall the server")
+
+// testRelease reports whether q's database was made by a 0.9 release
+// (they kept their schema in schema_migrations).
+func testRelease(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'`).Scan(&n)
+	return n > 0, err
+}
+
+// CheckUpgradable opens file read-only and fails with ErrTestRelease if
+// this version cannot take it over. The installer asks before it switches
+// to a new release; a missing file is fine (a new install).
+func CheckUpgradable(ctx context.Context, file string) error {
+	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	sqldb, err := sql.Open("sqlite", "file:"+file+"?mode=ro")
+	if err != nil {
+		return err
+	}
+	defer sqldb.Close()
+	old, err := testRelease(ctx, sqldb)
+	if err != nil {
+		return err
+	}
+	if old {
+		return ErrTestRelease
+	}
+	return nil
+}
+
 func (db *DB) migrate(ctx context.Context) error {
-	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+	if old, err := testRelease(ctx, db); err != nil {
+		return err
+	} else if old {
+		return ErrTestRelease
+	}
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_versions (
 		version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)`); err != nil {
 		return err
 	}
@@ -67,96 +107,36 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	type mig struct {
-		version int
-		name    string
-	}
-	var all []mig
-	for _, e := range entries {
+	for _, e := range entries { // sorted by name, so by number
 		num, _, ok := strings.Cut(e.Name(), "_")
-		v, err := strconv.Atoi(num)
+		version, err := strconv.Atoi(num)
 		if !ok || err != nil {
 			return fmt.Errorf("migration %s: name must start with a number and _", e.Name())
 		}
-		all = append(all, mig{v, e.Name()})
-	}
-	sort.Slice(all, func(i, j int) bool { return all[i].version < all[j].version })
-
-	for _, m := range all {
-		var applied int
-		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, m.version).Scan(&applied); err != nil {
-			return err
-		}
-		if applied > 0 {
-			continue
-		}
-		body, err := migrations.ReadFile(path.Join("migrations", m.name))
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(string(body), "-- foreign_keys: off") {
-			err = db.migrateWithoutFKs(ctx, m.version, m.name, string(body))
-		} else {
-			err = db.Tx(ctx, func(tx *sql.Tx) error {
-				if _, err := tx.ExecContext(ctx, string(body)); err != nil {
-					return fmt.Errorf("%s: %w", m.name, err)
-				}
-				_, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, m.version, time.Now().Unix())
-				return err
-			})
-		}
-		if err != nil {
+		if err := db.apply(ctx, version, e.Name()); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// migrateWithoutFKs runs a migration that rebuilds a table, the way SQLite
-// documents it: foreign keys off (on one connection, outside a
-// transaction), the change in a transaction, a foreign key check that must
-// come back empty before the commit, and foreign keys back on. Without
-// this, dropping the old table would cascade-delete its children.
-func (db *DB) migrateWithoutFKs(ctx context.Context, version int, name, body string) error {
-	conn, err := db.Conn(ctx)
+// apply runs one migration in a transaction, unless it already ran.
+func (db *DB) apply(ctx context.Context, version int, name string) error {
+	var applied int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_versions WHERE version = ?`, version).Scan(&applied); err != nil || applied > 0 {
+		return err
+	}
+	body, err := migrations.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
-	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+	return db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, string(body)); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO schema_versions (version, applied_at) VALUES (?, ?)`, version, time.Now().Unix())
 		return err
-	}
-	defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA foreign_keys = ON`) }()
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, body); err != nil {
-		return fmt.Errorf("%s: %w", name, err)
-	}
-	rows, err := tx.QueryContext(ctx, `PRAGMA foreign_key_check`)
-	if err != nil {
-		return err
-	}
-	broken := rows.Next()
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return fmt.Errorf("%s: %w", name, err)
-	}
-	if broken {
-		return fmt.Errorf("%s: the migration would break links between tables; nothing was changed", name)
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, version, time.Now().Unix()); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-// SchemaVersion returns the highest applied migration.
-func (db *DB) SchemaVersion(ctx context.Context) (int, error) {
-	var v sql.NullInt64
-	err := db.QueryRowContext(ctx, `SELECT MAX(version) FROM schema_migrations`).Scan(&v)
-	return int(v.Int64), err
+	})
 }
 
 // Setting reads the JSON value saved under key into v; false when unset.

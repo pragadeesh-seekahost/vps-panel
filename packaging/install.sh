@@ -57,6 +57,10 @@ case "$VERSION" in
 esac
 log "installing skpanel $VERSION"
 
+# A server set up by a 0.9 test release keeps it: 1.0 starts from a new
+# database and does not take those over.
+"$SRC_DIR/skpanel" db check "$DATA/state.db" || die "$DATA/state.db cannot be upgraded; nothing was changed"
+
 # --- user and directories -----------------------------------------------
 if ! id "$PANEL_USER" >/dev/null 2>&1; then
 	log "creating system user $PANEL_USER"

@@ -112,6 +112,27 @@ counts >"$WORK/before.txt"
 cat "$WORK/before.txt"
 grep -q '^sites 1$' "$WORK/before.txt" || fail "expected one site before the upgrade"
 
+case "$PREV_VERSION" in
+0.9.*)
+	log "upgrading $PREV_VERSION -> $NEW_VERSION is refused, and $PREV_VERSION keeps running"
+	if out=$("$WORK/install-new/skpanel_${NEW_VERSION}_linux_amd64/install.sh" 2>&1); then
+		fail "the installer took over a $PREV_VERSION database: $out"
+	fi
+	case "$out" in
+	*"0.9 test release"*) ;;
+	*) fail "the installer's refusal does not say why: $out" ;;
+	esac
+	wait_healthy "$PREV_VERSION"
+	[ "$(basename "$(readlink /opt/skpanel/current)")" = "$PREV_VERSION" ] || fail "current release is $(readlink /opt/skpanel/current)"
+	[ ! -e "/opt/skpanel/releases/$NEW_VERSION" ] || fail "the refused install left its release behind"
+	counts >"$WORK/after.txt"
+	diff -u "$WORK/before.txt" "$WORK/after.txt" || fail "rows changed during the refused upgrade"
+	[ "$(curl -fsS "http://$SITE/marker.txt")" = upgrade-marker ] || fail "site files after the refused upgrade"
+	log "refused upgrade from $PREV_VERSION passed on $(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release)"
+	exit 0
+	;;
+esac
+
 log "upgrading $PREV_VERSION -> $NEW_VERSION with install.sh"
 "$WORK/install-new/skpanel_${NEW_VERSION}_linux_amd64/install.sh"
 wait_healthy "$NEW_VERSION"

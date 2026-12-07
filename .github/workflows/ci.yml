@@ -130,15 +130,23 @@ jobs:
           sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
             test/integration/run.sh
 
-  # Installs the previous release, adds a website with a database, cron job
-  # and site user, then upgrades with install.sh as customers do.
+  # Installs an earlier build, adds a website with a database, cron job and
+  # site user, then upgrades with install.sh as customers do. From 0.9.32
+  # the upgrade must be refused and leave 0.9.32 running; from this commit
+  # (built as 1.0.0-beta.0) it must keep everything.
   upgrade:
     needs: [web, changes]
     if: needs.changes.outputs.server == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04]
+        include:
+          - os: ubuntu-22.04
+            from: 1.0.0-beta.0
+            commit: HEAD
+          - os: ubuntu-24.04
+            from: 0.9.32
+            commit: 24f607b18af336e8bacfeb878f45f4128718fe58
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -156,10 +164,10 @@ jobs:
           path: web/dist/
       - name: Warm the Go build cache as the runner user
         run: go build ./cmd/... ./test/...
-      - name: Upgrade from 0.9.14
+      - name: Upgrade from ${{ matrix.from }}
         run: |
           sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
-            test/integration/upgrade.sh 0.9.14 39f44f1d44f095babc0147eb09aa847ddd3b7c94
+            test/integration/upgrade.sh ${{ matrix.from }} ${{ matrix.commit }}
 
   # A real Ubuntu VM (QEMU/KVM inside the runner) for what the runner cannot
   # do to itself: a real reboot, a completely full disk (and a reboot with

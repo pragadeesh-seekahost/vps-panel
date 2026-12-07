@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,8 +16,8 @@ func TestOpenMigratesIdempotently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := db.SchemaVersion(ctx)
-	if err != nil || v < 1 {
+	var v int
+	if err := db.QueryRow(`SELECT MAX(version) FROM schema_versions`).Scan(&v); err != nil || v != 1 {
 		t.Fatalf("schema version %d, err %v", v, err)
 	}
 	db.Close()
@@ -85,5 +87,37 @@ func TestSettings(t *testing.T) {
 		if ok, err := db.Setting(ctx, "k", &v); !ok || err != nil || v.Hour != hour {
 			t.Fatalf("got %+v %v %v, want %d", v, ok, err, hour)
 		}
+	}
+}
+
+func TestTestReleaseDatabaseIsRefused(t *testing.T) {
+	ctx := context.Background()
+	file := filepath.Join(t.TempDir(), "state.db")
+	if err := CheckUpgradable(ctx, file); err != nil {
+		t.Fatalf("no database yet: %v", err)
+	}
+	old, err := sql.Open("sqlite", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+		INSERT INTO schema_migrations VALUES (17, 0); CREATE TABLE sites (id INTEGER PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	if err := CheckUpgradable(ctx, file); !errors.Is(err, ErrTestRelease) {
+		t.Fatalf("check: %v, want ErrTestRelease", err)
+	}
+	if db, err := Open(ctx, file); !errors.Is(err, ErrTestRelease) {
+		if db != nil {
+			db.Close()
+		}
+		t.Fatalf("open: %v, want ErrTestRelease", err)
+	}
+	old, _ = sql.Open("sqlite", file)
+	defer old.Close()
+	var n int
+	if err := old.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name = 'schema_versions'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the refused database was changed: %d %v", n, err)
 	}
 }
