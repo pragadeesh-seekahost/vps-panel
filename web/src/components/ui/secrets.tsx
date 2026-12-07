@@ -36,15 +36,9 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
   );
 }
 
-export function Secrets({
-  title,
-  items,
-  onDismiss,
-}: {
-  title: string;
-  items: { label: string; value: string; secret?: boolean }[];
-  onDismiss: () => void;
-}) {
+export type ShownSecrets = { title: string; items: { label: string; value: string; secret?: boolean }[] };
+
+export function Secrets({ title, items, onDismiss }: ShownSecrets & { onDismiss: () => void }) {
   const all = items.map((i) => `${i.label}: ${i.value}`).join("\n");
   return (
     <div className="rounded-tile border border-good/25 bg-good/[0.08] p-4" role="status">

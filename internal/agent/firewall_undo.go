@@ -68,7 +68,7 @@ func (s *SecurityOps) restoreUFW(ctx context.Context, dir string, wasOn bool) er
 func (s *SecurityOps) armRevert(snapshot string, wasOn bool, summary string) (*agentproto.FirewallPending, error) {
 	id := make([]byte, 8)
 	_, _ = rand.Read(id)
-	p := &fwPending{ID: hex.EncodeToString(id), Summary: summary, Expires: time.Now().Add(s.window()).Unix(), WasOn: wasOn, Snapshot: snapshot}
+	p := &fwPending{ID: hex.EncodeToString(id), Summary: summary, Expires: time.Now().Add(s.confirmWindow()).Unix(), WasOn: wasOn, Snapshot: snapshot}
 	b, err := json.Marshal(p)
 	if err == nil {
 		err = atomicfile.Write(filepath.Join(s.Stack.path(s.StateDir), fwPendingFile), b, 0o600)
@@ -78,7 +78,7 @@ func (s *SecurityOps) armRevert(snapshot string, wasOn bool, summary string) (*a
 	}
 	s.mu.Lock()
 	s.pending = p
-	s.timer = time.AfterFunc(s.window(), func() { s.revert(p.ID) })
+	s.timer = time.AfterFunc(s.confirmWindow(), func() { s.revert(p.ID) })
 	s.mu.Unlock()
 	return &agentproto.FirewallPending{ID: p.ID, Summary: p.Summary, Expires: p.Expires}, nil
 }

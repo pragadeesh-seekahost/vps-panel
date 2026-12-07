@@ -87,12 +87,12 @@ func (s *Server) Serve(ctx context.Context, ln *net.UnixListener) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s.handle(ctx, conn)
+			s.serveConn(ctx, conn)
 		}()
 	}
 }
 
-func (s *Server) handle(ctx context.Context, conn *net.UnixConn) {
+func (s *Server) serveConn(ctx context.Context, conn *net.UnixConn) {
 	defer conn.Close()
 	log, ok := s.admit(conn)
 	if !ok {

@@ -1,8 +1,6 @@
 import { createContext } from "react";
 import { DBEngine, DBUser } from "../../../api";
 
-export type Shown = { title: string; items: { label: string; value: string; secret?: boolean }[] };
-
 export const EngineContext = createContext<DBEngine>("");
 export const engineName = (e: DBEngine) => (e === "postgres" ? "PostgreSQL" : "MariaDB");
 

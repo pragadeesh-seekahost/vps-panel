@@ -108,7 +108,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 			}
 			return err
 		}
-		w.handle(buf[:n])
+		w.handleEvents(buf[:n])
 	}
 }
 
@@ -208,7 +208,7 @@ func (w *Watcher) addTree(slug, rel string, queue bool) {
 	})
 }
 
-func (w *Watcher) handle(buf []byte) {
+func (w *Watcher) handleEvents(buf []byte) {
 	for off := 0; off+unix.SizeofInotifyEvent <= len(buf); {
 		wd := int(int32(binary.NativeEndian.Uint32(buf[off:])))
 		mask := binary.NativeEndian.Uint32(buf[off+4:])

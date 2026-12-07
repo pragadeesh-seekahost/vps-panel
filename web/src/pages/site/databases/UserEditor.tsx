@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useContext, useState } from "react";
 import { api, DBInfo, DBUser, errorMessage, Site } from "../../../api";
-import { Alert, Button, Checkbox, Modal } from "../../../components/ui";
-import { EngineContext, PrefixedInput, Shown } from "./common";
+import { Alert, Button, Checkbox, Modal, ShownSecrets } from "../../../components/ui";
+import { EngineContext, PrefixedInput } from "./common";
 
 export function UserEditor({
   site,
@@ -14,7 +14,7 @@ export function UserEditor({
   site: Site;
   dbs: DBInfo[];
   user?: DBUser;
-  onSaved: (s?: Shown) => void;
+  onSaved: (s?: ShownSecrets) => void;
   onClose: () => void;
 }) {
   const qc = useQueryClient();

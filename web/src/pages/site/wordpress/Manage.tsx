@@ -2,15 +2,25 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArrowUpCircle, ExternalLink, KeyRound, Lock, Palette, ShieldCheck, Trash2, Wrench } from "lucide-react";
 import { api, errorMessage, Job, Site, WPIntegrity, WPStatus } from "../../../api";
-import { Alert, Badge, Button, Card, Checkbox, Field, Modal, Secrets, Tile } from "../../../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Field,
+  Modal,
+  Secrets,
+  Tile,
+  ShownSecrets,
+} from "../../../components/ui";
 import { useCanEdit } from "../../../session";
-import { Shown } from "./common";
 import { IntegrityRow, ItemTable } from "./Lists";
 
 export function Manage({ site, status, onJob }: { site: Site; status: WPStatus; onJob: (job: Job) => void }) {
   const qc = useQueryClient();
   const canEdit = useCanEdit();
-  const [shown, setShown] = useState<Shown>();
+  const [shown, setShown] = useState<ShownSecrets>();
   const [integrity, setIntegrity] = useState<WPIntegrity>();
   const [dialog, setDialog] = useState<"uninstall" | "reset">();
   const [confirm, setConfirm] = useState("");

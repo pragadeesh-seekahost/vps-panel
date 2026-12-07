@@ -44,7 +44,7 @@ type fwPending struct {
 	Snapshot string `json:"snapshot"`
 }
 
-func (s *SecurityOps) window() time.Duration {
+func (s *SecurityOps) confirmWindow() time.Duration {
 	if s.ConfirmWindow > 0 {
 		return s.ConfirmWindow
 	}

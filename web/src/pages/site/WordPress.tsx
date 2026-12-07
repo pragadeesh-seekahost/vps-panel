@@ -2,8 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, errorMessage, Job, Site } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Card, Secrets } from "../../components/ui";
-import { Shown } from "./wordpress/common";
+import { Alert, Card, Secrets, ShownSecrets } from "../../components/ui";
 import { InstallForm } from "./wordpress/InstallForm";
 import { Manage } from "./wordpress/Manage";
 
@@ -16,7 +15,7 @@ export default function WordPress({ site }: { site: Site }) {
     select: (d) => d.jobs.filter((j) => j.target === `site:${site.slug}` && j.kind.startsWith("wordpress.")),
   });
   const [job, setJob] = useState<Job>();
-  const [shown, setShown] = useState<Shown>();
+  const [shown, setShown] = useState<ShownSecrets>();
   const running = job ?? jobs.data?.find((j) => j.state === "running");
 
   const done = () => {

@@ -2,11 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContext, useState } from "react";
 import { Database, Download, KeyRound, Plus, Table2, Trash2, Upload, UserRound, Users } from "lucide-react";
 import { api, DBEngine, DBUser, errorMessage, Site } from "../../api";
-import { Alert, Badge, Button, Card, EmptyState, Modal, Secrets, Segmented } from "../../components/ui";
+import { Alert, Badge, Button, Card, EmptyState, Modal, Secrets, Segmented, ShownSecrets } from "../../components/ui";
 import { formatBytes } from "../../format";
 import { navigate } from "../../router";
 import { useCanEdit } from "../../session";
-import { Dialog, EngineContext, Shown, engineName } from "./databases/common";
+import { Dialog, EngineContext, engineName } from "./databases/common";
 import { PhpMyAdminCard, usePhpMyAdmin } from "./databases/PhpMyAdminCard";
 import { CreateDatabase, DropDatabase, ImportDatabase } from "./databases/DatabaseDialogs";
 import { UserEditor } from "./databases/UserEditor";
@@ -44,7 +44,7 @@ function EngineDatabases({ site }: { site: Site }) {
   const pmaStatus = useQuery({ queryKey: ["phpmyadmin"], queryFn: api.phpMyAdmin, enabled: canEdit && engine === "" });
   const pma = usePhpMyAdmin(site);
   const [dialog, setDialog] = useState<Dialog>();
-  const [shown, setShown] = useState<Shown>();
+  const [shown, setShown] = useState<ShownSecrets>();
   const close = () => setDialog(undefined);
 
   const reset = useMutation({

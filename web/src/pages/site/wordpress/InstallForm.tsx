@@ -2,10 +2,10 @@ import { useMutation } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { Package } from "lucide-react";
 import { api, errorMessage, Job, Site, WPStatus } from "../../../api";
-import { Alert, Button, Card, Checkbox, EmptyState, Field, Select } from "../../../components/ui";
+import { Alert, Button, Card, Checkbox, EmptyState, Field, Select, ShownSecrets } from "../../../components/ui";
 import { navigate } from "../../../router";
 import { useMe } from "../../../session";
-import { Shown, locales } from "./common";
+import { locales } from "./common";
 
 export function InstallForm({
   site,
@@ -14,7 +14,7 @@ export function InstallForm({
 }: {
   site: Site;
   status: WPStatus;
-  onStarted: (job: Job, shown: Shown) => void;
+  onStarted: (job: Job, shown: ShownSecrets) => void;
 }) {
   const me = useMe();
   const [title, setTitle] = useState(site.display_domain);

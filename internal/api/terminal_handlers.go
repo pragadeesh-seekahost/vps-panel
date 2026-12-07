@@ -136,8 +136,8 @@ func (t *terminal) fail(err error) {
 }
 
 func (t *terminal) relay(allowed func() bool) {
-	shellDone := runDone(t.toBrowser)
-	browserDone := runDone(t.fromBrowser)
+	shellDone := runInBackground(t.toBrowser)
+	browserDone := runInBackground(t.fromBrowser)
 	t.wait(shellDone, browserDone, allowed)
 	_ = t.sess.Close()
 	_ = t.ws.Close(websocket.StatusNormalClosure, "")
@@ -145,7 +145,7 @@ func (t *terminal) relay(allowed func() bool) {
 	<-browserDone
 }
 
-func runDone(fn func()) <-chan struct{} {
+func runInBackground(fn func()) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

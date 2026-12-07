@@ -16,5 +16,3 @@ export const locales = [
   { value: "zh_CN", label: "简体中文" },
   { value: "ar", label: "العربية" },
 ];
-
-export type Shown = { title: string; items: { label: string; value: string; secret?: boolean }[] };

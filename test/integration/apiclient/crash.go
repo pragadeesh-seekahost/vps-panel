@@ -57,7 +57,7 @@ func agentDiesDuringBackup(c *client, s site, dest int64) {
 	})
 	time.Sleep(time.Second)
 	killService("skpanel-agent.service")
-	j := waitDone(c, started.Job.ID, 3*time.Minute)
+	j := waitJob(c, started.Job.ID, 3*time.Minute)
 	expect(j.State == "failed", "a backup whose agent died is %q", j.State)
 	waitAgent(c)
 	expect(exec.Command("pgrep", "-f", "restic-.* backup").Run() != nil, "restic still runs after the agent died")
@@ -166,15 +166,6 @@ func jobState(c *client, id string) job {
 	code, err := c.do("GET", "/api/v1/jobs/"+id, nil, &r)
 	expect(err == nil && code == 200, "job %s: %d %v", id, code, err)
 	return r.Job
-}
-
-func waitDone(c *client, id string, timeout time.Duration) job {
-	var j job
-	waitFor("job "+id, timeout, func() bool {
-		j = jobState(c, id)
-		return j.State != "running"
-	})
-	return j
 }
 
 func hasJob(c *client, title, state string) bool {

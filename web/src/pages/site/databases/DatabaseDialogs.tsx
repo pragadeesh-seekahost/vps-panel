@@ -2,9 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useContext, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { api, errorMessage, Site } from "../../../api";
-import { Alert, Button, Checkbox, Field, Modal } from "../../../components/ui";
+import { Alert, Button, Checkbox, Field, Modal, ShownSecrets } from "../../../components/ui";
 import { formatBytes } from "../../../format";
-import { EngineContext, PrefixedInput, Shown } from "./common";
+import { EngineContext, PrefixedInput } from "./common";
 
 export function CreateDatabase({
   site,
@@ -12,7 +12,7 @@ export function CreateDatabase({
   onClose,
 }: {
   site: Site;
-  onCreated: (s: Shown) => void;
+  onCreated: (s: ShownSecrets) => void;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
