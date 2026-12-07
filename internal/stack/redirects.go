@@ -12,18 +12,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
-// Redirects are written into the site's Nginx config as exact-match
-// locations, which Nginx picks before any other location of the site:
-//
-//	location = "/old" { return 301 "/new$is_args$args"; }
-//
-// Both values are double-quoted in the config. A source can hold no quote,
-// backslash, dollar or control character, and a target only the characters
-// a URL allows (no quote, backslash or dollar), so neither can end the
-// quoted string or bring in an Nginx variable. Nginx matches the decoded
-// path, so sources are stored decoded.
-
-// MaxRedirects bounds how many redirects one site can have.
 const MaxRedirects = 500
 
 const (
@@ -31,16 +19,11 @@ const (
 	maxRedirectTo   = 2048
 )
 
-// redirectToRe is what a target may contain: the characters URLs allow,
-// except $ (written %24). Percent signs start an escape.
+// No $: Nginx would expand it.
 var redirectToRe = regexp.MustCompile(`^[A-Za-z0-9\-._~:/?#\[\]@!&'()*+,;=%]+$`)
 
 var pctRe = regexp.MustCompile(`%(?:[0-9A-Fa-f]{2})?`)
 
-// NormalizeRedirect cleans what a person typed: surrounding spaces go, the
-// source is decoded (Nginx matches decoded paths) and characters outside
-// ASCII in the target are percent-encoded. The result still has to pass
-// ValidRedirect.
 func NormalizeRedirect(r agentproto.Redirect) agentproto.Redirect {
 	r.From = strings.TrimSpace(r.From)
 	if dec, err := url.PathUnescape(r.From); err == nil {
@@ -63,7 +46,6 @@ func NormalizeRedirect(r agentproto.Redirect) agentproto.Redirect {
 	return r
 }
 
-// redirectKey is the path a source matches, without its trailing slash.
 func redirectKey(from string) string {
 	if from == "/" {
 		return from
@@ -71,8 +53,6 @@ func redirectKey(from string) string {
 	return strings.TrimSuffix(from, "/")
 }
 
-// RedirectPaths are the exact paths a source answers: with and without a
-// trailing slash ("/" alone stays one).
 func RedirectPaths(from string) []string {
 	k := redirectKey(from)
 	if k == "/" {
@@ -81,7 +61,6 @@ func RedirectPaths(from string) []string {
 	return []string{k, k + "/"}
 }
 
-// ValidRedirect checks one redirect of a site.
 func ValidRedirect(r agentproto.Redirect, noIndex bool) error {
 	if err := validRedirectFrom(r.From, noIndex); err != nil {
 		return err
@@ -163,8 +142,6 @@ func validRedirectTo(f, t string) error {
 	return nil
 }
 
-// ValidRedirects checks a site's redirects: each one, their number, and
-// that no two answer the same path.
 func ValidRedirects(rs []agentproto.Redirect, noIndex bool) error {
 	if len(rs) > MaxRedirects {
 		return fault.Invalid(fmt.Sprintf("a site can have at most %d redirects", MaxRedirects))
@@ -183,11 +160,10 @@ func ValidRedirects(rs []agentproto.Redirect, noIndex bool) error {
 	return nil
 }
 
-// redirectRule is a redirect as the Nginx template writes it.
 type redirectRule struct {
 	Paths []string
 	Code  int
-	To    string // with the visitor's query string added when it has none
+	To    string
 }
 
 func redirectRules(rs []agentproto.Redirect) []redirectRule {

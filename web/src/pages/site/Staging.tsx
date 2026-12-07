@@ -5,8 +5,6 @@ import { api, errorMessage, Site } from "../../api";
 import { Alert, Button, Card, Checkbox, Field, Modal, Select } from "../../components/ui";
 import { navigate } from "../../router";
 
-/** Staging: a copy of a live site to try changes on, pushed back to live
- * after a safety backup. Owners and admins only. */
 export default function Staging({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
   const sites = useQuery({ queryKey: ["sites"], queryFn: api.sites });
   if (site.staging_of) {

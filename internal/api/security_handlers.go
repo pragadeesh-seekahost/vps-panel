@@ -44,7 +44,7 @@ func (s *Server) securityInstall(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) securityUpdates(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Action string `json:"action"` // auto_on, auto_off, install
+		Action string `json:"action"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -70,8 +70,6 @@ func (s *Server) securityUpdates(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "invalid", "action must be auto_on, auto_off or install")
 	}
 }
-
-// ------------------------------------------------------------ firewall
 
 func (s *Server) firewallStatus(w http.ResponseWriter, r *http.Request) {
 	st, err := s.security.Firewall(r.Context())
@@ -117,8 +115,6 @@ func (s *Server) firewallConfirm(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ------------------------------------------------------------ fail2ban
-
 func (s *Server) fail2banStatus(w http.ResponseWriter, r *http.Request) {
 	st, err := s.security.Fail2ban(r.Context())
 	if err != nil {
@@ -159,8 +155,6 @@ func (s *Server) fail2banUnban(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ------------------------------------------------------------ SSH
-
 func (s *Server) sshServerStatus(w http.ResponseWriter, r *http.Request) {
 	st, err := s.security.SSH(r.Context())
 	if err != nil {
@@ -186,8 +180,6 @@ func (s *Server) sshServerApply(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
-
-// ------------------------------------------------------------ malware
 
 type malwareResponse struct {
 	Summary  security.MalwareSummary `json:"summary"`
@@ -218,7 +210,7 @@ func (s *Server) malwareStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) malwareScan(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		SiteID int64 `json:"site_id"` // 0 = every site
+		SiteID int64 `json:"site_id"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return

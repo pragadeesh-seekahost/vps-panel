@@ -21,12 +21,8 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-// ------------------------------------------------------------ bootstrap
-
 type statusResponse struct {
-	Claimed bool `json:"claimed"`
-	// RootPasswordClaim is true while unclaimed when root's password can be
-	// used instead of the claim code.
+	Claimed           bool `json:"claimed"`
 	RootPasswordClaim bool `json:"root_password_claim"`
 }
 
@@ -42,8 +38,6 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
-
-// ------------------------------------------------------------ claim
 
 func (s *Server) claimStart(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -85,8 +79,6 @@ func (s *Server) claimComplete(w http.ResponseWriter, r *http.Request) {
 	setSessionCookie(w, done.SessionToken, done.Session.ExpiresAt)
 	writeJSON(w, http.StatusOK, signedIn{User: done.Session.User, CSRFToken: done.Session.CSRFToken, RecoveryCodes: done.RecoveryCodes})
 }
-
-// ------------------------------------------------------------ sign-in
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -154,8 +146,6 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	clearSessionCookie(w)
 	w.WriteHeader(http.StatusNoContent)
 }
-
-// ------------------------------------------------------------ account
 
 func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	list, err := s.auth.ListSessions(r.Context(), sessionFrom(r).User.ID)
@@ -228,8 +218,6 @@ func (s *Server) totpConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codes})
 }
-
-// ------------------------------------------------------------ audit
 
 func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
 	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)

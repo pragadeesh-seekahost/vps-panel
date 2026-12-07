@@ -15,7 +15,6 @@ func TestAppGuardSync(t *testing.T) {
 	w, sys := newTestStack(t)
 	ctx := context.Background()
 
-	// A server without apps gets no guard and runs nothing.
 	if changed, err := w.syncAppGuard(ctx); err != nil || changed || len(sys.cmds) != 0 || exists(w, stack.AppGuardFile) {
 		t.Fatalf("no apps: %v %v %v", changed, err, sys.cmds)
 	}
@@ -52,14 +51,12 @@ func TestAppGuardSync(t *testing.T) {
 		t.Fatalf("not loaded or not enabled at boot: %v", sys.cmds)
 	}
 
-	// Loaded again every time (a rule set flushed by hand comes back).
 	sys.cmds = nil
 	sys.out["systemctl is-enabled"] = "enabled\n"
 	if changed, err := w.syncAppGuard(ctx); err != nil || changed || !sys.ran("/usr/sbin/nft -f") {
 		t.Fatalf("unchanged: %v %v %v", changed, err, sys.cmds)
 	}
 
-	// A removed app's rules go.
 	if err := os.Remove(w.path(stack.AppUnitFile("blog"))); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +68,6 @@ func TestAppGuardSync(t *testing.T) {
 		t.Fatalf("after removing an app:\n%s", rules)
 	}
 
-	// nft refuses the rules: the file on disk stays as loaded before.
 	before := rules
 	addApp("docs", 20009)
 	sys.fail["/usr/sbin/nft"] = "Error: syntax error"
@@ -83,7 +79,6 @@ func TestAppGuardSync(t *testing.T) {
 	}
 	delete(sys.fail, "/usr/sbin/nft")
 
-	// A site whose user is gone: the others are still guarded, and it is reported.
 	delete(sys.users, stack.SystemUser("docs"))
 	_, err := w.syncAppGuard(ctx)
 	var ae *agentproto.Error
@@ -94,7 +89,6 @@ func TestAppGuardSync(t *testing.T) {
 		t.Fatalf("other apps lost their guard:\n%s", rules)
 	}
 
-	// Without nftables the guard cannot load: said plainly.
 	if err := os.Remove(w.path(stack.NftBinary)); err != nil {
 		t.Fatal(err)
 	}

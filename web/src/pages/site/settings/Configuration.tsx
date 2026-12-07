@@ -4,8 +4,6 @@ import { api, errorMessage, Job, Site } from "../../../api";
 import { Alert, Badge, Button, Card } from "../../../components/ui";
 import { timeAgo } from "../../../format";
 
-/** Configuration: the site's files on the server, compared with its
- * settings, and a repair that writes them again. */
 export function Configuration({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
   const q = useQuery({
     queryKey: ["site-check", site.id, site.busy],

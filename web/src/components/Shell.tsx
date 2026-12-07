@@ -28,7 +28,7 @@ interface NavItem {
   path?: string;
   label: string;
   icon: LucideIcon;
-  phase?: number; // planned delivery phase for items not built yet
+  phase?: number;
   adminOnly?: boolean;
 }
 
@@ -134,7 +134,6 @@ function AccountMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   );
 }
 
-/** TerminalButton opens the root terminal (owners and admins). */
 function TerminalButton({ current }: { current: boolean }) {
   return (
     <button
@@ -190,7 +189,6 @@ export default function Shell({
   onSignOut: () => void;
   title: string;
   subtitle?: ReactNode;
-  /** Shown on the right of the title, on the same line (a back button). */
   action?: ReactNode;
   banner?: ReactNode;
   children: ReactNode;
@@ -203,9 +201,6 @@ export default function Shell({
 
   return (
     <div className="min-h-screen">
-      {/* The brand and the account controls, on every page. It stays at the
-          top, so the menu below it never moves and always ends where the
-          page ends (just above the search pill). */}
       <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between gap-3 bg-canvas/70 px-4 backdrop-blur-md md:h-[76px] md:px-5">
         <Brand />
         <div className="flex items-center gap-2">
@@ -215,7 +210,6 @@ export default function Shell({
         </div>
       </header>
       <div className="flex flex-col md:flex-row">
-        {/* The menu: the same items and icons, in a floating glass column. */}
         <aside className="sticky top-[68px] z-20 px-4 pt-1 md:top-[76px] md:ml-5 md:self-start md:px-0 md:pt-4">
           <nav
             aria-label="Main"
@@ -235,9 +229,7 @@ export default function Shell({
             />
           </nav>
         </aside>
-        {/* With an article open on a wide screen, the page makes room for it so both stay usable. */}
         <div className={`min-w-0 flex-1 ${help.article ? "lg:pr-[440px]" : ""}`}>
-          {/* Keyed by menu page: opening one plays its entrance again. */}
           <div key={section(path)}>
             <div className="page-enter mx-auto max-w-[1400px] px-4 pb-7 pt-6 md:px-8 md:pt-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -246,7 +238,6 @@ export default function Shell({
               </div>
               {subtitle && <p className="mt-2 max-w-[75ch] text-sm text-ink-muted">{subtitle}</p>}
             </div>
-            {/* Ends 80px above the window's bottom: the menu ends there too. */}
             <main className="page-enter-late mx-auto max-w-[1400px] px-4 pb-20 md:px-8">
               {banner && <div className="mb-6">{banner}</div>}
               {children}

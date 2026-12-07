@@ -10,7 +10,6 @@ import { useCanEdit } from "../../session";
 
 const nf = new Intl.NumberFormat();
 
-/** The parts of a site's space, in the order they stack. */
 const parts = [
   { key: "files", label: "Files", color: "rgb(var(--accent))" },
   { key: "databases", label: "Databases", color: "rgb(60 110 156)" },
@@ -27,10 +26,8 @@ function dayLabel(day: string, long = false): string {
   );
 }
 
-/** An axis label: "512 MB", not "512.0 MB". */
 const axisBytes = (n: number) => formatBytes(n).replace(".0 ", " ");
 
-/** One bar split into the parts, with a legend. */
 function Split({ values }: { values: Record<PartKey, number> }) {
   const sum = parts.reduce((a, p) => a + values[p.key], 0);
   return (
@@ -59,7 +56,6 @@ function Split({ values }: { values: Record<PartKey, number> }) {
   );
 }
 
-/** The space on this server over the last year, stacked by part. */
 function History({ days }: { days: UsageDay[] }) {
   const [box, { w }] = useBoxSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -75,7 +71,6 @@ function History({ days }: { days: UsageDay[] }) {
   const x = (i: number) => left + i * step;
   const y = (v: number) => top + plotH - (v / yMax) * plotH;
 
-  // Each part's band: the running sum below it to the running sum with it.
   const bands = parts.map((p, pi) => {
     const lower = days.map((d) => parts.slice(0, pi).reduce((a, q) => a + d[q.key], 0));
     const upper = days.map((d, i) => lower[i]! + d[p.key]);
@@ -167,7 +162,6 @@ function History({ days }: { days: UsageDay[] }) {
   );
 }
 
-/** A list of paths with their sizes and a bar for their share of the first. */
 function PathList({ title, items, empty }: { title: string; items: UsageItem[]; empty: string }) {
   const first = items[0]?.bytes || 1;
   return (
@@ -197,7 +191,6 @@ function PathList({ title, items, empty }: { title: string; items: UsageItem[]; 
   );
 }
 
-/** Disk usage: the space the site takes, what takes it, and how it grew. */
 export default function Usage({ site }: { site: Site }) {
   const qc = useQueryClient();
   const canEdit = useCanEdit();

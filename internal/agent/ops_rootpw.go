@@ -17,14 +17,11 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// RootPassword verifies a candidate against root's entry in /etc/shadow, so
-// an owner can claim the panel with the root password from their welcome
-// email. It never returns or logs the hash or the candidate.
+// Never returns or logs the hash or the candidate.
 type RootPassword struct {
-	ShadowPath string // default /etc/shadow
+	ShadowPath string
 
-	// Calls are serialised and spaced out, on top of the API's own
-	// per-client limits, so the agent cannot be used as a fast oracle.
+	// Serialised and spaced out, on top of the API's limits, so the agent is not a fast oracle.
 	mu       sync.Mutex
 	last     time.Time
 	minDelay time.Duration
@@ -55,8 +52,6 @@ func (r *RootPassword) shadowHash() (string, error) {
 	return "", errors.New("no root entry in shadow file")
 }
 
-// usable reports whether the hash is a password we can check: not locked
-// ("!", "*"), not empty, and in a supported scheme.
 func usable(hash string) bool {
 	switch {
 	case hash == "" || strings.HasPrefix(hash, "!") || strings.HasPrefix(hash, "*"):

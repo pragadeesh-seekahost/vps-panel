@@ -6,11 +6,7 @@ import JobProgress from "../../../components/JobProgress";
 import { Alert, Button, Card } from "../../../components/ui";
 import { useIsAdmin } from "../../../session";
 
-/**
- * usePhpMyAdmin opens phpMyAdmin in a new tab, signed in with a temporary
- * login for this site. The tab is opened at once (browsers block tabs opened
- * after a network request) and sent to phpMyAdmin when the login is ready.
- */
+// The tab opens at once: browsers block tabs opened after a network request.
 export function usePhpMyAdmin(site: Site) {
   const [error, setError] = useState<string>();
   const [opening, setOpening] = useState(false);
@@ -36,7 +32,6 @@ export function usePhpMyAdmin(site: Site) {
   return { open, error, opening };
 }
 
-/** PhpMyAdminCard offers phpMyAdmin, or setting it up when it is missing. */
 export function PhpMyAdminCard({ pma }: { pma: ReturnType<typeof usePhpMyAdmin> }) {
   const qc = useQueryClient();
   const isAdmin = useIsAdmin();

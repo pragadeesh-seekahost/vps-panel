@@ -1,8 +1,4 @@
 // Package tlsutil manages the panel's own TLS certificate.
-//
-// On first start the panel has no trusted certificate, so it generates a
-// self-signed one covering the server's IP addresses. Later phases replace it
-// with a Let's Encrypt certificate for a panel hostname.
 package tlsutil
 
 import (
@@ -30,15 +26,10 @@ const (
 	CertFile = "panel.crt"
 	KeyFile  = "panel.key"
 
-	// selfSignedValidity stays under the 825-day limit some clients enforce.
 	selfSignedValidity = 825 * 24 * time.Hour
-	// renewBefore regenerates the certificate when it is this close to expiry.
-	renewBefore = 30 * 24 * time.Hour
+	renewBefore        = 30 * 24 * time.Hour
 )
 
-// EnsureSelfSigned makes sure dir holds a usable certificate and key, creating
-// a new self-signed pair if none exists or the current one is near expiry.
-// It returns the certificate and key paths.
 func EnsureSelfSigned(dir string, hosts []string, now time.Time) (certPath, keyPath string, err error) {
 	certPath, keyPath = filepath.Join(dir, CertFile), filepath.Join(dir, KeyFile)
 	if cert, err := loadLeaf(certPath, keyPath); err == nil && now.Add(renewBefore).Before(cert.NotAfter) {
@@ -60,8 +51,6 @@ func EnsureSelfSigned(dir string, hosts []string, now time.Time) (certPath, keyP
 	return certPath, keyPath, nil
 }
 
-// Fingerprint returns the SHA-256 fingerprint of the certificate at path in
-// the colon-separated form browsers display, so customers can verify it.
 func Fingerprint(certPath string) (string, error) {
 	raw, err := os.ReadFile(certPath)
 	if err != nil {
@@ -80,7 +69,6 @@ func Fingerprint(certPath string) (string, error) {
 	return strings.Join(parts, ":"), nil
 }
 
-// LocalHosts returns the names and non-loopback IPs the certificate should cover.
 func LocalHosts() []string {
 	hosts := []string{"localhost", "127.0.0.1", "::1"}
 	if hn, err := os.Hostname(); err == nil && hn != "" {
@@ -100,7 +88,6 @@ func LocalHosts() []string {
 	return hosts
 }
 
-// ServerConfig returns a hardened TLS configuration (Mozilla "intermediate").
 func ServerConfig() *tls.Config {
 	return &tls.Config{
 		MinVersion:       tls.VersionTLS12,

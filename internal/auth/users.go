@@ -22,7 +22,6 @@ const (
 	ErrTooManyUsers Message = "This server has the maximum number of accounts."
 )
 
-// UserInfo is an account as shown on the Users page.
 type UserInfo struct {
 	User
 	SiteIDs   []int64    `json:"site_ids"`
@@ -30,12 +29,8 @@ type UserInfo struct {
 	LastSeen  *time.Time `json:"last_seen,omitempty"`
 }
 
-// ScopedRole reports whether role sees only the sites it is given.
 func ScopedRole(role string) bool { return role == RoleSiteManager || role == RoleViewer }
 
-// canManage reports whether actor may create, change or delete an account
-// with role target. The owner manages everyone else; admins manage site
-// managers and viewers.
 func canManage(actor User, target string) bool {
 	switch actor.Role {
 	case RoleOwner:
@@ -65,12 +60,10 @@ func (s *Service) siteIDs(ctx context.Context, q interface {
 	return ids, rows.Err()
 }
 
-// SiteScopes returns the sites a scoped account may see.
 func (s *Service) SiteScopes(ctx context.Context, userID int64) ([]int64, error) {
 	return s.siteIDs(ctx, s.db, userID)
 }
 
-// ListUsers returns every account, the owner first.
 func (s *Service) ListUsers(ctx context.Context) ([]UserInfo, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT u.id, u.email, u.role, u.totp_enabled, u.must_change_password, u.created_at,
 			(SELECT MAX(last_seen_at) FROM sessions WHERE user_id = u.id)
@@ -150,8 +143,6 @@ func idsString(ids []int64) string {
 	return strings.Join(parts, ",")
 }
 
-// CreateUser adds an account with a temporary password (returned once) that
-// must be changed at first sign-in. Admins must also set up two-step login.
 func (s *Service) CreateUser(ctx context.Context, actor Session, email, role string, siteIDs []int64, m Meta) (User, string, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {
@@ -217,8 +208,6 @@ func (s *Service) managedUser(ctx context.Context, actor Session, id int64) (use
 	return u, nil
 }
 
-// UpdateUser changes an account's role and sites and signs it out, so the
-// new rights apply at once.
 func (s *Service) UpdateUser(ctx context.Context, actor Session, id int64, role string, siteIDs []int64, m Meta) error {
 	u, err := s.managedUser(ctx, actor, id)
 	if err != nil {
@@ -250,7 +239,6 @@ func (s *Service) UpdateUser(ctx context.Context, actor Session, id int64, role 
 	return nil
 }
 
-// DeleteUser removes an account and its sessions.
 func (s *Service) DeleteUser(ctx context.Context, actor Session, id int64, m Meta) error {
 	u, err := s.managedUser(ctx, actor, id)
 	if err != nil {
@@ -263,8 +251,6 @@ func (s *Service) DeleteUser(ctx context.Context, actor Session, id int64, m Met
 	return nil
 }
 
-// ResetUserPassword gives an account a new temporary password (returned
-// once), clears its lockout and signs it out.
 func (s *Service) ResetUserPassword(ctx context.Context, actor Session, id int64, m Meta) (string, error) {
 	u, err := s.managedUser(ctx, actor, id)
 	if err != nil {
@@ -290,8 +276,6 @@ func (s *Service) ResetUserPassword(ctx context.Context, actor Session, id int64
 	return password, nil
 }
 
-// ResetUserTOTP removes an account's two-step login (a lost phone) and
-// signs it out; admins must set it up again at next sign-in.
 func (s *Service) ResetUserTOTP(ctx context.Context, actor Session, id int64, m Meta) error {
 	u, err := s.managedUser(ctx, actor, id)
 	if err != nil {

@@ -16,8 +16,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
-// wireAgent runs the real log reader, with parameters and results passed
-// through JSON as over the agent's socket.
 type wireAgent struct {
 	w     *agent.WebStack
 	calls int
@@ -98,7 +96,6 @@ func TestCollectAndReport(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 
-	// Before anything was read: an empty report.
 	rep, err := f.svc.Report(ctx, f.site.ID, RangeToday)
 	if err != nil || rep.Totals != (Counts{}) || rep.Since != "" || !rep.CollectedAt.IsZero() || len(rep.Series) != 16 {
 		t.Fatalf("empty: %+v %v", rep, err)
@@ -115,7 +112,6 @@ func TestCollectAndReport(t *testing.T) {
 		hit("2026-12-03T11:00:02", "66.1.1.1", "/", 200, "-", "Googlebot/2.1"),
 	)
 	f.svc.CollectAll(ctx)
-	// The same visitor again in a later read is not counted twice.
 	f.write(t, hit("2026-12-03T12:00:00", "81.1.1.1", "/contact", 200, "-", browser))
 	if err := f.svc.Collect(ctx, f.site); err != nil {
 		t.Fatal(err)
@@ -231,7 +227,6 @@ func TestCleanupAndDelete(t *testing.T) {
 		t.Errorf("top lists kept %q (%v)", got, err)
 	}
 
-	// Removing the site removes its stats.
 	f.write(t, hit("2026-12-03T09:00:00", "81.1.1.1", "/", 200, "-", browser))
 	if err := f.svc.Collect(ctx, f.site); err != nil {
 		t.Fatal(err)

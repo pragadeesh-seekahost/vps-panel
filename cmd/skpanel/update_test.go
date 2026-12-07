@@ -31,7 +31,6 @@ func TestAutoUpdateWaitsForRunningJobs(t *testing.T) {
 		{"idle", updater.CheckResult{Available: true, Latest: "2.0.0"}, nil, nil, true},
 		{"backup running", updater.CheckResult{Available: true, Latest: "2.0.0"}, []string{"Back up: nightly"}, nil, false},
 		{"forced but busy", updater.CheckResult{Available: true, Forced: true, Latest: "2.0.0"}, []string{"Restore example.com"}, nil, false},
-		// A panel whose database can't be read runs nothing; the update may fix it.
 		{"database unreadable", updater.CheckResult{Available: true, Latest: "2.0.0"}, nil, errors.New("locked"), true},
 		{"nothing new", updater.CheckResult{}, nil, nil, false},
 	}

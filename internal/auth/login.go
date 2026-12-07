@@ -12,8 +12,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 )
 
-// LoginResult is either a finished sign-in (SessionToken set) or a request
-// for the second step (Challenge set).
 type LoginResult struct {
 	Challenge    string
 	SessionToken string
@@ -53,7 +51,6 @@ func (s *Service) Login(ctx context.Context, email, password string, m Meta) (Lo
 	if ok, wait := s.loginLimit.Allow("login:" + limiterKey(m.IP)); !ok {
 		return LoginResult{}, &ErrRateLimited{wait}
 	}
-	// The typed email ends up in the audit and auth logs: bound it.
 	email = format.Truncate(strings.TrimSpace(email), 254)
 	u, err := s.userByEmail(ctx, s.db, email)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -84,13 +81,10 @@ func (s *Service) Login(ctx context.Context, email, password string, m Meta) (Lo
 		}
 		return LoginResult{Challenge: challenge}, nil
 	}
-	// Only reachable after `skpanel admin disable-2fa`: the session is limited
-	// to enrolling a new authenticator until TOTP is on again.
 	token, sess, err := s.finishLogin(ctx, u.User, m, "password")
 	return LoginResult{SessionToken: token, Session: sess}, err
 }
 
-// VerifyMFA completes a login with a TOTP code or a recovery code.
 func (s *Service) VerifyMFA(ctx context.Context, challenge, code, recoveryCode string, m Meta) (string, Session, error) {
 	if ok, wait := s.loginLimit.Allow("login:" + limiterKey(m.IP)); !ok {
 		return "", Session{}, &ErrRateLimited{wait}
@@ -131,8 +125,6 @@ func (s *Service) VerifyMFA(ctx context.Context, challenge, code, recoveryCode s
 		if !ok {
 			return "", Session{}, s.mfaFailed(ctx, h, u, "bad_totp", m)
 		}
-		// Conditional update: of two concurrent requests with the same code,
-		// only one can advance the step.
 		res, err := s.db.ExecContext(ctx, `UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_last_step < ?`, step, u.ID, step)
 		if err != nil {
 			return "", Session{}, err
@@ -169,8 +161,6 @@ func (s *Service) finishLogin(ctx context.Context, u User, m Meta, method string
 	return token, sess, nil
 }
 
-// loginFailed counts a failure and locks the account with exponential
-// backoff after lockAfter consecutive failures.
 func (s *Service) loginFailed(ctx context.Context, userID int64, email, reason string, m Meta) {
 	s.authLog.Failure(m.IP, email, reason)
 	entry := audit.Entry{Actor: "anonymous", IP: m.IP, UserAgent: m.UserAgent, Action: "auth.login", Target: email,

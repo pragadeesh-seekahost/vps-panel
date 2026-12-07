@@ -1,8 +1,4 @@
-// Package support builds the support bundle: a .tar.gz with what SeekaHost
-// support needs to diagnose a server (health checks, service states, recent
-// logs, versions) and nothing secret. Passwords, keys and tokens are
-// removed from every file; private keys, the panel's databases and backup
-// credentials are never read.
+// Package support builds the support bundle, with secrets removed.
 package support
 
 import (
@@ -31,23 +27,19 @@ import (
 )
 
 const (
-	maxFile    = 512 << 10 // per file, keeping the end
+	maxFile    = 512 << 10
 	cmdTimeout = 20 * time.Second
 )
 
-// Env is what the bundle reads; tests substitute it.
 type Env struct {
-	Cfg config.Config
-	// ConfigPath is the panel's config file (copied, secrets removed).
+	Cfg        config.Config
 	ConfigPath string
-	Root       string // filesystem root, "/" in production
+	Root       string
 	Doctor     doctor.Env
-	// Command runs a program and returns its combined output.
-	Command func(ctx context.Context, name string, args ...string) ([]byte, error)
-	Now     time.Time
+	Command    func(ctx context.Context, name string, args ...string) ([]byte, error)
+	Now        time.Time
 }
 
-// DefaultEnv reads the real server.
 func DefaultEnv(cfg config.Config, configPath string) Env {
 	return Env{
 		Cfg: cfg, ConfigPath: configPath, Root: "/", Doctor: doctor.DefaultEnv(cfg), Now: time.Now(),
@@ -63,7 +55,6 @@ func DefaultEnv(cfg config.Config, configPath string) Env {
 }
 
 var (
-	// key = value, key: value and "key": "value" where the key names a secret.
 	secretAssign = regexp.MustCompile(`(?i)("?[A-Za-z0-9_.-]*(?:password|passwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|credential)[A-Za-z0-9_.-]*"?\s*[:=]\s*)("[^"]*"|'[^']*'|\S+)`)
 	authHeader   = regexp.MustCompile(`(?i)((?:authorization|cookie|x-csrf-token)\s*:\s*)\S.*`)
 	pemPrivate   = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----`)
@@ -71,7 +62,6 @@ var (
 	sessionToken = regexp.MustCompile(`__Host-skp_session=[^;\s]+`)
 )
 
-// Redact removes anything that looks like a secret.
 func Redact(s string) string {
 	s = pemPrivate.ReplaceAllString(s, "[private key removed]")
 	s = secretAssign.ReplaceAllString(s, "${1}[removed]")
@@ -101,8 +91,6 @@ func (b *bundle) add(name string, data []byte) error {
 	return err
 }
 
-// part is one file of the bundle: a command's output, or the last lines
-// of a file (all of it when tail is 0).
 type part struct {
 	name string
 	cmd  []string
@@ -164,12 +152,9 @@ func (b *bundle) addPart(p part) error {
 	return b.add(p.name, data)
 }
 
-// Write streams the bundle to w as .tar.gz.
 func Write(ctx context.Context, e Env, w io.Writer) error {
 	zw := gzip.NewWriter(w)
 	b := &bundle{ctx: ctx, env: e, tw: tar.NewWriter(zw)}
-	// What depends on the distribution comes from its profile; on a system
-	// skpanel does not support, the bundle says why and skips those parts.
 	profile, osErr := platform.Detect(e.Root)
 	if osErr != nil {
 		if err := b.add("system/unsupported.txt", []byte(osErr.Error()+"\n")); err != nil {
@@ -231,7 +216,6 @@ func tail(data []byte, lines int) []byte {
 	return append(data, '\n')
 }
 
-// addSystem adds the parts of the bundle that depend on the distribution.
 func (b *bundle) addSystem(p *platform.Profile) error {
 	units := []string{"skpanel.service", "skpanel-agent.service", p.Services.WebServer + ".service", p.Services.Database + ".service", p.Services.Fail2ban + ".service"}
 	pkgs := []string{}

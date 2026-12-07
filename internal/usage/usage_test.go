@@ -127,8 +127,6 @@ func TestMeasure(t *testing.T) {
 		t.Errorf("latest: %+v %v", latest, err)
 	}
 
-	// Measured again the same day: still one day of history, the latest
-	// numbers. Without backup sizes, the last ones stay.
 	f.agent.files = 2 << 30
 	f.clock = f.clock.Add(time.Hour)
 	if _, err := f.svc.Measure(ctx, f.site, nil); err != nil {
@@ -139,7 +137,6 @@ func TestMeasure(t *testing.T) {
 		t.Errorf("same day: %+v %+v %v", r.History, r.Summary, f.alerts.sent)
 	}
 
-	// The next day, much larger: one alert, not two.
 	f.clock = f.clock.AddDate(0, 0, 1)
 	f.agent.files = 4 << 30
 	f.svc.MeasureAll(ctx)
@@ -153,7 +150,6 @@ func TestMeasure(t *testing.T) {
 		t.Errorf("history over two days: %+v", r.History)
 	}
 
-	// Slow growth: no alert.
 	f.clock = f.clock.AddDate(0, 0, 1)
 	f.agent.files = 4<<30 + 500<<20
 	f.svc.MeasureAll(ctx)
@@ -161,20 +157,17 @@ func TestMeasure(t *testing.T) {
 		t.Errorf("an alert for slow growth: %v", f.alerts.sent)
 	}
 
-	// A part that cannot be measured is reported; the rest is kept.
 	f.agent.pgErr = errors.New("connection refused")
 	d, err := f.svc.Measure(ctx, f.site, nil)
 	if err != nil || len(d.Problems) != 1 || !strings.Contains(d.Problems[0], "PostgreSQL") || len(d.Databases) != 2 || d.Summary().Databases != 58<<20 {
 		t.Errorf("PostgreSQL down: the last known size is not kept: %+v %v", d, err)
 	}
-	// A stopped MariaDB lists nothing: that is not the databases gone.
 	f.agent.pgErr, f.agent.mariaStopped = nil, true
 	d, err = f.svc.Measure(ctx, f.site, nil)
 	if err != nil || len(d.Problems) != 1 || !strings.Contains(d.Problems[0], "MariaDB") || d.Summary().Databases != 58<<20 {
 		t.Errorf("MariaDB stopped: %+v %v", d, err)
 	}
 	f.agent.mariaStopped = false
-	// The files cannot be measured: nothing is saved over the last measure.
 	f.agent.filesErr = errors.New("worker failed")
 	if _, err := f.svc.Measure(ctx, f.site, nil); err == nil {
 		t.Error("a failed measure was accepted")
@@ -184,7 +177,6 @@ func TestMeasure(t *testing.T) {
 		t.Errorf("after a failed measure: %+v", r.Summary)
 	}
 
-	// Old history goes; the site's rows go with it.
 	if _, err := f.db.ExecContext(ctx, `INSERT INTO site_usage (site_id, day, files, databases, backups_here, backups_elsewhere) VALUES (?, '2025-01-01', 1, 1, 1, 1)`, f.site.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -206,8 +198,6 @@ func TestMeasure(t *testing.T) {
 	}
 }
 
-// A database server that is installed but stopped, on which the site never
-// had databases, is not a problem (Ubuntu images ship PostgreSQL stopped).
 func TestStoppedServerWithoutDatabases(t *testing.T) {
 	f := newFixture(t)
 	f.agent.mariaStopped = true

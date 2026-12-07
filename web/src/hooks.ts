@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { LiveSample } from "./api";
 
-// useLiveSample subscribes to the panel's live metrics stream (Server-Sent
-// Events). The browser reconnects by itself if the stream drops.
 export function useLiveSample(): LiveSample | null {
   const [sample, setSample] = useState<LiveSample | null>(null);
   useEffect(() => {

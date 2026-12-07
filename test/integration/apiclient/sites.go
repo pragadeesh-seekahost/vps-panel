@@ -28,7 +28,6 @@ type site struct {
 	WWW        string   `json:"www"`
 }
 
-// waitJob polls a job until it finishes and fails the test unless it succeeded.
 func waitJob(c *client, id string, timeout time.Duration) job {
 	deadline := time.Now().Add(timeout)
 	var r struct {
@@ -47,7 +46,6 @@ func waitJob(c *client, id string, timeout time.Duration) job {
 	return r.Job
 }
 
-// runJob starts a job with one request and waits for it to succeed.
 func runJob(c *client, method, path string, body any) job {
 	var r struct {
 		Job job `json:"job"`
@@ -98,7 +96,6 @@ func nativePHP(st stackStatus) string {
 	return "8.3"
 }
 
-// stackInstall installs Nginx, Ubuntu's own PHP and MariaDB through the panel.
 func stackInstall(c *client) error {
 	var st stackStatus
 	code, err := c.do("GET", "/api/v1/stack", nil, &st)

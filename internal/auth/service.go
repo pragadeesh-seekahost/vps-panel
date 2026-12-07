@@ -18,10 +18,8 @@ import (
 const (
 	SessionIdle     = 30 * time.Minute
 	SessionAbsolute = 12 * time.Hour
-	// ConfirmWindow is how long a password entry (or the sign-in itself)
-	// unlocks sensitive actions.
-	ConfirmWindow = 10 * time.Minute
-	touchEvery    = time.Minute
+	ConfirmWindow   = 10 * time.Minute
+	touchEvery      = time.Minute
 
 	claimTokenTTL    = 7 * 24 * time.Hour
 	claimTicketTTL   = 30 * time.Minute
@@ -35,7 +33,6 @@ const (
 	sessionTokenSize = 32
 )
 
-// Roles.
 const (
 	RoleOwner       = "owner"
 	RoleAdmin       = "admin"
@@ -44,29 +41,25 @@ const (
 )
 
 type User struct {
-	ID          int64  `json:"id"`
-	Email       string `json:"email"`
-	Role        string `json:"role"`
-	TOTPEnabled bool   `json:"totp_enabled"`
-	// MustChangePassword is set for accounts with a temporary password.
-	MustChangePassword bool `json:"must_change_password"`
+	ID                 int64  `json:"id"`
+	Email              string `json:"email"`
+	Role               string `json:"role"`
+	TOTPEnabled        bool   `json:"totp_enabled"`
+	MustChangePassword bool   `json:"must_change_password"`
 }
 
-// Session is an authenticated browser session.
 type Session struct {
-	PublicID  string    `json:"id"`
-	User      User      `json:"user"`
-	CSRFToken string    `json:"-"`
-	IP        string    `json:"ip"`
-	UserAgent string    `json:"user_agent"`
-	CreatedAt time.Time `json:"created_at"`
-	LastSeen  time.Time `json:"last_seen"`
-	ExpiresAt time.Time `json:"expires_at"`
-	// ConfirmedUntil: sensitive actions are allowed until then.
+	PublicID       string    `json:"id"`
+	User           User      `json:"user"`
+	CSRFToken      string    `json:"-"`
+	IP             string    `json:"ip"`
+	UserAgent      string    `json:"user_agent"`
+	CreatedAt      time.Time `json:"created_at"`
+	LastSeen       time.Time `json:"last_seen"`
+	ExpiresAt      time.Time `json:"expires_at"`
 	ConfirmedUntil time.Time `json:"-"`
 }
 
-// Meta describes the request an action came from.
 type Meta struct {
 	IP        string
 	UserAgent string
@@ -86,10 +79,9 @@ type Service struct {
 	claimLimit *Limiter
 
 	mu      sync.Mutex
-	tickets map[string]*claimTicket // in memory: a restart simply restarts the claim wizard
+	tickets map[string]*claimTicket
 }
 
-// RootPasswordChecker verifies root's system password (through the agent).
 type RootPasswordChecker interface {
 	Available(ctx context.Context) (bool, error)
 	Verify(ctx context.Context, password string) (bool, error)
@@ -101,10 +93,8 @@ type Config struct {
 	Audit          *audit.Log
 	AuthLog        *AuthLog
 	Log            *slog.Logger
-	ClaimTokenFile string // plaintext claim code for the owner to read (0600)
-	// RootPassword, when set, lets the owner claim with root's password
-	// instead of the claim code.
-	RootPassword RootPasswordChecker
+	ClaimTokenFile string
+	RootPassword   RootPasswordChecker
 }
 
 func NewService(c Config) *Service {
@@ -119,7 +109,6 @@ func NewService(c Config) *Service {
 	}
 }
 
-// Cleanup removes expired sessions and challenges and prunes rate limiters.
 func (s *Service) Cleanup(ctx context.Context) error {
 	now := s.now().Unix()
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?`, now, now-int64(SessionIdle.Seconds())); err != nil {

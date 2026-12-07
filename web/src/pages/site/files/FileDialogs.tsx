@@ -16,7 +16,6 @@ export type Dialog =
   | { kind: "delete"; paths: string[] }
   | { kind: "edit"; path: string };
 
-/** The dialog that is open, if any, for an action on the folder's files. */
 export function FileDialogs({
   dialog,
   site,

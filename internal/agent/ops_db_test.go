@@ -41,9 +41,6 @@ func TestDBValidation(t *testing.T) {
 	}
 }
 
-// TestDBReal runs against a local MariaDB as root:
-//
-//	SKPANEL_TEST_MARIADB=1 SKPANEL_TEST_SITE=<slug with a real s_<slug> user and home> go test -run TestDBReal ./internal/agent/
 func TestDBReal(t *testing.T) {
 	slug := os.Getenv("SKPANEL_TEST_SITE")
 	if os.Getenv("SKPANEL_TEST_MARIADB") == "" || slug == "" || os.Geteuid() != 0 {
@@ -80,7 +77,6 @@ func TestDBReal(t *testing.T) {
 		t.Fatalf("list %+v", list)
 	}
 
-	// The user can reach its database and not the other one.
 	q := func(dbname, sql string) error {
 		_, err := runProc(ctx, Proc{Name: "mariadb", Args: []string{"--protocol=socket", "-u" + usr, "-pTest-Password-123", "-e", sql, dbname}, UID: -1})
 		return err
@@ -92,7 +88,6 @@ func TestDBReal(t *testing.T) {
 		t.Fatal("user reached a database it was not granted")
 	}
 
-	// Import plain and gzip SQL; it runs as the site user, not root.
 	sql := "CREATE TABLE posts (id INT PRIMARY KEY, title VARCHAR(100));\nINSERT INTO posts VALUES (1, 'hello'), (2, 'world');\n"
 	if _, err := d.Import(ctx, slug, db2, strings.NewReader(sql)); err != nil {
 		t.Fatal(err)
@@ -104,7 +99,6 @@ func TestDBReal(t *testing.T) {
 	if res, err := d.Import(ctx, slug, db2, &gz); err != nil || res.Bytes == 0 {
 		t.Fatalf("gzip import: %+v %v", res, err)
 	}
-	// Imports cannot reach other databases or grant themselves rights.
 	for _, evil := range []string{"CREATE DATABASE evil;", "USE mysql; SELECT * FROM user;", "GRANT ALL ON *.* TO '" + usr + "'@'localhost';", "system id > /tmp/skpanel-pwned\n"} {
 		if _, err := d.Import(ctx, slug, db2, strings.NewReader(evil)); err == nil {
 			t.Errorf("import ran %q", evil)
@@ -114,7 +108,6 @@ func TestDBReal(t *testing.T) {
 		t.Error("an import ran a shell command")
 	}
 
-	// Export and re-import into the first database.
 	var dump bytes.Buffer
 	if err := d.Export(ctx, slug, db2, &dump); err != nil {
 		t.Fatal(err)
@@ -137,7 +130,6 @@ func TestDBReal(t *testing.T) {
 		}
 	}
 
-	// No temporary import users are left behind.
 	rows, _ := d.sql(ctx, "SELECT COUNT(*) FROM mysql.user WHERE User LIKE 'skpimp\\_%';")
 	if rows[0][0] != "0" {
 		t.Errorf("%s temporary users left", rows[0][0])

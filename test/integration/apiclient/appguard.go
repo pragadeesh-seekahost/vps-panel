@@ -8,10 +8,6 @@ import (
 	"time"
 )
 
-// The app port guard: one website's code can neither talk to another
-// website's app past Nginx nor answer on its port while it is stopped.
-
-// appPort is the port the panel gives a site's app.
 func appPort(s site) int64 { return 20000 + s.ID }
 
 func guardRules() string {
@@ -19,7 +15,6 @@ func guardRules() string {
 	return string(out)
 }
 
-// curlAs fetches an app's port directly, as a system user.
 func curlAs(user string, port int64) (string, error) {
 	out, err := exec.Command("runuser", "-u", user, "--", "curl", "-sS", "-m", "5",
 		fmt.Sprintf("http://127.0.0.1:%d/", port)).CombinedOutput()
@@ -47,7 +42,6 @@ func appIsolation(c *client, node, py site) {
 	}
 	expect(systemctlOut("is-enabled", "skpanel-app-guard.service") == "enabled", "the guard does not load at boot")
 
-	// The site itself and the web server reach the app; another site does not.
 	out, err := curlAs("s_"+node.Slug, nodePort)
 	expect(err == nil && strings.Contains(out, "ci-node"), "the site cannot reach its own app: %v %s", err, out)
 	out, err = curlAs("www-data", nodePort)
@@ -67,14 +61,10 @@ func portListening(port int64) bool {
 	return strings.Contains(string(out), "LISTEN")
 }
 
-// hijackedPortNotServed stops the app and has another website listen on its
-// port: nobody gets an answer from it, Nginx included.
 func hijackedPortNotServed(c *client, node, py site, port int64) {
 	appControl(c, node.ID, "stop")
 	unit := appUnit(node)
 	waitFor(unit+" to stop", 30*time.Second, func() bool { return systemctlOut("is-active", unit) != "active" })
-	// Started directly as the other site's user (not through runuser,
-	// whose child would outlive a kill and keep the port).
 	acct := lookupSiteAccount(py)
 	h := exec.Command("python3", "-c", hijacker, fmt.Sprint(port))
 	h.Dir = "/"

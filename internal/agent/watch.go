@@ -19,44 +19,26 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The watcher checks website files as they arrive, however they arrive
-// (SFTP, WordPress, an app, a cron job), not only uploads through the file
-// manager. It follows every site's folders with inotify (no daemon, almost
-// no memory), gathers new and changed files for a couple of seconds and
-// checks them with the same fast web-malware signatures as uploads, as the
-// site's own user. A match goes to quarantine at once and is kept as an
-// event until the panel has recorded it (it asks every few seconds), so a
-// restart of either loses nothing.
-//
-// A file someone restored from quarantine or chose to ignore is remembered
-// by its content and not caught again unless it changes. A file the file
-// manager is checking itself (an upload) is left to that check.
-
 const (
 	watchBatch     = 2 * time.Second
 	watchRefresh   = time.Minute
 	watchClaimTTL  = time.Minute
 	watchMaxEvents = 1000
 	watchMaxAllow  = 5000
-	watchMaxFiles  = 200 // per scanner run
+	watchMaxFiles  = 200
 	watchMaxSize   = 50 << 20
 	watchEventFile = "malware-watch.json"
 	watchAllowFile = "malware-allow.json"
 	watchMask      = unix.IN_CLOSE_WRITE | unix.IN_MOVED_TO | unix.IN_CREATE | unix.IN_DONT_FOLLOW | unix.IN_EXCL_UNLINK | unix.IN_ONLYDIR
 )
 
-// Folders never watched: anywhere, installed dependencies and version
-// control; in the home folder, the site's logs, temporary files and PHP
-// sessions (written constantly, never served).
 var (
 	watchSkipAnywhere = []string{"node_modules", ".venv", ".git"}
 	watchSkipTop      = []string{"logs", "tmp", "sessions", ".cache"}
 )
 
-type watchDir struct{ slug, rel string } // rel is relative to the home ("" = home)
+type watchDir struct{ slug, rel string }
 
-// Watcher is the agent's file watcher. Check and Quarantine are replaced in
-// tests; by default they run the scanner and the quarantine.
 type Watcher struct {
 	Sec        *SecurityOps
 	Log        *slog.Logger
@@ -69,9 +51,9 @@ type Watcher struct {
 	homes   map[string]bool
 	pending map[string]map[string]bool
 	claims  map[string]time.Time
-	limited bool // the system's inotify limit was reached
+	limited bool
 
-	stMu sync.Mutex // the event and allow files
+	stMu sync.Mutex
 }
 
 func (w *Watcher) stack() *WebStack { return w.Sec.Stack }
@@ -82,7 +64,6 @@ func (w *Watcher) statePath(name string) string {
 	return filepath.Join(w.stack().path(w.Sec.StateDir), name)
 }
 
-// Run watches until ctx ends.
 func (w *Watcher) Run(ctx context.Context) error {
 	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
 	if err != nil {
@@ -131,8 +112,6 @@ func (w *Watcher) Run(ctx context.Context) error {
 	}
 }
 
-// refresh starts watching new sites and stops for sites that are gone.
-// Without the scanner nothing is watched.
 func (w *Watcher) refresh() {
 	if _, err := os.Stat(w.stack().path(clamscanBin)); err != nil {
 		w.mu.Lock()
@@ -183,17 +162,12 @@ func skipDir(rel string) bool {
 	if len(parts) == 1 && slices.Contains(watchSkipTop, parts[0]) {
 		return true
 	}
-	// A staging copy being unpacked or an old public folder being removed
-	// (ops_staging.go): the copy is checked when it becomes the public
-	// folder.
 	if strings.HasPrefix(parts[0], ".skp-copy-") || strings.HasPrefix(parts[0], ".skp-old-") {
 		return true
 	}
 	return slices.Contains(watchSkipAnywhere, parts[len(parts)-1])
 }
 
-// addTree watches a folder and everything below it. queue also queues its
-// files (a folder that arrived whole: unpacked, moved in, copied).
 func (w *Watcher) addTree(slug, rel string, queue bool) {
 	home := w.home(slug)
 	_ = filepath.WalkDir(filepath.Join(home, rel), func(p string, d fs.DirEntry, err error) error {
@@ -234,7 +208,6 @@ func (w *Watcher) addTree(slug, rel string, queue bool) {
 	})
 }
 
-// handle reads inotify events.
 func (w *Watcher) handle(buf []byte) {
 	for off := 0; off+unix.SizeofInotifyEvent <= len(buf); {
 		wd := int(int32(binary.NativeEndian.Uint32(buf[off:])))
@@ -266,7 +239,6 @@ func (w *Watcher) handle(buf []byte) {
 				w.addTree(d.slug, rel, true)
 			}
 		case mask&unix.IN_ISDIR != 0, mask&unix.IN_CREATE != 0:
-			// A new file is checked once it is written and closed.
 		case mask&(unix.IN_CLOSE_WRITE|unix.IN_MOVED_TO) != 0:
 			w.queue(d.slug, rel)
 		}
@@ -287,8 +259,6 @@ func (w *Watcher) queue(slug, rel string) {
 	w.pending[slug][rel] = true
 }
 
-// Claim leaves a file to a check that runs elsewhere (an upload) for a
-// minute.
 func (w *Watcher) Claim(slug, rel string) {
 	rel = strings.TrimPrefix(filepath.Clean("/"+rel), "/")
 	w.mu.Lock()
@@ -303,7 +273,6 @@ func (w *Watcher) Claim(slug, rel string) {
 	delete(w.pending[slug], rel)
 }
 
-// flush checks the files gathered since the last batch.
 func (w *Watcher) flush(ctx context.Context) {
 	w.mu.Lock()
 	pending := w.pending
@@ -313,7 +282,6 @@ func (w *Watcher) flush(ctx context.Context) {
 		home := w.home(slug)
 		var rels []string
 		for rel := range set {
-			// Only regular files the site could serve; not through symlinks.
 			fi, err := os.Lstat(filepath.Join(home, rel))
 			if err != nil || !fi.Mode().IsRegular() || fi.Size() > watchMaxSize {
 				continue
@@ -343,7 +311,6 @@ func (w *Watcher) check(ctx context.Context, slug string, rels []string) ([]agen
 	return w.Sec.checkFiles(ctx, slug, rels)
 }
 
-// caught quarantines a matching file and keeps the event for the panel.
 func (w *Watcher) caught(ctx context.Context, slug string, f agentproto.MalwareFinding) {
 	if sum, err := fileSum(filepath.Join(w.home(slug), f.Path)); err == nil && w.allowed(slug, sum) {
 		return
@@ -358,7 +325,6 @@ func (w *Watcher) caught(ctx context.Context, slug string, f agentproto.MalwareF
 		qid = q.ID
 	}
 	if err != nil {
-		// Gone already (deleted, or taken by an upload check): nothing to keep.
 		w.Log.Warn("file watcher: quarantine", "site", slug, "path", f.Path, "err", err)
 		return
 	}
@@ -368,7 +334,6 @@ func (w *Watcher) caught(ctx context.Context, slug string, f agentproto.MalwareF
 	}
 }
 
-// checkFiles runs the fast check on files of one site, as the site's user.
 func (s *SecurityOps) checkFiles(ctx context.Context, slug string, rels []string) ([]agentproto.MalwareFinding, error) {
 	uid, gid, err := s.Stack.siteUser(slug)
 	if err != nil {
@@ -391,9 +356,8 @@ func (s *SecurityOps) checkFiles(ctx context.Context, slug string, rels []string
 	var ee interface{ ExitCode() int }
 	switch {
 	case err == nil:
-	case errors.As(err, &ee) && ee.ExitCode() == 1: // found
+	case errors.As(err, &ee) && ee.ExitCode() == 1:
 	case errors.As(err, &ee) && ee.ExitCode() == 2:
-		// Some files went away or could not be read; the rest were checked.
 	default:
 		return nil, cmdError("checking new files", stderr, err)
 	}

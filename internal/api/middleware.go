@@ -32,13 +32,10 @@ func noStore(next http.Handler) http.Handler {
 	})
 }
 
-// maxBody caps request bodies. Upload routes (paths ending in /import or
-// /upload) set their own, larger limit in the handler.
 func maxBody(n int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			editorSave := r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/files/content")
-			// phpMyAdmin (imports) sets its own limit.
 			pma := strings.HasPrefix(r.URL.Path, pmaPrefix)
 			if !(r.Method == http.MethodPost && isUploadPath(r.URL.Path)) && !editorSave && !pma {
 				r.Body = http.MaxBytesReader(w, r.Body, n)

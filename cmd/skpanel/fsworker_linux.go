@@ -12,8 +12,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fsworker"
 )
 
-// runFSWorker serves one file request for the agent. The agent starts it
-// with the site user's uid and gid; it refuses to run as root.
+// The agent starts it with the site user's uid and gid; it refuses to run as root.
 func runFSWorker(args []string) error {
 	fs := flag.NewFlagSet("fs-worker", flag.ContinueOnError)
 	root := fs.String("root", "", "site home directory")

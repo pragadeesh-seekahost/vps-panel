@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// Task is work run First after start, then Every after each run ends.
 type Task struct {
 	Name  string
 	First time.Duration
@@ -16,8 +15,6 @@ type Task struct {
 	Run   func(context.Context) error
 }
 
-// Run runs each task on its own timer until ctx ends. A failed run is
-// logged under the task's name; the task runs again at its next time.
 func Run(ctx context.Context, log *slog.Logger, tasks []Task) {
 	var wg sync.WaitGroup
 	for _, t := range tasks {
@@ -42,7 +39,6 @@ func (t Task) loop(ctx context.Context, log *slog.Logger) {
 	}
 }
 
-// Retry runs fn until it succeeds, at most tries times, wait apart.
 func Retry(ctx context.Context, log *slog.Logger, name string, tries int, wait time.Duration, fn func(context.Context) error) {
 	for range tries {
 		err := fn(ctx)

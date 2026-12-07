@@ -11,8 +11,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 )
 
-// PHPEndOfLife is when each PHP release stops getting security fixes
-// (php.net/supported-versions).
 var PHPEndOfLife = map[string]time.Time{
 	"7.4": time.Date(2022, 11, 28, 0, 0, 0, 0, time.UTC),
 	"8.0": time.Date(2023, 11, 26, 0, 0, 0, 0, time.UTC),
@@ -22,7 +20,6 @@ var PHPEndOfLife = map[string]time.Time{
 	"8.4": time.Date(2028, 12, 31, 0, 0, 0, 0, time.UTC),
 }
 
-// facts is what the score is worked out from.
 type facts struct {
 	audit     agentproto.SecurityAudit
 	sites     []sites.Site
@@ -36,7 +33,6 @@ var checks = []func(facts) Check{
 	rebootCheck, databasesCheck, openPortsCheck, certificatesCheck, phpCheck, worldWritableCheck, malwareCheck,
 }
 
-// Evaluate turns what the agent and the panel know into checks.
 func Evaluate(a agentproto.SecurityAudit, list []sites.Site, mal MalwareSummary, panelPort int, now time.Time) []Check {
 	f := facts{audit: a, sites: list, malware: mal, panelPort: panelPort, now: now}
 	out := make([]Check, len(checks))
@@ -168,9 +164,6 @@ func openPortsCheck(f facts) Check {
 	return c.is(Warn, "These services accept connections from anywhere: "+strings.Join(extra, ", ")+". Turn on the firewall or stop what you do not use.")
 }
 
-// unexpectedPorts names the public sockets other than SSH, the panel, the
-// websites and the databases (checked on their own). DHCP and chrony are
-// client sockets.
 func unexpectedPorts(f facts) []string {
 	known := map[int]bool{80: true, 443: true, f.audit.SSH.Port: true, f.panelPort: true, 3306: true, 5432: true}
 	client := map[int]bool{68: true, 546: true, 323: true}

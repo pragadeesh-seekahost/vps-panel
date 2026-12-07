@@ -1,5 +1,4 @@
-// Package sysinfo reads basic host facts from /proc and /etc. Detailed,
-// historical metrics arrive with the Phase 2 collector.
+// Package sysinfo reads basic host facts from /proc and /etc.
 package sysinfo
 
 import (
@@ -24,11 +23,10 @@ type Info struct {
 	Load          [3]float64 `json:"load"`
 	MemTotalBytes uint64     `json:"mem_total_bytes"`
 	MemAvailBytes uint64     `json:"mem_available_bytes"`
-	DiskTotal     uint64     `json:"disk_total_bytes"` // root filesystem
-	DiskFree      uint64     `json:"disk_free_bytes"`  // available to unprivileged users
+	DiskTotal     uint64     `json:"disk_total_bytes"`
+	DiskFree      uint64     `json:"disk_free_bytes"`
 }
 
-// Read gathers Info. root is "/" in production and a fixture dir in tests.
 func Read(root string) (Info, error) {
 	info := Info{Arch: runtime.GOARCH, CPUs: runtime.NumCPU()}
 	var err error

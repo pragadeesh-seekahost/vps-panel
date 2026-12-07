@@ -9,8 +9,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
 )
 
-// ResetPassword sets a random password for the account, clears its lockout
-// and signs out all its sessions. It returns the new password.
 func (s *Service) ResetPassword(ctx context.Context, email string) (string, error) {
 	u, err := s.userByEmail(ctx, s.db, strings.TrimSpace(email))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -38,8 +36,6 @@ func (s *Service) ResetPassword(ctx context.Context, email string) (string, erro
 	return password, nil
 }
 
-// DisableTOTP turns off two-step login for the account and signs it out. On
-// next sign-in the user must enrol a new authenticator before doing anything else.
 func (s *Service) DisableTOTP(ctx context.Context, email string) error {
 	u, err := s.userByEmail(ctx, s.db, strings.TrimSpace(email))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -65,7 +61,6 @@ func (s *Service) DisableTOTP(ctx context.Context, email string) error {
 	return nil
 }
 
-// OwnerEmail returns the owner's email ("" when unclaimed).
 func (s *Service) OwnerEmail(ctx context.Context) (string, error) {
 	var email string
 	err := s.db.QueryRowContext(ctx, `SELECT email FROM users WHERE role = 'owner'`).Scan(&email)

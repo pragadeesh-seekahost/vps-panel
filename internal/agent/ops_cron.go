@@ -86,11 +86,8 @@ func cronLogPath(slug string, id int64) string {
 	return fmt.Sprintf("%s/logs/cron-%d.log", stack.HomeDir(slug), id)
 }
 
-// RenderCrontab builds a site's crontab. Each job runs from the site's
-// public folder; its output replaces the job's log, followed by the exit
-// status. The command is quoted and run with eval in a subshell, so a
-// trailing comment, "&" or "exit" behaves as it does in "Run now". "%" is
-// escaped because cron turns it into a newline.
+// eval in a subshell makes a trailing comment, "&" or "exit" behave as in "Run now";
+// cron turns "%" into a newline.
 func RenderCrontab(slug string, jobs []agentproto.CronJob) string {
 	var b strings.Builder
 	b.WriteString("# Managed by skpanel: edit cron jobs in the panel. Changes here are overwritten.\n")
@@ -115,7 +112,6 @@ func (w *WebStack) siteUser(slug string) (int, int, error) {
 	return uid, gid, err
 }
 
-// SetCron installs the site's crontab (or removes it when there are no jobs).
 func (w *WebStack) SetCron(ctx context.Context, p agentproto.CronSetParams) error {
 	if _, _, err := w.siteUser(p.Slug); err != nil {
 		return err
@@ -146,7 +142,6 @@ func (w *WebStack) SetCron(ctx context.Context, p agentproto.CronSetParams) erro
 	return nil
 }
 
-// cappedBuffer keeps the last limit bytes written to it.
 type cappedBuffer struct {
 	buf   bytes.Buffer
 	limit int
@@ -175,13 +170,12 @@ func (c *cappedBuffer) String() string {
 	return string(b)
 }
 
-// RunCron runs a command now, as the site user, from its public folder.
 func (w *WebStack) RunCron(ctx context.Context, p agentproto.CronRunParams) (agentproto.CronRunResult, error) {
 	uid, gid, err := w.siteUser(p.Slug)
 	if err != nil {
 		return agentproto.CronRunResult{}, err
 	}
-	if w.Run != nil { // tests
+	if w.Run != nil {
 		out, err := w.Run(ctx, "bash", "-c", p.Command)
 		code := 0
 		if err != nil {
@@ -199,7 +193,7 @@ func (w *WebStack) RunCron(ctx context.Context, p agentproto.CronRunParams) (age
 	cmd.Stdout, cmd.Stderr, cmd.Stdin = out, out, nil
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid), Groups: []uint32{}},
-		Setpgid:    true, // so a timeout kills the whole process group
+		Setpgid:    true,
 	}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
@@ -218,9 +212,7 @@ func (w *WebStack) RunCron(ctx context.Context, p agentproto.CronRunParams) (age
 	return res, nil
 }
 
-// CronLog returns the end of a job's last output. The log lives in a folder
-// the site user controls, so it is opened without following symlinks and
-// must be a regular file owned by that user.
+// The log folder is the site user's: no symlinks, and only a regular file that user owns.
 func (w *WebStack) CronLog(_ context.Context, p agentproto.CronLogParams) (agentproto.CronLogResult, error) {
 	uid, _, err := w.siteUser(p.Slug)
 	if err != nil {

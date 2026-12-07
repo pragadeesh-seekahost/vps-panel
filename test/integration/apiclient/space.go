@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-// noSpace runs while run.sh keeps the disk nearly full: an upload is
-// refused before anything is written, with a message that says why.
 func noSpace(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
@@ -19,7 +17,6 @@ func noSpace(c *client, domain string) error {
 	return nil
 }
 
-// spaceOK runs once the disk has room again: the same upload works.
 func spaceOK(c *client, domain string) error {
 	s := findSite(c, domain)
 	base := fmt.Sprintf("/api/v1/sites/%d", s.ID)

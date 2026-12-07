@@ -1,5 +1,3 @@
-# skpanel build entry points. `make help` lists targets.
-
 VERSION ?= 0.0.0-dev
 COMMIT  := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 DATE    := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -40,9 +38,7 @@ vuln: ## scan dependencies for known vulnerabilities
 
 check: lint test vuln ## everything CI runs on the Go side
 
-# UPDATE_ROOT=path/to/root.json bundles the update trust anchor (from
-# `skpanel-release root`); without it, installs from the tarball don't auto-update.
-dist: web ## release tarballs for every architecture in dist/
+dist: web ## release tarballs in dist/ (UPDATE_ROOT=root.json turns on auto-update)
 	rm -rf dist && mkdir -p dist
 	set -e; for arch in $(ARCHES); do \
 		name=skpanel_$(VERSION)_linux_$$arch; dir=dist/$$name; \

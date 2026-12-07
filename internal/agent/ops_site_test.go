@@ -23,13 +23,12 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// fakeSystem records commands and lets a test make some of them fail.
 type fakeSystem struct {
 	mu    sync.Mutex
 	cmds  []string
 	users map[string]bool
-	fail  map[string]string // command prefix -> output of the failure
-	out   map[string]string // command prefix -> output of a success
+	fail  map[string]string
+	out   map[string]string
 }
 
 func (f *fakeSystem) run(_ context.Context, name string, args ...string) ([]byte, error) {
@@ -146,7 +145,6 @@ func TestApplyCreatesSite(t *testing.T) {
 		}
 	}
 
-	// Re-applying is harmless and keeps the customer's files.
 	mustWrite(t, w.path("/home/s_examplecom/public/index.html"), "mine")
 	if err := w.Apply(context.Background(), phpSite); err != nil {
 		t.Fatal(err)
@@ -299,12 +297,11 @@ func TestInstallCertThenTLS(t *testing.T) {
 		t.Error("vhost has no TLS server")
 	}
 
-	// A renewal reloads Nginx because the vhost uses the certificate.
 	fs.cmds = nil
 	if _, err := w.InstallCert(context.Background(), agentproto.SiteCertParams{Slug: "examplecom", CertPEM: cert, KeyPEM: key}); err != nil {
 		t.Fatal(err)
 	}
-	_ = fs // content unchanged, so a reload is optional; mismatched keys must still fail:
+	_ = fs
 	_, otherKey := selfSigned(t, time.Now().Add(time.Hour))
 	if _, err := w.InstallCert(context.Background(), agentproto.SiteCertParams{Slug: "examplecom", CertPEM: cert, KeyPEM: otherKey}); err == nil {
 		t.Error("accepted a key that does not match")

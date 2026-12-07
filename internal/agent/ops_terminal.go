@@ -18,15 +18,9 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// Terminals give the panel a shell in the browser.
-//
-// A website's terminal runs bash as the website's own user in its home, the
-// same as the "SSH shell" login: it cannot read other websites. The server
-// terminal is a root shell for owners and admins; under systemd it is
-// started with systemd-run, so it is a normal root session rather than
-// one limited by the agent's own sandbox.
+// Through systemd-run, so the server terminal is a normal root session, not one in the agent's sandbox.
 const (
-	termBinDir  = "/usr/local/lib/skpanel/bin" // small helpers on the PATH (wp)
+	termBinDir  = "/usr/local/lib/skpanel/bin"
 	termMaxTime = 12 * time.Hour
 )
 
@@ -43,11 +37,8 @@ func (p siteTerminalParams) Validate() error {
 	return agentproto.ValidSize(p.Cols, p.Rows)
 }
 
-// TerminalOps starts shells.
 type TerminalOps struct {
-	Stack *WebStack
-	// SystemdRun reports whether root shells go through systemd-run;
-	// tests and systems without systemd use a plain shell.
+	Stack      *WebStack
 	SystemdRun func() bool
 }
 
@@ -59,7 +50,6 @@ func (t *TerminalOps) useSystemdRun() bool {
 	return err == nil
 }
 
-// ensureWP puts a `wp` command on the terminal's PATH when WP-CLI is there.
 func (t *TerminalOps) ensureWP() {
 	phar := t.Stack.path(wpcliPath())
 	if _, err := os.Stat(phar); err != nil {
@@ -77,7 +67,6 @@ func baseTermEnv() []string {
 	return []string{"TERM=xterm-256color", "COLORTERM=truecolor", "LANG=C.UTF-8", "LC_ALL=C.UTF-8"}
 }
 
-// Site starts bash as the website's user.
 func (t *TerminalOps) Site(ctx context.Context, p agentproto.TerminalParams, open func() (io.ReadWriter, error)) error {
 	uid, gid, err := t.Stack.siteUser(p.Slug)
 	if err != nil {
@@ -91,7 +80,6 @@ func (t *TerminalOps) Site(ctx context.Context, p agentproto.TerminalParams, ope
 	cmd.Env = append(baseTermEnv(),
 		"HOME="+home, "USER="+user, "LOGNAME="+user, "SHELL=/bin/bash",
 		"PATH="+termBinDir+":/usr/local/bin:/usr/bin:/bin",
-		// The home itself belongs to root; the site's own tmp folder is writable.
 		"HISTFILE="+home+"/tmp/.bash_history",
 		"WP_CLI_CACHE_DIR="+home+"/tmp/.wp-cli-cache",
 		"WP_CLI_PACKAGES_DIR="+home+"/tmp/.wp-cli-packages",
@@ -101,7 +89,6 @@ func (t *TerminalOps) Site(ctx context.Context, p agentproto.TerminalParams, ope
 	return runTerminal(ctx, cmd, p.Cols, p.Rows, open)
 }
 
-// Root starts a root login shell.
 func (t *TerminalOps) Root(ctx context.Context, p agentproto.TerminalParams, open func() (io.ReadWriter, error)) error {
 	env := append(baseTermEnv(), "HOME=/root", "USER=root", "LOGNAME=root", "SHELL=/bin/bash", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
 	var cmd *exec.Cmd
@@ -118,8 +105,6 @@ func (t *TerminalOps) Root(ctx context.Context, p agentproto.TerminalParams, ope
 	return runTerminal(ctx, cmd, p.Cols, p.Rows, open)
 }
 
-// runTerminal starts cmd on a new pseudo-terminal and relays it until the
-// shell ends, the panel hangs up or ctx ends.
 func runTerminal(ctx context.Context, cmd *exec.Cmd, cols, rows int, open func() (io.ReadWriter, error)) error {
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 	if err != nil {
@@ -154,7 +139,6 @@ type shell struct {
 	exited chan int
 }
 
-// stop hangs up the shell's whole process group (it leads its own session).
 func (sh *shell) stop() {
 	sh.once.Do(func() {
 		_ = syscall.Kill(-sh.cmd.Process.Pid, syscall.SIGHUP)
@@ -181,7 +165,6 @@ func (sh *shell) send(typ byte, p []byte) error {
 	return agentproto.WriteTermFrame(sh.rw, typ, p)
 }
 
-// output ends once the shell and everything it started closed the terminal.
 func (sh *shell) output() {
 	buf := make([]byte, 16<<10)
 	for {
@@ -196,7 +179,6 @@ func (sh *shell) output() {
 	}
 }
 
-// input ends when the panel hangs up.
 func (sh *shell) input() {
 	for {
 		typ, p, err := agentproto.ReadTermFrame(sh.rw)

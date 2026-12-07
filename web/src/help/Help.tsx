@@ -3,14 +3,10 @@ import { useIsAdmin } from "../session";
 import { type Article } from "./types";
 import { ArticlePanel } from "./Article";
 
-// ------------------------------------------------------------------ state
-
 interface HelpState {
-  /** The article open in the side panel, if any. */
   article?: Article;
   open: (id: string) => void;
   close: () => void;
-  /** Articles this account may read (empty until load is called). */
   articles: Article[];
   load: () => void;
 }
@@ -25,7 +21,6 @@ export function useHelp(): HelpState {
 
 export function HelpProvider({ children }: { children: ReactNode }) {
   const isAdmin = useIsAdmin();
-  // The articles are loaded the first time help is used, not with the app.
   const [all, setAll] = useState<Article[]>([]);
   const loading = useRef(false);
   const load = useCallback(() => {
@@ -62,5 +57,3 @@ export function HelpProvider({ children }: { children: ReactNode }) {
     </HelpContext.Provider>
   );
 }
-
-// ------------------------------------------------------------------ text

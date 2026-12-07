@@ -18,7 +18,6 @@ function choices(values: number[], current: number, label: (n: number) => string
 export const mb = (n: number) => (n >= 1024 && n % 1024 === 0 ? `${n / 1024} GB` : `${n} MB`);
 const secs = (n: number) => (n >= 60 && n % 60 === 0 ? `${n / 60} min` : `${n} s`);
 
-/** PHPLimits edits the site's PHP limits; saving re-applies the site. */
 export function PHPLimits({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
   const cur = site.php_settings!;
   const [p, setP] = useState<PHPSettings>(cur);

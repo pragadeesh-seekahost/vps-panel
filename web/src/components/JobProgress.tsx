@@ -4,7 +4,6 @@ import { CheckCircle2, Circle, Loader2, XCircle } from "lucide-react";
 import { api, errorMessage, Job } from "../api";
 import { Alert } from "./ui";
 
-/** Follows a background job: its steps, live log and outcome. */
 export default function JobProgress({
   jobId,
   onFinished,

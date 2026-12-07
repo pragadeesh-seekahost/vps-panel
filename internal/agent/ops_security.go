@@ -18,33 +18,21 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 )
 
-// SecurityOps manages the server's protection: firewall, Fail2ban, SSH
-// settings, updates and malware scans.
 type SecurityOps struct {
-	// watch is the running file watcher, if any.
-	watch atomic.Pointer[Watcher]
-	Stack *WebStack
-	Files *FileOps
-	Log   *slog.Logger
-	// PanelPort is the panel's HTTPS port, always kept reachable.
-	PanelPort int
-	// AuthLog is the panel's sign-in failure log, watched by Fail2ban
-	// (default /var/log/skpanel/auth.log).
-	AuthLog string
-	// StateDir holds the firewall's undo snapshot and the malware
-	// quarantine (/var/lib/skpanel).
-	StateDir string
-	// ConfirmWindow is how long a risky firewall change waits for
-	// confirmation (default 60s).
+	watch         atomic.Pointer[Watcher]
+	Stack         *WebStack
+	Files         *FileOps
+	Log           *slog.Logger
+	PanelPort     int
+	AuthLog       string
+	StateDir      string
 	ConfirmWindow time.Duration
-	// LogDir holds the panel's logs and PanelUser owns them; their
-	// rotation rule is written from these.
-	LogDir    string
-	PanelUser string
+	LogDir        string
+	PanelUser     string
 
-	fwMu    sync.Mutex // one firewall change at a time
-	f2bMu   sync.Mutex // one Fail2ban configuration write at a time
-	mu      sync.Mutex // guards pending and timer
+	fwMu    sync.Mutex
+	f2bMu   sync.Mutex
+	mu      sync.Mutex
 	pending *fwPending
 	timer   *time.Timer
 }
@@ -58,15 +46,12 @@ func (p securityInstallParams) Validate() error {
 	return nil
 }
 
-// securityTools maps the tools the panel offers to install to components;
-// the profile names their packages.
 var securityTools = map[string]platform.Component{
 	"ufw":      platform.CompFirewall,
 	"fail2ban": platform.CompFail2ban,
 	"clamav":   platform.CompClamAV,
 }
 
-// Install installs one tool and gives it the panel's configuration.
 func (s *SecurityOps) Install(ctx context.Context, tool string) (agentproto.CommandOutput, error) {
 	w := s.Stack
 	if err := w.requireFree("/", spaceSecurityApp, "install "+tool); err != nil {
@@ -97,20 +82,15 @@ func (s *SecurityOps) Install(ctx context.Context, tool string) (agentproto.Comm
 			log.WriteString("Fail2ban will not restart by itself after a failure: " + err.Error() + "\n")
 		}
 	case "clamav":
-		// Signatures download in the background (clamav-freshclam). The
-		// scanner runs only during scans, so it holds no memory otherwise.
 		unit := w.OS.Services.FreshClam
 		out, err := w.run(ctx, "systemctl", "enable", "--now", unit+".service")
 		if err := step("systemctl enable --now "+unit, out, err); err != nil {
-			// Scans still work with the signatures ClamAV installed with;
-			// the log says why they are not updating.
 			log.WriteString("Signature updates did not start; scans use the signatures installed with ClamAV.\n")
 		}
 	}
 	return agentproto.CommandOutput{Output: log.String()}, nil
 }
 
-// Audit gathers what the security score needs.
 func (s *SecurityOps) Audit(ctx context.Context) agentproto.SecurityAudit {
 	a := agentproto.SecurityAudit{Listening: []agentproto.ListeningPort{}, WorldWritable: []string{}}
 	w := s.Stack
@@ -135,7 +115,6 @@ func (s *SecurityOps) Audit(ctx context.Context) agentproto.SecurityAudit {
 	return a
 }
 
-// listening lists open ports from `ss`.
 func (s *SecurityOps) listening(ctx context.Context) []agentproto.ListeningPort {
 	out, err := s.Stack.run(ctx, "ss", "-Hltunp")
 	if err != nil {
@@ -188,8 +167,6 @@ func parseSS(out string) []agentproto.ListeningPort {
 	return ports
 }
 
-// worldWritable finds files in the sites' public folders that any user
-// may change.
 func (s *SecurityOps) worldWritable(ctx context.Context) []string {
 	dirs, _ := filepath.Glob(s.Stack.path("/home/s_*/public"))
 	if len(dirs) == 0 {
@@ -222,7 +199,6 @@ func (p securityUpdatesParams) Validate() error {
 	return errors.New("action must be auto_on, auto_off or install")
 }
 
-// Updates switches automatic security updates or installs updates now.
 func (s *SecurityOps) Updates(ctx context.Context, action string) (agentproto.CommandOutput, error) {
 	w := s.Stack
 	w.aptMu.Lock()

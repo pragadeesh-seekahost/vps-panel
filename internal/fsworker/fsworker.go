@@ -1,14 +1,6 @@
 //go:build linux
 
-// Package fsworker performs file operations inside one site's home on
-// behalf of the agent. It runs as a separate process with the site user's
-// uid and gid (`skpanel fs-worker`), so the kernel's permission checks
-// apply, and resolves every path with openat2(RESOLVE_BENEATH) from the
-// home directory, so neither ".." nor a symlink can lead outside it.
-//
-// Protocol: one JSON Request line on stdin, then (for "write") the file's
-// bytes until EOF. The worker answers with one JSON Response line on
-// stdout, followed (for "read" and "zip") by the data.
+// Package fsworker performs file operations inside one site's home as that site's user.
 package fsworker
 
 import (
@@ -27,7 +19,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Limits on what one request may do.
 const (
 	MaxArchiveFiles = 50000
 	MaxArchiveBytes = 10 << 30
@@ -42,7 +33,6 @@ type (
 	Response = agentproto.FSResponse
 )
 
-// Error is a failure with a code the panel maps to a status.
 type Error struct {
 	Code string
 	Msg  string
@@ -54,10 +44,8 @@ func fail(code, format string, args ...any) *Error {
 	return &Error{Code: code, Msg: fmt.Sprintf(format, args...)}
 }
 
-// Worker serves requests for one root directory.
 type Worker struct {
-	root int // O_PATH descriptor of the site home
-	// FreeBytes reports the space free to the site user; tests set it.
+	root      int
 	FreeBytes func() (uint64, error)
 }
 
@@ -72,7 +60,6 @@ func (w *Worker) freeBytes() (uint64, error) {
 	return st.Bavail * uint64(st.Bsize), nil
 }
 
-// Open prepares a worker for root (which must be a directory).
 func Open(root string) (*Worker, error) {
 	fd, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -83,7 +70,6 @@ func Open(root string) (*Worker, error) {
 
 func (w *Worker) Close() error { return unix.Close(w.root) }
 
-// clean turns a request path into a relative path inside the root.
 func clean(p string) (string, error) {
 	if len(p) > maxPathLen || strings.ContainsRune(p, 0) {
 		return "", fail("invalid", "invalid path")
@@ -95,8 +81,6 @@ func clean(p string) (string, error) {
 	return c[1:], nil
 }
 
-// split returns the parent directory and final name of a path that must not
-// be the root itself.
 func split(p string) (string, string, error) {
 	c, err := clean(p)
 	if err != nil {
@@ -138,17 +122,12 @@ func mapErr(err error, what string) error {
 	return fail("error", "%s: %v", what, err)
 }
 
-// listLimit is how many entries a folder listing shows; tests lower it.
 var listLimit = 20000
 
-// walkOnly makes every lookup use the component-by-component walk; it is
-// set when openat2 is unavailable (an old kernel or a seccomp filter that
-// predates it) and by tests.
 var walkOnly atomic.Bool
 
-// open opens p beneath the root. openat2(RESOLVE_BENEATH) is preferred;
-// without it the path is walked one component at a time with O_NOFOLLOW,
-// which refuses every symlink (stricter, equally contained).
+// openat2(RESOLVE_BENEATH) when the kernel has it; otherwise a walk with O_NOFOLLOW per component,
+// which refuses every symlink.
 func (w *Worker) open(p string, flags int, mode uint32) (int, error) {
 	c, err := clean(p)
 	if err != nil {
@@ -174,8 +153,6 @@ func (w *Worker) open(p string, flags int, mode uint32) (int, error) {
 	return fd, nil
 }
 
-// walk resolves c (already cleaned: no "..", no leading "/") from the root
-// without following any symlink.
 func (w *Worker) walk(c string, flags int, mode uint32) (int, error) {
 	if c == "." {
 		return unix.Openat(w.root, ".", flags|unix.O_CLOEXEC, mode)
@@ -206,7 +183,6 @@ func displayName(c string) string {
 	return c
 }
 
-// openDir opens p as a directory usable for *at() calls.
 func (w *Worker) openDir(p string) (int, error) {
 	return w.open(p, unix.O_PATH|unix.O_DIRECTORY, 0)
 }
@@ -241,13 +217,10 @@ func (w *Worker) statAt(dirfd int, name string) (Entry, error) {
 	return e, nil
 }
 
-// List returns a directory's entries, folders first.
 func (w *Worker) List(p string) (Response, error) {
 	return w.entries(p, listLimit)
 }
 
-// contents lists a folder for a copy or zip, which must see all of it: a
-// folder over the whole archive's file limit fails rather than being cut.
 func (w *Worker) contents(p string) ([]Entry, error) {
 	res, err := w.entries(p, MaxArchiveFiles)
 	if err == nil && res.Truncated {
@@ -277,7 +250,7 @@ func (w *Worker) entries(p string, limit int) (Response, error) {
 		}
 		e, err := w.statAt(fd, n)
 		if err != nil {
-			continue // vanished meanwhile
+			continue
 		}
 		res.Entries = append(res.Entries, e)
 	}
@@ -291,7 +264,6 @@ func (w *Worker) entries(p string, limit int) (Response, error) {
 	return res, nil
 }
 
-// Stat describes one path (without following a final symlink).
 func (w *Worker) Stat(p string) (Response, error) {
 	if c, err := clean(p); err != nil {
 		return Response{}, err
@@ -319,7 +291,6 @@ func (w *Worker) Stat(p string) (Response, error) {
 	return Response{OK: true, Entry: &e}, nil
 }
 
-// Read opens a regular file for streaming; the caller writes the header.
 func (w *Worker) Read(p string, maxBytes int64) (*os.File, Entry, error) {
 	fd, err := w.open(p, unix.O_RDONLY|unix.O_NOCTTY|unix.O_NONBLOCK, 0)
 	if err != nil {
@@ -339,12 +310,10 @@ func (w *Worker) Read(p string, maxBytes int64) (*os.File, Entry, error) {
 		unix.Close(fd)
 		return nil, e, fail("too_large", "%s is too large to open here (%d bytes)", p, st.Size)
 	}
-	// Back to blocking reads.
 	_ = unix.SetNonblock(fd, false)
 	return os.NewFile(uintptr(fd), e.Name), e, nil
 }
 
-// Serve handles one request from in and answers on out.
 func (w *Worker) Serve(in io.Reader, out io.Writer) error {
 	br := bufio.NewReader(in)
 	line, err := br.ReadBytes('\n')

@@ -7,10 +7,6 @@ import (
 	"time"
 )
 
-// AuthLog writes authentication failures as single lines that Fail2ban can
-// match, e.g.
-//
-//	2026-11-04T10:00:00Z skpanel: authentication failure; rhost=203.0.113.9 user=a@b.c reason=bad_password
 type AuthLog struct {
 	mu   sync.Mutex
 	path string

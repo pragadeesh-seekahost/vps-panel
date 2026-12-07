@@ -11,7 +11,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// maxUploadBytes bounds one file upload.
 const maxUploadBytes = 4 << 30
 
 var mutatingFileOps = map[string]bool{"mkdir": true, "rename": true, "copy": true, "delete": true, "chmod": true, "extract": true, "compress": true}
@@ -32,7 +31,7 @@ func (s *Server) fileOp(w http.ResponseWriter, r *http.Request) {
 		Path      string   `json:"path"`
 		To        string   `json:"to"`
 		Paths     []string `json:"paths"`
-		Mode      string   `json:"mode"` // octal, for chmod
+		Mode      string   `json:"mode"`
 		Overwrite bool     `json:"overwrite"`
 	}
 	if !decodeJSON(w, r, &req) {
@@ -105,8 +104,7 @@ func (s *Server) writeFileContent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// attachment sets headers so the browser saves the response as name and
-// never renders it (site files must not run as the panel's origin).
+// Site files must never render as the panel's origin.
 func attachment(w http.ResponseWriter, name, contentType string) {
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
@@ -168,8 +166,6 @@ func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	// Checked for malware as it arrives: a match goes to quarantine at once.
-	// A check that cannot run leaves the file to the nightly scan.
 	var signature string
 	if s.security != nil {
 		if signature, err = s.security.CheckUpload(r.Context(), site, p); err != nil {

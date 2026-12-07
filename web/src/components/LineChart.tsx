@@ -5,7 +5,7 @@ import { YAxis, niceMax, nicePercent, ticks } from "./chart";
 export interface ChartSeries {
   key: string;
   label: string;
-  color: string; // CSS colour, from the design tokens
+  color: string;
   points: MetricPoint[];
 }
 
@@ -19,10 +19,6 @@ function timeLabel(t: number, spanSeconds: number): string {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-/**
- * Line chart for metric history: one or more series over a time range,
- * with a hover readout. Gaps longer than three steps break the line.
- */
 export default function LineChart({
   series,
   from,
@@ -47,7 +43,6 @@ export default function LineChart({
   const peak = Math.max(0, ...series.flatMap((s) => s.points.map((p) => p.v)));
   const yMax = percent ? nicePercent(peak, 1.15) : niceMax(peak);
   const yTicks = ticks(yMax, 4);
-  // The left margin fits the longest axis label, and no more.
   const left = Math.ceil(Math.max(...yTicks.map((v) => format(v).length)) * 7.6) + 12;
   const plotW = W - left - PAD.right;
   const plotH = H - PAD.top - PAD.bottom;
@@ -73,7 +68,6 @@ export default function LineChart({
   const timeTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => from + f * span);
   const empty = series.every((s) => s.points.length === 0);
 
-  // Hover: nearest point (by time) of each series.
   const hoverT = hover;
   const nearest = (pts: MetricPoint[]) => {
     if (hoverT === null || pts.length === 0) return undefined;
@@ -136,7 +130,6 @@ export default function LineChart({
               strokeLinecap="round"
             />
           ))}
-          {/* The latest reading, so a fresh install with few points still shows something. */}
           {series.map((s) => {
             const last = s.points[s.points.length - 1];
             return last ? <circle key={`${s.key}-last`} cx={x(last.t)} cy={y(last.v)} r={3} fill={s.color} /> : null;

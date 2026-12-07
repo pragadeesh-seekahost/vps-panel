@@ -1,6 +1,4 @@
 #!/bin/sh
-# skpanel login message (installed to /etc/update-motd.d/): the panel
-# address and, until the server is claimed, its one-time claim code.
 CONFIG=/etc/skpanel/config.toml
 CLAIM=/var/lib/skpanel/claim-token
 CERT=/etc/skpanel/tls/panel.crt

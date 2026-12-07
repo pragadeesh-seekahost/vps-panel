@@ -2,8 +2,6 @@ import { FormEvent, useState } from "react";
 import { TOTPSetup } from "../api";
 import { Alert, Button, Field } from "./ui";
 
-// Shows the QR code and secret for an authenticator app and asks for the
-// first code to prove it was added correctly.
 export default function TOTPStep({
   setup,
   busy,

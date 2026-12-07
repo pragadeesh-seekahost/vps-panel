@@ -14,7 +14,6 @@ const modes: { id: Mode; title: string; detail: string }[] = [
   { id: "pick", title: "Chosen files and folders", detail: "Put back only what you pick; everything else stays." },
 ];
 
-/** RestoreDialog restores a site from one of its snapshots. */
 export default function RestoreDialog({
   siteId,
   destinationId,

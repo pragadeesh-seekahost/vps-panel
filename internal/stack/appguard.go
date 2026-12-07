@@ -9,25 +9,8 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
-// App port guard. Every website's app listens on its own TCP port on the
-// loopback interface, and any local user may connect to any port or listen
-// on any free port above 1023. On a server where different people manage
-// different websites, one site's code (its app, PHP, cron jobs, shell) could
-// then:
-//   - talk to another site's app directly, past Nginx (apps often trust
-//     requests from 127.0.0.1);
-//   - listen on another site's port while that app is stopped, so Nginx
-//     sends the other site's visitors, cookies and passwords to it.
-//
-// The guard is an nftables table on locally sent packets. For each app's
-// port:
-//   - only the site's own user may send from it, so only that site can
-//     answer on it (another user's listener never completes a handshake);
-//   - only the site's own user, the web server's user and root may connect
-//     to it over the loopback interface.
-//
-// It keys on the sending process's user, so it covers every way a site runs
-// code. Connections to other machines are not affected.
+// Any local user may reach any loopback port or listen on a free one. Per app port, only the site's
+// own user may send from it, and only it, the web server and root may connect to it.
 
 const (
 	AppGuardTable = "skpanel_apps"
@@ -36,18 +19,13 @@ const (
 	NftBinary     = "/usr/sbin/nft"
 )
 
-// AppGuardUnitFile is the guard's systemd unit.
 func AppGuardUnitFile() string { return SystemdDir + "/" + AppGuardUnit + ".service" }
 
-// AppGuardEntry is one app: its port and the uid of its site's user.
 type AppGuardEntry struct {
 	Port int
 	UID  int
 }
 
-// RenderAppGuard renders the nftables script that replaces the guard table
-// at once (nft applies a file as one transaction). webUID is the web
-// server's user. With no entries the table stays, empty.
 func RenderAppGuard(entries []AppGuardEntry, webUID int) ([]byte, error) {
 	sorted := slices.Clone(entries)
 	slices.SortFunc(sorted, func(a, b AppGuardEntry) int { return a.Port - b.Port })
@@ -75,8 +53,6 @@ func RenderAppGuard(entries []AppGuardEntry, webUID int) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// AppGuardUnitBody loads the guard at boot, before the network and so
-// before any app starts (apps start after network.target).
 var AppGuardUnitBody = []byte(`# Managed by skpanel. Changes here are overwritten.
 [Unit]
 Description=skpanel: each website's app port answers only that website

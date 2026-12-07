@@ -22,7 +22,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 )
 
-// ensureRestic installs the pinned restic if it is missing.
 func (b *BackupOps) ensureRestic(ctx context.Context) (string, error) {
 	if b.Restic != "" {
 		return b.Restic, nil
@@ -58,9 +57,7 @@ func (b *BackupOps) ensureRestic(ctx context.Context) (string, error) {
 	return p, nil
 }
 
-// repoArgs turns a destination into restic's repository argument, options
-// and environment. Secrets travel only in the environment of the restic
-// process (readable by root alone).
+// Secrets travel only in the restic process's environment (readable by root alone).
 func (b *BackupOps) repoArgs(r agentproto.BackupRepo) (repo string, opts []string, env []string) {
 	env = []string{"RESTIC_PASSWORD=" + r.Password}
 	switch r.Kind {
@@ -84,7 +81,6 @@ func (b *BackupOps) repoArgs(r agentproto.BackupRepo) (repo string, opts []strin
 		if strings.Contains(host, ":") {
 			host = "[" + host + "]"
 		}
-		// sftp://user@host:port/relative or sftp://user@host:port//absolute
 		repo = fmt.Sprintf("sftp://%s@%s:%d/%s", r.User, host, port, r.Path)
 		opts = append(opts, "-o", "sftp.args=-i "+b.Stack.path(backupKey)+" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="+b.Stack.path(backupHosts)+" -o ServerAliveInterval=30")
 	}
@@ -96,9 +92,6 @@ type resticRun struct {
 	code   int
 }
 
-// lockArgs chooses how a command deals with repository locks. A check
-// or prune holds an exclusive lock for minutes: listing does not need a
-// lock at all, and writing commands wait for it instead of failing.
 func lockArgs(args []string) []string {
 	if len(args) == 0 {
 		return nil
@@ -112,26 +105,16 @@ func lockArgs(args []string) []string {
 	return nil
 }
 
-// exclusive reports whether a restic command needs the repository to
-// itself.
 func exclusive(args []string) bool {
 	return len(args) > 0 && (args[0] == "prune" || args[0] == "check" || (args[0] == "forget" && slices.Contains(args, "--prune")))
 }
 
-// restic runs one restic command against r.
 func (b *BackupOps) restic(ctx context.Context, r agentproto.BackupRepo, stdout io.Writer, args ...string) (resticRun, error) {
 	bin, err := b.ensureRestic(ctx)
 	if err != nil {
 		return resticRun{}, err
 	}
 	if exclusive(args) {
-		// A backup cut off by a crash, a kill or a power loss leaves its
-		// lock behind, and every prune and check after it would wait and
-		// then fail ("repository is already locked") until someone ran
-		// `restic unlock` by hand. Plain unlock removes only stale locks
-		// (a process of this server that no longer runs, or older than 30
-		// minutes); a running backup keeps its lock. If unlocking fails, the
-		// command that follows reports the lock itself.
 		_, _ = b.restic(ctx, r, nil, "unlock")
 	}
 	repo, opts, env := b.repoArgs(r)
@@ -152,10 +135,8 @@ func (b *BackupOps) restic(ctx context.Context, r agentproto.BackupRepo, stdout 
 	return res, err
 }
 
-// resticError turns restic's message into one for the panel.
 func resticError(what string, run resticRun, err error) error {
 	msg := strings.TrimSpace(string(run.stderr))
-	// Keep the last meaningful lines; restic prints its own explanation last.
 	if lines := strings.Split(msg, "\n"); len(lines) > 6 {
 		msg = strings.Join(lines[len(lines)-6:], "\n")
 	}
@@ -173,7 +154,6 @@ func resticError(what string, run resticRun, err error) error {
 	return &agentproto.Error{Code: agentproto.CodeInternal, Message: what + ": " + msg}
 }
 
-// resticSummary is the last line of `restic backup --json`.
 type resticSummary struct {
 	MessageType string `json:"message_type"`
 	SnapshotID  string `json:"snapshot_id"`
@@ -186,8 +166,6 @@ type resticSummary struct {
 	Item string `json:"item"`
 }
 
-// ParseBackupJSON reads restic's JSON progress and returns the summary and
-// the per-file errors it reported.
 func ParseBackupJSON(out []byte) (resticSummary, []string) {
 	var sum resticSummary
 	var warns []string
@@ -247,7 +225,6 @@ func (b *BackupOps) snapshots(ctx context.Context, r agentproto.BackupRepo, filt
 	return list, nil
 }
 
-// siteSnapshot finds a snapshot and refuses it unless it was taken of slug.
 func (b *BackupOps) siteSnapshot(ctx context.Context, r agentproto.BackupRepo, id, slug string) (agentproto.BackupSnapshot, error) {
 	list, err := b.snapshots(ctx, r, "--tag", "site:"+slug)
 	if err != nil {

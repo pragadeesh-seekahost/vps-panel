@@ -10,7 +10,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
 )
 
-// signIn logs in with a temporary password and replaces it.
 func (e *env) signIn(email, temp string) *client {
 	e.t.Helper()
 	c := &client{e: e}
@@ -41,7 +40,6 @@ func TestSiteScopedRoles(t *testing.T) {
 	viewerTemp := decode[struct{ Password string }](t, rec).Password
 
 	dev := e.signIn("dev@example.com", temp)
-	// Nothing but changing the temporary password works first.
 	if rec := dev.do("GET", "/api/v1/sites", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("temporary password allowed access: %d", rec.Code)
 	}
@@ -49,7 +47,6 @@ func TestSiteScopedRoles(t *testing.T) {
 		t.Fatalf("change password: %d %s", rec.Code, rec.Body)
 	}
 
-	// Only the assigned site is visible; others answer 404 everywhere.
 	list := decode[struct{ Sites []struct{ ID int64 } }](t, dev.do("GET", "/api/v1/sites", nil))
 	if len(list.Sites) != 1 || list.Sites[0].ID != 1 {
 		t.Fatalf("site list %+v", list)
@@ -63,7 +60,6 @@ func TestSiteScopedRoles(t *testing.T) {
 	if rec := dev.do("GET", "/api/v1/sites/1/cron", nil); rec.Code != http.StatusOK {
 		t.Errorf("own site cron: %d %s", rec.Code, rec.Body)
 	}
-	// The server itself stays with owners and admins.
 	if rec := dev.do("POST", "/api/v1/sites/2/backups/restore", map[string]any{"destination_id": 1, "snapshot": "abcdef12", "files": true}); rec.Code != http.StatusNotFound {
 		t.Errorf("restore into another site: %d", rec.Code)
 	}
@@ -80,7 +76,6 @@ func TestSiteScopedRoles(t *testing.T) {
 		t.Errorf("site manager created a user: %d", rec.Code)
 	}
 
-	// A viewer may look but not change.
 	viewer := e.signIn("look@example.com", viewerTemp)
 	viewer.do("POST", "/api/v1/account/password", map[string]string{"current_password": viewerTemp, "new_password": "viewer-own-passphrase-44"})
 	if rec := viewer.do("GET", "/api/v1/sites/1/cron", nil); rec.Code != http.StatusOK {
@@ -124,7 +119,6 @@ func TestSiteScopedRoles(t *testing.T) {
 		t.Errorf("viewer changed the firewall: %d", rec.Code)
 	}
 
-	// Removing the site from the account hides it at once.
 	users := decode[struct{ Users []auth.UserInfo }](t, owner.do("GET", "/api/v1/users", nil))
 	var devID int64
 	for _, u := range users.Users {
@@ -152,7 +146,6 @@ func itoa(n int64) string {
 func TestSensitiveActionsNeedPassword(t *testing.T) {
 	e := newEnv(t, &fakeAgent{})
 	owner, _ := e.claim()
-	// The sign-in was long ago.
 	if _, err := e.db.ExecContext(context.Background(), `UPDATE sessions SET confirmed_until = 0`); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +158,6 @@ func TestSensitiveActionsNeedPassword(t *testing.T) {
 			t.Errorf("%s %s without a recent password: %d %s", c.method, c.path, rec.Code, rec.Body)
 		}
 	}
-	// Ordinary actions still work.
 	if rec := owner.do("GET", "/api/v1/sites", nil); rec.Code != http.StatusOK {
 		t.Fatalf("list sites: %d", rec.Code)
 	}

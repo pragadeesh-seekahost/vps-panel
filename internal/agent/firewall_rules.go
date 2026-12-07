@@ -9,8 +9,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// splitUFW splits a rule in UFW's command form into words; UFW quotes
-// comments with single quotes.
 func splitUFW(s string) []string {
 	var words []string
 	var cur strings.Builder
@@ -36,9 +34,6 @@ func splitUFW(s string) []string {
 	return words
 }
 
-// parseUFWRule turns a rule in UFW's command form into fields. Forms the
-// panel cannot describe (routing, interfaces, outgoing port filters) are
-// shown as written and marked unsupported.
 func parseUFWRule(id string) agentproto.FirewallRule {
 	r := agentproto.FirewallRule{ID: id, Direction: "in", Proto: "any", From: "any", Supported: true}
 	u := &ufwWords{w: splitUFW(id)}
@@ -88,8 +83,6 @@ func (u *ufwWords) skip(n int) {
 	}
 }
 
-// options reads what comes before the rule itself: direction, interface
-// and logging.
 func (u *ufwWords) options(r *agentproto.FirewallRule) {
 	for {
 		switch u.peek() {
@@ -106,7 +99,6 @@ func (u *ufwWords) options(r *agentproto.FirewallRule) {
 	}
 }
 
-// simpleForm reads PORT[/PROTO] or an application profile.
 func (u *ufwWords) simpleForm(r *agentproto.FirewallRule) {
 	switch u.peek() {
 	case "", "from", "to", "proto", "comment":
@@ -130,7 +122,7 @@ func (u *ufwWords) clause(r *agentproto.FirewallRule) {
 		r.From = u.next()
 		if u.peek() == "port" {
 			u.skip(2)
-			r.Supported = false // source ports
+			r.Supported = false
 		}
 		if u.peek() == "app" {
 			u.skip(2)
@@ -138,7 +130,7 @@ func (u *ufwWords) clause(r *agentproto.FirewallRule) {
 		}
 	case "to":
 		if u.next() != "any" {
-			r.Supported = false // a specific local address
+			r.Supported = false
 		}
 		if u.peek() == "port" {
 			u.next()
@@ -157,7 +149,6 @@ func (u *ufwWords) clause(r *agentproto.FirewallRule) {
 	}
 }
 
-// openTo reports whether r lets anyone reach TCP port p.
 func openTo(r agentproto.FirewallRule, p int) bool {
 	if r.Direction != "in" || (r.Action != "allow" && r.Action != "limit") || r.From != "any" {
 		return false
@@ -188,8 +179,6 @@ func openTo(r agentproto.FirewallRule, p int) bool {
 	return false
 }
 
-// markProtecting labels the rule that keeps port p reachable when it is the
-// only one that does; with two such rules either can go.
 func markProtecting(rules []agentproto.FirewallRule, p int, what string) {
 	if p <= 0 {
 		return
@@ -258,7 +247,6 @@ func validRuleSpec(r agentproto.FirewallRuleSpec) error {
 	return nil
 }
 
-// ufwArgs is the UFW command that adds r.
 func ufwArgs(r agentproto.FirewallRuleSpec) []string {
 	args := []string{r.Action}
 	if r.Proto != "any" {

@@ -19,11 +19,8 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 )
 
-// panelUnits are the panel's own units, readable in the logs viewer
-// (never controllable through service.action).
 var panelUnits = []string{"skpanel", "skpanel-agent", "skpanel-update", "skpanel-update-now", "skpanel-firstboot"}
 
-// LogUnits lists every unit the logs viewer may read on this system.
 func LogUnits(p *platform.Profile) []string {
 	return append(slices.Clone(panelUnits), ManagedUnits(p)...)
 }
@@ -64,11 +61,9 @@ func (p journalParams) Validate() error {
 	return nil
 }
 
-// Journal reads the systemd journal with journalctl.
 type Journal struct {
-	Path string // default "journalctl"
-	// Run executes the command; tests replace it.
-	Run func(ctx context.Context, name string, args ...string) ([]byte, error)
+	Path string
+	Run  func(ctx context.Context, name string, args ...string) ([]byte, error)
 }
 
 func (j *Journal) args(p journalParams) []string {
@@ -80,8 +75,6 @@ func (j *Journal) args(p journalParams) []string {
 		args = append(args, "--since="+s)
 	}
 	if p.Search != "" {
-		// journalctl --grep takes a PCRE2 pattern: quote it so the search is
-		// literal; lowercase patterns match case-insensitively.
 		args = append(args, "--grep="+strings.ToLower(regexp.QuoteMeta(p.Search)))
 	}
 	if p.AfterCursor != "" {
@@ -104,7 +97,6 @@ func (j *Journal) Read(ctx context.Context, p journalParams) (agentproto.Journal
 			cmd := exec.CommandContext(ctx, name, args...)
 			cmd.Stderr = &stderr
 			out, err := cmd.Output()
-			// journalctl exits 1 when --grep finds nothing; that is not an error.
 			var ee *exec.ExitError
 			if errors.As(err, &ee) && ee.ExitCode() == 1 && len(out) == 0 && stderr.Len() == 0 {
 				return nil, nil
@@ -122,7 +114,6 @@ func (j *Journal) Read(ctx context.Context, p journalParams) (agentproto.Journal
 	return parseJournal(out, p.Limit), nil
 }
 
-// parseJournal converts journalctl's JSON lines into entries, oldest first.
 func parseJournal(out []byte, limit int) agentproto.JournalResult {
 	res := agentproto.JournalResult{Entries: []agentproto.JournalEntry{}}
 	sc := bufio.NewScanner(bytes.NewReader(out))
@@ -164,8 +155,6 @@ func jsonString(raw json.RawMessage) string {
 	return ""
 }
 
-// jsonMessage handles MESSAGE as a string, or as a byte array when the
-// message is not valid UTF-8.
 func jsonMessage(raw json.RawMessage) string {
 	if s := jsonString(raw); s != "" {
 		return s

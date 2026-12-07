@@ -15,35 +15,29 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// MaxSites bounds how many sites one server can hold.
 const MaxSites = 500
 
 type CreateRequest struct {
-	Domain string `json:"domain"`
-	Kind   string `json:"kind"` // php, static, node or python
-	// Node is the Node.js major version of a Node.js app.
+	Domain  string   `json:"domain"`
+	Kind    string   `json:"kind"`
 	Node    string   `json:"node,omitempty"`
 	PHP     string   `json:"php"`
-	WWW     string   `json:"www"` // apex, www or off
+	WWW     string   `json:"www"`
 	Aliases []string `json:"aliases"`
 }
 
-// Create records a new site and starts the job that builds it.
 func (svc *Service) Create(ctx context.Context, req CreateRequest, actorID int64) (Site, jobs.Job, error) {
 	svc.changeMu.Lock()
 	defer svc.changeMu.Unlock()
 	return svc.create(ctx, req, actorID, createOpts{})
 }
 
-// createOpts are what a staging copy adds to a new site.
 type createOpts struct {
 	stagingOf int64
 	php       *agentproto.PHPSettings
-	// steps run after the site is set up.
-	steps func(Site) []jobs.Step
+	steps     func(Site) []jobs.Step
 }
 
-// create is Create with changeMu held.
 func (svc *Service) create(ctx context.Context, req CreateRequest, actorID int64, o createOpts) (Site, jobs.Job, error) {
 	spec, err := svc.newSpec(ctx, req, o)
 	if err != nil {
@@ -57,14 +51,12 @@ func (svc *Service) create(ctx context.Context, req CreateRequest, actorID int64
 	if err == nil {
 		return site, job, nil
 	}
-	// Nothing was set up on the server: the site must not stay "creating".
 	if _, derr := svc.db.ExecContext(context.WithoutCancel(ctx), `DELETE FROM sites WHERE id = ?`, id); derr != nil {
 		svc.log.Error("removing a site whose creation did not start", "site", spec.Domain, "err", derr)
 	}
 	return Site{}, jobs.Job{}, err
 }
 
-// newSpec checks a new site and works out its spec.
 func (svc *Service) newSpec(ctx context.Context, req CreateRequest, o createOpts) (agentproto.SiteSpec, error) {
 	domain, err := NormalizeDomain(req.Domain)
 	if err != nil {
@@ -103,8 +95,6 @@ func (svc *Service) newSpec(ctx context.Context, req CreateRequest, o createOpts
 	return spec, svc.checkStack(ctx, spec)
 }
 
-// newAppSpec is a new Node.js or Python app's settings; nil for other
-// sites. The port follows from the site's id once it is stored.
 func newAppSpec(req CreateRequest) *agentproto.AppSpec {
 	if !stack.IsAppKind(req.Kind) {
 		return nil
@@ -192,14 +182,10 @@ func (svc *Service) freeSlug(ctx context.Context, base string) (string, error) {
 	return "", errors.New("no free site id")
 }
 
-// applyJob runs site.apply for the site's current spec and records the outcome.
-// extra steps run after a successful apply.
 func (svc *Service) applyJob(ctx context.Context, site Site, kind, title string, actorID int64, extra ...jobs.Step) (jobs.Job, error) {
 	return svc.applyJobThen(ctx, site, kind, title, actorID, nil, extra...)
 }
 
-// applyJobThen is applyJob with a function run after the job, before the
-// site's state is recorded.
 func (svc *Service) applyJobThen(ctx context.Context, site Site, kind, title string, actorID int64, then func(context.Context, error), extra ...jobs.Step) (jobs.Job, error) {
 	spec := site.spec()
 	steps := []jobs.Step{{
@@ -240,16 +226,13 @@ func (svc *Service) setState(ctx context.Context, id int64, state string) {
 }
 
 type UpdateRequest struct {
-	PHP        string   `json:"php"`
-	WWW        string   `json:"www"`
-	Aliases    []string `json:"aliases"`
-	ForceHTTPS bool     `json:"force_https"`
-	// PHPSettings, when set, replace the site's PHP limits.
+	PHP         string                  `json:"php"`
+	WWW         string                  `json:"www"`
+	Aliases     []string                `json:"aliases"`
+	ForceHTTPS  bool                    `json:"force_https"`
 	PHPSettings *agentproto.PHPSettings `json:"php_settings,omitempty"`
 }
 
-// Update changes a site's settings and re-applies it. It also repairs a
-// site whose last change failed.
 func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, actorID int64) (Site, jobs.Job, error) {
 	svc.changeMu.Lock()
 	defer svc.changeMu.Unlock()
@@ -293,16 +276,12 @@ func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, act
 	if err := svc.saveSettings(ctx, next); err != nil {
 		return Site{}, jobs.Job{}, err
 	}
-	// New names the Let's Encrypt certificate does not cover get it extended
-	// in the same job, so visitors never meet a certificate warning.
 	var extra []jobs.Step
 	if missing := uncovered(next); len(missing) > 0 {
 		extra = append(extra, svc.extendCertStep(next))
 	}
 	job, err := svc.applyJob(ctx, next, "site.update", "Update "+site.Display, actorID, extra...)
 	if err != nil {
-		// Another change to the site started in between: keep what the
-		// server has, so the panel never shows settings nobody applied.
 		if rerr := svc.saveSettings(context.WithoutCancel(ctx), site); rerr != nil {
 			svc.log.Error("restoring site settings", "site", site.Domain, "err", rerr)
 		}
@@ -311,7 +290,6 @@ func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, act
 	return next, job, nil
 }
 
-// saveSettings stores a site's changeable settings and aliases.
 func (svc *Service) saveSettings(ctx context.Context, s Site) error {
 	return svc.db.Tx(ctx, func(tx *sql.Tx) error {
 		phpJSON := ""
@@ -327,7 +305,6 @@ func (svc *Service) saveSettings(ctx context.Context, s Site) error {
 	})
 }
 
-// Delete removes a site and all its files. confirm must equal the domain.
 func (svc *Service) Delete(ctx context.Context, id int64, confirm string, actorID int64) (jobs.Job, error) {
 	svc.changeMu.Lock()
 	defer svc.changeMu.Unlock()
@@ -341,7 +318,6 @@ func (svc *Service) Delete(ctx context.Context, id int64, confirm string, actorI
 	if site.Busy {
 		return jobs.Job{}, jobs.ErrBusy
 	}
-	// A push from a staging copy holds only the live site's job slot.
 	if site.StagingOf != 0 {
 		if live, err := svc.Get(ctx, site.StagingOf); err == nil && live.Busy {
 			return jobs.Job{}, jobs.ErrBusy
@@ -382,7 +358,6 @@ type StackRequest struct {
 	PHP      []string `json:"php"`
 }
 
-// InstallStack installs the requested components in one job.
 func (svc *Service) InstallStack(ctx context.Context, req StackRequest, actorID int64) (jobs.Job, error) {
 	var comps []agentproto.StackInstallParams
 	var names []string

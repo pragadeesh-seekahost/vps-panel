@@ -1,5 +1,4 @@
-// Package sshkeys validates and normalises SSH public keys for a site's
-// authorized_keys file.
+// Package sshkeys validates and normalises SSH public keys.
 package sshkeys
 
 import (
@@ -12,7 +11,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
-// MinRSABits is the smallest RSA key accepted.
 const MinRSABits = 2048
 
 var allowedTypes = map[string]bool{
@@ -25,18 +23,14 @@ var allowedTypes = map[string]bool{
 	ssh.KeyAlgoRSA:        true,
 }
 
-// Key is a parsed public key.
 type Key struct {
-	Line        string // "type base64 comment", safe for authorized_keys
+	Line        string
 	Type        string
-	Fingerprint string // SHA256:...
+	Fingerprint string
 	Comment     string
 	Bits        int
 }
 
-// Parse accepts one public key as found in id_ed25519.pub or an
-// authorized_keys line. Options in front of the key are not accepted: the
-// panel sets the options itself.
 func Parse(text string) (Key, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -75,7 +69,6 @@ func Parse(text string) (Key, error) {
 	return k, nil
 }
 
-// cleanComment keeps a comment printable and short.
 func cleanComment(c string) string {
 	var b strings.Builder
 	for _, r := range c {

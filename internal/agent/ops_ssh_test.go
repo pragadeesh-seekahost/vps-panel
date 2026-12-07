@@ -66,10 +66,6 @@ func sshdEffective(t *testing.T, user string) string {
 	return string(out)
 }
 
-// TestSSHReal applies access for a real site user and logs in over SFTP and
-// SSH against a private sshd on port 2222:
-//
-//	SKPANEL_TEST_SSHD=1 SKPANEL_TEST_SITE=<slug> go test -run TestSSHReal ./internal/agent/  (as root)
 func TestSSHReal(t *testing.T) {
 	slug := os.Getenv("SKPANEL_TEST_SITE")
 	if os.Getenv("SKPANEL_TEST_SSHD") == "" || slug == "" || os.Geteuid() != 0 {
@@ -80,8 +76,6 @@ func TestSSHReal(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	privPath, authorized := newTestKey(t, dir)
-	// sshd's runtime directory exists only while ssh.service runs; the agent
-	// creates it itself.
 	_ = os.RemoveAll("/run/sshd")
 	if info := w.SSHInfo(ctx); !info.Installed || info.Port == 0 {
 		t.Fatalf("ssh info %+v", info)
@@ -136,13 +130,11 @@ func TestSSHReal(t *testing.T) {
 	if strings.Contains(out, "passwd") {
 		t.Fatalf("SFTP user escaped the chroot:\n%s", out)
 	}
-	// Shell commands are refused in SFTP mode.
 	sh := exec.Command("ssh", append(append([]string{}, clientOpts...), "-p", "2222", user+"@127.0.0.1", "id")...)
 	if out, err := sh.CombinedOutput(); err == nil && strings.Contains(string(out), "uid=") {
 		t.Fatalf("SFTP-only user ran a shell command: %s", out)
 	}
 
-	// Shell mode: commands run as the site user, without the chroot.
 	if err := w.ApplySSH(ctx, agentproto.SSHApplyParams{Slug: slug, Mode: "shell", Keys: []string{authorized}}); err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +144,6 @@ func TestSSHReal(t *testing.T) {
 		t.Fatalf("shell login: %v %s", err, out2)
 	}
 
-	// Password logins are off unless switched on.
 	if err := w.ApplySSH(ctx, agentproto.SSHApplyParams{Slug: slug, Mode: "sftp", Keys: []string{authorized}, Password: "Long-Test-Password-1", PasswordAuth: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +151,6 @@ func TestSSHReal(t *testing.T) {
 		t.Error("password logins not enabled")
 	}
 
-	// No access: the key no longer works.
 	if err := w.ApplySSH(ctx, agentproto.SSHApplyParams{Slug: slug, Mode: "none"}); err != nil {
 		t.Fatal(err)
 	}

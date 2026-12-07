@@ -11,12 +11,8 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 )
 
-// maxImportBytes bounds one database import upload.
 const maxImportBytes = 8 << 30
 
-// engineDBs is the request's database engine: ?engine=postgres for
-// PostgreSQL, none for MariaDB. It answers the request when the engine is
-// unknown.
 func (s *Server) engineDBs(w http.ResponseWriter, r *http.Request) (sites.DBs, map[string]string, bool) {
 	e := r.URL.Query().Get("engine")
 	if err := sites.ValidEngine(e); err != nil {
@@ -45,9 +41,7 @@ func (s *Server) listDatabases(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createDatabase(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name string `json:"name"` // the part after "<slug>_"
-		// User, when set, also creates a user (suffix) with a generated
-		// password that can use the new database.
+		Name string `json:"name"`
 		User string `json:"user"`
 	}
 	if !decodeJSON(w, r, &req) {
@@ -108,8 +102,7 @@ func (s *Server) dropDatabase(w http.ResponseWriter, r *http.Request) {
 }
 
 type dbUserRequest struct {
-	Name string `json:"name"` // suffix, only when creating
-	// Password: "" keeps the current one; GeneratePassword makes a new one.
+	Name             string   `json:"name"`
 	Password         string   `json:"password"`
 	GeneratePassword bool     `json:"generate_password"`
 	DBs              []string `json:"dbs"`
@@ -179,8 +172,6 @@ func (s *Server) dropDatabaseUser(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// streaming lifts the server's read and write deadlines for transfers that
-// can take longer than an ordinary request.
 func streaming(w http.ResponseWriter) {
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Time{})
@@ -207,14 +198,11 @@ func (s *Server) exportDatabase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		// Headers are gone: break the connection so the browser shows a
-		// failed download instead of a truncated file.
 		s.log.Warn("database export failed mid-stream", "db", name, "err", err)
 		panic(http.ErrAbortHandler)
 	}
 }
 
-// headerWriter remembers whether any body bytes were sent.
 type headerWriter struct {
 	w     http.ResponseWriter
 	wrote bool

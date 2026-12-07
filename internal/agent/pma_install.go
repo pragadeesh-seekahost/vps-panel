@@ -20,7 +20,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// lookupPMAUser returns skpanel-pma's ids, creating the user if needed.
 func (p *PMAOps) ensureUser(ctx context.Context) (int, int, error) {
 	lookup := func() (int, int, error) {
 		if p.Stack.LookupUser != nil {
@@ -56,9 +55,6 @@ func (p *PMAOps) ensureUser(ctx context.Context) (int, int, error) {
 	return uid, gid, nil
 }
 
-// Install downloads phpMyAdmin when the pinned release is not installed yet
-// and (re)writes its configuration and PHP pool. Running it again repairs a
-// broken installation, for example after its PHP version was removed.
 func (p *PMAOps) Install(ctx context.Context) (agentproto.CommandOutput, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -108,8 +104,6 @@ func (p *PMAOps) Install(ctx context.Context) (agentproto.CommandOutput, error) 
 	return out(), nil
 }
 
-// download fetches, verifies and unpacks the pinned release, then swaps it
-// into place.
 func (p *PMAOps) download(ctx context.Context, log *strings.Builder) error {
 	body, err := p.fetchVerified(ctx, log)
 	if err != nil {
@@ -119,7 +113,6 @@ func (p *PMAOps) download(ctx context.Context, log *strings.Builder) error {
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		return err
 	}
-	// Leftovers of an interrupted install.
 	old, _ := filepath.Glob(filepath.Join(base, ".new-*"))
 	for _, o := range old {
 		_ = os.RemoveAll(o)
@@ -162,9 +155,6 @@ func (p *PMAOps) fetchVerified(ctx context.Context, log *strings.Builder) ([]byt
 	return body, nil
 }
 
-// unpack unpacks the release into tmp/pma without the setup wizard (it
-// writes configuration) and the examples; neither should ever be
-// reachable.
 func (p *PMAOps) unpack(ctx context.Context, tmp string, body []byte) (string, error) {
 	archive := filepath.Join(tmp, "phpMyAdmin.tar.xz")
 	if err := os.WriteFile(archive, body, 0o600); err != nil {
@@ -191,8 +181,6 @@ func (p *PMAOps) unpack(ctx context.Context, tmp string, body []byte) (string, e
 	return app, os.WriteFile(filepath.Join(app, ".skpanel-version"), []byte(PMAVersion+"\n"), 0o644)
 }
 
-// normalizeTree makes an unpacked tree root-owned and read-only for
-// everyone else, and removes anything but plain files and directories.
 func normalizeTree(root string, uid int) error {
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -212,8 +200,6 @@ func normalizeTree(root string, uid int) error {
 	})
 }
 
-// pmaConfig is phpMyAdmin's configuration. Credentials come from the
-// signon script on every request, never from a form or a cookie.
 func pmaConfig(secret string) []byte {
 	return []byte(`<?php
 // Managed by skpanel: changes are overwritten.
@@ -249,9 +235,7 @@ $cfg['ThemeDefault'] = 'pmahomme';
 `)
 }
 
-// pmaSignonScript hands phpMyAdmin the login the panel sends with each
-// request. Only the panel can reach the pool, and it removes any such
-// header the browser sends.
+// Only the panel reaches the pool, and it strips any such header the browser sends.
 const pmaSignonScript = `<?php
 // Managed by skpanel: changes are overwritten.
 declare(strict_types=1);
@@ -274,7 +258,7 @@ func (p *PMAOps) writeConfig(gid int) error {
 	secret := randomHex(32)
 	if cur, err := os.ReadFile(cfgPath); err == nil {
 		if m := blowfishRe.FindSubmatch(cur); m != nil {
-			secret = string(m[1]) // keep phpMyAdmin's cookies valid
+			secret = string(m[1])
 		}
 	}
 	if err := atomicfile.Write(cfgPath, pmaConfig(secret), 0o640); err != nil {
@@ -286,8 +270,6 @@ func (p *PMAOps) writeConfig(gid int) error {
 	return atomicfile.Write(p.Stack.path(pmaSignon), []byte(pmaSignonScript), 0o644)
 }
 
-// pmaPool is phpMyAdmin's PHP-FPM pool. Its socket belongs to the panel's
-// user alone; PHP can only reach phpMyAdmin's own files.
 func pmaPool(panelUser, socket string) []byte {
 	return []byte(`; Managed by skpanel: phpMyAdmin. Changes are overwritten.
 [skpanel-pma]
@@ -324,8 +306,6 @@ php_admin_value[disable_functions] = exec,passthru,shell_exec,system,proc_open,p
 `)
 }
 
-// applyPool writes the pool for php, removes pools under other versions and
-// reloads PHP-FPM; a pool PHP-FPM rejects is put back.
 func (p *PMAOps) applyPool(ctx context.Context, php string) error {
 	w := p.Stack
 	w.cfgMu.Lock()

@@ -14,16 +14,12 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
 )
 
-// UpdateOps lets the panel see and steer the updater. Installing runs in its
-// own systemd unit (skpanel-update-now.service) because it restarts the
-// agent and the panel.
 type UpdateOps struct {
 	PolicyFile string
 	StateDir   string
-	Self       string // path of this binary, for `skpanel update check`
+	Self       string
 	ConfigPath string
-	// Run executes a command; tests replace it.
-	Run func(ctx context.Context, name string, args ...string) ([]byte, error)
+	Run        func(ctx context.Context, name string, args ...string) ([]byte, error)
 }
 
 func (u *UpdateOps) run(ctx context.Context, name string, args ...string) ([]byte, error) {

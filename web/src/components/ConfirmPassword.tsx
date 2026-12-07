@@ -3,11 +3,6 @@ import { ShieldCheck } from "lucide-react";
 import { api, errorMessage, setConfirmHandler } from "../api";
 import { Alert, Button, Field, Modal } from "./ui";
 
-/**
- * ConfirmPassword asks for the password again when a sensitive action
- * (deleting a site, changing the firewall, managing users…) was not
- * preceded by one in the last few minutes, then lets the action continue.
- */
 export default function ConfirmPassword() {
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");

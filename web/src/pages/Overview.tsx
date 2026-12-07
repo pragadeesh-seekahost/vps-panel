@@ -113,8 +113,6 @@ export default function Overview({ me }: { me: Me }) {
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        {/* As tall as the two cards beside it (contain: size keeps its own
-            list from setting the row's height); the list scrolls inside. */}
         <Card
           className="xl:col-span-2 xl:min-h-[360px] xl:[contain:size]"
           fill

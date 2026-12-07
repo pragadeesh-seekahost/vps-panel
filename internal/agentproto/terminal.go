@@ -7,28 +7,23 @@ import (
 	"io"
 )
 
-// Terminals: after the agent answers OK to a terminal op, both sides
-// exchange frames of one type byte, a 4-byte big-endian length and the
-// payload, until either side closes the connection.
 const (
-	OpTerminalSite = "terminal.site" // a shell as a website's user, in its home
-	OpTerminalRoot = "terminal.root" // a root shell (owners and admins)
+	OpTerminalSite = "terminal.site"
+	OpTerminalRoot = "terminal.root"
 
-	TermData   byte = 'd' // keystrokes in, screen output out
-	TermResize byte = 'r' // panel → agent: columns and rows, 2 bytes each
-	TermExit   byte = 'x' // agent → panel: the shell ended; 4-byte exit code
+	TermData   byte = 'd'
+	TermResize byte = 'r'
+	TermExit   byte = 'x'
 
 	maxTermFrame = 64 << 10
 )
 
-// TerminalParams opens a terminal of the given size.
 type TerminalParams struct {
-	Slug string `json:"slug,omitempty"` // terminal.site only
+	Slug string `json:"slug,omitempty"`
 	Cols int    `json:"cols"`
 	Rows int    `json:"rows"`
 }
 
-// ValidSize reports whether a terminal size is sensible.
 func ValidSize(cols, rows int) error {
 	if cols < 10 || cols > 1000 || rows < 3 || rows > 500 {
 		return errors.New("terminal size out of range")
@@ -66,7 +61,6 @@ func ReadTermFrame(r io.Reader) (byte, []byte, error) {
 	return h[0], p, nil
 }
 
-// ResizePayload encodes a terminal size.
 func ResizePayload(cols, rows int) []byte {
 	var b [4]byte
 	binary.BigEndian.PutUint16(b[:2], uint16(cols))
@@ -74,7 +68,6 @@ func ResizePayload(cols, rows int) []byte {
 	return b[:]
 }
 
-// ParseResize decodes a terminal size.
 func ParseResize(p []byte) (cols, rows int, err error) {
 	if len(p) != 4 {
 		return 0, 0, errors.New("bad resize frame")

@@ -36,9 +36,6 @@ func siteCheck(c *client, id int64) map[string]string {
 	return out
 }
 
-// repair damages a PHP site's configuration the way a hand edit or an old
-// panel would, then checks the panel finds every difference and a repair
-// puts it back with the site still serving; then repairs everything.
 func repair(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
@@ -87,8 +84,6 @@ func repair(c *client, domain string) error {
 	return nil
 }
 
-// repairAfterUpdate waits for the repair the panel runs by itself after an
-// update to version, and checks it succeeded.
 func repairAfterUpdate(c *client, version string) error {
 	deadline := time.Now().Add(10 * time.Minute)
 	for {

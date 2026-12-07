@@ -18,15 +18,11 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// FileOps runs file operations in `skpanel fs-worker` processes started
-// with the site user's uid and gid. The agent never opens a site's files
-// itself, so even a bug in the path handling would meet the kernel's
-// permission checks for that user.
+// The agent never opens a site's files itself: fs-worker runs as the site user, so even a path bug
+// meets the kernel's permission checks.
 type FileOps struct {
 	Stack *WebStack
-	// Self is this binary; defaults to os.Executable().
-	Self string
-	// Spawn starts a worker; tests replace it to run the worker in-process.
+	Self  string
 	Spawn func(ctx context.Context, root string, uid, gid int) (stdin io.WriteCloser, stdout io.ReadCloser, wait func() error, err error)
 }
 
@@ -110,7 +106,6 @@ func (f *FileOps) spawn(ctx context.Context, slug string) (io.WriteCloser, io.Re
 	return stdin, stdout, wait, nil
 }
 
-// fsError turns a worker failure into an agent error.
 func fsError(res agentproto.FSResponse) error {
 	code := agentproto.CodeInternal
 	switch res.Code {
@@ -130,8 +125,6 @@ func fsError(res agentproto.FSResponse) error {
 	return &agentproto.Error{Code: code, Message: res.Error}
 }
 
-// call sends req (and body, for writes) to a new worker and reads its
-// response line. For downloads, out receives the data that follows.
 func (f *FileOps) call(ctx context.Context, req agentproto.FSRequest, body io.Reader, out io.Writer) (agentproto.FSResponse, error) {
 	stdin, stdout, wait, err := f.spawn(ctx, req.Slug)
 	if err != nil {
@@ -181,8 +174,6 @@ type siteUsageParams agentproto.SiteUsageParams
 func (p siteUsageParams) Validate() error { return stack.ValidSlug(p.Slug) }
 
 func registerFileOps(s *Server, f *FileOps) {
-	// The disk space of a site's home, measured by a file worker running
-	// as the site's user: it sees only what the site itself can.
 	s.Register(Op{Name: agentproto.OpSiteUsage, Timeout: 30 * time.Minute, Handle: Typed(func(ctx context.Context, p siteUsageParams) (agentproto.FSUsage, error) {
 		res, err := f.call(ctx, agentproto.FSRequest{Slug: p.Slug, Op: "usage"}, nil, nil)
 		if err != nil {

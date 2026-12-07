@@ -3,8 +3,6 @@ import { api, errorMessage, TOTPSetup } from "../api";
 import TOTPStep from "../components/TOTPStep";
 import { Alert, AuthLayout, Button, Checkbox, RecoveryCodes } from "../components/ui";
 
-// Shown after `skpanel admin disable-2fa`: the owner must set up a new
-// authenticator before using the panel.
 export default function EnrollTOTP({ onDone, onSignOut }: { onDone: () => void; onSignOut: () => void }) {
   const [setup, setSetup] = useState<TOTPSetup | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);

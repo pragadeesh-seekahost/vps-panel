@@ -19,7 +19,6 @@ func TestUserManagement(t *testing.T) {
 		}
 	}
 
-	// A site manager needs sites; the email must be unique and valid.
 	if _, _, err := f.svc.CreateUser(ctx, owner, "dev@example.com", RoleSiteManager, nil, meta); !errors.Is(err, ErrNeedSites) {
 		t.Fatalf("no sites: %v", err)
 	}
@@ -40,7 +39,6 @@ func TestUserManagement(t *testing.T) {
 		t.Fatalf("duplicate: %v", err)
 	}
 
-	// The temporary password signs in (no two-step login yet) and must be changed.
 	res, err := f.svc.Login(ctx, "dev@example.com", temp, meta)
 	if err != nil || res.SessionToken == "" || !res.Session.User.MustChangePassword {
 		t.Fatalf("first login: %+v %v", res, err)
@@ -59,7 +57,6 @@ func TestUserManagement(t *testing.T) {
 		t.Fatalf("scopes %v", ids)
 	}
 
-	// Admins manage scoped accounts only; nobody changes themselves or the owner.
 	admin, adminPass, err := f.svc.CreateUser(ctx, owner, "admin@example.com", RoleAdmin, nil, meta)
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +75,6 @@ func TestUserManagement(t *testing.T) {
 	if err := f.svc.UpdateUser(ctx, adminSess, dev.ID, RoleViewer, []int64{1, 2}, meta); err != nil {
 		t.Fatal(err)
 	}
-	// A role change signs the account out.
 	if _, err := f.svc.Authenticate(ctx, res.SessionToken); err == nil {
 		t.Fatal("session survived a role change")
 	}

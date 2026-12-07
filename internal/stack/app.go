@@ -14,18 +14,11 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
-// Node.js and Python apps. An app site runs its own program as the site's
-// user under systemd; Nginx forwards the site's domains to it on a local
-// port, passed to the app as PORT.
-
-// NodeRelease is a pinned Node.js LTS release with the SHA-256 of its
-// official Linux tarballs (from nodejs.org/dist/vX/SHASUMS256.txt).
 type NodeRelease struct {
 	Version string
-	SHA256  map[string]string // by Go architecture
+	SHA256  map[string]string
 }
 
-// NodeReleases are the Node.js versions apps can use, by major version.
 var NodeReleases = map[string]NodeRelease{
 	"20": {Version: "20.20.2", SHA256: map[string]string{
 		"amd64": "df770b2a6f130ed8627c9782c988fda9669fa23898329a61a871e32f965e007d",
@@ -41,10 +34,8 @@ var NodeReleases = map[string]NodeRelease{
 	}},
 }
 
-// DefaultNode is the Node.js major version new apps use.
 const DefaultNode = "22"
 
-// NodeMajors lists the supported Node.js majors, oldest first.
 func NodeMajors() []string {
 	m := make([]string, 0, len(NodeReleases))
 	for k := range NodeReleases {
@@ -54,7 +45,6 @@ func NodeMajors() []string {
 	return m
 }
 
-// NodeArch is Node.js's name for a Go architecture.
 func NodeArch(goarch string) string {
 	if goarch == "amd64" {
 		return "x64"
@@ -62,18 +52,14 @@ func NodeArch(goarch string) string {
 	return goarch
 }
 
-// NodeDir is where a pinned Node.js release is unpacked.
 func NodeDir(major string) string {
 	return "/usr/local/lib/skpanel/node-v" + NodeReleases[major].Version
 }
 
 const (
-	// SystemdDir holds unit files and drop-ins the panel writes (the same
-	// on every systemd distribution).
-	SystemdDir = "/etc/systemd/system"
-	appUnitDir = SystemdDir
-	AppConfDir = "/etc/skpanel-apps"
-	// Ports for apps: AppPortBase + the site's id.
+	SystemdDir  = "/etc/systemd/system"
+	appUnitDir  = SystemdDir
+	AppConfDir  = "/etc/skpanel-apps"
 	AppPortBase = 20000
 	appPortMax  = 64999
 )
@@ -95,8 +81,7 @@ func DefaultAppCommand(kind string) string {
 }
 
 var (
-	envKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
-	// Set by the panel; an app cannot override them.
+	envKeyRe    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 	reservedEnv = []string{"PORT", "HOST", "HOME", "USER", "LOGNAME", "PATH", "SHELL", "VIRTUAL_ENV"}
 )
 
@@ -106,10 +91,8 @@ const (
 	maxAppCommand = 500
 )
 
-// DefaultAppMemoryMB is an app's memory limit unless changed.
 const DefaultAppMemoryMB = 512
 
-// ValidApp checks an app's settings for a site of the given kind.
 func ValidApp(kind string, a agentproto.AppSpec) error {
 	switch kind {
 	case "node":
@@ -150,8 +133,6 @@ func ValidApp(kind string, a agentproto.AppSpec) error {
 	return nil
 }
 
-// RenderAppEnv renders the app's environment file for systemd
-// (EnvironmentFile: one KEY="value" per line; no variable expansion).
 func RenderAppEnv(a agentproto.AppSpec) []byte {
 	keys := make([]string, 0, len(a.Env))
 	for k := range a.Env {
@@ -167,27 +148,19 @@ func RenderAppEnv(a agentproto.AppSpec) []byte {
 	return []byte(b.String())
 }
 
-// RenderAppStart renders the script systemd runs: the start command in the
-// app's folder.
 func RenderAppStart(s agentproto.SiteSpec) []byte {
 	return []byte("#!/bin/bash\n# Managed by skpanel: the start command for " + s.Domain + ". Change it in the panel.\ncd " +
 		AppDir(s.Slug) + " || exit 1\n" + strings.TrimSpace(s.App.Command) + "\n")
 }
 
-// AppProfileHook makes login shells (SSH and the browser terminal) load a
-// website's app environment, so node, npm, python and pip are the app's.
 const AppProfileHook = "/etc/profile.d/skpanel-app.sh"
 
-// AppProfileHookScript is the content of AppProfileHook.
 const AppProfileHookScript = `# Managed by skpanel: loads a website's Node.js or Python environment.
 if [ -n "$HOME" ] && [ -r "$HOME/.skpanel-app-env" ] && [ "$(id -u)" -ne 0 ]; then
 	. "$HOME/.skpanel-app-env"
 fi
 `
 
-// RenderAppShellEnv renders the shell settings for a website's own shells:
-// the app's Node.js or virtual environment first on PATH, and package
-// caches in the site's writable tmp folder (its home belongs to root).
 func RenderAppShellEnv(s agentproto.SiteSpec) []byte {
 	home := HomeDir(s.Slug)
 	var b strings.Builder
@@ -242,7 +215,6 @@ SyslogIdentifier={{.Unit}}
 WantedBy=multi-user.target
 `))
 
-// RenderAppUnit renders the app's systemd service.
 func RenderAppUnit(s agentproto.SiteSpec, h Host) ([]byte, error) {
 	if err := ValidateSite(s); err != nil {
 		return nil, err

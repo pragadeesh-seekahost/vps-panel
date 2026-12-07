@@ -5,7 +5,7 @@ export interface FileEntry {
   type: "file" | "dir" | "symlink" | "other";
   size: number;
   mode: string;
-  mtime: string; // unix nanoseconds as a string (too large for a JS number)
+  mtime: string;
   target?: string;
 }
 

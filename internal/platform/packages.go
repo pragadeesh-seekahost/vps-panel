@@ -11,48 +11,28 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 )
 
-// Runner executes a command and returns its combined output.
 type Runner func(ctx context.Context, name string, args ...string) ([]byte, error)
 
-// Step records one command of a longer operation for the job log and turns
-// a failure into the error the operation returns. The agent provides it.
 type Step func(what string, out []byte, err error) error
 
-// Installed is a package's state.
 type Installed struct {
 	Installed bool
 	Version   string
 }
 
-// PackageManager installs and updates the distribution's packages. Callers
-// serialise package operations; implementations do not lock.
 type PackageManager interface {
-	// Query reports which of the packages are installed, and their versions.
 	Query(ctx context.Context, names ...string) map[string]Installed
-	// Refresh downloads the package lists.
 	Refresh(ctx context.Context, step Step) error
-	// Install installs packages, keeping configuration files the owner changed.
 	Install(ctx context.Context, step Step, names ...string) error
-	// UpgradeAll installs every available update.
 	UpgradeAll(ctx context.Context, step Step) error
-	// Pending counts available updates, and how many are security updates.
 	Pending(ctx context.Context) (all, security int)
-	// HasRepo reports whether an extra repository is set up.
 	HasRepo(r Repo) bool
-	// AddRepo sets up an extra repository (its package lists are not
-	// refreshed; call Refresh).
 	AddRepo(ctx context.Context, step Step, r Repo) error
-	// AutoUpdates reports whether security updates install by themselves.
 	AutoUpdates(ctx context.Context) bool
-	// SetAutoUpdates switches automatic security updates on or off,
-	// installing what that needs.
 	SetAutoUpdates(ctx context.Context, step Step, on bool) error
-	// RebootRequired reports whether installed updates need a restart.
 	RebootRequired() bool
 }
 
-// PackageManager returns the profile's package manager, running commands
-// with run and reading files under root ("/" on a real system).
 func (p *Profile) PackageManager(run Runner, root string) PackageManager {
 	switch p.Family {
 	case FamilyDebian:
@@ -61,11 +41,10 @@ func (p *Profile) PackageManager(run Runner, root string) PackageManager {
 	panic("platform: no package manager for family " + string(p.Family))
 }
 
-// apt drives apt-get and dpkg.
 type apt struct {
 	run         Runner
 	root        string
-	autoUpdates string // the package that installs updates by itself
+	autoUpdates string
 }
 
 const (
@@ -75,10 +54,8 @@ const (
 
 func (a *apt) path(p string) string { return filepath.Join(a.root, p) }
 
-// aptGet runs apt-get in a transient systemd unit: package scripts get a
-// clean environment instead of the agent's sandbox, and an install is not
-// cut off if the agent restarts. needrestart is suspended so an install
-// never restarts unrelated services behind the owner's back.
+// A transient unit gives package scripts a clean environment (not the agent's sandbox) and survives
+// an agent restart. needrestart is suspended so unrelated services are not restarted.
 func (a *apt) aptGet(ctx context.Context, args ...string) ([]byte, error) {
 	base := []string{"--quiet", "--wait", "--pipe", "--collect", "--service-type=exec",
 		fmt.Sprintf("--unit=skpanel-apt-%x", time.Now().UnixNano()),
@@ -87,8 +64,6 @@ func (a *apt) aptGet(ctx context.Context, args ...string) ([]byte, error) {
 	return a.run(ctx, "systemd-run", append(base, args...)...)
 }
 
-// Keep configuration files the owner changed; take the package's version
-// of files nobody touched.
 var aptKeepConfig = []string{"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}
 
 func (a *apt) Query(ctx context.Context, names ...string) map[string]Installed {
@@ -121,7 +96,6 @@ func (a *apt) UpgradeAll(ctx context.Context, step Step) error {
 	return step("apt-get dist-upgrade", out, err)
 }
 
-// Pending simulates an upgrade with the package lists as they are.
 func (a *apt) Pending(ctx context.Context) (all, security int) {
 	out, err := a.run(ctx, "apt-get", "-s", "-o", "Debug::NoLocking=1", "dist-upgrade")
 	if err != nil {

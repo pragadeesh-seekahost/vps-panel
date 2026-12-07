@@ -9,7 +9,6 @@ import { navigate } from "../../router";
 import { hourLabel, lastRunDot, lastRunText, runBadge, useBackups, weekdays } from "./common";
 import { PlanForm } from "./PlanForm";
 
-/** PlanCard shows one backup plan: when it runs, what it keeps, how it went. */
 function PlanCard({
   plan: p,
   tz,
@@ -313,5 +312,3 @@ export function Plans() {
     </div>
   );
 }
-
-// ---------------------------------------------------------------- snapshots

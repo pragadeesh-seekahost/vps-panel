@@ -16,7 +16,6 @@ import { siteTabs } from "./pages/site/tabs";
 import { MeContext } from "./session";
 import { navigate, usePath } from "./router";
 
-// Each page is loaded the first time it is opened.
 const Activity = lazy(() => import("./pages/Activity"));
 const Alerts = lazy(() => import("./pages/Alerts"));
 const Backups = lazy(() => import("./pages/backups"));

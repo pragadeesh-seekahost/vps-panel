@@ -84,8 +84,6 @@ func TestParseBackupJSON(t *testing.T) {
 	}
 }
 
-// TestBackupRestoreWithRestic runs the real restic (Ubuntu's package or
-// the pinned build) against a local repository.
 func TestBackupRestoreWithRestic(t *testing.T) {
 	bin, err := exec.LookPath("restic")
 	if err != nil {
@@ -130,7 +128,6 @@ func TestBackupRestoreWithRestic(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The site changes after the backup.
 	mustWrite(t, filepath.Join(pub, "index.php"), "v2")
 	mustWrite(t, filepath.Join(pub, "new.txt"), "new")
 	if err := os.RemoveAll(filepath.Join(pub, "wp")); err != nil {
@@ -157,7 +154,6 @@ func TestBackupRestoreWithRestic(t *testing.T) {
 		t.Fatalf("ls wp: %+v %v", ls, err)
 	}
 
-	// Another site's snapshot is refused.
 	if _, err := b.Restore(ctx, agentproto.BackupRestoreParams{Repo: repo, Snapshot: blogSnap.SnapshotID, Slug: "shop", Files: true}); !errors.As(err, &ae) || ae.Code != agentproto.CodeNotFound {
 		t.Fatalf("restoring another site's snapshot: %v", err)
 	}
@@ -165,21 +161,18 @@ func TestBackupRestoreWithRestic(t *testing.T) {
 		t.Fatal("listed another site's snapshot")
 	}
 
-	// One file back; the rest stays as it is now.
 	r, err := b.Restore(ctx, agentproto.BackupRestoreParams{Repo: repo, Snapshot: snap1.SnapshotID, Slug: "shop", Files: true, Paths: []string{"wp/a.txt"}})
 	if err != nil || r.Files != 1 {
 		t.Fatalf("restore one file: %+v %v", r, err)
 	}
 	expectFile(t, filepath.Join(pub, "wp/a.txt"), "a")
 	expectFile(t, filepath.Join(pub, "index.php"), "v2")
-	// Replacing an existing file.
 	r, err = b.Restore(ctx, agentproto.BackupRestoreParams{Repo: repo, Snapshot: snap1.SnapshotID[:8], Slug: "shop", Files: true, Paths: []string{"index.php"}})
 	if err != nil || r.Files != 1 {
 		t.Fatalf("restore over a file: %+v %v", r, err)
 	}
 	expectFile(t, filepath.Join(pub, "index.php"), "v1")
 
-	// The whole folder: files added since are gone.
 	mustWrite(t, filepath.Join(pub, "index.php"), "v3")
 	if _, err := b.Restore(ctx, agentproto.BackupRestoreParams{Repo: repo, Snapshot: snap1.SnapshotID, Slug: "shop", Files: true}); err != nil {
 		t.Fatal(err)
@@ -197,7 +190,6 @@ func TestBackupRestoreWithRestic(t *testing.T) {
 		t.Fatal("tmp touched")
 	}
 
-	// Retention: two snapshots, keep the last one.
 	if _, err := b.Run(ctx, agentproto.BackupRunParams{Repo: repo, Slug: "shop", Tags: []string{"pre-restore"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +214,6 @@ func TestCleanStaleRestores(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(home, restorePrefix+"*")); len(left) != 0 {
 		t.Fatalf("left: %v", left)
 	}
-	// With public in place, a stale copy is just removed.
 	mustWrite(t, filepath.Join(home, restorePrefix+"cccc/previous-public/index.php"), "older")
 	cleanStaleRestores(home)
 	expectFile(t, filepath.Join(home, "public/index.php"), "old")
@@ -236,9 +227,6 @@ func expectFile(t *testing.T, p, want string) {
 	}
 }
 
-// TestPruneAfterCrashedBackup: a backup killed half-way (crash, kill -9,
-// power loss) leaves its lock in the repository; prune and check must
-// still work afterwards, without anyone running `restic unlock`.
 func TestPruneAfterCrashedBackup(t *testing.T) {
 	bin, err := exec.LookPath("restic")
 	if err != nil {
@@ -258,7 +246,6 @@ func TestPruneAfterCrashedBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A backup holds the lock (its input never ends) and is killed.
 	dir := ws.path(repo.Path)
 	pr, pw, _ := os.Pipe()
 	cmd := exec.Command(bin, "--repo", dir, "backup", "--stdin")

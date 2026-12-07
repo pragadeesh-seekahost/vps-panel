@@ -40,7 +40,6 @@ listen = "0.0.0.0:8443"`
 	}
 }
 
-// writeBundle builds a bundle on a fake server with the given os-release.
 func writeBundle(t *testing.T, osRelease string) (map[string]string, []string) {
 	t.Helper()
 	root := t.TempDir()
@@ -120,8 +119,6 @@ func TestWrite(t *testing.T) {
 	}
 }
 
-// On a system skpanel does not support, the bundle says so and leaves out
-// the parts that need a profile instead of failing.
 func TestWriteUnsupported(t *testing.T) {
 	files, cmds := writeBundle(t, "ID=rocky\nVERSION_ID=\"9.4\"\nPRETTY_NAME=\"Rocky Linux 9.4\"\n")
 	if !strings.Contains(files["system/unsupported.txt"], "Rocky Linux 9.4") || files["system/services.txt"] != "" {

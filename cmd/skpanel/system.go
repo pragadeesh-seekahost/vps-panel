@@ -43,7 +43,6 @@ func runDoctor(args []string) error {
 	return nil
 }
 
-// runSupportBundle writes a support bundle (secrets removed) to a file.
 func runSupportBundle(args []string) error {
 	f := newFlags("support-bundle")
 	out := f.String("out", "", "where to write the bundle (default /root/skpanel-support-<date>.tar.gz)")
@@ -80,10 +79,6 @@ func runSupportBundle(args []string) error {
 
 const initializedMarker = ".initialized"
 
-// runFirstboot prepares a freshly provisioned server built from the OS
-// image. skpanel-firstboot.service runs it once, before the panel starts;
-// per-server secrets (TLS key, secret key, claim code) are then created by
-// the panel itself on its first start.
 func runFirstboot(args []string) error {
 	f := newFlags("firstboot")
 	cfg, err := f.load(args)
@@ -124,15 +119,14 @@ func runFirstboot(args []string) error {
 	return os.WriteFile(marker, []byte("ok\n"), 0o644)
 }
 
-// ensureSwap adds a 2 GB swap file when the server has none and the disk has
-// room: it keeps small plans from hitting the OOM killer during updates.
+// A swap file keeps small plans from hitting the OOM killer during updates.
 func ensureSwap() error {
 	raw, err := os.ReadFile("/proc/swaps")
 	if err != nil {
 		return err
 	}
 	if len(strings.Split(strings.TrimSpace(string(raw)), "\n")) > 1 {
-		return nil // already has swap
+		return nil
 	}
 	if _, err := os.Stat("/swapfile"); err == nil {
 		return errors.New("/swapfile exists but is not active; leaving it alone")
@@ -166,9 +160,6 @@ func ensureSwap() error {
 	return err
 }
 
-// runImagePrep wipes everything specific to this machine so the disk can be
-// captured as an OS template: panel state and secrets, TLS keys, logs, SSH
-// host keys and the machine id. The next boot runs firstboot.
 func runImagePrep(args []string) error {
 	f := newFlags("image-prep")
 	yes := f.Bool("yes", false, "confirm: this deletes the panel's data on this machine")
@@ -214,9 +205,7 @@ func runImagePrep(args []string) error {
 	return nil
 }
 
-// claimedDB reports whether the database records an owner. It asks a child
-// `skpanel claim-token` (which drops to the panel user) so this root process
-// never opens the database itself.
+// A child that drops to the panel user reads it, so this root process never opens the database.
 func claimedDB(cfg config.Config, configPath string) (bool, error) {
 	if _, err := os.Stat(filepath.Join(cfg.DataDir, "state.db")); err != nil {
 		return false, nil

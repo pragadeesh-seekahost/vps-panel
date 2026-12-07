@@ -74,8 +74,6 @@ func checkStatus(ov secOverview, id string) string {
 	return "missing"
 }
 
-// security exercises the firewall (including the automatic undo), Fail2ban,
-// the server-wide SSH settings and automatic updates.
 func security(c *client) error {
 	before := securityOverview(c)
 	installTool(c, "ufw")
@@ -180,7 +178,6 @@ func listening(port int) bool {
 	return len(strings.TrimSpace(string(out))) > 0
 }
 
-// sshServerSettings sets keys only for root and a new port, then moves back.
 func sshServerSettings(c *client) {
 	var ssh struct {
 		Port int `json:"port"`
@@ -211,8 +208,6 @@ func autoUpdates(c *client) {
 	expect(strings.Contains(string(b), `APT::Periodic::Unattended-Upgrade "1"`), "auto updates not on:\n%s", b)
 }
 
-// fail2banUnban checks that a ban made on the server shows in the panel and
-// that the panel lifts it.
 func fail2banUnban(c *client, ip string) error {
 	var f2b struct {
 		Jails []struct {
@@ -265,7 +260,6 @@ func malwareStatus(c *client) malwareState {
 	return st
 }
 
-// findingID is the newest finding at path with that status and source ("" for any).
 func findingID(st malwareState, path, status, source string) int64 {
 	for _, f := range st.Findings {
 		if f.Path == path && f.Status == status && (source == "" || f.Source == source) {
@@ -298,8 +292,6 @@ func (a siteAccount) write(p, body string) {
 	expect(os.WriteFile(p, []byte(body), 0o644) == nil && os.Chown(p, a.uid, a.gid) == nil, "write %s", p)
 }
 
-// malware installs ClamAV, finds a planted EICAR file and a PHP backdoor,
-// and walks the quarantine actions.
 func malware(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
@@ -315,8 +307,6 @@ func malware(c *client, domain string) error {
 }
 
 func scanFindsPlantedFiles(c *client, s site, acct siteAccount) {
-	// Planted where scans look but the file watcher does not (it would
-	// quarantine them before the scan runs): the site's tmp folder.
 	eicarPath := filepath.Join(acct.home, "tmp", "ci-eicar.txt")
 	shellPath := filepath.Join(acct.home, "tmp", "ci-shell.php")
 	acct.write(eicarPath, eicar)
@@ -347,8 +337,6 @@ func scanFindsPlantedFiles(c *client, s site, acct siteAccount) {
 	expect(!fileExists(eicarPath) && !fileExists(shellPath), "files left behind")
 }
 
-// uploadsAreChecked: a backdoor uploaded through the file manager is refused
-// and goes to quarantine; a clean file stays.
 func uploadsAreChecked(c *client, s site, acct siteAccount) {
 	base := fmt.Sprintf("/api/v1/sites/%d/files/upload?path=", s.ID)
 	code, body, err := c.raw("POST", base+url.QueryEscape("public/ci-upload.php"), strings.NewReader(`<?php eval($_POST["u"]); ?>`+"\n"), "application/octet-stream")
@@ -365,9 +353,6 @@ func uploadsAreChecked(c *client, s site, acct siteAccount) {
 	malwareAction(c, uploadID, "purge", "deleted")
 }
 
-// watcherCatchesNewFiles: a file that arrives another way (SFTP, WordPress,
-// an app) is caught by the agent's watcher within seconds and recorded by the
-// panel; one restored on purpose stays.
 func watcherCatchesNewFiles(c *client, acct siteAccount) {
 	waitFor("the file watcher to follow the site", 2*time.Minute, func() bool {
 		st := malwareStatus(c)

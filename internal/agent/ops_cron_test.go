@@ -48,9 +48,6 @@ func TestCronParams(t *testing.T) {
 	}
 }
 
-// TestCronReal installs, runs and reads cron jobs for a real site user:
-//
-//	SKPANEL_TEST_SITE=<slug> go test -run TestCronReal ./internal/agent/  (as root)
 func TestCronReal(t *testing.T) {
 	slug := os.Getenv("SKPANEL_TEST_SITE")
 	if slug == "" || os.Geteuid() != 0 {
@@ -76,7 +73,6 @@ func TestCronReal(t *testing.T) {
 		t.Fatalf("run: %+v", res)
 	}
 
-	// The log is read only when it is a plain file the site user owns.
 	logPath := "/home/" + user + "/logs/cron-41.log"
 	os.Remove(logPath)
 	if _, err := w.RunCron(ctx, agentproto.CronRunParams{Slug: slug, Command: `bash -c 'echo hi > ` + logPath + `'`}); err != nil {
@@ -104,8 +100,6 @@ func TestCronReal(t *testing.T) {
 	}
 }
 
-// TestCrontabLinesRun runs each rendered line through bash the way cron
-// does (after the schedule, with "\%" turned back into "%").
 func TestCrontabLinesRun(t *testing.T) {
 	cases := []struct{ cmd, want string }{
 		{"echo hi # a note", "hi\n"},

@@ -74,11 +74,9 @@ func TestStreamUpload(t *testing.T) {
 	if res.Bytes != len(data) || res.Sum != hex.EncodeToString(want[:]) {
 		t.Fatalf("result %+v", res)
 	}
-	// Empty upload.
 	if err := c.Upload(context.Background(), "test.upload", sizeParams{}, strings.NewReader(""), &res); err != nil || res.Bytes != 0 {
 		t.Fatalf("empty: %+v %v", res, err)
 	}
-	// Errors before and after the stream reach the caller.
 	err := c.Upload(context.Background(), "test.upload", sizeParams{Fail: true}, bytes.NewReader(data), nil)
 	if code := agentCode(t, err); code != agentproto.CodeInvalidParams {
 		t.Fatalf("code %s", code)
@@ -127,12 +125,10 @@ func TestStreamDownload(t *testing.T) {
 	if err := c.Download(context.Background(), "test.download", sizeParams{}, &buf, &res); err != nil || buf.Len() != 0 {
 		t.Fatalf("empty download: %v", err)
 	}
-	// Error before data: plain error, nothing written.
 	err := c.Download(context.Background(), "test.download", sizeParams{Fail: true}, &buf, nil)
 	if code := agentCode(t, err); code != agentproto.CodeNotFound || buf.Len() != 0 {
 		t.Fatalf("code %s, %d bytes", code, buf.Len())
 	}
-	// Error after data: reported by the trailer.
 	err = c.Download(context.Background(), "test.download", sizeParams{Size: 1000, Fail: true}, &buf, nil)
 	if code := agentCode(t, err); code != agentproto.CodeInternal {
 		t.Fatalf("mid-stream failure code %s", code)

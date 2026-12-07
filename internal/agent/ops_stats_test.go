@@ -17,7 +17,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// mmdbString, mmdbMap and friends encode MaxMind DB data (format 2.0).
 func mmdbString(s string) []byte { return append([]byte{0x40 | byte(len(s))}, s...) }
 func mmdbMap(n int) []byte       { return []byte{0xE0 | byte(n)} }
 func mmdbUint(typ byte, v uint64, size int) []byte {
@@ -30,11 +29,9 @@ func mmdbUint(typ byte, v uint64, size int) []byte {
 	return append([]byte{byte(size), typ - 7}, b...)
 }
 
-// testGeoDB builds a small IPv4 country database (DB-IP's layout:
-// country.iso_code) mapping each network to its country.
 func testGeoDB(t *testing.T, dbType string, nets map[string]string) []byte {
 	t.Helper()
-	nodes := [][2]int{{-1, -1}} // -1: no data; <= -2: data at offset -2-r
+	nodes := [][2]int{{-1, -1}}
 	var data bytes.Buffer
 	offsets := map[string]int{}
 	for cidr, cc := range nets {
@@ -89,7 +86,7 @@ func testGeoDB(t *testing.T, dbType string, nets map[string]string) []byte {
 	out.Write(mmdbString("database_type"))
 	out.Write(mmdbString(dbType))
 	out.Write(mmdbString("languages"))
-	out.Write([]byte{0x00, 0x04}) // empty array
+	out.Write([]byte{0x00, 0x04})
 	out.Write(mmdbString("binary_format_major_version"))
 	out.Write(mmdbUint(5, 2, 2))
 	out.Write(mmdbString("binary_format_minor_version"))
@@ -142,7 +139,6 @@ func TestSiteStats(t *testing.T) {
 	ctx := context.Background()
 	params := agentproto.SiteStatsParams{Slug: "examplecom", Hosts: []string{"example.com", "alias.example.com"}, Key: statsKey}
 
-	// No log yet: nothing, and no error.
 	res, err := w.SiteStats(ctx, params)
 	if err != nil || res.Inode != 0 || len(res.Days) != 0 {
 		t.Fatalf("no log: %+v %v", res, err)
@@ -219,23 +215,17 @@ func TestSiteStats(t *testing.T) {
 		t.Errorf("visitors' countries and hours: %s", s)
 	}
 
-	// The same reader on the next read: only what was added. The partial
-	// line was left for it.
 	params.Inode, params.Offset = res.Inode, res.Offset
 	appendFile(t, log, `,"s":200,"b":1,"rt":0,"ref":"-","ua":"`+firefox+`"}`+"\n")
 	res, err = w.SiteStats(ctx, params)
 	if err != nil || res.Lines != 1 || res.Days["2026-12-03"].Hours["10"].PageViews != 1 {
 		t.Fatalf("next read: %+v %v", res, err)
 	}
-	// Each read hashes a visitor the same way: the panel keeps them apart
-	// across reads.
 	if res.Days["2026-12-03"].Visitors[0].Hash == "" {
 		t.Fatal("no visitor in the next read")
 	}
 	params.Inode, params.Offset = res.Inode, res.Offset
 
-	// Rotation: the log is renamed to .1 (with a line written after our
-	// read) and a new one is started.
 	if err := os.Rename(log, log+".1"); err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +244,6 @@ func TestSiteStats(t *testing.T) {
 	}
 	params.Inode, params.Offset = res.Inode, res.Offset
 
-	// Emptied in place (copytruncate): read again from the start.
 	if err := os.Truncate(log, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +252,6 @@ func TestSiteStats(t *testing.T) {
 		t.Fatalf("after truncation: %+v %v", res, err)
 	}
 
-	// A large backlog is read in parts.
 	defer func(n int64) { statsChunk = n }(statsChunk)
 	statsChunk = 1000
 	params.Inode, params.Offset = res.Inode, res.Offset
@@ -286,7 +274,6 @@ func TestSiteStats(t *testing.T) {
 		t.Errorf("read %d lines in parts, want 30", total)
 	}
 
-	// A link in place of the log is not followed.
 	if err := os.Remove(log); err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +341,6 @@ func TestUpdateGeo(t *testing.T) {
 		return nil, errors.New("404 Not Found")
 	}
 
-	// The folder replaced by a link (to where root should not write).
 	if err := os.Symlink(t.TempDir(), filepath.Dir(w.path(geoDBPath))); err != nil {
 		t.Fatal(err)
 	}
@@ -365,13 +351,11 @@ func TestUpdateGeo(t *testing.T) {
 	os.Remove(filepath.Dir(w.path(geoDBPath)))
 	delete(served, "https://download.db-ip.com/free/dbip-country-lite-2026-12.mmdb.gz")
 
-	// Nothing to download: not available, an error to log.
 	res, err := w.UpdateGeo(ctx, agentproto.StatsGeoParams{})
 	if err == nil || res.Available {
 		t.Fatalf("no download: %+v %v", res, err)
 	}
 
-	// Early in a month only last month's file is out.
 	served["https://download.db-ip.com/free/dbip-country-lite-2026-11.mmdb.gz"] = gz(t, testGeoDB(t, "DBIP-Country-Lite", testCountries))
 	asked = nil
 	res, err = w.UpdateGeo(ctx, agentproto.StatsGeoParams{})
@@ -385,13 +369,11 @@ func TestUpdateGeo(t *testing.T) {
 		t.Fatal("the database is not read")
 	}
 
-	// Fresh enough: not downloaded again.
 	asked = nil
 	if res, err = w.UpdateGeo(ctx, agentproto.StatsGeoParams{}); err != nil || res.Updated || !res.Available || len(asked) != 0 {
 		t.Fatalf("fresh: %+v %v %v", res, err, asked)
 	}
 
-	// A file that is not a country database does not replace the good one.
 	served["https://download.db-ip.com/free/dbip-country-lite-2026-12.mmdb.gz"] = gz(t, testGeoDB(t, "DBIP-ASN-Lite", testCountries))
 	if res, err = w.UpdateGeo(ctx, agentproto.StatsGeoParams{Force: true}); err == nil || !res.Available {
 		t.Fatalf("wrong database: %+v %v", res, err)

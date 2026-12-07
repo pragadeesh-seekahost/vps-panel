@@ -15,8 +15,6 @@ func mariadb(db, sql string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// backups backs everything up to a local repository, damages the site's
-// files and database, and restores them: everything, then one file.
 func backups(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
@@ -39,8 +37,6 @@ func backups(c *client, domain string) error {
 
 func sitePublic(s site) string { return filepath.Join("/home", "s_"+s.Slug, "public") }
 
-// localRepository creates the local backup destination; it returns its id
-// and repository password.
 func localRepository(c *client) (int64, string) {
 	var created struct {
 		Destination struct {
@@ -59,8 +55,6 @@ func localRepository(c *client) (int64, string) {
 	return created.Destination.ID, created.Password
 }
 
-// backupAllSites runs a nightly plan of every site and the panel from a
-// known state and returns the site's snapshot.
 func backupAllSites(c *client, s site, dest int64) string {
 	db, pub := s.Slug+"_wp", sitePublic(s)
 	var plan struct {
@@ -113,8 +107,6 @@ func backupAllSites(c *client, s site, dest int64) string {
 	return siteSnap
 }
 
-// restoreEverything damages the site's files and database and restores the
-// whole snapshot.
 func restoreEverything(c *client, s site, dest int64, snap string) {
 	db, pub := s.Slug+"_wp", sitePublic(s)
 	mariadb(db, "UPDATE ci_backup SET v = 'after';")
@@ -132,8 +124,6 @@ func restoreEverything(c *client, s site, dest int64, snap string) {
 	expect(len(left) == 0, "restore staging left behind: %v", left)
 }
 
-// restoreOneFile restores a single file by a short snapshot id; a path
-// outside the site is refused.
 func restoreOneFile(c *client, s site, dest int64, snap string) {
 	pub := sitePublic(s)
 	writeAs(s.Slug, filepath.Join(pub, "ci-backup.txt"), "version 3")
@@ -164,9 +154,6 @@ func writeAs(slug, p, body string) {
 	expect(err == nil, "chown %s: %s", p, out)
 }
 
-// remoteBackups backs a site up to an S3-compatible server and over SFTP,
-// and restores a file from each. run.sh starts the S3 server (trusted by
-// the system) and creates the SFTP account.
 func remoteBackups(c *client, domain, sftpUser string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
@@ -189,8 +176,6 @@ func remoteBackups(c *client, domain, sftpUser string) error {
 	return nil
 }
 
-// allowBackupKey lets the panel's backup key into the SFTP account and
-// returns the account's home.
 func allowBackupKey(c *client, sftpUser string) string {
 	var key struct {
 		PublicKey string `json:"public_key"`
@@ -205,9 +190,6 @@ func allowBackupKey(c *client, sftpUser string) string {
 	return home
 }
 
-// remoteBackupRoundTrip adds the destination, backs the site up to it,
-// restores one file and checks the repository. It returns the destination's
-// summary.
 func remoteBackupRoundTrip(c *client, s site, d map[string]any, body string) string {
 	var created struct {
 		Destination struct {

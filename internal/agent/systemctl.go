@@ -12,10 +12,8 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// Systemctl implements ServiceManager by running systemctl with a fixed argv.
-// Unit names reach it only after validUnit has accepted them.
 type Systemctl struct {
-	Path string // defaults to "systemctl"
+	Path string
 }
 
 func (s Systemctl) bin() string {

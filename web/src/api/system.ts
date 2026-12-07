@@ -14,14 +14,12 @@ export interface SystemInfo {
   disk_total_bytes: number;
   disk_free_bytes: number;
   panel_version: string;
-  /** The supported system this is ("ubuntu-24.04"); empty when unsupported. */
   platform: string;
   platform_error?: string;
 }
 
 export interface ServiceStatus {
   unit: string;
-  /** Cannot be stopped from the panel (stopping SSH would lock you out). */
   protected: boolean;
   description: string;
   load_state: string;
@@ -30,7 +28,6 @@ export interface ServiceStatus {
   unit_file_state: string;
   main_pid: number;
   active_since?: string;
-  /** Who stopped it from the panel, while it stays stopped. */
   stopped_by?: string;
   stopped_at?: string;
 }
@@ -116,13 +113,10 @@ export interface PHPStatus {
 
 export interface StackStatus {
   codename: string;
-  /** The system's name ("Ubuntu 24.04 LTS"). */
   system: string;
-  /** Where PHP versions the system does not ship come from ("ppa:ondrej/php"). */
   extra_php: string;
   nginx: PackageStatus;
   mariadb: PackageStatus;
-  /** PostgreSQL; version is its major release ("16"). */
   postgres: PackageStatus;
   php: PHPStatus[];
   configured: boolean;
@@ -133,20 +127,15 @@ export interface JobStarted {
   site?: Site;
 }
 
-/** One way a site's files on the server differ from its settings. */
 export interface ConfigProblem {
   path: string;
   problem: "missing" | "changed" | "permissions" | "left_over" | "no_user" | "no_cert";
-  /** The difference in plain words. */
   text: string;
 }
 
 export interface RepairStatus {
-  /** Sites whose files differ from their settings. */
   sites: { id: number; domain: string; problems: ConfigProblem[] }[];
-  /** A repair of everything is running. */
   busy: boolean;
-  /** The latest repair of everything (also run after each panel update). */
   last: Job | null;
 }
 

@@ -2,7 +2,6 @@ import { ReactNode } from "react";
 import { Brand } from "./brand";
 import { InfoTip } from "./feedback";
 
-/** Card is the frosted glass container every panel section sits in. */
 export function Card({
   title,
   description,
@@ -14,15 +13,12 @@ export function Card({
   fill = false,
 }: {
   title?: ReactNode;
-  /** A live line under the title ("8 of 8 running"). Explanations go in info. */
   description?: ReactNode;
-  /** An explanation, shown from an (i) next to the title. */
   info?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
   padded?: boolean;
-  /** The body takes the rest of the card's height (for cards of a fixed height). */
   fill?: boolean;
 }) {
   return (
@@ -46,12 +42,10 @@ export function Card({
   );
 }
 
-/** Tile is a nested block inside a Card (one radius step down). */
 export function Tile({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={`rounded-tile border border-line/70 bg-surface-sunken/80 p-4 ${className}`}>{children}</div>;
 }
 
-/** KPI card in the style of the overview header row. */
 export function Stat({
   icon,
   label,
@@ -65,7 +59,7 @@ export function Stat({
   value: string;
   detail?: string;
   badge?: ReactNode;
-  meter?: number; // 0-100, optional usage bar
+  meter?: number;
 }) {
   return (
     <div className="glass rounded-card p-6">
@@ -101,7 +95,6 @@ export function Stat({
   );
 }
 
-// AuthLayout centres a single card for the claim and sign-in screens.
 export function AuthLayout({
   title,
   subtitle,
@@ -130,7 +123,6 @@ export function AuthLayout({
   );
 }
 
-/** Tabs is a row of links that switch sub-pages (the URL holds the tab). */
 export function Tabs({
   tabs,
   current,

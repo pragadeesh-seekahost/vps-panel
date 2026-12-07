@@ -1,8 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// In development the UI runs on Vite and proxies API calls to a local
-// `skpanel serve --dev` instance.
 export default defineConfig({
   plugins: [react()],
   build: {

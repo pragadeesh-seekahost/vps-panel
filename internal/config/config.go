@@ -1,4 +1,4 @@
-// Package config loads the panel configuration from /etc/skpanel/config.toml.
+// Package config loads /etc/skpanel/config.toml.
 package config
 
 import (
@@ -16,50 +16,32 @@ import (
 const DefaultPath = "/etc/skpanel/config.toml"
 
 type Config struct {
-	// Listen is the HTTPS address the panel API/UI binds to.
-	Listen string `toml:"listen"`
-	// DataDir holds state.db, metrics.db and job data.
-	DataDir string `toml:"data_dir"`
-	// LogDir holds panel, audit and auth logs.
-	LogDir string `toml:"log_dir"`
-	// TLSDir holds the panel certificate and key; it must be writable by PanelUser.
-	TLSDir string `toml:"tls_dir"`
-	// AgentSocket is the Unix socket the root agent listens on.
-	AgentSocket string `toml:"agent_socket"`
-	// PanelUser is the unprivileged system user the API runs as. Only this
-	// user and root may talk to the agent.
-	PanelUser string `toml:"panel_user"`
-	// LogLevel is one of debug, info, warn, error.
-	LogLevel string `toml:"log_level"`
-	// ClaimWithRootPassword lets an unclaimed server be claimed with root's
-	// password as well as the claim code.
-	ClaimWithRootPassword bool `toml:"claim_with_root_password"`
+	Listen                string `toml:"listen"`
+	DataDir               string `toml:"data_dir"`
+	LogDir                string `toml:"log_dir"`
+	TLSDir                string `toml:"tls_dir"`
+	AgentSocket           string `toml:"agent_socket"`
+	PanelUser             string `toml:"panel_user"`
+	LogLevel              string `toml:"log_level"`
+	ClaimWithRootPassword bool   `toml:"claim_with_root_password"`
 
 	Update Update `toml:"update"`
 	ACME   ACME   `toml:"acme"`
 }
 
-// ACME configures where site certificates come from.
 type ACME struct {
-	// DirectoryURL is the ACME server; Let's Encrypt production by default.
-	DirectoryURL string `toml:"directory_url"`
-	// CAFile adds trusted roots for talking to the ACME server (test CAs).
-	CAFile string `toml:"ca_file"`
-	// SkipPreflight skips the DNS and HTTP reachability check (tests only).
-	SkipPreflight bool `toml:"skip_preflight"`
+	DirectoryURL  string `toml:"directory_url"`
+	CAFile        string `toml:"ca_file"`
+	SkipPreflight bool   `toml:"skip_preflight"`
 }
 
-// Update configures where signed releases come from and where they go.
-// The owner's preferences (auto-update, channel, window) live separately in
-// PolicyFile so the panel can change them.
 type Update struct {
 	MetadataURL string `toml:"metadata_url"`
 	TargetsURL  string `toml:"targets_url"`
-	// RootFile is the trusted TUF root shipped with the panel.
-	RootFile   string `toml:"root_file"`
-	PolicyFile string `toml:"policy_file"`
-	StateDir   string `toml:"state_dir"`
-	Prefix     string `toml:"prefix"`
+	RootFile    string `toml:"root_file"`
+	PolicyFile  string `toml:"policy_file"`
+	StateDir    string `toml:"state_dir"`
+	Prefix      string `toml:"prefix"`
 }
 
 func Default() Config {
@@ -86,8 +68,6 @@ func Default() Config {
 	}
 }
 
-// Load reads the config file at path on top of the defaults. A missing file
-// is not an error: the defaults are returned.
 func Load(path string) (Config, error) {
 	cfg := Default()
 	md, err := toml.DecodeFile(path, &cfg)
@@ -144,7 +124,6 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// EnsureDirs creates the directories the API process writes to.
 func (c Config) EnsureDirs() error {
 	for _, d := range []string{c.DataDir, c.LogDir, c.TLSDir} {
 		if err := os.MkdirAll(d, 0o750); err != nil {

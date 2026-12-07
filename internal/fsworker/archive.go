@@ -15,22 +15,16 @@ import (
 )
 
 type archiveBudget struct {
-	files int
-	bytes int64
-	// checked is bytes at the last free-space check.
+	files   int
+	bytes   int64
 	checked int64
 	free    func() (uint64, error)
 }
 
-// ArchiveReserve stays free while an archive is unpacked: a full disk
-// stops the websites and databases too.
 const ArchiveReserve uint64 = 1 << 30
 
-// archiveCheckEvery is how much is unpacked between free-space checks.
 const archiveCheckEvery = 32 << 20
 
-// space fails once the disk is down to ArchiveReserve. Unpacking stops
-// there; what was unpacked so far stays, as the message says.
 func (b *archiveBudget) space() error {
 	if b.free == nil || b.bytes-b.checked < archiveCheckEvery && b.checked != 0 {
 		return nil
@@ -55,8 +49,6 @@ func (b *archiveBudget) add(n int64) error {
 	return b.space()
 }
 
-// limitedReader fails instead of silently stopping at the limit, so an
-// archive entry larger than it claims is caught (zip bombs).
 type limitedReader struct {
 	r io.Reader
 	b *archiveBudget
@@ -74,10 +66,7 @@ func (l *limitedReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// Extract unpacks a .zip, .tar, .tar.gz or .tgz archive into the folder to.
-// Entries are written through the same beneath-the-root checks as every
-// other write, so names like "../x" or absolute paths cannot escape; links
-// and special files in the archive are skipped.
+// Entries pass the same beneath-the-root checks as every write; links and special files are skipped.
 func (w *Worker) Extract(archive, to string, overwrite bool) (Response, error) {
 	f, e, err := w.Read(archive, 0)
 	if err != nil {
@@ -105,7 +94,6 @@ func (w *Worker) Extract(archive, to string, overwrite bool) (Response, error) {
 	return Response{OK: true, Count: x.b.files}, nil
 }
 
-// ensureDir makes the folder p unless it is there already.
 func (w *Worker) ensureDir(p string) error {
 	_, err := w.Mkdir(p)
 	var fe *Error
@@ -203,7 +191,6 @@ func (x *extractor) tar(f io.Reader, gzipped bool, archive string) error {
 	}
 }
 
-// WriteZip writes a zip of paths (files and folders, recursively) to out.
 func (w *Worker) WriteZip(paths []string, out io.Writer) (int, error) {
 	z := &zipper{w: w, zw: zip.NewWriter(out)}
 	for _, p := range paths {
@@ -279,7 +266,6 @@ func (z *zipper) addFile(p, name string, e *Entry) error {
 	return err
 }
 
-// Compress writes a zip of paths to the file to.
 func (w *Worker) Compress(paths []string, to string) (Response, error) {
 	if _, err := w.Stat(to); err == nil {
 		return Response{}, fail("exists", "%s already exists", to)

@@ -22,7 +22,7 @@ func TestParseInvalid(t *testing.T) {
 }
 
 func TestNext(t *testing.T) {
-	base := time.Date(2026, 11, 4, 10, 7, 30, 0, time.UTC) // a Wednesday
+	base := time.Date(2026, 11, 4, 10, 7, 30, 0, time.UTC)
 	cases := map[string]string{
 		"*/5 * * * *":   "2026-11-04 10:10",
 		"0 3 * * *":     "2026-11-05 03:00",
@@ -30,7 +30,7 @@ func TestNext(t *testing.T) {
 		"0 0 1 * *":     "2026-12-01 00:00",
 		"30 10 4 11 *":  "2026-11-04 10:30",
 		"0 10 4 11 *":   "2027-11-04 10:00",
-		"0 12 13 * fri": "2026-11-06 12:00", // day-of-month OR day-of-week
+		"0 12 13 * fri": "2026-11-06 12:00",
 		"@hourly":       "2026-11-04 11:00",
 		"0 0 * * 7":     "2026-11-08 00:00",
 	}

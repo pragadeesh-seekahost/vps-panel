@@ -66,7 +66,6 @@ function index(articles: Article[]): Indexed[] {
   return idx;
 }
 
-/** score rates how well one typed word matches a list of words. */
 function score(q: string, list: string[], exact: number, prefix: number): number {
   let best = 0;
   for (const w of list) {
@@ -77,10 +76,6 @@ function score(q: string, list: string[], exact: number, prefix: number): number
   return best;
 }
 
-/**
- * search ranks articles for what someone typed: title words count most,
- * then keywords, then the text. Every typed word must match somewhere.
- */
 export function search(articles: Article[], query: string, limit = 6): Article[] {
   const qs = words(query);
   if (qs.length === 0) return [];

@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-// Proc is one program the agent runs with explicit input, output and
-// identity. UID < 0 runs it as the agent (root).
 type Proc struct {
 	Name   string
 	Args   []string
@@ -20,12 +18,9 @@ type Proc struct {
 	GID    int
 	Env    []string
 	Dir    string
-	// Low runs it below normal CPU priority and in the idle disk class, so
-	// a backup or a scan never slows the websites down.
-	Low bool
+	Low    bool
 }
 
-// procStderr keeps the last few KB a program wrote to stderr for errors.
 type procStderr struct{ buf bytes.Buffer }
 
 func (p *procStderr) Write(b []byte) (int, error) {
@@ -38,7 +33,6 @@ func (p *procStderr) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// runProc runs p and returns its stderr (tail) with any error.
 func runProc(ctx context.Context, p Proc) ([]byte, error) {
 	name, args := p.Name, p.Args
 	if p.Low {

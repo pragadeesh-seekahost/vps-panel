@@ -45,9 +45,6 @@ func runAgent(args []string) error {
 	return srv.Serve(ctx, ln)
 }
 
-// agentPeers are the user ids allowed on the agent socket and the group
-// that owns it (-1: unchanged). In development the API runs as the same
-// user as the agent.
 func agentPeers(panelUser string, dev bool, log *slog.Logger) ([]uint32, int, error) {
 	if dev {
 		log.Warn("development mode: agent accepts the current user", "uid", os.Getuid())
@@ -71,10 +68,6 @@ func agentPeers(panelUser string, dev bool, log *slog.Logger) ([]uint32, int, er
 	return []uint32{0, uint32(uid)}, gid, nil
 }
 
-// registerAgentOps registers every operation. The distribution decides
-// package names, paths and service names. On a system without a profile
-// the agent still runs, so the owner can sign in, read logs and update the
-// panel, but changes nothing it does not know how to change.
 func registerAgentOps(srv *agent.Server, cfg config.Config, configPath string, log *slog.Logger) (*agent.SecurityOps, bool, error) {
 	self, err := os.Executable()
 	if err != nil {
@@ -101,17 +94,12 @@ func registerAgentOps(srv *agent.Server, cfg config.Config, configPath string, l
 	if profile == nil {
 		return sec, false, nil
 	}
-	// The panel's logs rotate from the first start, before any grows.
 	if _, err := sec.RepairPanelLogrotate(); err != nil {
 		log.Warn("panel log rotation", "err", err)
 	}
 	return sec, true, nil
 }
 
-// startAgentWatchers loads the app port guard again (a rule set flushed by
-// hand, or a server updated from before the guard existed; it may install
-// nftables first) and checks new and changed website files as they
-// arrive.
 func startAgentWatchers(ctx context.Context, sec *agent.SecurityOps, log *slog.Logger) {
 	go func() {
 		if err := sec.Stack.SyncAppGuard(ctx); err != nil {

@@ -26,28 +26,21 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// LetsEncrypt is the production ACME directory.
 const LetsEncrypt = "https://acme-v02.api.letsencrypt.org/directory"
 
 type ACMEConfig struct {
-	DirectoryURL   string // default LetsEncrypt
-	AccountKeyFile string // created on first use, mode 0600
-	// HTTPClient talks to the ACME server (tests trust a private CA).
-	HTTPClient *http.Client
-	// SkipPreflight turns off the DNS and HTTP reachability check (tests
-	// against a local CA with made-up domains).
-	SkipPreflight bool
+	DirectoryURL   string
+	AccountKeyFile string
+	HTTPClient     *http.Client
+	SkipPreflight  bool
 }
 
-// ACME obtains certificates with the HTTP-01 challenge. Challenge files are
-// published through the agent into the shared webroot every vhost serves.
 type ACME struct {
 	cfg ACMEConfig
 
 	mu     sync.Mutex
 	client *acme.Client
 
-	// lookup and probe are replaced in tests.
 	lookup func(ctx context.Context, host string) ([]string, error)
 	probe  func(ctx context.Context, url string) (string, error)
 }
@@ -126,9 +119,6 @@ func (a *ACME) acmeClient(ctx context.Context) (*acme.Client, error) {
 	return c, nil
 }
 
-// Preflight checks each host resolves and that this server's Nginx answers
-// for it over HTTP, exactly as the certificate authority will check. It
-// returns the hosts that passed and a message per failed host.
 func (a *ACME) Preflight(ctx context.Context, ag Agent, hosts []string) (ok []string, failed map[string]string) {
 	failed = map[string]string{}
 	if a.cfg.SkipPreflight {
@@ -167,8 +157,6 @@ func randomToken() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// Obtain orders a certificate for hosts and returns the PEM chain, the PEM
-// key and the expiry.
 func (a *ACME) Obtain(ctx context.Context, ag Agent, hosts []string, logf func(string, ...any)) (string, string, time.Time, error) {
 	c, err := a.acmeClient(ctx)
 	if err != nil {
@@ -191,8 +179,6 @@ func (a *ACME) Obtain(ctx context.Context, ag Agent, hosts []string, logf func(s
 	return issue(ctx, c, order, hosts)
 }
 
-// acmeValidation answers the HTTP challenges through the agent and takes
-// the answers down again.
 type acmeValidation struct {
 	c      *acme.Client
 	ag     Agent
@@ -237,7 +223,6 @@ func (v *acmeValidation) authorize(ctx context.Context, url string) error {
 	return nil
 }
 
-// issue makes a new key and has the order's certificate issued for it.
 func issue(ctx context.Context, c *acme.Client, order *acme.Order, hosts []string) (string, string, time.Time, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -267,7 +252,6 @@ func issue(ctx context.Context, c *acme.Client, order *acme.Order, hosts []strin
 	return chain.String(), keyPEM, leaf.NotAfter, nil
 }
 
-// acmeMessage pulls the human-readable detail out of ACME errors.
 func acmeMessage(err error) error {
 	var ae *acme.Error
 	if errors.As(err, &ae) && ae.Detail != "" {

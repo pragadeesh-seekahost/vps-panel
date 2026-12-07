@@ -10,8 +10,6 @@ import (
 	"time"
 )
 
-// loadTest creates n PHP sites at once, checks each is served, measures
-// how fast the API answers with them in place, then deletes them all.
 func loadTest(c *client, n int) error {
 	var st stackStatus
 	c.do("GET", "/api/v1/stack", nil, &st)
@@ -40,8 +38,6 @@ func loadTest(c *client, n int) error {
 	return nil
 }
 
-// allAtOnce starts one job per domain without waiting, then waits for them
-// all; it returns how long that took.
 func allAtOnce(c *client, domains []string, request func(domain string) (method, path string, body any)) time.Duration {
 	start := time.Now()
 	var jobs []string
@@ -60,9 +56,6 @@ func allAtOnce(c *client, domains []string, request func(domain string) (method,
 	return time.Since(start)
 }
 
-// expectServed checks the site answers through Nginx and PHP-FPM. Nginx's
-// reload takes effect a moment after the job finishes, so a site gets a few
-// seconds to answer.
 func expectServed(domain string) {
 	plain := &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{Proxy: nil}}
 	var code int
@@ -82,8 +75,6 @@ func expectServed(domain string) {
 	expect(false, "%s answered %d", domain, code)
 }
 
-// apiP95 is the 95th percentile answer time of path with four browsers
-// asking at once.
 func apiP95(c *client, path string) time.Duration {
 	var ds []time.Duration
 	var mu sync.Mutex

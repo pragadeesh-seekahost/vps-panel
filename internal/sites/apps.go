@@ -16,13 +16,8 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// Node.js and Python apps. Their settings live in sites.app (JSON) and
-// their environment variables in sites.app_env, sealed with the server's
-// secret key (they often hold database passwords and API keys).
-
 func appEnvAAD(id int64) []byte { return []byte("site-app-env:" + strconv.FormatInt(id, 10)) }
 
-// openAppEnv decrypts an app's environment variables into the site.
 func (svc *Service) openAppEnv(s *Site) error {
 	s.appEnv = nil
 	if s.App == nil || len(s.appEnvSealed) == 0 {
@@ -62,8 +57,6 @@ func appJSON(a agentproto.AppSpec) string {
 	return string(b)
 }
 
-// AppSettings are an app's settings with its variables' values, for the
-// people who may change the site.
 type AppSettings struct {
 	Kind     string            `json:"kind"`
 	Version  string            `json:"version,omitempty"`
@@ -84,7 +77,6 @@ func (svc *Service) AppSettings(site Site) (AppSettings, error) {
 	return AppSettings{Kind: site.Kind, Version: site.App.Version, Command: site.App.Command, Port: site.App.Port, MemoryMB: site.App.MemoryMB, Env: env}, nil
 }
 
-// AppRequest changes an app's settings.
 type AppRequest struct {
 	Version  string            `json:"version"`
 	Command  string            `json:"command"`
@@ -92,7 +84,6 @@ type AppRequest struct {
 	Env      map[string]string `json:"env"`
 }
 
-// UpdateApp saves an app's settings and applies them (the app restarts).
 func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, actorID int64) (Site, jobs.Job, error) {
 	if site.App == nil {
 		return site, jobs.Job{}, fault.Invalid("this site does not run an app")
@@ -134,7 +125,6 @@ func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, ac
 			return next, job, nil
 		}
 	}
-	// The change did not start: keep the settings the server runs with.
 	if _, rerr := svc.db.ExecContext(context.WithoutCancel(ctx), `UPDATE sites SET app = ?, app_env = ? WHERE id = ?`, appJSON(*site.spec().App), site.appEnvSealed, site.ID); rerr != nil {
 		svc.log.Error("restoring app settings", "site", site.Domain, "err", rerr)
 	}
@@ -148,7 +138,6 @@ func appOnly(site Site) error {
 	return nil
 }
 
-// AppStatus is the app's service state.
 func (svc *Service) AppStatus(ctx context.Context, site Site) (agentproto.AppStatus, error) {
 	var st agentproto.AppStatus
 	if err := appOnly(site); err != nil {
@@ -158,7 +147,6 @@ func (svc *Service) AppStatus(ctx context.Context, site Site) (agentproto.AppSta
 	return st, err
 }
 
-// ControlApp starts, stops or restarts the app.
 func (svc *Service) ControlApp(ctx context.Context, site Site, action string) error {
 	if err := appOnly(site); err != nil {
 		return err
@@ -169,7 +157,6 @@ func (svc *Service) ControlApp(ctx context.Context, site Site, action string) er
 	return svc.agent.Call(ctx, agentproto.OpAppControl, agentproto.AppParams{Slug: site.Slug, Action: action}, nil)
 }
 
-// AppLog returns the app's latest output.
 func (svc *Service) AppLog(ctx context.Context, site Site, lines int) ([]string, error) {
 	if err := appOnly(site); err != nil {
 		return nil, err
@@ -180,8 +167,6 @@ func (svc *Service) AppLog(ctx context.Context, site Site, lines int) ([]string,
 	return res.Lines, err
 }
 
-// InstallAppDeps installs the app's dependencies (npm or pip) as a job and
-// restarts the app afterwards.
 func (svc *Service) InstallAppDeps(ctx context.Context, site Site, actorID int64) (jobs.Job, error) {
 	if err := appOnly(site); err != nil {
 		return jobs.Job{}, err

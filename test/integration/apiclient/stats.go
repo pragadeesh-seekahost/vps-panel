@@ -8,10 +8,6 @@ import (
 	"time"
 )
 
-// visitorStats visits a site like a person (with a link from another
-// site), like a search engine and on a missing page, and checks the site's
-// stats count each as they should, read from its own web server log.
-
 type statsReport struct {
 	Totals struct {
 		Visitors  int64 `json:"visitors"`
@@ -88,8 +84,6 @@ func visitorStats(c *client, domain string) error {
 	expect(topHas(after, "pages", "/"), "the home page is not a top page: %+v", after.Top["pages"])
 	expect(len(after.Series) == time.Now().Hour()+1, "today's chart has %d hours", len(after.Series))
 
-	// Read again with no new visit: nothing counted twice. (WordPress's
-	// own background calls may add requests, never page views.)
 	again := getStats(c, s.ID, "today")
 	expect(again.Totals.PageViews == after.Totals.PageViews && again.Totals.Visitors == after.Totals.Visitors,
 		"a second read changed the numbers: %+v then %+v", after.Totals, again.Totals)

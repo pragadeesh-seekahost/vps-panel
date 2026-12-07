@@ -22,8 +22,6 @@ func isAdmin(r *http.Request) bool {
 	return role == auth.RoleOwner || role == auth.RoleAdmin
 }
 
-// siteScope returns nil when the user sees every site, or the IDs of the
-// sites a site manager or viewer was given.
 func (s *Server) siteScope(r *http.Request) ([]int64, error) {
 	if isAdmin(r) {
 		return nil, nil
@@ -31,7 +29,6 @@ func (s *Server) siteScope(r *http.Request) ([]int64, error) {
 	return s.auth.SiteScopes(r.Context(), sessionFrom(r).User.ID)
 }
 
-// canSeeSite reports whether the user may see the site at all.
 func (s *Server) canSeeSite(r *http.Request, site sites.Site) bool {
 	if isAdmin(r) {
 		return true
@@ -40,14 +37,10 @@ func (s *Server) canSeeSite(r *http.Request, site sites.Site) bool {
 	return err == nil && slices.Contains(ids, site.ID)
 }
 
-// canChangeSite reports whether the user may change the site: admins, and
-// site managers for their own sites. Viewers only look.
 func (s *Server) canChangeSite(r *http.Request, site sites.Site) bool {
 	return s.canSeeSite(r, site) && sessionFrom(r).User.Role != auth.RoleViewer
 }
 
-// withSite loads the site named by {id} for routes about one site. Sites the
-// user may not see answer 404; viewers may only read.
 func (s *Server) withSite(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, ok := urlID(r, "id")
@@ -76,7 +69,6 @@ func (s *Server) withSite(next http.Handler) http.Handler {
 	})
 }
 
-// requireFreshPassword blocks accounts that still have a temporary password.
 func requireFreshPassword(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if sessionFrom(r).User.MustChangePassword {
@@ -87,8 +79,6 @@ func requireFreshPassword(next http.Handler) http.Handler {
 	})
 }
 
-// jobVisible reports whether a scoped user may see a job (only jobs about
-// their own sites).
 func (s *Server) jobVisible(r *http.Request, target string, slugs map[string]bool) bool {
 	if isAdmin(r) {
 		return true
@@ -97,7 +87,6 @@ func (s *Server) jobVisible(r *http.Request, target string, slugs map[string]boo
 	return ok && slugs[slug]
 }
 
-// scopedSlugs returns the slugs of the sites a scoped user may see.
 func (s *Server) scopedSlugs(r *http.Request) (map[string]bool, error) {
 	ids, err := s.siteScope(r)
 	if err != nil || ids == nil {

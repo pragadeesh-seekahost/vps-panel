@@ -1,7 +1,7 @@
 import { Copy, Download } from "lucide-react";
 import { Button } from "./buttons";
 
-/** copyText puts text on the clipboard (there is none on plain HTTP). */
+// Browsers give no clipboard API on plain HTTP.
 export function copyText(text: string): Promise<void> {
   const clip = navigator.clipboard as Clipboard | undefined;
   return clip ? clip.writeText(text) : Promise.reject(new Error("The clipboard is not available."));
@@ -36,7 +36,6 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
   );
 }
 
-/** Secrets shows values that are visible only once, with copy buttons. */
 export function Secrets({
   title,
   items,

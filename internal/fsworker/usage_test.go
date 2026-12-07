@@ -24,7 +24,6 @@ func TestUsage(t *testing.T) {
 	write("public/wp-content/uploads/2024/photo.jpg", 3<<20)
 	write("public/backup.zip", 1<<20)
 	write("logs/access.log", 100<<10)
-	// A hard link is counted once; a link to a folder outside is not followed.
 	if err := os.Link(filepath.Join(root, "public/backup.zip"), filepath.Join(root, "public/copy.zip")); err != nil {
 		t.Fatal(err)
 	}
@@ -54,8 +53,6 @@ func TestUsage(t *testing.T) {
 	for _, f := range u.Folders {
 		paths = append(paths, f.Path)
 	}
-	// public is shown, and inside it the folder that holds the photo
-	// rather than each folder on the way.
 	if len(paths) != 3 || paths[0] != "public" || paths[1] != "public/wp-content/uploads/2024" || paths[2] != "logs" {
 		t.Errorf("folders: %v", paths)
 	}

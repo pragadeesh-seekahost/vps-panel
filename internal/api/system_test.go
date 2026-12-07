@@ -124,7 +124,6 @@ func TestLogsEndpoints(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") || e.agent.actions[len(e.agent.actions)-1] != "journal ssh accepted" {
 		t.Fatalf("journal: %d %s %v", rec.Code, rec.Body, e.agent.actions)
 	}
-	// A failed sign-in lands in the panel's auth log.
 	(&client{e: e}).do("POST", "/api/v1/auth/login", map[string]string{"email": email, "password": "wrong-password-xx"})
 	rec = owner.do("GET", "/api/v1/logs?source=panel-auth", nil)
 	got := decode[agentproto.JournalResult](t, rec)
@@ -186,8 +185,6 @@ func TestAlertEndpoints(t *testing.T) {
 	}
 }
 
-// A service stopped from the panel says who stopped it and when, while it
-// stays down; started again, or failed, it says nothing.
 func TestServiceStoppedBy(t *testing.T) {
 	agent := &fakeAgent{services: []agentproto.ServiceStatus{
 		{Unit: "nginx", ActiveState: "active"}, {Unit: "mariadb", ActiveState: "active"},
@@ -223,7 +220,6 @@ func TestServiceStoppedBy(t *testing.T) {
 	if got["mariadb"].StoppedBy != "" {
 		t.Fatalf("a failed service is not stopped by anyone: %+v", got["mariadb"])
 	}
-	// Started again, then down by itself: no longer "stopped by".
 	if rec := owner.do("POST", "/api/v1/services/nginx/start", nil); rec.Code != 200 {
 		t.Fatalf("start: %d", rec.Code)
 	}

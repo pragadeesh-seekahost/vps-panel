@@ -19,7 +19,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/release"
 )
 
-// stage downloads, verifies and unpacks a release into releases/<version>.
 func (u *Updater) stage(ctx context.Context, res CheckResult, version string) (string, error) {
 	info, err := res.client.GetTargetInfo(res.artifact)
 	if err != nil {
@@ -49,7 +48,7 @@ func (u *Updater) stage(ctx context.Context, res CheckResult, version string) (s
 		_ = os.RemoveAll(tmp)
 		return "", err
 	}
-	_ = os.RemoveAll(dest) // a stale copy from an earlier failed attempt
+	_ = os.RemoveAll(dest)
 	if err := os.Rename(tmp, dest); err != nil {
 		return "", err
 	}
@@ -58,8 +57,7 @@ func (u *Updater) stage(ctx context.Context, res CheckResult, version string) (s
 
 const maxReleaseBytes = 256 << 20
 
-// extract unpacks a release tarball, stripping its top-level directory and
-// refusing anything but regular files and directories inside dest.
+// Only regular files and directories, and only inside dest.
 func extract(tarball, dest string) error {
 	f, err := os.Open(tarball)
 	if err != nil {
@@ -90,8 +88,6 @@ func extract(tarball, dest string) error {
 	return nil
 }
 
-// extractEntry writes one entry under dest, without its top folder
-// (skpanel_<v>_linux_<arch>/).
 func extractEntry(tr *tar.Reader, h *tar.Header, dest string, total *int64) error {
 	name := path.Clean(h.Name)
 	if path.IsAbs(name) || strings.HasPrefix(name, "../") || name == ".." {
@@ -133,8 +129,6 @@ func extractEntry(tr *tar.Reader, h *tar.Header, dest string, total *int64) erro
 	return out.Close()
 }
 
-// verifyBinary runs the new binary's `version` command and checks it reports
-// the version the signed metadata promised.
 func verifyBinary(ctx context.Context, bin, version string) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -161,7 +155,6 @@ func (u *Updater) currentDir() (string, error) {
 	return filepath.Clean(target), nil
 }
 
-// switchTo atomically repoints <prefix>/current.
 func (u *Updater) switchTo(dir string) error {
 	link := filepath.Join(u.cfg.Prefix, "current")
 	tmp := link + ".new"
@@ -178,7 +171,6 @@ type installed struct {
 	ok      bool
 }
 
-// releases lists installed releases, newest version first.
 func (u *Updater) releases() []installed {
 	entries, err := os.ReadDir(filepath.Join(u.cfg.Prefix, "releases"))
 	if err != nil {
@@ -201,7 +193,6 @@ func (u *Updater) releases() []installed {
 	return out
 }
 
-// prune keeps only the current release and the previous one (to roll back).
 func (u *Updater) prune(current, previous string) {
 	for _, r := range u.releases() {
 		if r.dir == current || r.dir == previous {
@@ -213,7 +204,6 @@ func (u *Updater) prune(current, previous string) {
 	}
 }
 
-// pruneBackups keeps the five newest database backups.
 func (u *Updater) pruneBackups() {
 	dir := filepath.Join(u.cfg.StateDir, "backups")
 	entries, err := os.ReadDir(dir)

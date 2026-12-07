@@ -7,9 +7,6 @@ import JobProgress from "../../components/JobProgress";
 import { Alert, Badge, Button, Card } from "../../components/ui";
 import { navigate } from "../../router";
 
-/** RepairAll writes the server-wide settings and every site's
- * configuration again from the panel's settings. It also runs by itself
- * once after each panel update. */
 export function RepairAll() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["repair-status"], queryFn: api.repairStatus });

@@ -17,32 +17,17 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// PGOps manages each site's PostgreSQL databases and users. The agent talks
-// to PostgreSQL as the postgres system user over the Unix socket (peer
-// authentication), so no password is stored anywhere. Websites connect to
-// 127.0.0.1 with their user's password; PostgreSQL listens on this server
-// only.
-//
-// Names follow the MariaDB rules (the site's slug, "_" and a short suffix).
-// Each database is owned by a role of its own, "<db>@owner", that cannot
-// log in. A user given the database becomes a member of that role, and
-// connecting to the database switches to it, so every table belongs to
-// the database and all its users share them, as with MariaDB's grants. No
-// one else may connect: CONNECT is taken from everyone (PUBLIC), and the
-// public schema of a site's database belongs to its owner role.
+// Peer auth as postgres: no password is stored. Each database belongs to a NOLOGIN role "<db>@owner";
+// users are its members and switch to it on connect, so tables are shared. CONNECT is revoked from PUBLIC.
 type PGOps struct {
 	Stack *WebStack
-	// Run executes a program; tests replace it.
-	Run func(ctx context.Context, p Proc) ([]byte, error)
+	Run   func(ctx context.Context, p Proc) ([]byte, error)
 
-	// imports is held (shared) by each import and (exclusive) by the sweep
-	// of what interrupted imports left.
 	imports sync.RWMutex
 }
 
 func ownerRole(db string) string { return db + "@owner" }
 
-// pgIdent quotes an identifier (names are already restricted to [a-z0-9_@]).
 func pgIdent(s string) string { return `"` + s + `"` }
 
 func (g *PGOps) run(ctx context.Context, p Proc) ([]byte, error) {
@@ -56,7 +41,6 @@ func (g *PGOps) installed() bool { return g.Stack.pgInstalled() }
 
 var errNoPostgres = &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "PostgreSQL is not installed; install it from the Websites page first"}
 
-// postgresUser is the postgres system user's uid and gid.
 func (g *PGOps) postgresUser() (int, int, error) {
 	if g.Stack.LookupUser != nil {
 		return g.Stack.LookupUser("postgres")
@@ -70,9 +54,6 @@ func (g *PGOps) postgresUser() (int, int, error) {
 	return uid, gid, nil
 }
 
-// sql runs statements in a database as the postgres superuser and returns
-// the tab-separated rows. Each statement commits on its own (CREATE
-// DATABASE cannot run inside a transaction); the first error stops it.
 func (g *PGOps) sql(ctx context.Context, db, statements string) ([][]string, error) {
 	if !g.installed() {
 		return nil, errNoPostgres
@@ -99,7 +80,6 @@ func (g *PGOps) sql(ctx context.Context, db, statements string) ([][]string, err
 	return rows, nil
 }
 
-// pgError turns psql's output into a message for the panel.
 func pgError(stderr []byte, err error) error {
 	msg := strings.TrimSpace(string(stderr))
 	if strings.Contains(msg, "could not connect") || strings.Contains(msg, "No such file or directory") && strings.Contains(msg, "socket") ||
@@ -109,7 +89,6 @@ func pgError(stderr []byte, err error) error {
 	if msg == "" && err != nil {
 		msg = err.Error()
 	}
-	// "psql:<stdin>:3: ERROR:  database ... already exists" → keep the text.
 	if i := strings.Index(msg, "ERROR:"); i >= 0 {
 		msg = strings.TrimSpace(msg[i+len("ERROR:"):])
 	}
@@ -121,10 +100,8 @@ func notRunning(err error) bool {
 	return errors.As(err, &ae) && strings.Contains(ae.Message, "not running")
 }
 
-// likeSite is a LIKE pattern (with ESCAPE '\') for every name of the site.
 func likeSite(slug string) string { return slug + `\_%` }
 
-// List returns the site's databases and users as PostgreSQL sees them.
 func (g *PGOps) List(ctx context.Context, slug string) (agentproto.DBListResult, error) {
 	res := agentproto.DBListResult{Installed: g.installed(), DBs: []agentproto.DBInfo{}, Users: []agentproto.DBUser{}}
 	if !res.Installed {
@@ -159,8 +136,6 @@ SELECT 'm', m.rolname, g.rolname FROM pg_auth_members a JOIN pg_roles g ON g.oid
 		}
 	}
 	for i, d := range res.DBs {
-		// Tables of the site's own schemas; a database that cannot be read
-		// right now (being restored) just shows none.
 		if t, err := g.sql(ctx, d.Name, "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema');"); err == nil && len(t) > 0 {
 			res.DBs[i].Tables, _ = strconv.Atoi(t[0][0])
 		}
@@ -189,8 +164,6 @@ func (g *PGOps) running(ctx context.Context, slug string) (agentproto.DBListResu
 	return cur, nil
 }
 
-// createSQL makes a database owned by its own role, closed to everyone
-// else. The role may be left from an interrupted attempt.
 func createSQL(db string) string {
 	o := pgIdent(ownerRole(db))
 	return fmt.Sprintf(`DO $$ BEGIN CREATE ROLE %s NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
@@ -199,12 +172,10 @@ REVOKE ALL ON DATABASE %s FROM PUBLIC;
 `, o, pgIdent(db), o, pgIdent(db))
 }
 
-// schemaSQL gives the database's public schema to its owner role.
 func schemaSQL(db string) string {
 	return fmt.Sprintf("ALTER SCHEMA public OWNER TO %s;\nREVOKE ALL ON SCHEMA public FROM PUBLIC;\n", pgIdent(ownerRole(db)))
 }
 
-// terminateSQL ends every session of a database (before dropping it).
 func terminateSQL(db string) string {
 	return fmt.Sprintf("SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '%s' AND pid <> pg_backend_pid();\n", db)
 }
@@ -232,8 +203,6 @@ func (g *PGOps) Drop(ctx context.Context, slug, name string) error {
 	return err
 }
 
-// grantSQL lets a user use a database: membership of its owner role, and
-// switching to that role on connecting, so what it creates is shared.
 func grantSQL(user, db string) string {
 	return fmt.Sprintf("GRANT %s TO %s;\nALTER ROLE %s IN DATABASE %s SET role TO '%s';\n",
 		pgIdent(ownerRole(db)), pgIdent(user), pgIdent(user), pgIdent(db), ownerRole(db))
@@ -244,7 +213,6 @@ func revokeSQL(user, db string) string {
 		pgIdent(ownerRole(db)), pgIdent(user), pgIdent(user), pgIdent(db))
 }
 
-// ApplyUser creates or updates a user so it can use exactly p.DBs.
 func (g *PGOps) ApplyUser(ctx context.Context, p agentproto.DBUserApplyParams) error {
 	cur, err := g.running(ctx, p.Slug)
 	if err != nil {
@@ -282,14 +250,11 @@ func (g *PGOps) ApplyUser(ctx context.Context, p agentproto.DBUserApplyParams) e
 	return err
 }
 
-// DropUser removes a site's user. What it owns belongs to the databases'
-// owner roles (it switched to them), so nothing stops the drop.
 func (g *PGOps) DropUser(ctx context.Context, name string) error {
 	_, err := g.sql(ctx, "postgres", fmt.Sprintf("DROP ROLE IF EXISTS %s;", pgIdent(name)))
 	return err
 }
 
-// dropSite removes every database and user of a site (site deletion).
 func (g *PGOps) dropSite(ctx context.Context, slug string) error {
 	if !g.installed() {
 		return nil
@@ -324,8 +289,6 @@ func (g *PGOps) exists(ctx context.Context, slug, name string) error {
 	return nil
 }
 
-// dump writes a plain SQL dump without owners or privileges, so it loads
-// into any database whatever its roles are called.
 func (g *PGOps) dump(ctx context.Context, name string, w io.Writer) error {
 	uid, gid, err := g.postgresUser()
 	if err != nil {
@@ -341,7 +304,6 @@ func (g *PGOps) dump(ctx context.Context, name string, w io.Writer) error {
 	return nil
 }
 
-// Export streams a gzip-compressed dump of one database.
 func (g *PGOps) Export(ctx context.Context, slug, name string, w io.Writer) error {
 	if err := g.exists(ctx, slug, name); err != nil {
 		return err
@@ -353,9 +315,7 @@ func (g *PGOps) Export(ctx context.Context, slug, name string, w io.Writer) erro
 	return zw.Close()
 }
 
-// Replace empties a database and loads a dump into it. The owner role and
-// its members stay; their switch to it is set again (dropping a database
-// drops its per-database settings).
+// Dropping a database drops its per-database settings, so the role switch is set again.
 func (g *PGOps) Replace(ctx context.Context, slug, db string, r io.Reader) error {
 	members, err := g.sql(ctx, "postgres", fmt.Sprintf(`SELECT m.rolname FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles m ON m.oid = a.member WHERE g.rolname = '%s';`, ownerRole(db)))
 	if err != nil {
@@ -380,7 +340,6 @@ func (g *PGOps) Replace(ctx context.Context, slug, db string, r io.Reader) error
 	return err
 }
 
-// pgConfFile keeps PostgreSQL on this server only.
 const pgConfName = "90-skpanel.conf"
 
 var pgConf = []byte(`# Managed by skpanel. PostgreSQL answers on this server only: websites
@@ -389,9 +348,6 @@ listen_addresses = 'localhost'
 password_encryption = 'scram-sha-256'
 `)
 
-// configure writes the panel's settings (restarting PostgreSQL only when
-// they changed, and taking them back out if it will not start) and closes
-// the shared databases to site users. It reports a change.
 func (g *PGOps) configure(ctx context.Context) (bool, error) {
 	w := g.Stack
 	if !g.installed() {
@@ -403,7 +359,7 @@ func (g *PGOps) configure(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	unit := w.OS.Services.PostgreSQL + ".service"
-	action := "start" // installed earlier but stopped: it runs from now on
+	action := "start"
 	if changed {
 		action = "restart"
 	}
@@ -415,15 +371,11 @@ func (g *PGOps) configure(ctx context.Context) (bool, error) {
 		}
 		return false, cmdError("starting PostgreSQL", append(append(out, '\n'), journal...), err)
 	}
-	// The distribution's postgresql.service starts the clusters at boot.
 	if out, err := w.run(ctx, "systemctl", "enable", "postgresql.service"); err != nil {
 		return changed, cmdError("starting PostgreSQL at boot", out, err)
 	}
-	// Every role may connect to the shared "postgres" database and, before
-	// PostgreSQL 15, create tables in any database's public schema. Site
-	// users get neither: their own databases are all they reach.
 	var lastErr error
-	for range 15 { // just started or restarted: wait for it to answer
+	for range 15 {
 		_, lastErr = g.sql(ctx, "postgres", "REVOKE CONNECT, TEMPORARY ON DATABASE postgres FROM PUBLIC;\nREVOKE CREATE ON SCHEMA public FROM PUBLIC;\n")
 		if lastErr == nil || !notRunning(lastErr) {
 			break
@@ -441,7 +393,6 @@ func (g *PGOps) configure(ctx context.Context) (bool, error) {
 	return changed, err
 }
 
-// pg returns the PostgreSQL side of the database operations.
 func (d *DBOps) pg() *PGOps {
 	d.pgOnce.Do(func() {
 		if d.PG == nil {

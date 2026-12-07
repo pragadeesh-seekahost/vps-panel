@@ -9,11 +9,6 @@ import (
 	"time"
 )
 
-// redirects sets a site's redirects through the panel and checks what Nginx
-// answers: exact paths with and without the slash, 301 and 302, the
-// visitor's query kept, decoded paths, refused input, and clearing.
-
-// headSite asks for a page over HTTPS without following redirects.
 func headSite(host, path string) (int, string) {
 	cl := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, Proxy: nil}, //nolint:gosec // local test CA
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -59,7 +54,6 @@ func redirects(c *client, domain string) error {
 		got, loc := headSite(domain, path)
 		expect(got == want.code && strings.HasSuffix(loc, want.loc), "%s answered %d %q, want %d ...%s", path, got, loc, want.code, want.loc)
 	}
-	// Only the exact path: a longer one is the site's own page.
 	got, loc := headSite(domain, "/ci-old-other")
 	expect(!strings.Contains(loc, "/ci-new"), "a longer path was redirected: %d %s", got, loc)
 	conf, err := os.ReadFile("/etc/nginx/skpanel/sites/" + s.Slug + ".conf")
@@ -68,7 +62,6 @@ func redirects(c *client, domain string) error {
 	redirectsStored(c, s)
 	unsafeRedirectsRefused(c, s, domain)
 
-	// Cleared: the paths are the site's own again.
 	code, body = setRedirects(c, s.ID, []map[string]any{})
 	expect(code == 202, "clear redirects: %d %s", code, body)
 	got, loc = headSite(domain, "/ci-old")
@@ -80,7 +73,6 @@ func redirects(c *client, domain string) error {
 	return nil
 }
 
-// redirectsStored: the API keeps the rules as entered, paths decoded.
 func redirectsStored(c *client, s site) {
 	var cur struct {
 		Site struct {
@@ -97,8 +89,6 @@ func redirectsStored(c *client, s site) {
 
 }
 
-// unsafeRedirectsRefused: input that could change the config is refused and
-// nothing changes.
 func unsafeRedirectsRefused(c *client, s site, domain string) {
 	for _, bad := range []map[string]any{
 		{"from": "/x", "to": `/y"; return 200 "owned`, "code": 301},

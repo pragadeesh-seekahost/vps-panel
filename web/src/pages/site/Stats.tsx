@@ -21,7 +21,6 @@ function regionName(code: string): string {
   }
 }
 
-/** A bar's label for people: "10:00", "Wed 3 Dec" or "Dec 2026". */
 function pointLabel(p: StatsPoint, range: StatsRange, long = false): string {
   if (range === "today") return p.label;
   const [y, m, d] = p.label.split("-").map(Number);
@@ -36,7 +35,6 @@ function pointLabel(p: StatsPoint, range: StatsRange, long = false): string {
   );
 }
 
-/** Bars over time for one measure, with a readout on hover or focus. */
 function Bars({ points, metric, range }: { points: StatsPoint[]; metric: Metric; range: StatsRange }) {
   const [box, { w }] = useBoxSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -50,7 +48,6 @@ function Bars({ points, metric, range }: { points: StatsPoint[]; metric: Metric;
   const plotH = h - top - bottom;
   const slot = (w - left) / Math.max(1, points.length);
   const barW = Math.max(2, Math.min(36, slot - 2));
-  // Label every bar when they fit, else every few.
   const every = Math.max(1, Math.ceil(54 / slot));
   const hp = hover !== null ? points[hover] : undefined;
 
@@ -78,7 +75,6 @@ function Bars({ points, metric, range }: { points: StatsPoint[]; metric: Metric;
           const r = Math.min(4, barW / 2, bh);
           return (
             <g key={p.label}>
-              {/* The hit area is the whole slot, taller than the bar. */}
               <rect
                 x={left + i * slot}
                 y={top}
@@ -145,7 +141,6 @@ function Figure({ label, value, detail }: { label: string; value: string; detail
   );
 }
 
-/** A top list: each entry with its count and a bar for its share of the first. */
 function TopList({
   title,
   entries,
@@ -224,7 +219,6 @@ const ranges: { value: StatsRange; label: string }[] = [
   { value: "12m", label: "12 months" },
 ];
 
-/** Visitor stats, read from the site's own web server log. */
 export default function Stats({ site }: { site: Site }) {
   const [range, setRange] = useState<StatsRange>("7d");
   const [metric, setMetric] = useState<Metric>("visitors");

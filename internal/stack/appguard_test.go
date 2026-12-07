@@ -17,9 +17,7 @@ func TestRenderAppGuard(t *testing.T) {
 	for _, want := range []string{
 		"table inet skpanel_apps\ndelete table inet skpanel_apps\n",
 		"type filter hook output priority filter; policy accept;",
-		// Only the site's user answers on its port...
 		"meta l4proto tcp tcp sport 20002 meta skuid != 30002 drop\n",
-		// ...and only it, the web server and root connect to it.
 		"oifname \"lo\" tcp dport 20002 meta skuid != { 0, 33, 30002 } reject with tcp reset\n",
 		"tcp sport 20007 meta skuid != 30007 drop\n",
 	} {
@@ -51,7 +49,6 @@ func TestRenderAppGuard(t *testing.T) {
 		}
 	}
 
-	// The real nft checks the script without applying it (needs root).
 	if os.Geteuid() != 0 {
 		return
 	}

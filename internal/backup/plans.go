@@ -22,8 +22,8 @@ type Plan struct {
 	AllSites      bool      `json:"all_sites"`
 	SiteIDs       []int64   `json:"site_ids"`
 	IncludeSystem bool      `json:"include_system"`
-	Frequency     string    `json:"frequency"` // daily, weekly
-	Weekday       int       `json:"weekday"`   // 0 = Sunday
+	Frequency     string    `json:"frequency"`
+	Weekday       int       `json:"weekday"`
 	Hour          int       `json:"hour"`
 	KeepDaily     int       `json:"keep_daily"`
 	KeepWeekly    int       `json:"keep_weekly"`
@@ -103,8 +103,6 @@ func (svc *Service) UpdatePlan(ctx context.Context, id int64, p Plan) (Plan, err
 		return p, err
 	}
 	ids, _ := json.Marshal(p.SiteIDs)
-	// A changed schedule starts counting from now, like a new plan; a run
-	// already done today stays done.
 	_, err := svc.db.ExecContext(ctx, `UPDATE backup_plans SET name = ?, destination_id = ?, all_sites = ?, site_ids = ?, include_system = ?, frequency = ?, weekday = ?, hour = ?,
 		keep_daily = ?, keep_weekly = ?, keep_monthly = ?, enabled = ?,
 		last_run_day = CASE WHEN ? != '' THEN ? ELSE last_run_day END WHERE id = ?`,
@@ -116,9 +114,6 @@ func (svc *Service) UpdatePlan(ctx context.Context, id int64, p Plan) (Plan, err
 	return svc.Plan(ctx, id)
 }
 
-// skipToday returns today's date when today's run time has already
-// passed, so a plan created or changed after it first runs at its next
-// time instead of at once.
 func (svc *Service) skipToday(p Plan) string {
 	now := svc.now()
 	if at := scheduledAt(p, now); !at.IsZero() && !now.Before(at) {
@@ -159,7 +154,6 @@ func (svc *Service) Plans(ctx context.Context) ([]Plan, error) {
 		p.AllSites, p.IncludeSystem, p.Enabled = all == 1, sys == 1, en == 1
 		p.SiteIDs = []int64{}
 		if err := json.Unmarshal([]byte(ids), &p.SiteIDs); err != nil {
-			// A plan must never quietly back up nothing.
 			rows.Close()
 			return nil, fmt.Errorf("the website list of backup plan %q is damaged: %w", p.Name, err)
 		}
@@ -202,8 +196,6 @@ func (svc *Service) Plan(ctx context.Context, id int64) (Plan, error) {
 	return Plan{}, fault.ErrNotFound
 }
 
-// scheduledAt is the plan's run time on the day of t (server time), or the
-// zero time when the plan does not run that day.
 func scheduledAt(p Plan, t time.Time) time.Time {
 	if p.Frequency == "weekly" && int(t.Weekday()) != p.Weekday {
 		return time.Time{}
@@ -211,8 +203,6 @@ func scheduledAt(p Plan, t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), p.Hour, 0, 0, 0, t.Location())
 }
 
-// nextRun is when the plan runs next. A run that is due but not done yet
-// (another backup still running) is "now".
 func nextRun(p Plan, lastDay string, now time.Time) time.Time {
 	for d := 0; d <= 7; d++ {
 		day := now.AddDate(0, 0, d)
@@ -228,22 +218,18 @@ func nextRun(p Plan, lastDay string, now time.Time) time.Time {
 	return time.Time{}
 }
 
-// due reports whether the plan should run now: today's run time has passed
-// and today's run has not started yet.
 func due(p Plan, lastDay string, now time.Time) bool {
 	at := scheduledAt(p, now)
 	return p.Enabled && !at.IsZero() && !now.Before(at) && lastDay != now.Format(time.DateOnly)
 }
 
-// Tasks start due plans and the weekly repository checks.
 func (svc *Service) Tasks() []schedule.Task {
 	return []schedule.Task{{Name: "backup schedule", First: time.Minute, Every: time.Minute, Run: svc.tick}}
 }
 
-// tick starts at most one thing: a due plan first, else a due check.
 func (svc *Service) tick(ctx context.Context) error {
 	if svc.jobs.Busy(JobTarget) {
-		return nil // the next tick tries again; a late run is still today's
+		return nil
 	}
 	started, err := svc.startDuePlan(ctx)
 	if err != nil || started {
@@ -289,8 +275,6 @@ func (svc *Service) startDuePlan(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-// recordUnstarted records a scheduled plan that could not start as a failed
-// run, so the Backups page and the Overview show it, not only the alert.
 func (svc *Service) recordUnstarted(ctx context.Context, p Plan, err error) {
 	now := svc.now().Unix()
 	svc.log.Warn("scheduled backup not started", "plan", p.Name, "err", err)
@@ -299,8 +283,6 @@ func (svc *Service) recordUnstarted(ctx context.Context, p Plan, err error) {
 	svc.alerts.Announce("Backup failed", p.Destination, "critical", "The scheduled backup "+p.Name+" could not start: "+err.Error())
 }
 
-// startDueCheck checks a destination that plans use once a week; a new
-// destination holds nothing worth checking until a week after it was added.
 func (svc *Service) startDueCheck(ctx context.Context) error {
 	dests, err := svc.Destinations(ctx)
 	if err != nil {
@@ -311,7 +293,6 @@ func (svc *Service) startDueCheck(ctx context.Context) error {
 		if d.Plans == 0 || now.Sub(maxTime(d.LastCheckAt, d.CreatedAt)) <= checkEvery {
 			continue
 		}
-		// Recorded first so a failing destination is not retried every minute.
 		svc.db.ExecLogged(ctx, svc.log, `UPDATE backup_destinations SET last_check_at = ? WHERE id = ?`, now.Unix(), d.ID)
 		if _, err := svc.StartCheck(ctx, 0, d.ID, "schedule"); err != nil && !errors.Is(err, jobs.ErrBusy) {
 			svc.log.Warn("scheduled repository check not started", "destination", d.Name, "err", err)

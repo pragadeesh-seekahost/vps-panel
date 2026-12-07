@@ -14,7 +14,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// forbiddenLocal are folders a local repository may not live in.
 var forbiddenLocal = []string{"/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/proc", "/root", "/run", "/sbin", "/sys", "/tmp", "/usr", "/var/lib", "/var/log", "/var/www", "/var/cache", "/opt/skpanel"}
 
 func validRepo(r agentproto.BackupRepo) error {
@@ -104,7 +103,6 @@ func validRemotePath(p string, required bool) error {
 	return nil
 }
 
-// relInPublic checks a path inside a site's public folder.
 func relInPublic(p string) (string, error) {
 	if p == "" {
 		return "", nil

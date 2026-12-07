@@ -29,12 +29,10 @@ func TestRequireFree(t *testing.T) {
 		!strings.Contains(ae.Message, "install mariadb: it needs about 500.0 MB") || !strings.Contains(ae.Message, "only 1.1 GB is free") {
 		t.Fatalf("not enough space: %v", err)
 	}
-	// If the space cannot be read, the job goes ahead.
 	w.FreeBytes = func(string) (uint64, error) { return 0, errors.New("statfs failed") }
 	if err := w.requireFree("/", 1<<40, "anything"); err != nil {
 		t.Fatalf("unreadable space blocked the job: %v", err)
 	}
-	// The real reading works on this machine.
 	w.FreeBytes = nil
 	w.Root = t.TempDir()
 	if n, err := w.freeBytes("/does/not/exist/yet"); err != nil || n == 0 {
@@ -42,7 +40,6 @@ func TestRequireFree(t *testing.T) {
 	}
 }
 
-// Jobs refuse before they change anything when the disk is nearly full.
 func TestJobsCheckSpace(t *testing.T) {
 	w, fs := newTestStack(t)
 	w.FreeBytes = func(string) (uint64, error) { return spaceReserve, nil }

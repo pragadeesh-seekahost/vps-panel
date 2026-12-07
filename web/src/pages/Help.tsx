@@ -5,7 +5,6 @@ import { useHelp } from "../help/Help";
 import { search } from "../help/search";
 import { categories } from "../help/types";
 
-/** Help lists every guide by topic; a guide opens beside the page. */
 export default function Help() {
   const { articles, open, article, load } = useHelp();
   useEffect(load, [load]);
@@ -68,8 +67,6 @@ export default function Help() {
       ) : (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           {groups.map((g, i) => {
-            // Side by side in pairs: the longer list takes its neighbour's
-            // height and scrolls (contain: size keeps it from setting the row).
             const other = groups[i % 2 === 0 ? i + 1 : i - 1];
             const longer = !!other && g.items.length > other.items.length;
             return (

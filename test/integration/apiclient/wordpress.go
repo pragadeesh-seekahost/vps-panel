@@ -25,7 +25,6 @@ type wpStatus struct {
 	} `json:"themes"`
 }
 
-// wordpress installs WordPress through the panel and exercises the toolkit.
 func wordpress(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
@@ -61,8 +60,6 @@ func wordpress(c *client, domain string) error {
 	return nil
 }
 
-// installWordPress installs WordPress over the starter page; the username
-// "admin" is refused.
 func installWordPress(c *client, base string) wpStatus {
 	var e map[string]any
 	code, _ := c.do("POST", base+"/install", map[string]any{"title": "CI shop", "admin_user": "admin", "admin_email": "owner@ci.example.com"}, &e)
@@ -82,8 +79,6 @@ func installWordPress(c *client, base string) wpStatus {
 	return st
 }
 
-// wpOneClickSignIn checks the sign-in link reaches wp-admin once only. It
-// returns the browser that used it.
 func wpOneClickSignIn(c *client, base string) *http.Client {
 	var link struct{ URL string }
 	code, err := c.do("POST", base+"/login", nil, &link)

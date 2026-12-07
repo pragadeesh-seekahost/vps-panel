@@ -13,27 +13,16 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 )
 
-// Repair. The database holds what every site should look like; the server
-// holds files rendered from it. A repair renders them again and puts back
-// anything missing, changed by hand or written by an older panel, reloading
-// only what changed. It runs for one site, for everything (owners and
-// admins), and by itself once after every panel update.
-
-// RepairAllTarget locks a repair of everything; one runs at a time.
 const RepairAllTarget = "repair:all"
 
-// repairedVersionKey stores the panel version everything was last repaired
-// for (settings table).
 const repairedVersionKey = "repair.version"
 
-// CheckSite compares the site's files on the server with its settings.
 func (svc *Service) CheckSite(ctx context.Context, site Site) (agentproto.SiteCheck, error) {
 	var res agentproto.SiteCheck
 	err := svc.agent.Call(ctx, agentproto.OpSiteCheck, site.spec(), &res)
 	return res, err
 }
 
-// DescribeProblem says in plain words what is wrong with a path.
 func DescribeProblem(p agentproto.ConfigProblem) string {
 	switch p.Problem {
 	case agentproto.ProblemMissing:
@@ -52,9 +41,6 @@ func DescribeProblem(p agentproto.ConfigProblem) string {
 	return p.Path + ": " + p.Problem
 }
 
-// repairSteps repairs one site: its configuration (vhost, PHP pool or app,
-// user and folders), cron jobs and SSH access. The site is read again when
-// the step runs, so a repair never applies settings older than the latest.
 func (svc *Service) repairSteps(id int64, label string) []jobs.Step {
 	var site Site
 	return []jobs.Step{
@@ -104,7 +90,6 @@ func (svc *Service) repairSteps(id int64, label string) []jobs.Step {
 	}
 }
 
-// RepairSite repairs one site as a job.
 func (svc *Service) RepairSite(ctx context.Context, id int64, actorID int64) (jobs.Job, error) {
 	site, err := svc.Get(ctx, id)
 	if err != nil {
@@ -123,9 +108,6 @@ func (svc *Service) RepairSite(ctx context.Context, id int64, actorID int64) (jo
 		})
 }
 
-// RepairAll repairs the server-wide settings and then every site. A site
-// that fails does not stop the others; the job fails at the end, naming
-// them. reason is shown in the job's title ("after the update to 1.2.0").
 func (svc *Service) RepairAll(ctx context.Context, actorID int64, reason string, done func(context.Context, error)) (jobs.Job, error) {
 	list, err := svc.List(ctx)
 	if err != nil {
@@ -147,8 +129,6 @@ func (svc *Service) RepairAll(ctx context.Context, actorID int64, reason string,
 	return svc.jobs.SubmitTimeout(ctx, 2*time.Hour, "repair.all", RepairAllTarget, title, actorID, steps, done)
 }
 
-// repairAll repairs the server and every site, carrying on past failures
-// and listing them at the end.
 type repairAll struct {
 	svc    *Service
 	sites  int
@@ -185,8 +165,6 @@ func (ra *repairAll) server(ctx context.Context, p *jobs.Progress) error {
 	return nil
 }
 
-// site repairs one site unless it changed since the job started: another
-// change to it applies the latest settings itself.
 func (ra *repairAll) site(s Site) func(context.Context, *jobs.Progress) error {
 	svc, id, label := ra.svc, s.ID, s.Display
 	siteSteps := svc.repairSteps(id, label)
@@ -227,11 +205,6 @@ func (ra *repairAll) summary(_ context.Context, p *jobs.Progress) error {
 	return nil
 }
 
-// RepairAfterUpdate runs RepairAll once per panel version, so improvements
-// to the configuration the panel writes reach every existing site. It is
-// skipped before the web server is installed (there is nothing to repair)
-// and on development builds. An error means the agent could not be asked
-// yet (it may still be starting); the caller tries again.
 func (svc *Service) RepairAfterUpdate(ctx context.Context, panelVersion string) error {
 	if panelVersion == "" || strings.HasPrefix(panelVersion, "0.0.0") {
 		return nil
@@ -243,19 +216,16 @@ func (svc *Service) RepairAfterUpdate(ctx context.Context, panelVersion string) 
 	st, err := svc.Stack(ctx)
 	var ae *agentproto.Error
 	if errors.As(err, &ae) && ae.Code == agentproto.CodeUnsupported {
-		return nil // nothing can be repaired on this system; the Overview says why
+		return nil
 	}
 	if err != nil {
 		return err
 	}
 	if !st.Configured {
-		// Nothing installed yet: the first installation writes everything.
 		svc.markRepaired(ctx, panelVersion)
 		return nil
 	}
 	_, err = svc.RepairAll(ctx, 0, "after the update to "+panelVersion, func(ctx context.Context, err error) {
-		// Recorded even when a site failed: the job says which, and repeating
-		// it at every restart would not help.
 		svc.markRepaired(ctx, panelVersion)
 	})
 	if errors.Is(err, jobs.ErrBusy) {
@@ -270,15 +240,7 @@ func (svc *Service) markRepaired(ctx context.Context, panelVersion string) {
 	}
 }
 
-// RepairInterrupted repairs the sites whose change a panel restart cut off
-// (a crash, kill -9, power loss). The agent writes each file whole, but a
-// change spans several files and a reload: cut short, the vhost may be new
-// while the PHP pool is old and nothing reloaded. Repair writes everything
-// the panel's settings say and finishes an interrupted creation too.
-//
-// A deletion that was cut off is not repaired (that would bring back a site
-// its owner removed); the site stays in error and can be deleted again.
-// An error means the agent could not be asked yet; the caller tries again.
+// A cut-off deletion is not repaired: that would bring back a site its owner removed.
 func (svc *Service) RepairInterrupted(ctx context.Context, cut []jobs.Job) error {
 	slugs := map[string]bool{}
 	deleting := map[string]bool{}

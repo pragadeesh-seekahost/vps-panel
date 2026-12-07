@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// Status is written to <state>/status.json after every check and update so
-// the panel can show it. It never contains secrets.
 type Status struct {
 	Current     string    `json:"current"`
 	Channel     string    `json:"channel"`
@@ -18,7 +16,7 @@ type Status struct {
 	Reason      string    `json:"reason,omitempty"`
 	LastCheck   time.Time `json:"last_check,omitzero"`
 	LastError   string    `json:"last_error,omitempty"`
-	State       string    `json:"state"` // idle, applying, updated, rolled_back, failed
+	State       string    `json:"state"`
 	BadVersions []string  `json:"bad_versions,omitempty"`
 	History     []Event   `json:"history,omitempty"`
 }
@@ -27,7 +25,7 @@ type Event struct {
 	Time   time.Time `json:"time"`
 	From   string    `json:"from"`
 	To     string    `json:"to"`
-	Result string    `json:"result"` // updated, rolled_back, failed
+	Result string    `json:"result"`
 	Detail string    `json:"detail,omitempty"`
 }
 

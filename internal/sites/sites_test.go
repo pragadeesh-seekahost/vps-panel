@@ -26,8 +26,7 @@ type fakeAgent struct {
 	challenge map[string]string
 	fail      map[string]error
 	stack     agentproto.StackStatus
-	// checks answer site.check in order; then no problems.
-	checks [][]agentproto.ConfigProblem
+	checks    [][]agentproto.ConfigProblem
 }
 
 func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error {
@@ -126,7 +125,6 @@ func TestCreateSite(t *testing.T) {
 		t.Errorf("specs %+v", ag.specs)
 	}
 
-	// Host names are unique across sites, including www and aliases.
 	for _, d := range []string{"example.com", "www.example.com", "shop.example.net"} {
 		if _, _, err := svc.Create(ctx, CreateRequest{Domain: d, Kind: "static", WWW: "off"}, 1); err == nil {
 			t.Errorf("duplicate %s accepted", d)
@@ -135,7 +133,6 @@ func TestCreateSite(t *testing.T) {
 	if _, _, err := svc.Create(ctx, CreateRequest{Domain: "other.org", Kind: "static", WWW: "apex", Aliases: []string{"shop.example.net"}}, 1); err == nil {
 		t.Error("alias reused")
 	}
-	// Slugs stay unique.
 	s2, _, err := svc.Create(ctx, CreateRequest{Domain: "example.co", Kind: "static", WWW: "apex"}, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -175,7 +172,6 @@ func TestFailedCreateMarksError(t *testing.T) {
 	if got.State != StateError || !strings.Contains(j.Error, "Nginx rejected") {
 		t.Errorf("state %s job %+v", got.State, j)
 	}
-	// Repair: update with the same settings re-applies.
 	delete(ag.fail, agentproto.OpSiteApply)
 	if _, _, err := svc.Update(context.Background(), site.ID, UpdateRequest{WWW: "apex"}, 1); err != nil {
 		t.Fatal(err)
@@ -219,7 +215,6 @@ func TestUpdateAndDelete(t *testing.T) {
 	if _, err := svc.Get(ctx, site.ID); !errors.Is(err, fault.ErrNotFound) {
 		t.Errorf("site still there: %v", err)
 	}
-	// The name is free again.
 	if _, _, err := svc.Create(ctx, CreateRequest{Domain: "b.com", Kind: "static", WWW: "apex"}, 1); err != nil {
 		t.Error(err)
 	}
@@ -235,7 +230,6 @@ func TestInstallStackJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Refused while the first runs; accepted if the first already finished.
 	want := 4
 	switch _, err := svc.InstallStack(context.Background(), StackRequest{Nginx: true}, 1); {
 	case err == nil:
@@ -298,7 +292,6 @@ func TestIssueCertRequiresACME(t *testing.T) {
 	}
 }
 
-// A site whose setup job cannot start is not left behind as "creating".
 func TestCreateThatCannotStartLeavesNothing(t *testing.T) {
 	svc, _, r := newService(t)
 	ctx := context.Background()
@@ -318,16 +311,12 @@ func TestCreateThatCannotStartLeavesNothing(t *testing.T) {
 	if len(list) != 0 {
 		t.Fatalf("a site was left behind: %+v", list)
 	}
-	// And the name is free for the next try.
 	if _, _, err := svc.Create(ctx, CreateRequest{Domain: "example.com", Kind: "static", WWW: "apex"}, 1); err != nil {
 		t.Fatalf("second try: %v", err)
 	}
 	r.Wait()
 }
 
-// Adding a name to a site with a Let's Encrypt certificate extends the
-// certificate in the same job; a site with its own certificate is left to
-// its owner.
 func TestUpdateExtendsCertificate(t *testing.T) {
 	svc, _, r := newService(t)
 	ctx := context.Background()
@@ -359,13 +348,11 @@ func TestUpdateExtendsCertificate(t *testing.T) {
 	if got := uncovered(cur); len(got) != 1 || got[0] != "shop.example.net" {
 		t.Fatalf("uncovered: %v", got)
 	}
-	// An update that adds nothing new has no certificate step.
 	_, job, _ = svc.Update(ctx, site.ID, UpdateRequest{WWW: "apex", Aliases: []string{}, ForceHTTPS: true}, 1)
 	r.Wait()
 	if slices.Contains(job.Steps, "Extend the certificate to the new names") {
 		t.Fatalf("certificate step without new names: %v", job.Steps)
 	}
-	// Your own certificate is never replaced.
 	setCert(SourceCustom)
 	_, job, _ = svc.Update(ctx, site.ID, UpdateRequest{WWW: "apex", Aliases: []string{"shop.example.net"}, ForceHTTPS: true}, 1)
 	r.Wait()

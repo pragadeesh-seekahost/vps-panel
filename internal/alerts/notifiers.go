@@ -17,7 +17,7 @@ type Notifier struct {
 	ID         int64         `json:"id"`
 	Kind       string        `json:"kind"`
 	Name       string        `json:"name"`
-	Config     ChannelConfig `json:"config"` // redacted when listed
+	Config     ChannelConfig `json:"config"`
 	Enabled    bool          `json:"enabled"`
 	LastSentAt time.Time     `json:"last_sent_at,omitzero"`
 	LastError  string        `json:"last_error,omitempty"`
@@ -30,7 +30,6 @@ func (e *Engine) seal(id int64, c ChannelConfig) ([]byte, error) {
 	return e.box.Seal(b, notifierAAD(id))
 }
 
-// AddNotifier stores a channel; its secrets are encrypted at rest.
 func (e *Engine) AddNotifier(ctx context.Context, kind, name string, c ChannelConfig) (Notifier, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 60 {
@@ -108,7 +107,6 @@ func (e *Engine) notifiers(ctx context.Context, onlyEnabled bool) ([]Notifier, e
 	return out, rows.Err()
 }
 
-// Notifiers lists channels with secrets masked.
 func (e *Engine) Notifiers(ctx context.Context) ([]Notifier, error) {
 	list, err := e.notifiers(ctx, false)
 	for i := range list {
@@ -117,7 +115,6 @@ func (e *Engine) Notifiers(ctx context.Context) ([]Notifier, error) {
 	return list, err
 }
 
-// TestNotifier sends a test message through one channel now.
 func (e *Engine) TestNotifier(ctx context.Context, id int64) error {
 	list, err := e.notifiers(ctx, false)
 	if err != nil {
@@ -146,7 +143,6 @@ func (e *Engine) deliver(ctx context.Context, n Notifier, m Message) error {
 	return nil
 }
 
-// notifyAll sends to every enabled channel in the background.
 func (e *Engine) notifyAll(m Message) {
 	list, err := e.notifiers(context.Background(), true)
 	if err != nil {
@@ -158,8 +154,6 @@ func (e *Engine) notifyAll(m Message) {
 	}
 }
 
-// Announce sends a one-off notice that belongs to no rule (malware found,
-// for example) to every enabled channel.
 func (e *Engine) Announce(rule, subject, severity, text string) {
 	if e == nil {
 		return

@@ -1,20 +1,4 @@
 // Package updater installs signed panel releases and rolls back failed ones.
-//
-// Trust: every byte comes through a TUF client pinned to a root of trust that
-// shipped with the panel. Metadata is checked for signatures, expiry and
-// version rollback; artifacts for length and SHA-256. Nothing from the update
-// server is executed until it has passed those checks.
-//
-// Apply, step by step:
-//
-//  1. Refresh TUF metadata and read the channel manifest.
-//  2. Download the tarball for this architecture (verified).
-//  3. Unpack it into releases/<version> and run its `skpanel version`.
-//  4. Back up the panel database.
-//  5. Point the `current` symlink at the new release and restart services.
-//  6. Wait for /healthz to report the new version.
-//  7. On failure: point `current` back, restore the database, restart, and
-//     mark the version bad so it is never retried.
 package updater
 
 import (
@@ -35,30 +19,24 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Services controls the panel's systemd units.
 type Services interface {
-	// Activate installs the release's unit files, reloads systemd and
-	// restarts the agent and the panel.
 	Activate(ctx context.Context, releaseDir string) error
-	// StopPanel stops the panel (not the agent), e.g. before a DB restore.
 	StopPanel(ctx context.Context) error
 }
 
-// DB backs up and restores the panel's state database.
 type DB interface {
 	Backup(ctx context.Context, dst string) error
 	Restore(ctx context.Context, src string) error
 }
 
-// HealthChecker returns nil once the panel answers healthy with version.
 type HealthChecker func(ctx context.Context, version string) error
 
 type Config struct {
 	MetadataURL    string
 	TargetsURL     string
-	TrustedRoot    []byte // root.json shipped with the panel
-	StateDir       string // e.g. /var/lib/skpanel/update
-	Prefix         string // e.g. /opt/skpanel
+	TrustedRoot    []byte
+	StateDir       string
+	Prefix         string
 	Arch           string
 	Channel        string
 	CurrentVersion string
@@ -66,7 +44,7 @@ type Config struct {
 	Services      Services
 	DB            DB
 	Health        HealthChecker
-	HealthTimeout time.Duration // default 90s
+	HealthTimeout time.Duration
 	Log           *slog.Logger
 	Now           func() time.Time
 }
@@ -121,7 +99,6 @@ func (u *Updater) saveStatus(s Status) {
 	}
 }
 
-// lock takes an exclusive lock so only one updater runs at a time.
 func (u *Updater) lock() (func(), error) {
 	f, err := os.OpenFile(filepath.Join(u.cfg.StateDir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
@@ -138,8 +115,6 @@ func (u *Updater) lock() (func(), error) {
 }
 
 func (u *Updater) tuf() (*tufupdater.Updater, error) {
-	// Prefer the newest root we have already verified (after rotations);
-	// fall back to the root that shipped with the panel.
 	root := u.cfg.TrustedRoot
 	if cached, err := os.ReadFile(filepath.Join(u.cfg.StateDir, "metadata", "root.json")); err == nil {
 		root = cached
@@ -155,17 +130,15 @@ func (u *Updater) tuf() (*tufupdater.Updater, error) {
 	return tufupdater.New(cfg)
 }
 
-// CheckResult says what the channel offers this server.
 type CheckResult struct {
 	Latest    string
-	Available bool   // a newer, installable release exists
-	Forced    bool   // must update regardless of policy
-	Reason    string // why Forced, or why not Available
+	Available bool
+	Forced    bool
+	Reason    string
 	artifact  string
 	client    *tufupdater.Updater
 }
 
-// Check refreshes signed metadata and compares the channel to this server.
 func (u *Updater) Check(ctx context.Context) (CheckResult, error) {
 	st := u.loadStatus()
 	res, err := u.check(ctx, st)
@@ -232,10 +205,8 @@ func (u *Updater) check(ctx context.Context, st Status) (CheckResult, error) {
 	return res, nil
 }
 
-// ErrNothingToDo is returned by Apply when no update is available.
 var ErrNothingToDo = errors.New("no update available")
 
-// Apply installs the channel's latest release if one is available.
 func (u *Updater) Apply(ctx context.Context) (CheckResult, error) {
 	unlock, err := u.lock()
 	if err != nil {
@@ -275,15 +246,12 @@ func (u *Updater) Apply(ctx context.Context) (CheckResult, error) {
 	return res, a.fail(StateRolledBack, "the new version failed its health check: "+healthErr.Error(), fmt.Errorf("rolled back to %s: %w", a.from, healthErr))
 }
 
-// applyRun is one update from one version to another.
 type applyRun struct {
 	u        *Updater
 	from, to string
 	log      *slog.Logger
 }
 
-// fail records how the update ended; a version that was rolled back is
-// not offered again.
 func (a *applyRun) fail(result, detail string, err error) error {
 	st := a.u.loadStatus()
 	st.State, st.LastError = result, detail
@@ -295,7 +263,6 @@ func (a *applyRun) fail(result, detail string, err error) error {
 	return err
 }
 
-// prepare stages the new release and backs the database up.
 func (a *applyRun) prepare(ctx context.Context, res CheckResult) (newDir, prevDir, backup string, err error) {
 	newDir, err = a.u.stage(ctx, res, a.to)
 	if err != nil {
@@ -353,9 +320,6 @@ func (u *Updater) rollbackTo(ctx context.Context, prevDir, backup, version strin
 	return u.cfg.Health(hctx, version)
 }
 
-// Rollback switches back to the newest other installed release without
-// touching the database (migrations are expand/contract, so the previous
-// release runs on the newer schema).
 func (u *Updater) Rollback(ctx context.Context) (string, error) {
 	unlock, err := u.lock()
 	if err != nil {

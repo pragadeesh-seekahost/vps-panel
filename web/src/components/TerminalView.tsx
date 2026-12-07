@@ -5,8 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import { RotateCcw } from "lucide-react";
 import { Button } from "./ui";
 
-// xterm adds its own <style> elements. The panel's content security policy
-// only accepts style elements carrying this page's nonce, so give it to them.
+// xterm adds <style> elements; the CSP accepts only those carrying this page's nonce.
 const cspNonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content ?? "";
 const flagged = window as unknown as { __skpStyleNonce?: boolean };
 if (cspNonce && !flagged.__skpStyleNonce) {
@@ -28,10 +27,6 @@ function token(name: string): string {
   return v ? `rgb(${v.split(/\s+/).join(", ")})` : "";
 }
 
-/**
- * TerminalView connects a terminal to a shell on the server over a
- * WebSocket at path. It is loaded only when a terminal is opened.
- */
 export default function TerminalView({ path, label }: { path: string; label: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>({ kind: "connecting" });

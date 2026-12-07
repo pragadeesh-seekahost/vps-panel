@@ -16,53 +16,41 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// phpMyAdmin is installed from its official release, pinned by version and
-// SHA-256 (the same pin phpMyAdmin's own Docker image uses), and runs in a
-// PHP-FPM pool of its own as the unprivileged user skpanel-pma. Only the
-// panel's user may connect to that pool's socket: the panel serves
-// phpMyAdmin under /pma/ to signed-in users and hands it a temporary
-// MariaDB login that can reach one site's databases. Nginx is not involved,
-// so the customer's websites are never touched.
+// Pinned by version and SHA-256; runs in its own PHP-FPM pool as skpanel-pma, whose socket only the
+// panel's user may open. Browsers never see a database password.
 const (
 	PMAVersion = "5.2.3"
 	PMASHA256  = "57881348297c4412f86c410547cf76b4d8a236574dd2c6b7d6a2beebe7fc44e3"
 
 	pmaBase     = "/usr/local/lib/skpanel/phpmyadmin"
-	pmaApp      = pmaBase + "/pma" // served as /pma/
+	pmaApp      = pmaBase + "/pma"
 	pmaSignon   = pmaBase + "/skpanel-signon.php"
 	pmaVersionF = pmaApp + "/.skpanel-version"
 	pmaState    = "/var/lib/skpanel-pma"
 	pmaUser     = "skpanel-pma"
 	pmaMaxSize  = 64 << 20
-	pmaMaxPHP   = "8.4" // newest PHP this phpMyAdmin release supports
+	pmaMaxPHP   = "8.4"
 )
 
 func pmaURL() string {
 	return fmt.Sprintf("https://files.phpmyadmin.net/phpMyAdmin/%s/phpMyAdmin-%s-all-languages.tar.xz", PMAVersion, PMAVersion)
 }
 
-// pmaPoolName names phpMyAdmin's PHP-FPM pool, socket and pool file.
 const pmaPoolName = "skpanel-pma"
 
 func (p *PMAOps) poolFile(php string) string { return p.Stack.OS.PHP.PoolFile(php, pmaPoolName) }
 func (p *PMAOps) socket() string             { return p.Stack.OS.PHP.Socket(pmaPoolName) }
 
-// Temporary logins are named skppma_<expiry unix time>_<random>, so expired
-// ones can be found and dropped without keeping any state.
 var pmaUserRe = regexp.MustCompile(`^skppma_([0-9]{10})_[0-9a-f]{8}$`)
 
-// PMAOps installs phpMyAdmin and manages its temporary logins.
 type PMAOps struct {
-	Stack *WebStack
-	DB    *DBOps
-	// PanelUser owns the pool's socket.
+	Stack     *WebStack
+	DB        *DBOps
 	PanelUser string
-	// Now is the clock; tests replace it.
-	Now func() time.Time
-	// SHA256 overrides the pinned checksum (tests).
-	SHA256 string
+	Now       func() time.Time
+	SHA256    string
 
-	mu sync.Mutex // install
+	mu sync.Mutex
 }
 
 func (p *PMAOps) now() time.Time {
@@ -72,7 +60,6 @@ func (p *PMAOps) now() time.Time {
 	return time.Now()
 }
 
-// php picks the newest installed PHP version phpMyAdmin supports.
 func (p *PMAOps) php() string {
 	for _, v := range slices.Backward(stack.PHPVersions) {
 		if v <= pmaMaxPHP && p.Stack.phpInstalled(v) {
@@ -82,7 +69,6 @@ func (p *PMAOps) php() string {
 	return ""
 }
 
-// poolPHP returns the PHP version whose pool directory holds the pool file.
 func (p *PMAOps) poolPHP() string {
 	for _, v := range stack.PHPVersions {
 		if _, err := os.Stat(p.Stack.path(p.poolFile(v))); err == nil {
@@ -141,8 +127,6 @@ func (p pmaLogoutParams) Validate() error {
 	return nil
 }
 
-// Login creates a MariaDB user that can use every database of the site
-// (names "<slug>_…") and nothing else, valid for p.Minutes.
 func (p *PMAOps) Login(ctx context.Context, lp agentproto.PMALoginParams) (agentproto.PMALoginResult, error) {
 	if _, err := p.Sweep(ctx); err != nil {
 		return agentproto.PMALoginResult{}, err
@@ -163,8 +147,6 @@ func (p *PMAOps) Logout(ctx context.Context, name string) error {
 	return err
 }
 
-// Sweep drops expired temporary logins. Without a running MariaDB there is
-// nothing to drop.
 func (p *PMAOps) Sweep(ctx context.Context) (agentproto.PMASweepResult, error) {
 	if !p.DB.installed() {
 		return agentproto.PMASweepResult{}, nil
@@ -176,15 +158,13 @@ func (p *PMAOps) Sweep(ctx context.Context) (agentproto.PMASweepResult, error) {
 	return p.drop(ctx, rows, func(name string) bool {
 		m := pmaUserRe.FindStringSubmatch(name)
 		if m == nil {
-			return false // not ours: leave it alone
+			return false
 		}
 		exp, _ := strconv.ParseInt(m[1], 10, 64)
 		return !time.Unix(exp, 0).After(p.now())
 	})
 }
 
-// dropPMALogins drops every temporary phpMyAdmin login that can reach a
-// site's databases (the site is being deleted; its name may be reused).
 func (d *DBOps) dropPMALogins(ctx context.Context, slug string) error {
 	rows, err := d.sql(ctx, fmt.Sprintf(`SELECT User FROM mysql.db WHERE User LIKE 'skppma\_%%' AND Db = '%s';`, strings.ReplaceAll(likePrefix(slug), `\`, `\\`)))
 	if err != nil {

@@ -20,8 +20,6 @@ import (
 	"time"
 )
 
-// fetchSite gets a page of a site over HTTPS (the host resolves to this
-// machine in the integration run).
 func fetchSite(host, path string) (int, string) {
 	cl := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, Proxy: nil}} //nolint:gosec // local test CA
 	resp, err := cl.Get("https://" + host + path)
@@ -31,7 +29,6 @@ func fetchSite(host, path string) (int, string) {
 	return resp.StatusCode, string(b)
 }
 
-// phpSettings changes a site's PHP limits and checks PHP and Nginx use them.
 func phpSettings(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
@@ -76,8 +73,6 @@ func phpSettings(c *client, domain string) error {
 	return nil
 }
 
-// customCert uploads a self-signed certificate, checks Nginx serves it,
-// then switches the site back to Let's Encrypt (Pebble in this run).
 func customCert(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
@@ -123,7 +118,6 @@ func customCert(c *client, domain string) error {
 	c.do("GET", fmt.Sprintf("/api/v1/sites/%d", s.ID), nil, &site)
 	expect(site.Site.SSLSource == "custom", "ssl_source = %q", site.Site.SSLSource)
 
-	// Back to Let's Encrypt.
 	code, err = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/ssl", s.ID), nil, &res)
 	expect(err == nil && code == 202, "switch back: %d %v", code, err)
 	waitJob(c, res.Job.ID, 10*time.Minute)
@@ -134,9 +128,6 @@ func customCert(c *client, domain string) error {
 	return nil
 }
 
-// phpMyAdmin sets up phpMyAdmin from its real release, opens it for the
-// site with one click, checks it shows the site's WordPress tables, and
-// signs out again.
 func phpMyAdmin(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
@@ -150,7 +141,6 @@ func phpMyAdmin(c *client, domain string) error {
 
 	get := pmaBrowser(c)
 	code, _, body := get(opened.URL)
-	// WordPress tables get a random prefix ("wp7k2_options").
 	signedIn := strings.Contains(body, db) && regexp.MustCompile(`[a-z0-9]+_options\b`).MatchString(body) && !strings.Contains(body, "input_password")
 	if i := strings.Index(body, "<body"); i > 0 {
 		body = body[i:]
@@ -185,8 +175,6 @@ func setupPhpMyAdmin(c *client) {
 	expect(err == nil && code == 200 && st.Ready, "status after setup: %+v", st)
 }
 
-// wordPressDatabase is the site's WordPress database (an earlier stage also
-// made <slug>_app).
 func wordPressDatabase(c *client, s site) string {
 	var dbs struct {
 		DBs []struct {
@@ -205,8 +193,6 @@ func wordPressDatabase(c *client, s site) string {
 	return db
 }
 
-// pmaBrowser acts as a browser: the panel's session cookie plus whatever
-// phpMyAdmin sets. Its get returns the status, final path and body.
 func pmaBrowser(c *client) func(path string) (int, string, string) {
 	jar, _ := cookiejar.New(nil)
 	base, _ := url.Parse(c.st.Base)

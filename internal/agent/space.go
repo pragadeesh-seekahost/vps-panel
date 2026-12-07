@@ -12,15 +12,8 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 )
 
-// Free space. A job that runs out of disk half-way leaves half-written
-// files and a confusing error; worse, a full disk stops the websites and
-// databases too. So every heavy job checks first: what it is about to
-// write, plus a reserve that is never handed out, must fit.
-
-// spaceReserve stays free for the server itself (logs, databases, sites).
 const spaceReserve uint64 = 1 << 30
 
-// Sizes the jobs need, beyond what they measure themselves.
 const (
 	spaceNginx       uint64 = 100 << 20
 	spaceMariaDB     uint64 = 600 << 20
@@ -30,13 +23,10 @@ const (
 	spaceAppDeps     uint64 = 1 << 30
 	spacePMA         uint64 = 150 << 20
 	spaceWordPress   uint64 = 300 << 20
-	spaceSecurityApp uint64 = 300 << 20 // ClamAV with signatures is the largest
-	// importExpansion: a compressed SQL dump grows several times in the database.
-	importExpansion = 4
+	spaceSecurityApp uint64 = 300 << 20
+	importExpansion         = 4
 )
 
-// freeBytes is the space available (to unprivileged users, as df shows)
-// on the filesystem that holds path, or its nearest existing parent.
 func (w *WebStack) freeBytes(path string) (uint64, error) {
 	if w.FreeBytes != nil {
 		return w.FreeBytes(path)
@@ -55,8 +45,6 @@ func (w *WebStack) freeBytes(path string) (uint64, error) {
 	}
 }
 
-// requireFree refuses a job that needs more space at path than is free,
-// keeping spaceReserve. If the space cannot be read, the job goes ahead.
 func (w *WebStack) requireFree(path string, need uint64, what string) error {
 	free, err := w.freeBytes(path)
 	if err != nil || free >= need+spaceReserve {

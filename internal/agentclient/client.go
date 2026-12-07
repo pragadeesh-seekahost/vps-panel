@@ -1,4 +1,4 @@
-// Package agentclient is the API-side client for the root agent.
+// Package agentclient is the panel's client for the root agent.
 package agentclient
 
 import (
@@ -14,7 +14,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// ErrUnavailable marks a call the agent never answered.
 var ErrUnavailable = errors.New("the panel agent is not responding")
 
 func unavailable(what string, err error) error {
@@ -31,7 +30,6 @@ func New(socket string) *Client {
 	return &Client{socket: socket, timeout: 2 * time.Minute, streamTimeout: 2 * time.Hour}
 }
 
-// conn is one agent connection with its deadline tied to ctx.
 type conn struct {
 	net.Conn
 	stop func() bool
@@ -51,7 +49,6 @@ func (c *Client) dial(ctx context.Context, def time.Duration) (context.Context, 
 	if dl, ok := ctx.Deadline(); ok {
 		_ = nc.SetDeadline(dl)
 	}
-	// Unblock reads/writes if the context is cancelled before the deadline.
 	stop := context.AfterFunc(ctx, func() { _ = nc.SetDeadline(time.Now()) })
 	return ctx, cancel, &conn{Conn: nc, stop: stop}, nil
 }
@@ -79,7 +76,6 @@ func encodeRequest(op string, params any) (agentproto.Request, error) {
 	return req, nil
 }
 
-// readResponse decodes one response and turns a failure into an error.
 func readResponse(ctx context.Context, r io.Reader, result any, writeErr error) error {
 	var resp agentproto.Response
 	if err := json.NewDecoder(io.LimitReader(r, agentproto.MaxMessageBytes)).Decode(&resp); err != nil {
@@ -105,8 +101,6 @@ func readResponse(ctx context.Context, r io.Reader, result any, writeErr error) 
 	return nil
 }
 
-// Call runs op with params on the agent and decodes the result into result
-// (which may be nil). Agent-side failures are returned as *agentproto.Error.
 func (c *Client) Call(ctx context.Context, op string, params, result any) error {
 	req, err := encodeRequest(op, params)
 	if err != nil {
@@ -118,8 +112,7 @@ func (c *Client) Call(ctx context.Context, op string, params, result any) error 
 	}
 	defer cancel()
 	defer cn.close()
-	// The agent may refuse a caller and close before reading the request, so a
-	// failed write still falls through to reading the agent's answer.
+	// The agent may refuse a caller before reading the request, so a failed write still reads the answer.
 	writeErr := json.NewEncoder(cn).Encode(req)
 	if writeErr == nil {
 		cn.closeWrite()
@@ -127,7 +120,6 @@ func (c *Client) Call(ctx context.Context, op string, params, result any) error 
 	return readResponse(ctx, cn, result, writeErr)
 }
 
-// Upload runs a streaming op that receives r's content after params.
 func (c *Client) Upload(ctx context.Context, op string, params any, r io.Reader, result any) error {
 	req, err := encodeRequest(op, params)
 	if err != nil {
@@ -140,8 +132,6 @@ func (c *Client) Upload(ctx context.Context, op string, params any, r io.Reader,
 	defer cancel()
 	defer cn.close()
 
-	// Read the answer concurrently: the agent may reject the request (bad
-	// parameters, no space) before consuming the stream.
 	answer := make(chan error, 1)
 	go func() { answer <- readResponse(ctx, cn, result, nil) }()
 
@@ -165,7 +155,6 @@ func (c *Client) Upload(ctx context.Context, op string, params any, r io.Reader,
 			}
 		}
 		if readErr != nil {
-			// Abort without an end frame: the agent sees a cut-short stream.
 			cn.closeWrite()
 			<-answer
 			return fmt.Errorf("reading upload: %w", readErr)
@@ -189,8 +178,6 @@ func (c *Client) Upload(ctx context.Context, op string, params any, r io.Reader,
 	return err
 }
 
-// Download runs a streaming op and copies its data into w. The header error
-// (before any data) and the trailer error (after) are both reported.
 func (c *Client) Download(ctx context.Context, op string, params any, w io.Writer, result any) error {
 	req, err := encodeRequest(op, params)
 	if err != nil {
@@ -229,7 +216,6 @@ func (c *Client) Download(ctx context.Context, op string, params any, w io.Write
 	return readResponse(ctx, rest, result, nil)
 }
 
-// Session is a two-way connection to an interactive op (a terminal).
 type Session struct {
 	io.Reader
 	conn *conn
@@ -238,15 +224,12 @@ type Session struct {
 
 func (s *Session) Write(p []byte) (int, error) { return s.conn.Write(p) }
 
-// Close ends the session; the agent then stops what it started.
 func (s *Session) Close() error {
 	s.conn.close()
 	s.done()
 	return nil
 }
 
-// Interactive opens an interactive op. The session lasts until it is closed
-// or ctx ends; errors before the session starts are returned as usual.
 func (c *Client) Interactive(ctx context.Context, op string, params any) (io.ReadWriteCloser, error) {
 	req, err := encodeRequest(op, params)
 	if err != nil {

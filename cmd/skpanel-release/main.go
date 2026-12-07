@@ -1,18 +1,4 @@
-// Command skpanel-release builds and signs the static update repository that
-// panels download from. It is a release-pipeline tool: it never ships on
-// customer servers.
-//
-//	skpanel-release init      --repo DIR --keys DIR
-//	skpanel-release publish   --repo DIR --keys DIR --channel stable --version 1.2.3 \
-//	                          --artifact amd64=dist/skpanel_1.2.3_linux_amd64.tar.gz \
-//	                          [--artifact arm64=...] [--revoke 1.2.2] [--min-version 1.2.0]
-//	skpanel-release timestamp --repo DIR --keys DIR     (run daily)
-//	skpanel-release root      --repo DIR                 (print the trusted root.json)
-//
-// Production: keep keys/root.key offline (hardware token or an air-gapped
-// machine). targets.key and snapshot.key belong to the release pipeline;
-// timestamp.key to the daily re-signing job. Upload the repo directory's
-// metadata/ and targets/ to the update server as static files.
+// Command skpanel-release builds and signs the static update repository.
 package main
 
 import (

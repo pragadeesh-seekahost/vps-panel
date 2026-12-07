@@ -16,8 +16,6 @@ var ranges = map[string]time.Duration{
 	"7d": 7 * 24 * time.Hour, "30d": 30 * 24 * time.Hour, "1y": 365 * 24 * time.Hour,
 }
 
-// Allowed series: the fixed names, or a filesystem series with a mount
-// point (or * for all mounts).
 var seriesName = regexp.MustCompile(`^([a-z]+\.[a-z0-9_]+)(:(\*|/[^\x00-\x1f]{0,200}))?$`)
 
 const maxPointsPerSeries = 400
@@ -71,10 +69,9 @@ func (s *Server) metricsHistory(w http.ResponseWriter, r *http.Request) {
 		From: from.Unix(), To: to.Unix(), Series: data, Mounts: mounts})
 }
 
-// metricsLive streams every new sample as a Server-Sent Event.
 func (s *Server) metricsLive(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
-	_ = rc.SetWriteDeadline(time.Time{}) // a stream outlives the server's write timeout
+	_ = rc.SetWriteDeadline(time.Time{})
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -110,7 +107,6 @@ func (s *Server) metricsLive(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-recheck.C:
-			// End the stream once the session expires or is revoked.
 			if _, err := s.auth.Authenticate(r.Context(), token); err != nil {
 				fmt.Fprint(w, "event: end\ndata: {}\n\n")
 				_ = rc.Flush()

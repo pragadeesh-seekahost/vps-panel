@@ -5,7 +5,6 @@ import { useCanEdit } from "../../session";
 
 const TerminalView = lazy(() => import("../../components/TerminalView"));
 
-/** A command line as the website's own user, in the browser. */
 export default function TerminalTab({ site }: { site: Site }) {
   const canEdit = useCanEdit();
   if (!canEdit) {

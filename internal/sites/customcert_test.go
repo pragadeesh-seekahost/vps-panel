@@ -65,7 +65,6 @@ func TestCheckCertUpload(t *testing.T) {
 	if strings.Count(c.FullChain, "BEGIN CERTIFICATE") != 2 || !strings.HasPrefix(c.FullChain, strings.TrimSpace(leaf.pem)[:40]) || c.Issuer != "Test Intermediate" {
 		t.Fatalf("chain: %q issuer %q", c.FullChain[:60], c.Issuer)
 	}
-	// The chain may come in the certificate field too.
 	if _, err := CheckCertUpload(CertUpload{Certificate: leaf.pem + inter.pem, PrivateKey: leaf.kpem}, site, now, roots); err != nil {
 		t.Fatal(err)
 	}
@@ -94,9 +93,8 @@ func TestCheckCertUpload(t *testing.T) {
 			t.Errorf("%s: %v (want %q)", tc.name, err, tc.want)
 		}
 	}
-	// Self-signed on purpose.
 	c, err = CheckCertUpload(CertUpload{Certificate: selfSigned.pem, PrivateKey: selfSigned.kpem, AllowUntrusted: true}, site, now, roots)
-	if err != nil || len(c.Hosts) != 2 { // shop.example and alias.example match; www.shop.example is two labels below *.example
+	if err != nil || len(c.Hosts) != 2 {
 		t.Fatalf("self-signed allowed: %+v %v", c, err)
 	}
 }

@@ -1,6 +1,4 @@
-// Command s3server is a throwaway S3-compatible server for the integration
-// tests: in-memory, HTTPS with a self-signed certificate it writes out so
-// the test can trust it. Never used outside tests.
+// Command s3server is a throwaway S3-compatible server for the integration tests.
 package main
 
 import (

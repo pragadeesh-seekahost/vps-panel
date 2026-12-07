@@ -13,8 +13,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
 )
 
-// The __Host- prefix makes browsers require Secure, Path=/ and no Domain,
-// so the cookie cannot be set or overridden by another origin.
+// __Host-: browsers require Secure, Path=/ and no Domain, so no other origin can set it.
 const sessionCookie = "__Host-skp_session"
 
 type ctxKey int
@@ -59,9 +58,8 @@ func isSafeMethod(m string) bool {
 	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
 }
 
-// sameOrigin rejects cross-site state-changing requests before any handler
-// runs: the Origin (when sent) must match the Host, and bodies must be JSON,
-// which a cross-site HTML form cannot send without a CORS preflight.
+// Cross-site writes are refused before any handler: Origin must match Host and bodies must be JSON,
+// which a cross-site form cannot send without a CORS preflight.
 func sameOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isSafeMethod(r.Method) {
@@ -80,8 +78,6 @@ func sameOrigin(next http.Handler) http.Handler {
 		}
 		if r.ContentLength != 0 {
 			ct := r.Header.Get("Content-Type")
-			// Uploads send raw bytes; application/octet-stream also needs a
-			// CORS preflight, so the same protection holds.
 			if r.Method == http.MethodPost && isUploadPath(r.URL.Path) && ct == "application/octet-stream" {
 				next.ServeHTTP(w, r)
 				return
@@ -99,7 +95,6 @@ func hasPrefix(s, p string) bool { return len(s) >= len(p) && s[:len(p)] == p }
 
 var errNoSession = errors.New("no session cookie")
 
-// authenticate resolves the session cookie.
 func (s *Server) authenticate(r *http.Request) (auth.Session, string, error) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
@@ -109,8 +104,6 @@ func (s *Server) authenticate(r *http.Request) (auth.Session, string, error) {
 	return sess, c.Value, err
 }
 
-// requireSession resolves the session cookie and, for state-changing
-// requests, checks the per-session CSRF token header.
 func (s *Server) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sess, token, err := s.authenticate(r)
@@ -140,8 +133,6 @@ func (s *Server) requireSession(next http.Handler) http.Handler {
 	})
 }
 
-// requireTOTP blocks owners and admins who have no authenticator yet (only
-// possible after a CLI reset) from everything but enrolling one.
 func requireTOTP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u := sessionFrom(r).User
@@ -165,9 +156,6 @@ func requireRole(roles ...string) func(http.Handler) http.Handler {
 	}
 }
 
-// requireConfirmed guards sensitive actions: the password must have been
-// entered (or the user signed in) within auth.ConfirmWindow. The UI asks
-// for the password and repeats the request.
 func (s *Server) requireConfirmed(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.auth.Confirmed(sessionFrom(r)) {
@@ -178,7 +166,6 @@ func (s *Server) requireConfirmed(next http.Handler) http.Handler {
 	})
 }
 
-// confirmPassword unlocks sensitive actions for a few minutes.
 func (s *Server) confirmPassword(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Password string `json:"password"`

@@ -1,8 +1,4 @@
-// Package usage measures the disk space each site takes: its files
-// (measured by a file worker running as the site's user), its databases
-// and its backups. Measures run in the background every few hours, never
-// on a page view, and are kept as a daily history. A site that grows fast
-// raises an alert.
+// Package usage measures the disk space each site takes.
 package usage
 
 import (
@@ -24,35 +20,28 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
-// Agent is the subset of the agent client the service needs.
 type Agent interface {
 	Call(ctx context.Context, op string, params, result any) error
 }
 
-// Announcer sends a one-off alert to the owner's channels.
 type Announcer interface {
 	Announce(rule, subject, severity, text string)
 }
 
 const (
-	// Interval is how often every site is measured.
 	Interval = 6 * time.Hour
 	keepDays = 400
 
-	// A site grows fast when it gains at least growBytes and growShare of
-	// its size since the day before.
 	growBytes = 1 << 30
 	growShare = 0.5
 )
 
 type Config struct {
-	DB    *store.DB
-	Agent Agent
-	Jobs  *jobs.Runner
-	Log   *slog.Logger
-	// Sites lists the sites to measure.
-	Sites func(ctx context.Context) ([]sites.Site, error)
-	// Backups adds up the sites' backups per slug (nil: none).
+	DB      *store.DB
+	Agent   Agent
+	Jobs    *jobs.Runner
+	Log     *slog.Logger
+	Sites   func(ctx context.Context) ([]sites.Site, error)
 	Backups func(ctx context.Context) (map[string][]backup.SiteBackupSize, error)
 	Alerts  Announcer
 	Now     func() time.Time
@@ -60,7 +49,7 @@ type Config struct {
 
 type Service struct {
 	c  Config
-	mu sync.Mutex // one measure at a time: they read the whole disk
+	mu sync.Mutex
 }
 
 func New(c Config) *Service {
@@ -73,17 +62,15 @@ func New(c Config) *Service {
 	return &Service{c: c}
 }
 
-// Database is one of the site's databases.
 type Database struct {
 	Name   string `json:"name"`
-	Engine string `json:"engine"` // mariadb or postgres
+	Engine string `json:"engine"`
 	Bytes  int64  `json:"bytes"`
 }
 
-// Detail is a site's last measure.
 type Detail struct {
 	MeasuredAt time.Time                `json:"measured_at"`
-	Files      int64                    `json:"files"` // bytes on disk in the site's home
+	Files      int64                    `json:"files"`
 	FileCount  int64                    `json:"file_count"`
 	Databases  []Database               `json:"databases"`
 	Backups    []backup.SiteBackupSize  `json:"backups"`
@@ -91,12 +78,9 @@ type Detail struct {
 	Largest    []agentproto.FSUsageItem `json:"largest"`
 	Skipped    int64                    `json:"skipped"`
 	Truncated  bool                     `json:"truncated,omitempty"`
-	// Problems are the parts that could not be measured this time.
-	Problems []string `json:"problems,omitempty"`
+	Problems   []string                 `json:"problems,omitempty"`
 }
 
-// Summary is what a measure adds up to. Total is the space on this
-// server: files, databases and the backups kept here.
 type Summary struct {
 	Files            int64     `json:"files"`
 	Databases        int64     `json:"databases"`
@@ -122,8 +106,6 @@ func (d Detail) Summary() Summary {
 	return s
 }
 
-// Measure measures one site now. backups are the sites' backup sizes from
-// BackupSizes (nil: the site's backups are left as last measured).
 func (s *Service) Measure(ctx context.Context, site sites.Site, backups map[string][]backup.SiteBackupSize) (Detail, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -177,9 +159,6 @@ var dbEngines = []dbEngine{
 	{agentproto.EnginePostgres, "postgres", "PostgreSQL"},
 }
 
-// measureDatabases keeps the last known sizes when a database server
-// cannot be asked, so a stopped server does not read as the databases gone
-// (and then as sudden growth).
 func (s *Service) measureDatabases(ctx context.Context, site sites.Site, e dbEngine, prev *Detail, d *Detail) {
 	var known []Database
 	if prev != nil {
@@ -207,8 +186,6 @@ func (s *Service) measureDatabases(ctx context.Context, site sites.Site, e dbEng
 	}
 }
 
-// save stores the measure and returns the last day's totals before it
-// (nil: none).
 func (s *Service) save(ctx context.Context, siteID int64, day string, d Detail) (*Summary, error) {
 	raw, err := json.Marshal(d)
 	if err != nil {
@@ -237,8 +214,6 @@ func (s *Service) save(ctx context.Context, siteID int64, day string, d Detail) 
 	return before, err
 }
 
-// alertGrowth warns, once a day at most, when a site gained at least
-// growBytes and growShare of its size since the day before.
 func (s *Service) alertGrowth(ctx context.Context, site sites.Site, day string, before Summary, d Detail) {
 	sum := d.Summary()
 	was, is := before.Files+before.Databases, sum.Files+sum.Databases
@@ -256,8 +231,6 @@ func (s *Service) alertGrowth(ctx context.Context, site sites.Site, day string, 
 	}
 }
 
-// detail is a site's last measure (nil: never measured) and the last day
-// a growth alert went out.
 func (s *Service) detail(ctx context.Context, siteID int64) (*Detail, string, error) {
 	var raw, alerted string
 	err := s.c.DB.QueryRowContext(ctx, `SELECT detail, alerted_day FROM site_usage_detail WHERE site_id = ?`, siteID).Scan(&raw, &alerted)
@@ -269,7 +242,7 @@ func (s *Service) detail(ctx context.Context, siteID int64) (*Detail, string, er
 	}
 	var d Detail
 	if err := json.Unmarshal([]byte(raw), &d); err != nil {
-		return nil, alerted, nil // an unreadable old detail is measured again
+		return nil, alerted, nil
 	}
 	return &d, alerted, nil
 }
@@ -288,7 +261,6 @@ func (s *Service) backups(ctx context.Context) map[string][]backup.SiteBackupSiz
 	return b
 }
 
-// MeasureAll measures every site, then removes history past a year.
 func (s *Service) MeasureAll(ctx context.Context) error {
 	list, err := s.c.Sites(ctx)
 	if err != nil {
@@ -308,12 +280,10 @@ func (s *Service) MeasureAll(ctx context.Context) error {
 	return err
 }
 
-// Tasks measure every site a few minutes after start, then every Interval.
 func (s *Service) Tasks() []schedule.Task {
 	return []schedule.Task{{Name: "disk usage", First: 3 * time.Minute, Every: Interval, Run: s.MeasureAll}}
 }
 
-// StartMeasure measures one site now, as a job.
 func (s *Service) StartMeasure(ctx context.Context, site sites.Site, actorID int64) (jobs.Job, error) {
 	var backups map[string][]backup.SiteBackupSize
 	steps := []jobs.Step{
@@ -338,7 +308,6 @@ func (s *Service) StartMeasure(ctx context.Context, site sites.Site, actorID int
 	return s.c.Jobs.SubmitTimeout(ctx, 45*time.Minute, "site.usage", "usage:"+site.Slug, "Measure the disk space of "+site.Domain, actorID, steps, nil)
 }
 
-// Day is one day of a site's history.
 type Day struct {
 	Day              string `json:"day"`
 	Files            int64  `json:"files"`
@@ -347,14 +316,12 @@ type Day struct {
 	BackupsElsewhere int64  `json:"backups_elsewhere"`
 }
 
-// Report is a site's last measure and its history, oldest day first.
 type Report struct {
 	Detail  *Detail  `json:"detail"`
 	Summary *Summary `json:"summary"`
 	History []Day    `json:"history"`
 }
 
-// Report returns a site's disk space.
 func (s *Service) Report(ctx context.Context, siteID int64) (Report, error) {
 	r := Report{History: []Day{}}
 	d, _, err := s.detail(ctx, siteID)
@@ -381,7 +348,6 @@ func (s *Service) Report(ctx context.Context, siteID int64) (Report, error) {
 	return r, rows.Err()
 }
 
-// Latest returns every measured site's last summary, by site id.
 func (s *Service) Latest(ctx context.Context) (map[int64]Summary, error) {
 	rows, err := s.c.DB.QueryContext(ctx, `SELECT site_id, detail FROM site_usage_detail`)
 	if err != nil {

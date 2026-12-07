@@ -40,7 +40,6 @@ func TestSetRedirects(t *testing.T) {
 	if len(spec.Redirects) != 2 || spec.Redirects[1] != want[1] {
 		t.Fatalf("applied: %+v", spec.Redirects)
 	}
-	// Every later change to the site keeps them (the spec carries them).
 	if _, _, err := svc.Update(ctx, site.ID, UpdateRequest{PHP: "8.3", WWW: "apex"}, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +51,6 @@ func TestSetRedirects(t *testing.T) {
 		t.Fatalf("an update dropped the redirects: %+v", spec)
 	}
 
-	// Refused before anything is saved.
 	for _, bad := range [][]agentproto.Redirect{
 		{{From: "/x", To: `/y"; return 200 "z`}},
 		{{From: "/a", To: "/b"}, {From: "/a/", To: "/c"}},
@@ -66,7 +64,6 @@ func TestSetRedirects(t *testing.T) {
 		t.Fatalf("a refused list was saved: %+v", got.Redirects)
 	}
 
-	// The server rejects the change: the panel keeps the previous list.
 	ag.mu.Lock()
 	ag.fail[agentproto.OpSiteApply] = errors.New("nginx: [emerg] something")
 	ag.mu.Unlock()
@@ -81,7 +78,6 @@ func TestSetRedirects(t *testing.T) {
 		t.Fatalf("after a failed apply: %+v %+v", j.State, got.Redirects)
 	}
 
-	// Clearing the list.
 	ag.mu.Lock()
 	delete(ag.fail, agentproto.OpSiteApply)
 	ag.mu.Unlock()

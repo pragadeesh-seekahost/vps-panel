@@ -120,7 +120,7 @@ func TestSSHPortChangeWaitsForFirewallChange(t *testing.T) {
 	ctx := context.Background()
 	sec, f := newFirewallTest(t)
 	sec.ConfirmWindow = time.Hour
-	sec.Stack.rootUID = os.Getuid() // CI runs tests as a normal user
+	sec.Stack.rootUID = os.Getuid()
 	_ = os.MkdirAll(filepath.Join(sec.Stack.Root, filepath.Dir(testOS.SSH.Daemon)), 0o755)
 	_ = os.WriteFile(filepath.Join(sec.Stack.Root, testOS.SSH.Daemon), nil, 0o755)
 	_ = os.MkdirAll(filepath.Join(sec.Stack.Root, "root/.ssh"), 0o700)
@@ -132,13 +132,12 @@ func TestSSHPortChangeWaitsForFirewallChange(t *testing.T) {
 		case testOS.SSH.Daemon:
 			return []byte("port 22\npermitrootlogin prohibit-password\n"), nil
 		}
-		return nil, nil // ss: port free; systemctl, who: fine
+		return nil, nil
 	}
 	res, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "enable"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The undo would remove the new SSH port's rule and lock SSH out.
 	var ae *agentproto.Error
 	err = sec.SSHDApply(ctx, agentproto.SSHDApplyParams{Settings: agentproto.SSHDSettings{Port: 2222}})
 	if !errors.As(err, &ae) || ae.Code != agentproto.CodeConflict {
@@ -163,8 +162,6 @@ func TestSSHPortChangeWaitsForFirewallChange(t *testing.T) {
 	if !strings.Contains(string(drop), "Port 2222") {
 		t.Fatalf("drop-in:\n%s", drop)
 	}
-	// An empty port keeps the current one (as the page says), rather than
-	// falling back to 22 with no firewall rule for it.
 	if err := sec.SSHDApply(ctx, agentproto.SSHDApplyParams{Settings: agentproto.SSHDSettings{PermitRootLogin: "prohibit-password"}}); err != nil {
 		t.Fatal(err)
 	}

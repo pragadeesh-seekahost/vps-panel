@@ -5,7 +5,6 @@ import { api, errorMessage, StackStatus } from "../../api";
 import JobProgress from "../../components/JobProgress";
 import { Alert, Badge, Button, Card, Checkbox, InfoTip, Tile } from "../../components/ui";
 
-/** StackSetup installs Nginx, PHP and MariaDB on a fresh server. */
 export function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
   const qc = useQueryClient();
   const native = stack.php.find((p) => p.native)?.version ?? "8.3";

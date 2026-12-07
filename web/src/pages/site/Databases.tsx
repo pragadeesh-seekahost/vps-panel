@@ -11,10 +11,6 @@ import { PhpMyAdminCard, usePhpMyAdmin } from "./databases/PhpMyAdminCard";
 import { CreateDatabase, DropDatabase, ImportDatabase } from "./databases/DatabaseDialogs";
 import { UserEditor } from "./databases/UserEditor";
 
-/**
- * Databases is the site's Databases tab: MariaDB, and PostgreSQL once it is
- * installed on the server (a switch picks which one the tab shows).
- */
 export default function Databases({ site }: { site: Site }) {
   const stack = useQuery({ queryKey: ["stack"], queryFn: api.stack });
   const [engine, setEngine] = useState<DBEngine>("");

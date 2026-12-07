@@ -13,13 +13,11 @@ import (
 )
 
 type appResponse struct {
-	App    *sites.AppSettings   `json:"app,omitempty"` // only for people who may change the site
+	App    *sites.AppSettings   `json:"app,omitempty"`
 	Status agentproto.AppStatus `json:"status"`
 	Node   []string             `json:"node_versions"`
 }
 
-// getApp returns a Node.js or Python site's app: its state and, for those
-// who may change the site, its settings with the variables' values.
 func (s *Server) getApp(w http.ResponseWriter, r *http.Request) {
 	site := siteFrom(r)
 	st, err := s.sites.AppStatus(r.Context(), site)
@@ -50,7 +48,7 @@ func (s *Server) updateApp(w http.ResponseWriter, r *http.Request) {
 	for k := range req.Env {
 		names = append(names, k)
 	}
-	// Only the variables' names are recorded: their values may be secrets.
+	// Only the names: the values may be secrets.
 	s.auditAction(r, "site.app_update", site.Domain, map[string]string{
 		"version": req.Version, "command": truncateRunes(req.Command, 300), "memory_mb": strconv.Itoa(req.MemoryMB),
 		"variables": truncateRunes(strings.Join(names, " "), 500),

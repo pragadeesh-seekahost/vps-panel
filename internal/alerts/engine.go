@@ -1,5 +1,4 @@
-// Package alerts evaluates alert rules against live metrics and service
-// state, records alert history and sends notifications.
+// Package alerts evaluates alert rules and sends notifications.
 package alerts
 
 import (
@@ -22,15 +21,13 @@ import (
 )
 
 const (
-	EvalInterval = 30 * time.Second
-	// resolveMargin keeps an alert firing until the value is this far under
-	// the threshold, so a value hovering at the line does not flap.
+	EvalInterval  = 30 * time.Second
 	resolveMargin = 2.0
 )
 
 type Rule struct {
 	ID         int64   `json:"id"`
-	Kind       string  `json:"kind"` // metric or service
+	Kind       string  `json:"kind"`
 	Name       string  `json:"name"`
 	Series     string  `json:"series,omitempty"`
 	Threshold  float64 `json:"threshold"`
@@ -52,7 +49,6 @@ type Event struct {
 	ResolvedAt time.Time `json:"resolved_at,omitzero"`
 }
 
-// ServiceLister reports managed services (through the agent).
 type ServiceLister func(ctx context.Context) ([]agentproto.ServiceStatus, error)
 
 type Engine struct {
@@ -66,7 +62,7 @@ type Engine struct {
 	now      func() time.Time
 
 	mu      sync.Mutex
-	pending map[string]time.Time // rule:subject -> since when the condition holds
+	pending map[string]time.Time
 }
 
 type Config struct {
@@ -76,7 +72,7 @@ type Config struct {
 	Services ServiceLister
 	Latest   func() metrics.Sample
 	Log      *slog.Logger
-	Server   string // name used in notifications (hostname)
+	Server   string
 }
 
 func NewEngine(c Config) *Engine {
@@ -87,21 +83,18 @@ func NewEngine(c Config) *Engine {
 		log: c.Log, server: c.Server, now: time.Now, pending: map[string]time.Time{}}
 }
 
-// Tasks evaluate the rules every EvalInterval.
 func (e *Engine) Tasks() []schedule.Task {
 	return []schedule.Task{{Name: "evaluate alerts", First: EvalInterval, Every: EvalInterval, Run: e.Evaluate}}
 }
 
-// observation is one rule's condition for one subject.
 type observation struct {
 	subject string
 	value   float64
-	active  bool // condition currently true
-	clear   bool // condition clearly false (past the resolve margin)
+	active  bool
+	clear   bool
 	text    string
 }
 
-// Evaluate checks every enabled rule once.
 func (e *Engine) Evaluate(ctx context.Context) error {
 	rules, err := e.Rules(ctx)
 	if err != nil {
@@ -128,7 +121,6 @@ func (e *Engine) Evaluate(ctx context.Context) error {
 	return nil
 }
 
-// evaluation is one pass over the rules.
 type evaluation struct {
 	e            *Engine
 	firing       map[string]Event
@@ -138,8 +130,6 @@ type evaluation struct {
 	servicesRead bool
 }
 
-// observe reads what a rule watches; without fresh data a rule neither
-// fires nor resolves.
 func (ev *evaluation) observe(ctx context.Context, r Rule) ([]observation, bool) {
 	switch r.Kind {
 	case "metric":
@@ -172,7 +162,6 @@ func (ev *evaluation) apply(ctx context.Context, r Rule, obs []observation) erro
 			return err
 		}
 	}
-	// A subject that disappeared (unmounted disk, removed service) resolves.
 	for key, fe := range ev.firing {
 		if fe.RuleID == r.ID && !seen[fe.Subject] && strings.HasPrefix(key, strconv.FormatInt(r.ID, 10)+":") {
 			if err := ev.e.resolve(ctx, r, fe, observation{subject: fe.Subject, text: "no longer present"}, ev.now); err != nil {
@@ -183,8 +172,6 @@ func (ev *evaluation) apply(ctx context.Context, r Rule, obs []observation) erro
 	return nil
 }
 
-// update fires a subject once it has been active for the rule's time, and
-// resolves it once it is clear.
 func (ev *evaluation) update(ctx context.Context, r Rule, o observation) error {
 	key := pendingKey(r.ID, o.subject)
 	fe, isFiring := ev.firing[key]
@@ -266,7 +253,6 @@ func metricObservations(r Rule, s metrics.Sample) []observation {
 	return out
 }
 
-// serviceObservations: a service enabled at boot should be running.
 func serviceObservations(services []agentproto.ServiceStatus) []observation {
 	var out []observation
 	for _, s := range services {
@@ -309,7 +295,6 @@ func (e *Engine) resolve(ctx context.Context, r Rule, ev Event, o observation, n
 	return nil
 }
 
-// firing returns currently firing events keyed by rule:subject.
 func (e *Engine) firing(ctx context.Context) (map[string]Event, error) {
 	evs, err := e.Events(ctx, true, 1000)
 	if err != nil {
@@ -341,7 +326,6 @@ func (e *Engine) Rules(ctx context.Context) ([]Rule, error) {
 	return out, rows.Err()
 }
 
-// UpdateRule changes a rule's switch, threshold and duration.
 func (e *Engine) UpdateRule(ctx context.Context, id int64, enabled bool, threshold float64, forSeconds int) (Rule, error) {
 	if forSeconds < 0 || forSeconds > 86400 {
 		return Rule{}, fault.Invalid("duration must be between 0 seconds and 24 hours")
@@ -375,7 +359,6 @@ func (e *Engine) UpdateRule(ctx context.Context, id int64, enabled bool, thresho
 	return Rule{}, fault.ErrNotFound
 }
 
-// Events returns alert history, newest first (only firing ones if onlyFiring).
 func (e *Engine) Events(ctx context.Context, onlyFiring bool, limit int) ([]Event, error) {
 	q := `SELECT ev.id, ev.rule_id, r.name, r.severity, ev.subject, ev.state, ev.value, ev.message, ev.started_at, ev.resolved_at
 		FROM alert_events ev JOIN alert_rules r ON r.id = ev.rule_id`
@@ -403,5 +386,3 @@ func (e *Engine) Events(ctx context.Context, onlyFiring bool, limit int) ([]Even
 	}
 	return out, rows.Err()
 }
-
-// ------------------------------------------------------------ notifiers

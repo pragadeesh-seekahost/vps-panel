@@ -15,8 +15,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// rollbackErr reports a failure and, if putting things back failed too,
-// that the site may be half restored.
 func rollbackErr(cause, undo error) error {
 	if undo == nil {
 		return cause
@@ -24,14 +22,12 @@ func rollbackErr(cause, undo error) error {
 	return &agentproto.Error{Code: agentproto.CodeInternal, Message: cause.Error() + "; putting the previous files back also failed (" + undo.Error() + "), so the site may be half restored: restore again, or use the safety backup taken before this restore"}
 }
 
-// Restore puts a site's files and/or databases back from a snapshot of
-// that same site.
 func (b *BackupOps) Restore(ctx context.Context, p agentproto.BackupRestoreParams) (agentproto.BackupRestoreResult, error) {
 	r, err := b.newRestore(ctx, p)
 	if err != nil {
 		return agentproto.BackupRestoreResult{DBs: []string{}}, err
 	}
-	defer os.RemoveAll(r.stage) // RemoveAll never follows symlinks
+	defer os.RemoveAll(r.stage) // RemoveAll never follows symlinks.
 	if err := r.extract(ctx); err != nil {
 		return r.res, err
 	}
@@ -48,7 +44,6 @@ func (b *BackupOps) Restore(ctx context.Context, p agentproto.BackupRestoreParam
 	return r.res, err
 }
 
-// restore is one restore of a site from a snapshot.
 type restore struct {
 	b          *BackupOps
 	p          agentproto.BackupRestoreParams
@@ -62,9 +57,7 @@ type restore struct {
 	res        agentproto.BackupRestoreResult
 }
 
-// newRestore makes the staging folder. It sits in the site's home, which
-// only root can change, so the site cannot interfere while restic writes
-// as root.
+// Inside the site's root-owned home: the site cannot interfere while restic writes as root.
 func (b *BackupOps) newRestore(ctx context.Context, p agentproto.BackupRestoreParams) (*restore, error) {
 	uid, gid, err := b.Stack.siteUser(p.Slug)
 	if err != nil {
@@ -79,7 +72,6 @@ func (b *BackupOps) newRestore(ctx context.Context, p agentproto.BackupRestorePa
 	r.home = b.Stack.path(r.homeRel)
 	r.stage = filepath.Join(r.home, r.stageName)
 	cleanStaleRestores(r.home)
-	// A whole-site restore stages the snapshot next to the live files first.
 	if p.Files && len(p.Paths) == 0 && snap.Bytes > 0 {
 		if err := b.Stack.requireFree(r.homeRel, uint64(snap.Bytes), "restore this backup"); err != nil {
 			return nil, err
@@ -97,11 +89,9 @@ func (r *restore) dumpDir() string {
 
 func (r *restore) publicInSnapshot() string { return path.Join(r.homeRel, "public") }
 
-// extract has restic write what is asked for into the staging folder.
 func (r *restore) extract(ctx context.Context) error {
 	var includes []string
 	if r.p.Files && len(r.p.Paths) == 0 {
-		// A Node.js or Python site's code lives in app/.
 		includes = append(includes, r.b.Stack.path(r.publicInSnapshot()), r.b.Stack.path(path.Join(r.homeRel, "app")))
 	}
 	if r.p.Files {
@@ -120,11 +110,10 @@ func (r *restore) extract(ctx context.Context) error {
 	if run, err := r.b.restic(ctx, r.p.Repo, nil, args...); err != nil {
 		return resticError("restoring from the snapshot", run, err)
 	}
-	r.stagedRoot = filepath.Join(r.stage, r.b.Stack.Root) // restic recreates the full path under --target
+	r.stagedRoot = filepath.Join(r.stage, r.b.Stack.Root)
 	return nil
 }
 
-// databases are restored first, while their dumps are still root-only.
 func (r *restore) databases(ctx context.Context) error {
 	for _, db := range r.p.DBs {
 		f, err := os.Open(filepath.Join(r.stagedRoot, r.dumpDir(), dumpFile(db)))
@@ -142,10 +131,7 @@ func (r *restore) databases(ctx context.Context) error {
 	return nil
 }
 
-// swapWholeSite puts the restored public folder, and an app's code, in
-// place. The site cannot rename them itself (its home belongs to root), so
-// root swaps them while the staging folder is still root-only. A failure
-// puts the previous folders back: a restore is all or nothing.
+// The site cannot rename these itself (its home is root's); a failure puts the previous folders back.
 func (r *restore) swapWholeSite(ctx context.Context) error {
 	stagedPub := filepath.Join(r.stagedRoot, r.publicInSnapshot())
 	if _, err := os.Lstat(stagedPub); err != nil {
@@ -167,8 +153,6 @@ func (r *restore) swapWholeSite(ctx context.Context) error {
 	return nil
 }
 
-// swap gives staged to the site and puts it in place of live, which moves
-// into the staging folder under the name keep.
 func (r *restore) swap(staged, live, keep string) error {
 	if err := lchownTree(staged, r.uid, r.gid); err != nil {
 		return err
@@ -201,9 +185,6 @@ func (r *restore) restartApp(ctx context.Context) {
 	}
 }
 
-// moveChosen hands the restored items to the site, then lets its file
-// worker move them into place with the site's own permissions, so nothing
-// is written through a link inside the site.
 func (r *restore) moveChosen(ctx context.Context) error {
 	if err := lchownTree(r.stage, r.uid, r.gid); err != nil {
 		return err
@@ -224,8 +205,6 @@ func (r *restore) moveChosen(ctx context.Context) error {
 	return nil
 }
 
-// moveInto moves src to dst as the site. What is at dst now moves aside,
-// into the staging folder, and goes with it.
 func (r *restore) moveInto(ctx context.Context, src, dst, aside string) error {
 	if _, err := r.fileOp(ctx, agentproto.FSRequest{Op: "stat", Path: dst}); err == nil {
 		if _, err := r.fileOp(ctx, agentproto.FSRequest{Op: "rename", Path: dst, To: aside}); err != nil {
@@ -248,9 +227,6 @@ func (r *restore) fileOp(ctx context.Context, req agentproto.FSRequest) (agentpr
 	return r.b.Files.call(ctx, req, nil, nil)
 }
 
-// cleanStaleRestores removes staging folders an interrupted restore left
-// (only one restore per site runs at a time). If the interruption came
-// between moving public out and the restored one in, public goes back.
 func cleanStaleRestores(home string) {
 	stale, _ := filepath.Glob(filepath.Join(home, restorePrefix+"*"))
 	for _, dir := range stale {
@@ -266,9 +242,7 @@ func cleanStaleRestores(home string) {
 	}
 }
 
-// restoreDatabase empties the database and loads the dump into it. Grants
-// on the database survive (MariaDB keeps database-level privileges when a
-// database is dropped).
+// MariaDB keeps database-level grants when a database is dropped.
 func (b *BackupOps) restoreDatabase(ctx context.Context, slug, db string, r io.Reader) error {
 	if name, ok := strings.CutPrefix(db, pgPrefix); ok {
 		return b.DB.pg().Replace(ctx, slug, name, r)
@@ -276,7 +250,6 @@ func (b *BackupOps) restoreDatabase(ctx context.Context, slug, db string, r io.R
 	return b.DB.Replace(ctx, slug, db, r)
 }
 
-// lchownTree gives every entry under dir to uid:gid without following links.
 func lchownTree(dir string, uid, gid int) error {
 	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {

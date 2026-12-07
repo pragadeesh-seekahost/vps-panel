@@ -19,7 +19,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/release"
 )
 
-// fakeRelease builds a tarball whose "skpanel" is a shell script reporting version.
 func fakeRelease(t *testing.T, dir, version string, extra map[string]string) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -94,7 +93,6 @@ func newEnv(t *testing.T) *env {
 	}
 	e.srv = httptest.NewServer(http.FileServer(http.Dir(e.repo)))
 	t.Cleanup(e.srv.Close)
-	// An installed 1.0.0 release, as the installer leaves it.
 	cur := filepath.Join(e.prefix, "releases", "1.0.0")
 	os.MkdirAll(cur, 0o755)
 	os.Symlink(cur, filepath.Join(e.prefix, "current"))
@@ -168,7 +166,6 @@ func TestApplyInstallsNewRelease(t *testing.T) {
 		t.Fatalf("status %+v", st)
 	}
 
-	// Already on the latest version: nothing to do.
 	if _, err := e.updater("1.1.0").Apply(context.Background()); !errors.Is(err, ErrNothingToDo) {
 		t.Fatalf("second apply: %v", err)
 	}
@@ -200,7 +197,6 @@ func TestUnhealthyReleaseIsRolledBackAndNotRetried(t *testing.T) {
 		t.Fatalf("bad version offered again: %+v %v", res, err)
 	}
 
-	// A fixed 1.1.1 is installed normally.
 	e.publish("1.1.1")
 	if _, err := e.updater("1.0.0").Apply(context.Background()); err != nil || e.current() != "1.1.1" {
 		t.Fatalf("apply 1.1.1: %v (current %s)", err, e.current())
@@ -240,7 +236,6 @@ func TestTamperedMetadataIsRefused(t *testing.T) {
 func TestUntrustedRootIsRefused(t *testing.T) {
 	e := newEnv(t)
 	e.publish("1.1.0")
-	// A different repository (other keys) cannot satisfy our pinned root.
 	other := t.TempDir()
 	if err := release.Init(other, t.TempDir(), e.now); err != nil {
 		t.Fatal(err)
@@ -282,13 +277,11 @@ func TestPublishRefusesDowngradeAndRevokedVersion(t *testing.T) {
 
 func TestExpiredTimestampIsRefused(t *testing.T) {
 	e := newEnv(t)
-	e.now = time.Now().Add(-10 * 24 * time.Hour) // signed long ago, now expired
+	e.now = time.Now().Add(-10 * 24 * time.Hour)
 	e.publish("1.1.0")
 	if _, err := e.updater("1.0.0").Check(context.Background()); err == nil {
 		t.Fatal("expired metadata accepted")
 	}
-	// Snapshot (30 days) and targets are still valid, so the daily
-	// timestamp re-signing revives the repository.
 	if err := release.RefreshTimestamp(e.repo, e.keys, time.Now()); err != nil {
 		t.Fatal(err)
 	}

@@ -23,9 +23,6 @@ func problems(t *testing.T, w *WebStack, s agentproto.SiteSpec) map[string]strin
 	return out
 }
 
-// A check right after an apply finds nothing: both use the same renderers.
-// Hand edits, deleted files, wrong modes and left-over pools are found, and
-// an apply puts them right without reloading what did not change.
 func TestCheckAndRepair(t *testing.T) {
 	w, fs := newTestStack(t)
 	ctx := context.Background()
@@ -40,7 +37,6 @@ func TestCheckAndRepair(t *testing.T) {
 		t.Fatalf("right after an apply: %v", p)
 	}
 
-	// Applying again with nothing changed reloads nothing.
 	fs.cmds = nil
 	if err := w.Apply(ctx, s); err != nil {
 		t.Fatal(err)
@@ -54,8 +50,6 @@ func TestCheckAndRepair(t *testing.T) {
 		t.Fatalf("an unchanged apply did not make sure the services run: %v", fs.cmds)
 	}
 
-	// Damage: a hand-edited vhost, a deleted pool, a stray pool for another
-	// version, a deleted default site.
 	vhost, pool := stack.VhostFile("examplecom"), testOS.PHP.PoolFile("8.3", stack.PoolName("examplecom"))
 	stray := testOS.PHP.PoolFile("8.1", stack.PoolName("examplecom"))
 	mustWrite(t, w.path(vhost), "# edited by hand\n")
@@ -77,8 +71,6 @@ func TestCheckAndRepair(t *testing.T) {
 		t.Errorf("unexpected problems: %v", p)
 	}
 
-	// The repair is an apply: everything is right again, and only what
-	// changed is reloaded.
 	fs.cmds = nil
 	if err := w.Apply(ctx, s); err != nil {
 		t.Fatal(err)
@@ -90,7 +82,6 @@ func TestCheckAndRepair(t *testing.T) {
 		t.Fatalf("repair did not reload: %v", fs.cmds)
 	}
 
-	// HTTPS without its certificate cannot be repaired from settings.
 	tls := s
 	tls.TLS = true
 	if p := problems(t, w, tls); p[stack.CertFile("examplecom")] != agentproto.ProblemNoCert {
@@ -109,7 +100,6 @@ func TestRepairServer(t *testing.T) {
 	if !exists(w, stack.PanelConf) || !fs.ran("systemctl reload-or-restart nginx.service") {
 		t.Fatalf("base not written or not reloaded: %v", fs.cmds)
 	}
-	// Nginx restarts by itself after a failure (a full disk at boot).
 	dropIn := stack.SystemdDir + "/nginx.service.d/" + restartDropIn
 	if b, err := os.ReadFile(w.path(dropIn)); err != nil || !strings.Contains(string(b), "Restart=on-failure") || !strings.Contains(string(b), "StartLimitIntervalSec=0") {
 		t.Fatalf("restart drop-in: %q %v", b, err)
@@ -135,7 +125,6 @@ func TestRepairServer(t *testing.T) {
 			t.Fatalf("nothing changed but %q ran", c)
 		}
 	}
-	// A broken shared file is put back.
 	mustWrite(t, w.path(stack.PanelConf), "broken")
 	if res = sec.RepairServer(ctx); res.Items[0].Result != agentproto.RepairRepaired {
 		t.Fatalf("after damage: %+v", res)

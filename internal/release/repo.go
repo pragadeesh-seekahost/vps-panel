@@ -26,13 +26,9 @@ import (
 	"github.com/theupdateframework/go-tuf/v2/metadata"
 )
 
-// Roles signed by this tool. In production the root key(s) are kept offline
-// and only brought out to rotate keys; targets/snapshot live with the
-// release pipeline and timestamp with the daily re-signing job.
 var roles = []string{"root", "targets", "snapshot", "timestamp"}
 
-// Default lifetimes. Short timestamp expiry bounds how long a network
-// attacker can replay old (but validly signed) metadata to freeze updates.
+// Short timestamp expiry bounds how long an attacker can replay old signed metadata to freeze updates.
 const (
 	DefaultRootExpiry      = 365 * 24 * time.Hour
 	DefaultTargetsExpiry   = 90 * 24 * time.Hour
@@ -59,7 +55,6 @@ func writeKey(keysDir, role string, k ed25519.PrivateKey) error {
 	return f.Close()
 }
 
-// LoadSigner reads a role's ed25519 key.
 func LoadSigner(keysDir, role string) (signature.Signer, error) {
 	raw, err := os.ReadFile(keyPath(keysDir, role))
 	if err != nil {
@@ -80,7 +75,6 @@ func LoadSigner(keysDir, role string) (signature.Signer, error) {
 	return signature.LoadSigner(ek, crypto.Hash(0))
 }
 
-// Init creates a new repository in dir with fresh keys in keysDir.
 func Init(dir, keysDir string, now time.Time) error {
 	if err := os.MkdirAll(keysDir, 0o700); err != nil {
 		return err
@@ -147,7 +141,6 @@ func signAndWrite(dir, keysDir, role string, m signable, name string) error {
 
 var versionedName = regexp.MustCompile(`^(\d+)\.(root|targets|snapshot)\.json$`)
 
-// latest returns the highest-numbered N.<role>.json in the metadata dir.
 func latest(dir, role string) (string, error) {
 	entries, err := os.ReadDir(filepath.Join(dir, "metadata"))
 	if err != nil {
@@ -169,8 +162,6 @@ func latest(dir, role string) (string, error) {
 	return filepath.Join(dir, "metadata", best), nil
 }
 
-// RootJSON returns the newest root metadata, which is what a fresh install
-// pins as its trust anchor.
 func RootJSON(dir string) ([]byte, error) {
 	p, err := latest(dir, "root")
 	if err != nil {
@@ -179,21 +170,16 @@ func RootJSON(dir string) ([]byte, error) {
 	return os.ReadFile(p)
 }
 
-// PublishOptions describes one release.
 type PublishOptions struct {
-	Channel    string
-	Version    string
-	Artifacts  map[string]string // GOARCH -> local tarball path
-	Revoke     []string
-	MinVersion string
-	NotesURL   string
-	// AllowDowngrade publishes a version that is not newer than the
-	// channel's current latest (for emergency rollbacks of the channel).
+	Channel        string
+	Version        string
+	Artifacts      map[string]string
+	Revoke         []string
+	MinVersion     string
+	NotesURL       string
 	AllowDowngrade bool
 }
 
-// Publish adds a release to a channel and re-signs targets, snapshot and
-// timestamp.
 func Publish(dir, keysDir string, o PublishOptions, now time.Time) error {
 	if err := o.validate(); err != nil {
 		return err
@@ -260,8 +246,6 @@ func (o PublishOptions) validate() error {
 	return nil
 }
 
-// newManifest is the channel's new manifest; revocations and the minimum
-// version carry over from the previous one (nil: none).
 func newManifest(o PublishOptions, prev *Manifest, now time.Time) (Manifest, error) {
 	m := Manifest{Schema: 1, Channel: o.Channel, Latest: o.Version, Artifacts: map[string]string{},
 		MinVersion: o.MinVersion, NotesURL: o.NotesURL, ReleasedAt: now.UTC().Format(time.RFC3339)}
@@ -367,8 +351,6 @@ func resignTimestamp(dir, keysDir string, snapshotVersion int64, now time.Time) 
 	return signAndWrite(dir, keysDir, "timestamp", timestamp, "timestamp.json")
 }
 
-// RefreshTimestamp re-signs timestamp.json with a new expiry. Run it daily:
-// servers refuse metadata whose timestamp has expired.
 func RefreshTimestamp(dir, keysDir string, now time.Time) error {
 	return resignTimestamp(dir, keysDir, 0, now)
 }

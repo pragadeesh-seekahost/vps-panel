@@ -7,7 +7,6 @@ export type WWWMode = "apex" | "www" | "off";
 
 export type SiteKind = "php" | "static" | "node" | "python";
 
-/** An app's settings as listed with the site (variables' names only). */
 export interface AppInfo {
   version?: string;
   command: string;
@@ -16,7 +15,6 @@ export interface AppInfo {
   env_names: string[];
 }
 
-/** An app's settings with its variables' values (people who may change the site). */
 export interface AppSettings {
   kind: "node" | "python";
   version?: string;
@@ -29,7 +27,6 @@ export interface AppSettings {
 export interface AppStatus {
   exists: boolean;
   active: string;
-  /** False once the app was stopped in the panel. */
   enabled: boolean;
   sub: string;
   since?: string;
@@ -61,7 +58,6 @@ export interface Site {
   created_at: string;
   busy: boolean;
   app?: AppInfo;
-  /** The live site this one is a staging copy of. */
   staging_of?: number;
   redirects: Redirect[];
 }

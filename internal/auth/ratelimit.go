@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// limiterKey groups IPv6 clients by /64, the block one customer usually
-// controls, so rotating addresses inside it does not reset the limit.
 func limiterKey(ip string) string {
 	addr, err := netip.ParseAddr(ip)
 	if err != nil || addr.Is4() || addr.Is4In6() {
@@ -21,11 +19,10 @@ func limiterKey(ip string) string {
 	return p.String()
 }
 
-// Limiter is an in-memory token bucket per key (for example "login:203.0.113.9").
 type Limiter struct {
 	mu       sync.Mutex
 	capacity float64
-	refill   time.Duration // time to regain one token
+	refill   time.Duration
 	buckets  map[string]*bucket
 	now      func() time.Time
 }
@@ -39,8 +36,6 @@ func NewLimiter(capacity int, refill time.Duration) *Limiter {
 	return &Limiter{capacity: float64(capacity), refill: refill, buckets: map[string]*bucket{}, now: time.Now}
 }
 
-// Allow takes a token for key. When none is left it returns false and how
-// long until the next one.
 func (l *Limiter) Allow(key string) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -60,7 +55,6 @@ func (l *Limiter) Allow(key string) (bool, time.Duration) {
 	return false, wait
 }
 
-// Prune drops buckets that have refilled completely, bounding memory.
 func (l *Limiter) Prune() {
 	l.mu.Lock()
 	defer l.mu.Unlock()

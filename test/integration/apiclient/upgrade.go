@@ -2,8 +2,6 @@ package main
 
 import "fmt"
 
-// upgradeCheck runs after the panel was upgraded over an earlier release:
-// the website made before is intact, and the new site types work.
 func upgradeCheck(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0 && s.State == "active", "%s after the upgrade: %+v", domain, s)

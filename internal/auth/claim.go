@@ -15,7 +15,7 @@ import (
 )
 
 type claimTicket struct {
-	method   string // how ownership was proven, for the audit log
+	method   string
 	secret   string
 	expires  time.Time
 	attempts int
@@ -27,8 +27,6 @@ func (s *Service) IsClaimed(ctx context.Context) (bool, error) {
 	return at > 0, err
 }
 
-// EnsureClaimToken makes sure an unclaimed server has a valid claim code and
-// that the code file exists. On a claimed server it removes the file.
 func (s *Service) EnsureClaimToken(ctx context.Context) error {
 	var hash []byte
 	var expires, claimed int64
@@ -49,7 +47,6 @@ func (s *Service) EnsureClaimToken(ctx context.Context) error {
 	return err
 }
 
-// RegenerateClaimToken issues a new claim code, invalidating the old one.
 func (s *Service) RegenerateClaimToken(ctx context.Context) (string, error) {
 	if claimed, err := s.IsClaimed(ctx); err != nil {
 		return "", err
@@ -69,30 +66,23 @@ func (s *Service) RegenerateClaimToken(ctx context.Context) (string, error) {
 	return token, nil
 }
 
-// ClaimToken returns the current plaintext claim code from its file.
 func (s *Service) ClaimToken() (string, error) {
 	b, err := os.ReadFile(s.claimTokenFile)
 	return strings.TrimSpace(string(b)), err
 }
 
-// ClaimStart is returned after a correct claim code: the browser shows the
-// TOTP secret so the owner can add it to an authenticator app.
 type ClaimStart struct {
 	Ticket     string `json:"ticket"`
 	TOTPSecret string `json:"totp_secret"`
 	TOTPURI    string `json:"totp_uri"`
-	QRCode     string `json:"qr_code"` // data: URL (PNG)
+	QRCode     string `json:"qr_code"`
 }
 
-// ClaimProof is how the visitor proves they own the server: the claim code,
-// or root's password when that option is enabled.
 type ClaimProof struct {
 	Code         string
 	RootPassword string
 }
 
-// RootPasswordClaimAvailable reports whether claiming with root's password
-// is possible right now.
 func (s *Service) RootPasswordClaimAvailable(ctx context.Context) bool {
 	if s.rootPassword == nil {
 		return false
@@ -162,14 +152,12 @@ func (s *Service) totpSetup(ticket, secret, account string) (ClaimStart, error) 
 	}, nil
 }
 
-// ClaimComplete is the result of a successful claim.
 type ClaimComplete struct {
 	SessionToken  string
 	Session       Session
 	RecoveryCodes []string
 }
 
-// CompleteClaim creates the owner account, enables TOTP and signs in.
 func (s *Service) CompleteClaim(ctx context.Context, ticket, email, password, code string, m Meta) (ClaimComplete, error) {
 	t, ok := s.useTicket(ticket)
 	if !ok {
@@ -213,8 +201,6 @@ func (s *Service) CompleteClaim(ctx context.Context, ticket, email, password, co
 	return ClaimComplete{SessionToken: token, Session: sess, RecoveryCodes: codes}, nil
 }
 
-// useTicket counts one attempt on a claim ticket; an expired or overused
-// ticket is gone.
 func (s *Service) useTicket(ticket string) (claimTicket, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -230,7 +216,6 @@ func (s *Service) useTicket(ticket string) (claimTicket, bool) {
 	return *t, true
 }
 
-// insertOwner stores the owner, unless someone claimed the panel first.
 func (s *Service) insertOwner(ctx context.Context, email, pwHash string, step int64, secret string, codes []string) (int64, error) {
 	now := s.now().Unix()
 	var userID int64

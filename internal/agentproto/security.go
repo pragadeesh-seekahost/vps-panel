@@ -4,30 +4,27 @@ import (
 	"time"
 )
 
-// SecurityInstallParams installs one security tool.
 type SecurityInstallParams struct {
-	Tool string `json:"tool"` // ufw, fail2ban, clamav
+	Tool string `json:"tool"`
 }
 
-// FirewallRule is one rule as UFW stores it. ID is the rule in UFW's own
-// command form ("allow 22/tcp"), which is also how it is deleted.
 type FirewallRule struct {
 	ID        string `json:"id"`
-	Action    string `json:"action"`             // allow, deny, reject, limit
-	Direction string `json:"direction"`          // in, out
-	Port      string `json:"port,omitempty"`     // "22", "1000:2000", or empty for every port
-	Proto     string `json:"proto"`              // tcp, udp, any
-	From      string `json:"from"`               // "any" or an address/network
-	App       string `json:"app,omitempty"`      // UFW application profile (e.g. OpenSSH)
-	Comment   string `json:"comment,omitempty"`  //
-	Protects  string `json:"protects,omitempty"` // ssh or panel: removing it could lock the owner out
-	Supported bool   `json:"supported"`          // false: shown as written, managed outside the panel
+	Action    string `json:"action"`
+	Direction string `json:"direction"`
+	Port      string `json:"port,omitempty"`
+	Proto     string `json:"proto"`
+	From      string `json:"from"`
+	App       string `json:"app,omitempty"`
+	Comment   string `json:"comment,omitempty"`
+	Protects  string `json:"protects,omitempty"`
+	Supported bool   `json:"supported"`
 }
 
 type FirewallPending struct {
 	ID      string `json:"id"`
 	Summary string `json:"summary"`
-	Expires int64  `json:"expires"` // unix seconds; the change is undone then unless confirmed
+	Expires int64  `json:"expires"`
 }
 
 type FirewallStatus struct {
@@ -41,27 +38,23 @@ type FirewallStatus struct {
 	Pending         *FirewallPending `json:"pending,omitempty"`
 }
 
-// FirewallRuleSpec is a rule to add.
 type FirewallRuleSpec struct {
-	Action  string `json:"action"` // allow, deny, limit
-	Port    string `json:"port"`   // "22", "1000:2000", or empty for every port
-	Proto   string `json:"proto"`  // tcp, udp, any
-	From    string `json:"from"`   // "any", an IP address or a network (CIDR)
+	Action  string `json:"action"`
+	Port    string `json:"port"`
+	Proto   string `json:"proto"`
+	From    string `json:"from"`
 	Comment string `json:"comment,omitempty"`
 }
 
-// FirewallChangeParams changes the firewall. Turning it on and removing a
-// rule that keeps SSH or the panel reachable are undone automatically
-// unless confirmed in time.
 type FirewallChangeParams struct {
-	Action string            `json:"action"` // enable, disable, add, delete
+	Action string            `json:"action"`
 	Rule   *FirewallRuleSpec `json:"rule,omitempty"`
 	RuleID string            `json:"rule_id,omitempty"`
-	Force  bool              `json:"force,omitempty"` // allow removing SSH or panel access
+	Force  bool              `json:"force,omitempty"`
 }
 
 type FirewallChangeResult struct {
-	Added   []string         `json:"added,omitempty"` // rules added to keep access (enable)
+	Added   []string         `json:"added,omitempty"`
 	Pending *FirewallPending `json:"pending,omitempty"`
 }
 
@@ -69,18 +62,17 @@ type FirewallConfirmParams struct {
 	ID string `json:"id"`
 }
 
-// Fail2banSettings is the panel's Fail2ban configuration.
 type Fail2banSettings struct {
-	BanTime  int             `json:"ban_time"`  // seconds
-	FindTime int             `json:"find_time"` // seconds
+	BanTime  int             `json:"ban_time"`
+	FindTime int             `json:"find_time"`
 	MaxRetry int             `json:"max_retry"`
-	IgnoreIP []string        `json:"ignore_ip"` // never banned
-	Jails    map[string]bool `json:"jails"`     // sshd, skpanel, wordpress, recidive
+	IgnoreIP []string        `json:"ignore_ip"`
+	Jails    map[string]bool `json:"jails"`
 }
 
 type Fail2banJail struct {
 	Name            string   `json:"name"`
-	Enabled         bool     `json:"enabled"` // switched on in the panel's configuration
+	Enabled         bool     `json:"enabled"`
 	Running         bool     `json:"running"`
 	CurrentlyFailed int      `json:"currently_failed"`
 	TotalFailed     int      `json:"total_failed"`
@@ -92,7 +84,7 @@ type Fail2banJail struct {
 type Fail2banStatus struct {
 	Installed  bool             `json:"installed"`
 	Running    bool             `json:"running"`
-	Configured bool             `json:"configured"` // the panel's jail file is in place
+	Configured bool             `json:"configured"`
 	Jails      []Fail2banJail   `json:"jails"`
 	Settings   Fail2banSettings `json:"settings"`
 }
@@ -102,12 +94,10 @@ type Fail2banUnbanParams struct {
 	IP   string `json:"ip"`
 }
 
-// SSHDSettings are server-wide SSH settings. Empty values keep the
-// server's own configuration.
 type SSHDSettings struct {
 	Port            int    `json:"port,omitempty"`
-	PermitRootLogin string `json:"permit_root_login,omitempty"` // yes, prohibit-password, no
-	PasswordAuth    string `json:"password_auth,omitempty"`     // yes, no
+	PermitRootLogin string `json:"permit_root_login,omitempty"`
+	PasswordAuth    string `json:"password_auth,omitempty"`
 }
 
 type SSHDStatus struct {
@@ -115,8 +105,8 @@ type SSHDStatus struct {
 	Port            int          `json:"port"`
 	PermitRootLogin string       `json:"permit_root_login"`
 	PasswordAuth    bool         `json:"password_auth"`
-	RootKeys        int          `json:"root_keys"` // keys in /root/.ssh/authorized_keys
-	Managed         SSHDSettings `json:"managed"`   // what the panel set
+	RootKeys        int          `json:"root_keys"`
+	Managed         SSHDSettings `json:"managed"`
 	Sessions        []SSHSession `json:"sessions"`
 }
 
@@ -128,10 +118,9 @@ type SSHSession struct {
 
 type SSHDApplyParams struct {
 	Settings SSHDSettings `json:"settings"`
-	Force    bool         `json:"force,omitempty"` // allow turning off password login for root without a key
+	Force    bool         `json:"force,omitempty"`
 }
 
-// SecurityAudit is what the agent can see for the security score.
 type SecurityAudit struct {
 	FirewallInstalled bool            `json:"firewall_installed"`
 	FirewallActive    bool            `json:"firewall_active"`
@@ -145,69 +134,63 @@ type SecurityAudit struct {
 	SecurityUpdates   int             `json:"security_updates"`
 	RebootRequired    bool            `json:"reboot_required"`
 	Listening         []ListeningPort `json:"listening"`
-	WorldWritable     []string        `json:"world_writable"` // site files anyone can change (first few)
+	WorldWritable     []string        `json:"world_writable"`
 }
 
 type ListeningPort struct {
-	Proto   string `json:"proto"` // tcp, udp
+	Proto   string `json:"proto"`
 	Address string `json:"address"`
 	Port    int    `json:"port"`
 	Process string `json:"process,omitempty"`
-	Public  bool   `json:"public"` // reachable from outside (not loopback)
+	Public  bool   `json:"public"`
 }
 
 type SecurityUpdatesParams struct {
-	Action string `json:"action"` // auto_on, auto_off, install
+	Action string `json:"action"`
 }
 
-// MalwareScanParams scans one site's home folder.
 type MalwareScanParams struct {
 	Slug string `json:"slug"`
 }
 
 type MalwareFinding struct {
-	Path      string `json:"path"` // relative to the site's home
+	Path      string `json:"path"`
 	Signature string `json:"signature"`
 }
 
 type MalwareScanResult struct {
 	Scanned            int              `json:"scanned"`
 	Findings           []MalwareFinding `json:"findings"`
-	OfficialSignatures bool             `json:"official_signatures"`  // ClamAV's database was used
-	LowMemory          bool             `json:"low_memory,omitempty"` // it was not: the server has too little memory
+	OfficialSignatures bool             `json:"official_signatures"`
+	LowMemory          bool             `json:"low_memory,omitempty"`
 	Errors             string           `json:"errors,omitempty"`
 }
 
-// MalwareCheckResult is one file checked as it arrived (an upload). A file
-// that matches is already in quarantine.
 type MalwareCheckResult struct {
-	Checked      bool   `json:"checked"` // false: no scanner installed
+	Checked      bool   `json:"checked"`
 	Signature    string `json:"signature,omitempty"`
 	QuarantineID string `json:"quarantine_id,omitempty"`
 }
 
-// MalwareWatchEvent is a file the agent's watcher caught as it arrived and
-// moved to quarantine, kept until the panel has recorded it.
 type MalwareWatchEvent struct {
 	Seq          int64     `json:"seq"`
 	Slug         string    `json:"slug"`
-	Path         string    `json:"path"` // relative to the site's home
+	Path         string    `json:"path"`
 	Signature    string    `json:"signature"`
 	QuarantineID string    `json:"quarantine_id"`
 	At           time.Time `json:"at"`
 }
 
-// MalwareWatchStatus is what the watcher follows, and its unrecorded events.
 type MalwareWatchStatus struct {
 	Running bool                `json:"running"`
 	Sites   int                 `json:"sites"`
 	Folders int                 `json:"folders"`
-	Limited bool                `json:"limited"` // the system's inotify limit was reached
+	Limited bool                `json:"limited"`
 	Events  []MalwareWatchEvent `json:"events"`
 }
 
 type MalwareWatchAckParams struct {
-	Seq int64 `json:"seq"` // events up to and including this one are recorded
+	Seq int64 `json:"seq"`
 }
 
 type MalwareRecentParams struct {
@@ -218,7 +201,7 @@ type MalwareRecentParams struct {
 type MalwareRecentFile struct {
 	Path    string `json:"path"`
 	Size    int64  `json:"size"`
-	ModTime int64  `json:"mtime"` // unix seconds
+	ModTime int64  `json:"mtime"`
 }
 
 type MalwareRecentResult struct {
@@ -228,7 +211,7 @@ type MalwareRecentResult struct {
 
 type MalwareFileParams struct {
 	Slug string `json:"slug"`
-	Path string `json:"path"` // relative to the site's home
+	Path string `json:"path"`
 }
 
 type MalwareQuarantineResult struct {

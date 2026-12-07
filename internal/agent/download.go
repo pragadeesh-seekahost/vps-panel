@@ -9,22 +9,12 @@ import (
 	"time"
 )
 
-// Everything the agent downloads (Node.js, phpMyAdmin, restic, WP-CLI) is
-// pinned and checked against a known checksum by the caller; download only
-// fetches it, and tries again when the network or the server has a bad
-// moment, which on a fleet of servers happens every day.
-
-// downloadBackoff is the wait before each retry; its length bounds the
-// number of attempts (one more than retries).
 var downloadBackoff = []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second}
 
-// errPermanent marks a failure retrying will not fix (404, 403, too large).
 type errPermanent struct{ error }
 
 func (e errPermanent) Unwrap() error { return e.error }
 
-// fetch downloads url (at most max bytes, each attempt within timeout),
-// retrying network errors, timeouts, 5xx and 429 answers.
 func (w *WebStack) fetch(ctx context.Context, url string, max int64) ([]byte, error) {
 	if w.Fetch != nil {
 		return w.Fetch(ctx, url)
@@ -73,7 +63,7 @@ func downloadOnce(ctx context.Context, url string, max int64, timeout time.Durat
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	if err != nil {
-		return nil, err // cut off mid-way: worth another try
+		return nil, err
 	}
 	if int64(len(body)) > max {
 		return nil, errPermanent{fmt.Errorf("larger than the expected %d bytes", max)}

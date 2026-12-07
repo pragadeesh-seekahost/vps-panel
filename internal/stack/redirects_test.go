@@ -70,15 +70,11 @@ func TestValidRedirect(t *testing.T) {
 	}
 }
 
-// The rendered redirects are accepted by Nginx itself and answer as
-// expected: exact paths, with and without the slash, before PHP.
 func TestRenderRedirects(t *testing.T) {
 	s := agentproto.SiteSpec{Slug: "examplecom", Domain: "example.com", Kind: "php", PHP: "8.3", WWW: "apex", Redirects: []agentproto.Redirect{
 		{From: "/old.php", To: "/new", Code: 301},
 		{From: "/shop/", To: "https://shop.example.net/?ref=old", Code: 302},
 		{From: "/my page", To: "/a%20b", Code: 301},
-		// Braces, semicolons and quotes of the other kind stay inside the
-		// quoted path.
 		{From: "/x { } ;'", To: "/y", Code: 301},
 	}}
 	out, err := RenderVhost(s, Host{OS: ubuntu(t)})
@@ -99,7 +95,6 @@ func TestRenderRedirects(t *testing.T) {
 	}
 	nginxCheck(t, out)
 
-	// A staging copy with redirects: its robots.txt location stays alone.
 	s.NoIndex = true
 	out, err = RenderVhost(s, Host{OS: ubuntu(t)})
 	if err != nil {
@@ -108,7 +103,6 @@ func TestRenderRedirects(t *testing.T) {
 	nginxCheck(t, out)
 }
 
-// nginxCheck runs nginx -t on a rendered site, when Nginx is installed.
 func nginxCheck(t *testing.T, vhost []byte) {
 	t.Helper()
 	bin, err := exec.LookPath("nginx")
@@ -117,8 +111,6 @@ func nginxCheck(t *testing.T, vhost []byte) {
 		return
 	}
 	dir := t.TempDir()
-	// nginx -t opens the listening sockets: a free high port, so the test
-	// runs without root.
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

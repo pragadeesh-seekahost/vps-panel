@@ -14,7 +14,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 )
 
-// snapshotUFW copies UFW's files aside so a change can be undone.
 func (s *SecurityOps) snapshotUFW() (string, error) {
 	dir := filepath.Join(s.Stack.path(s.StateDir), fwSnapshotDir)
 	if err := os.RemoveAll(dir); err != nil {
@@ -38,7 +37,6 @@ func (s *SecurityOps) snapshotUFW() (string, error) {
 	return dir, nil
 }
 
-// restoreUFW puts a snapshot back and applies it.
 func (s *SecurityOps) restoreUFW(ctx context.Context, dir string, wasOn bool) error {
 	for _, f := range ufwFiles {
 		b, err := os.ReadFile(filepath.Join(dir, filepath.Base(f)))
@@ -66,13 +64,10 @@ func (s *SecurityOps) restoreUFW(ctx context.Context, dir string, wasOn bool) er
 	return nil
 }
 
-// armRevert schedules the undo of a change and records it on disk, so an
-// agent restart inside the window still undoes it.
-// If the undo cannot be recorded, the change must not stay: the caller
-// undoes it at once.
+// Recorded on disk, so an agent restart inside the window still undoes it; unrecorded, the change is undone at once.
 func (s *SecurityOps) armRevert(snapshot string, wasOn bool, summary string) (*agentproto.FirewallPending, error) {
 	id := make([]byte, 8)
-	_, _ = rand.Read(id) // crypto/rand does not fail on Linux
+	_, _ = rand.Read(id)
 	p := &fwPending{ID: hex.EncodeToString(id), Summary: summary, Expires: time.Now().Add(s.window()).Unix(), WasOn: wasOn, Snapshot: snapshot}
 	b, err := json.Marshal(p)
 	if err == nil {
@@ -88,8 +83,6 @@ func (s *SecurityOps) armRevert(snapshot string, wasOn bool, summary string) (*a
 	return &agentproto.FirewallPending{ID: p.ID, Summary: p.Summary, Expires: p.Expires}, nil
 }
 
-// withUndo adds a failed undo to the error that caused it: the firewall may
-// then not be as it was, and the owner must know to look.
 func withUndo(err, undo error) error {
 	if undo == nil {
 		return err
@@ -102,7 +95,6 @@ func withUndo(err, undo error) error {
 	return &agentproto.Error{Code: agentproto.CodeInternal, Message: msg + "; undoing the change also failed, so check the firewall: " + undo.Error()}
 }
 
-// revert undoes the pending change if it is still the one with id.
 func (s *SecurityOps) revert(id string) {
 	s.fwMu.Lock()
 	defer s.fwMu.Unlock()
@@ -127,7 +119,6 @@ func (s *SecurityOps) clearPending() {
 	_ = os.Remove(filepath.Join(s.Stack.path(s.StateDir), fwPendingFile))
 }
 
-// FirewallConfirm keeps the pending change.
 func (s *SecurityOps) FirewallConfirm(id string) error {
 	if !s.dropPending(id) {
 		return &agentproto.Error{Code: agentproto.CodeNotFound, Message: "there is no firewall change waiting for confirmation (it may have been undone already)"}
@@ -135,8 +126,6 @@ func (s *SecurityOps) FirewallConfirm(id string) error {
 	return nil
 }
 
-// dropPending forgets the pending change without undoing it: the one with
-// id, or any when id is "". It reports whether there was one.
 func (s *SecurityOps) dropPending(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -151,8 +140,6 @@ func (s *SecurityOps) dropPending(id string) bool {
 	return true
 }
 
-// resumePending picks up a change recorded before an agent restart: undone
-// now if its window has passed, otherwise on time.
 func (s *SecurityOps) resumePending() {
 	b, err := os.ReadFile(filepath.Join(s.Stack.path(s.StateDir), fwPendingFile))
 	if err != nil {

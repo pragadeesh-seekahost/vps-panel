@@ -1,4 +1,4 @@
-// Package version holds build metadata injected at link time via -ldflags.
+// Package version holds build metadata set at link time.
 package version
 
 var (

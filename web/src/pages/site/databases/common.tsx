@@ -3,11 +3,9 @@ import { DBEngine, DBUser } from "../../../api";
 
 export type Shown = { title: string; items: { label: string; value: string; secret?: boolean }[] };
 
-/** The database server the tab shows: MariaDB or PostgreSQL. */
 export const EngineContext = createContext<DBEngine>("");
 export const engineName = (e: DBEngine) => (e === "postgres" ? "PostgreSQL" : "MariaDB");
 
-/** PrefixedInput shows the fixed "<slug>_" part in front of the typed name. */
 export function PrefixedInput({
   label,
   prefix,

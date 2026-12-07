@@ -62,7 +62,7 @@ func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {
 	out := list[:0]
 	for _, j := range list {
 		if s.jobVisible(r, j.Target, slugs) {
-			j.Log = "" // the list stays small; fetch one job for its log
+			j.Log = ""
 			out = append(out, j)
 		}
 	}
@@ -122,8 +122,6 @@ func (s *Server) listSites(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"sites": list, "usage": sizes})
 }
 
-// scopedSite loads the site named by {id} if the user may see it (and, with
-// change, modify it).
 func (s *Server) scopedSite(w http.ResponseWriter, r *http.Request, change bool) (sites.Site, bool) {
 	id, ok := urlID(r, "id")
 	if !ok {
@@ -262,7 +260,6 @@ func truncateRunes(s string, n int) string {
 	return s
 }
 
-// createStaging makes a staging copy of a live site (owners and admins).
 func (s *Server) createStaging(w http.ResponseWriter, r *http.Request) {
 	id, ok := urlID(r, "id")
 	if !ok {
@@ -287,8 +284,6 @@ func (s *Server) createStaging(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job, Site: &stg})
 }
 
-// pushStaging copies a staging copy over its live site, after a safety
-// backup of the live site.
 func (s *Server) pushStaging(w http.ResponseWriter, r *http.Request) {
 	id, ok := urlID(r, "id")
 	if !ok {
@@ -327,8 +322,6 @@ func (s *Server) pushStaging(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
 }
 
-// updateRedirects replaces a site's redirects (anyone who may change the
-// site's settings).
 func (s *Server) updateRedirects(w http.ResponseWriter, r *http.Request) {
 	cur, ok := s.scopedSite(w, r, true)
 	if !ok {

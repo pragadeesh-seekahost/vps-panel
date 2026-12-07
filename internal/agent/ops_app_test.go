@@ -16,8 +16,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// fakeNode builds a stand-in Node.js release archive and pins its checksum
-// for the test.
 func fakeNode(t *testing.T, major string) []byte {
 	t.Helper()
 	if _, err := exec.LookPath("xz"); err != nil {
@@ -99,7 +97,6 @@ func TestNodeApp(t *testing.T) {
 		t.Fatalf("vhost:\n%s", vhost)
 	}
 
-	// Changed settings restart a running app; a second apply downloads nothing.
 	sys.out["systemctl is-enabled"] = "enabled\n"
 	spec.App.Env["SECRET"] = "new"
 	sys.cmds = nil
@@ -109,7 +106,6 @@ func TestNodeApp(t *testing.T) {
 	if len(urls) != 1 || !sys.ran("systemctl restart skp-app-api.service") {
 		t.Fatalf("restart: %v %v", urls, sys.cmds)
 	}
-	// Unchanged: no restart, just make sure it runs.
 	sys.cmds = nil
 	if err := w.Apply(ctx, spec); err != nil {
 		t.Fatal(err)
@@ -117,7 +113,6 @@ func TestNodeApp(t *testing.T) {
 	if sys.ran("systemctl restart") || !sys.ran("systemctl start skp-app-api.service") {
 		t.Fatalf("unchanged apply: %v", sys.cmds)
 	}
-	// Stopped by the owner: stays stopped when settings change.
 	sys.out["systemctl is-enabled"] = "disabled\n"
 	spec.App.MemoryMB = 768
 	sys.cmds = nil
@@ -128,7 +123,6 @@ func TestNodeApp(t *testing.T) {
 		t.Fatalf("a stopped app was started: %v", sys.cmds)
 	}
 
-	// Status from systemd 249 output (Ubuntu 22.04): no --timestamp=unix.
 	sys.out["systemctl show skp-app-api.service"] = "ActiveState=active\nSubState=running\nUnitFileState=enabled\nMemoryCurrent=52428800\nNRestarts=2\nActiveEnterTimestampMonotonic=3500000000\n"
 	w.Uptime = func() (time.Duration, error) { return 3600 * time.Second, nil }
 	now := time.Date(2026, 11, 11, 10, 0, 0, 0, time.UTC)
@@ -150,7 +144,6 @@ func TestNodeApp(t *testing.T) {
 	if err := w.AppControl(ctx, "nope", "start"); err == nil {
 		t.Fatal("controlled a site without an app")
 	}
-	// Deleting the site removes the service.
 	if err := w.Delete(ctx, "api"); err != nil {
 		t.Fatal(err)
 	}

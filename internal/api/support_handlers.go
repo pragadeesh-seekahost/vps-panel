@@ -15,7 +15,6 @@ type streamAgent interface {
 	Download(ctx context.Context, op string, params any, w io.Writer, result any) error
 }
 
-// supportBundle streams a support bundle (secrets removed) built by the agent.
 func (s *Server) supportBundle(w http.ResponseWriter, r *http.Request) {
 	sa, ok := s.agent.(streamAgent)
 	if !ok {

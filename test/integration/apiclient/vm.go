@@ -9,14 +9,6 @@ import (
 	"time"
 )
 
-// The real-VM test (test/vm/run.sh) boots Ubuntu in QEMU/KVM, installs the
-// panel and runs these inside the VM: vm-setup builds a server like a
-// customer's (a PHP site with a database, a cron job, a Python app, the
-// firewall and Fail2ban on); vm-verify checks all of it works after a real
-// reboot, a full disk or the out-of-memory killer.
-
-// In the site's tmp folder: the home folder itself belongs to root (the
-// SFTP jail needs that), so the site user cannot write there.
 const vmCronStamp = "/home/s_%s/tmp/cron-stamp"
 
 func vmSetup(c *client, domain string) error {
@@ -24,25 +16,21 @@ func vmSetup(c *client, domain string) error {
 	expect(siteCreate(c, domain, "") == nil, "site create")
 	s := findSite(c, domain)
 
-	// A page that needs PHP-FPM and MariaDB.
 	var db struct{ Name, User, Password string }
 	code, err := c.do("POST", fmt.Sprintf("/api/v1/sites/%d/databases", s.ID), map[string]string{"name": "app", "user": "app"}, &db)
 	expect(err == nil && code == 201, "database: %d %v", code, err)
 	writeAs(s.Slug, fmt.Sprintf("/home/s_%s/public/index.php", s.Slug), fmt.Sprintf(
 		"<?php $m = new mysqli('localhost', '%s', '%s', '%s'); $r = $m->query('SELECT 40 + 2')->fetch_row(); echo 'db-ok ', $r[0];", db.User, db.Password, db.Name))
 
-	// A cron job that leaves a time stamp every minute.
 	var cron struct{ ID int64 }
 	code, err = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/cron", s.ID), map[string]any{
 		"label": "stamp", "schedule": "* * * * *", "command": "date +%s > " + fmt.Sprintf(vmCronStamp, s.Slug), "enabled": true}, &cron)
 	expect(err == nil && code == 201, "cron: %d %v", code, err)
 
-	// A Python app (systemd unit, venv, gunicorn).
 	createApp(c, "py."+domain, "python")
 	code, body := appGet("py."+domain, "Your Python app is running")
 	expect(code == 200, "python app: %d %q", code, body)
 
-	// Firewall on (confirmed) and Fail2ban.
 	if !firewallStatus(c).Installed {
 		installTool(c, "ufw")
 	}
@@ -61,8 +49,6 @@ func vmSetup(c *client, domain string) error {
 	return nil
 }
 
-// vmCheck verifies the whole server; vm-verify retries it while the server
-// is still coming up.
 func vmCheck(c *client, domain string) error {
 	var fails []string
 	fail := func(f string, a ...any) { fails = append(fails, fmt.Sprintf(f, a...)) }
@@ -102,7 +88,6 @@ func vmCheck(c *client, domain string) error {
 				fail("%s is %s", d, s.State)
 			}
 		}
-		// The app port guard is loaded, by its boot unit before the apps.
 		if s := findSite(c, "py."+domain); !strings.Contains(guardRules(), fmt.Sprintf("tcp sport %d meta skuid != ", appPort(s))) {
 			fail("the app port guard is not loaded")
 		}
@@ -116,8 +101,6 @@ func vmCheck(c *client, domain string) error {
 	return nil
 }
 
-// vmVerify checks the server after a reboot or a crisis: everything comes
-// back by itself within a few minutes, and cron runs again.
 func vmVerify(c *client, domain string) error {
 	waitPanel(c)
 	deadline := time.Now().Add(5 * time.Minute)
@@ -129,8 +112,6 @@ func vmVerify(c *client, domain string) error {
 		expect(time.Now().Before(deadline), "after the event: %v", err)
 		time.Sleep(5 * time.Second)
 	}
-	// Cron runs after the event: the stamp is newer than the boot (or
-	// than this check's start, for events without a reboot).
 	s := findSite(c, domain)
 	since := time.Now().Unix()
 	if up, err := os.ReadFile("/proc/uptime"); err == nil {

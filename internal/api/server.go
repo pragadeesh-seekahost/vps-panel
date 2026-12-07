@@ -26,29 +26,26 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
 )
 
-// AgentCaller is the subset of agentclient.Client the API needs.
 type AgentCaller interface {
 	Call(ctx context.Context, op string, params, result any) error
 }
 
 type Deps struct {
-	Log     *slog.Logger
-	Agent   AgentCaller
-	UI      fs.FS
-	Auth    *auth.Service
-	Audit   *audit.Log
-	Metrics *metrics.Service
-	// AuthLogPath is the panel's sign-in failure log, shown in the logs viewer.
+	Log         *slog.Logger
+	Agent       AgentCaller
+	UI          fs.FS
+	Auth        *auth.Service
+	Audit       *audit.Log
+	Metrics     *metrics.Service
 	AuthLogPath string
 	Alerts      *alerts.Engine
 	Sites       *sites.Service
 	Jobs        *jobs.Runner
 	Security    *security.Service
 	Backups     *backup.Service
-	// PanelPort is the panel's HTTPS port (the security score expects it open).
-	PanelPort int
-	Stats     *stats.Service
-	Usage     *usage.Service
+	PanelPort   int
+	Stats       *stats.Service
+	Usage       *usage.Service
 }
 
 type Server struct {
@@ -69,7 +66,7 @@ type Server struct {
 	panelPort   int
 	procRoot    string
 	pma         pmaGateway
-	terms       chan struct{} // open terminals
+	terms       chan struct{}
 }
 
 func New(d Deps) *Server {
@@ -82,7 +79,6 @@ type healthResponse struct {
 	Agent   string `json:"agent"`
 }
 
-// healthz is the updater's health gate: it fails unless the agent answers.
 func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
@@ -98,9 +94,7 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 
 type systemInfoResponse struct {
 	sysinfo.Info
-	PanelVersion string `json:"panel_version"`
-	// Platform is the supported system this is ("ubuntu-24.04"); empty with
-	// PlatformError saying why when the panel does not support it.
+	PanelVersion  string `json:"panel_version"`
 	Platform      string `json:"platform"`
 	PlatformError string `json:"platform_error,omitempty"`
 }
@@ -121,8 +115,6 @@ func (s *Server) systemInfo(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// serviceView is a service as the panel shows it: a service someone stopped
-// from the panel says who and when, so a stop is not taken for a crash.
 type serviceView struct {
 	agentproto.ServiceStatus
 	StoppedBy string     `json:"stopped_by,omitempty"`
@@ -142,8 +134,6 @@ func (s *Server) services(w http.ResponseWriter, r *http.Request) {
 	out := make([]serviceView, 0, len(res.Services))
 	for _, st := range res.Services {
 		v := serviceView{ServiceStatus: st}
-		// Only while it is still down cleanly: a service that failed, or
-		// was started again since, is not "stopped by" anyone.
 		if e, ok := last[st.Unit]; ok && e.Action == "service.stop" && st.ActiveState == "inactive" {
 			v.StoppedBy, v.StoppedAt = e.Actor, &e.Time
 		}

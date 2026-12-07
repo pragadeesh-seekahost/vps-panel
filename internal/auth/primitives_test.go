@@ -38,7 +38,6 @@ func TestPasswordPolicy(t *testing.T) {
 	}
 }
 
-// RFC 6238 Appendix B test vectors (SHA-1, secret "12345678901234567890").
 func TestTOTPVectors(t *testing.T) {
 	secret := b32.EncodeToString([]byte("12345678901234567890"))
 	vectors := map[int64]string{59: "94287082", 1111111109: "07081804", 1234567890: "89005924", 2000000000: "69279037"}
@@ -47,7 +46,7 @@ func TestTOTPVectors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != want8[2:] { // we use 6 digits; RFC lists 8
+		if got != want8[2:] {
 			t.Errorf("t=%d: got %s, want %s", ts, got, want8[2:])
 		}
 	}

@@ -1,6 +1,4 @@
-// Package jobs runs long operations (installing the web stack, creating a
-// site, issuing a certificate) in the background with persisted progress,
-// so the browser can poll them and a restart leaves an honest record.
+// Package jobs runs long operations in the background and keeps their logs.
 package jobs
 
 import (
@@ -28,7 +26,6 @@ const (
 	maxLog = 64 * 1024
 )
 
-// Step is one named stage of a job.
 type Step struct {
 	Name string
 	Run  func(ctx context.Context, p *Progress) error
@@ -48,12 +45,10 @@ type Job struct {
 	FinishedAt time.Time `json:"finished_at,omitzero"`
 }
 
-// Message is an error written for the user.
 type Message string
 
 func (m Message) Error() string { return string(m) }
 
-// ErrBusy means another job holds the same target.
 const ErrBusy = Message("Another operation on this is still running. Wait for it to finish.")
 
 type Runner struct {
@@ -62,7 +57,7 @@ type Runner struct {
 	now func() time.Time
 
 	mu      sync.Mutex
-	targets map[string]string // target -> running job id
+	targets map[string]string
 	wg      sync.WaitGroup
 	timeout time.Duration
 }
@@ -71,8 +66,6 @@ func NewRunner(db *store.DB, log *slog.Logger) *Runner {
 	return &Runner{db: db, log: log, now: time.Now, targets: map[string]string{}, timeout: 30 * time.Minute}
 }
 
-// Recover marks jobs left running by a previous process as interrupted and
-// returns them, so their owners can put what they were changing in order.
 func (r *Runner) Recover(ctx context.Context) ([]Job, error) {
 	cut, err := r.query(ctx, `WHERE state = 'running'`)
 	if err != nil {
@@ -94,14 +87,10 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
-// Submit starts a job in the background. onDone, if set, runs after the
-// last step with the job's error (nil on success).
 func (r *Runner) Submit(ctx context.Context, kind, target, title string, actorID int64, steps []Step, onDone func(context.Context, error)) (Job, error) {
 	return r.SubmitTimeout(ctx, 0, kind, target, title, actorID, steps, onDone)
 }
 
-// SubmitTimeout is Submit with a time limit for the whole job other than
-// the default 30 minutes (malware scans of many sites, system updates).
 func (r *Runner) SubmitTimeout(ctx context.Context, timeout time.Duration, kind, target, title string, actorID int64, steps []Step, onDone func(context.Context, error)) (Job, error) {
 	if timeout <= 0 {
 		timeout = r.timeout
@@ -168,7 +157,6 @@ func (r *Runner) run(j Job, steps []Step, onDone func(context.Context, error), t
 	r.log.Info("job finished", "job", j.ID, "kind", j.Kind, "target", j.Target, "state", state)
 }
 
-// runStep turns a panic in a step into a failed job instead of a crash.
 func runStep(ctx context.Context, s Step, p *Progress) (err error) {
 	defer func() {
 		if rec := recover(); rec != nil {
@@ -178,10 +166,8 @@ func runStep(ctx context.Context, s Step, p *Progress) (err error) {
 	return s.Run(ctx, p)
 }
 
-// Wait blocks until every running job finishes (tests and shutdown).
 func (r *Runner) Wait() { r.wg.Wait() }
 
-// Busy reports whether a job holds the target.
 func (r *Runner) Busy(target string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -189,7 +175,6 @@ func (r *Runner) Busy(target string) bool {
 	return ok
 }
 
-// Progress lets a step report what it is doing.
 type Progress struct {
 	r  *Runner
 	id string
@@ -200,7 +185,6 @@ func (p *Progress) setStep(i int) {
 	p.r.db.ExecLogged(context.Background(), p.r.log, `UPDATE jobs SET step = ? WHERE id = ?`, i, p.id)
 }
 
-// Logf appends a line to the job log (the log is capped at 64 KB, keeping the end).
 func (p *Progress) Logf(format string, args ...any) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -212,7 +196,6 @@ func (p *Progress) Logf(format string, args ...any) {
 	}
 }
 
-// Get returns one job.
 func (r *Runner) Get(ctx context.Context, id string) (Job, error) {
 	rows, err := r.query(ctx, `WHERE id = ?`, id)
 	if err != nil {
@@ -224,7 +207,6 @@ func (r *Runner) Get(ctx context.Context, id string) (Job, error) {
 	return rows[0], nil
 }
 
-// List returns recent jobs, newest first.
 func (r *Runner) List(ctx context.Context, limit int) ([]Job, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
@@ -232,19 +214,15 @@ func (r *Runner) List(ctx context.Context, limit int) ([]Job, error) {
 	return r.query(ctx, `ORDER BY created_at DESC LIMIT ?`, limit)
 }
 
-// Running returns the jobs that are still running and started after since.
-// It reads the database, so another process (the updater) can ask too.
 func Running(ctx context.Context, db *store.DB, since time.Time) ([]Job, error) {
 	r := &Runner{db: db}
 	return r.query(ctx, `WHERE state = 'running' AND created_at >= ? ORDER BY created_at`, since.Unix())
 }
 
-// RunningNow returns this panel's running jobs.
 func (r *Runner) RunningNow(ctx context.Context) ([]Job, error) {
 	return r.query(ctx, `WHERE state = 'running' ORDER BY created_at`)
 }
 
-// ListKind returns the newest jobs of one kind.
 func (r *Runner) ListKind(ctx context.Context, kind string, limit int) ([]Job, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50

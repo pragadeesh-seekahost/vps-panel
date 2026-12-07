@@ -20,8 +20,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// WP-CLI is pinned to one release and verified against its published
-// SHA-512 before it is ever run.
+// Pinned and checked against the published SHA-512 before it ever runs.
 const (
 	WPCLIVersion = "2.12.0"
 	WPCLISHA512  = "be928f6b8ca1e8dfb9d2f4b75a13aa4aee0896f8a9a0a1c45cd5d2c98605e6172e6d014dda2e27f88c98befc16c040cbb2bd1bfa121510ea5cdf5f6a30fe8832"
@@ -33,8 +32,6 @@ const (
 
 func wpcliPath() string { return wpcliDir + "/wp-cli-" + WPCLIVersion + ".phar" }
 
-// WP-CLI commands the panel may run. Everything runs as the site user,
-// who could run PHP anyway; the list keeps the agent's surface small.
 var wpCommands = map[string][]string{
 	"core":             {"download", "install", "version", "check-update", "update", "update-db", "verify-checksums", "is-installed"},
 	"config":           {"create", "set", "get", "has"},
@@ -45,11 +42,10 @@ var wpCommands = map[string][]string{
 	"maintenance-mode": {"activate", "deactivate", "is-active", "status"},
 	"cache":            {"flush"},
 	"rewrite":          {"flush", "structure"},
-	"search-replace":   nil, // any arguments (validated below)
+	"search-replace":   nil,
 	"language":         {"core"},
 }
 
-// Global flags that would change what WP-CLI runs or where.
 var wpForbiddenFlags = []string{"--require", "--exec", "--path", "--ssh", "--http", "--url", "--context", "--allow-root", "--skip-packages=false"}
 
 type wpRunParams agentproto.WPRunParams
@@ -78,7 +74,7 @@ func (p wpRunParams) Validate() error {
 		}
 		for _, f := range wpForbiddenFlags {
 			if f == "--url" && coreInstall {
-				continue // core install needs the site's address
+				continue
 			}
 			if a == f || strings.HasPrefix(a, f+"=") {
 				return fmt.Errorf("WP-CLI flag %s is not allowed", f)
@@ -94,14 +90,12 @@ func (p wpRunParams) Validate() error {
 	return nil
 }
 
-// WPOps runs WP-CLI for sites.
 type WPOps struct {
 	Stack *WebStack
 
 	mu sync.Mutex
 }
 
-// ensureWPCLI installs the pinned WP-CLI if it is missing or altered.
 func (o *WPOps) ensureWPCLI(ctx context.Context) (string, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -130,7 +124,6 @@ func checksum(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Run executes WP-CLI as the site user from the site's public folder.
 func (o *WPOps) Run(ctx context.Context, p agentproto.WPRunParams) (agentproto.WPRunResult, error) {
 	uid, gid, err := o.Stack.siteUser(p.Slug)
 	if err != nil {
@@ -162,7 +155,7 @@ func (o *WPOps) Run(ctx context.Context, p agentproto.WPRunParams) (agentproto.W
 	cmd.Dir = stack.DocRoot(p.Slug)
 	cmd.Env = []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8",
-		"HOME=" + home + "/tmp", // the home itself is root-owned
+		"HOME=" + home + "/tmp",
 		"WP_CLI_CACHE_DIR=" + home + "/tmp/.wp-cli-cache",
 		"WP_CLI_PACKAGES_DIR=" + home + "/tmp/.wp-cli-packages",
 		"WP_CLI_CONFIG_PATH=/dev/null",

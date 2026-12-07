@@ -1,6 +1,4 @@
 # shellcheck shell=bash
-# Helpers shared by run.sh, upgrade.sh and test/vm/run.sh. They expect
-# WORK (a scratch folder) and GO (the go command) to be set.
 
 log() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[1;31mFAIL: %s\033[0m\n' "$*" >&2; exit 1; }
@@ -11,7 +9,7 @@ os_name() { sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release; }
 
 healthy_version() { curl -fsk https://127.0.0.1:8443/healthz | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])'; }
 
-wait_healthy() { # version
+wait_healthy() {
 	for _ in $(seq 1 60); do
 		[ "$(healthy_version 2>/dev/null || true)" = "$1" ] && return 0
 		sleep 1
@@ -19,8 +17,6 @@ wait_healthy() { # version
 	fail "panel did not report healthy version $1"
 }
 
-# build_tarball SOURCE VERSION [ROOT_JSON]: a release tarball built from the
-# SOURCE tree as VERSION, with the update trust anchor if given. Prints its path.
 build_tarball() {
 	local src=$1 v=$2 root=${3:-} name="skpanel_${2}_linux_amd64"
 	local dir="$WORK/build/$name"

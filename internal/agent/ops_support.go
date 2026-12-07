@@ -10,7 +10,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/support"
 )
 
-// SupportOps builds support bundles (secrets removed) for the panel.
 type SupportOps struct {
 	Cfg        config.Config
 	ConfigPath string

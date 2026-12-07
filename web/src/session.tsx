@@ -1,7 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Me } from "./api";
 
-// The signed-in account, for components that adapt to its role.
 export const MeContext = createContext<Me | null>(null);
 
 export function useMe(): Me {
@@ -15,7 +14,6 @@ export function useIsAdmin(): boolean {
   return role === "owner" || role === "admin";
 }
 
-/** useCanEdit: false for viewers, who may only look at their sites. */
 export function useCanEdit(): boolean {
   return useMe().user.role !== "viewer";
 }

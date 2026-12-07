@@ -114,7 +114,6 @@ func newEnv(t *testing.T, agent *fakeAgent) *env {
 	return &env{db: db, t: t, h: s.Handler(), svc: svc, audit: al, agent: agent, metrics: msvc, server: s}
 }
 
-// client is a minimal browser: it keeps the session cookie and CSRF token.
 type client struct {
 	e      *env
 	cookie *http.Cookie
@@ -173,7 +172,6 @@ const (
 	password = "tidy-lamp-orbit-91"
 )
 
-// claim runs the claim wizard over HTTP and returns the signed-in client and TOTP secret.
 func (e *env) claim() (*client, string) {
 	e.t.Helper()
 	c := &client{e: e}
@@ -233,7 +231,6 @@ func TestClaimThenLoginFlow(t *testing.T) {
 		t.Fatalf("logout: %d", rec.Code)
 	}
 
-	// Fresh sign-in: password, then TOTP (next step: the claim's code is spent).
 	c := &client{e: e}
 	if rec := c.do("POST", "/api/v1/auth/login", map[string]string{"email": email, "password": "wrong-password-xx"}); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("bad password: %d", rec.Code)

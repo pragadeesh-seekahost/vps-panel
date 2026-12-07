@@ -11,10 +11,6 @@ import (
 	"time"
 )
 
-// crash kills the panel and the agent in the middle of jobs (kill -9, as a
-// crash or the kernel's out-of-memory killer would) and makes two changes
-// at once. Afterwards nothing may be left half-done: sites work, records
-// are honest, the next backup and prune work.
 func crash(c *client, domain string) error {
 	main := findSite(c, domain)
 	expect(main.ID != 0, "site %s not found", domain)
@@ -27,7 +23,6 @@ func crash(c *client, domain string) error {
 	return nil
 }
 
-// panelDiesDuringSiteCreate kills the panel while a site is being created.
 func panelDiesDuringSiteCreate(c *client, main site, crashDomain string) site {
 	var created struct {
 		Site site `json:"site"`
@@ -37,8 +32,6 @@ func panelDiesDuringSiteCreate(c *client, main site, crashDomain string) site {
 	expect(err == nil && code == 202, "create %s: %d %v", crashDomain, code, err)
 	killService("skpanel.service")
 	waitPanel(c)
-	// The cut-off job is recorded as such, and the site is repaired by
-	// itself (the restart finishes what the creation began).
 	j := jobState(c, created.Job.ID)
 	expect(j.State == "interrupted" || j.State == "succeeded", "the cut-off creation is %q", j.State)
 	s := waitSiteActive(c, crashDomain, 3*time.Minute)
@@ -51,7 +44,6 @@ func panelDiesDuringSiteCreate(c *client, main site, crashDomain string) site {
 	return s
 }
 
-// agentDiesDuringBackup kills the agent (restic with it) during a backup.
 func agentDiesDuringBackup(c *client, s site, dest int64) {
 	big := filepath.Join(sitePublic(s), "big.bin")
 	run("sh", "-c", fmt.Sprintf("head -c 1500M /dev/urandom > %s && chown s_%s:s_%s %s", big, s.Slug, s.Slug, big))
@@ -72,7 +64,6 @@ func agentDiesDuringBackup(c *client, s site, dest int64) {
 	locks, _ := os.ReadDir("/var/backups/skpanel-ci/locks")
 	fmt.Printf("locks left by the killed backup: %d\n", len(locks))
 	os.Remove(big)
-	// The check (an exclusive lock) and the next backup work at once.
 	runJob(c, "POST", fmt.Sprintf("/api/v1/backups/destinations/%d/check", dest), nil)
 	runJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/backups", s.ID), map[string]any{"destination_id": dest})
 	staging, _ := filepath.Glob("/var/lib/skpanel/backup-staging/*")
@@ -80,8 +71,6 @@ func agentDiesDuringBackup(c *client, s site, dest int64) {
 	fmt.Println("ok: the agent killed during a backup: run failed honestly, stale lock cleared, check and the next backup work")
 }
 
-// twoChangesAtOnce: of two changes to one site at once, one runs and the
-// other is told to wait; the settings are the ones that ran.
 func twoChangesAtOnce(c *client, s site) {
 	var wg sync.WaitGroup
 	codes := make([]int, 2)
@@ -112,7 +101,6 @@ func twoChangesAtOnce(c *client, s site) {
 	fmt.Printf("ok: two changes at once: %d ran, %d told to wait; server and panel agree\n", ok, busy)
 }
 
-// updateWaitsForBackup: a panel update waits for a running backup.
 func updateWaitsForBackup(c *client, s site, dest int64) {
 	big := filepath.Join(sitePublic(s), "big.bin")
 	run("sh", "-c", fmt.Sprintf("head -c 400M /dev/urandom > %s && chown s_%s:s_%s %s", big, s.Slug, s.Slug, big))
@@ -127,8 +115,6 @@ func updateWaitsForBackup(c *client, s site, dest int64) {
 	var e struct {
 		Error struct{ Code, Message string } `json:"error"`
 	}
-	// "Update now" asks for the password first; send it, then ask once
-	// (c.do would wait the busy answer out and then really update).
 	code, err = c.do("POST", "/api/v1/auth/confirm", map[string]string{"password": password}, nil)
 	expect(err == nil && code == 200, "confirm password: %d %v", code, err)
 	code, _, _ = c.send("POST", "/api/v1/updates/apply", nil, &e)
@@ -142,7 +128,6 @@ func run(name string, args ...string) {
 	expect(err == nil, "%s %v: %v\n%s", name, args, err, out)
 }
 
-// killService kills every process of a unit at once, like a crash.
 func killService(unit string) {
 	run("systemctl", "kill", "--signal=KILL", unit)
 }
@@ -155,7 +140,6 @@ func waitFor(what string, timeout time.Duration, ok func() bool) {
 	}
 }
 
-// waitPanel waits for the panel to answer again (systemd restarts it).
 func waitPanel(c *client) {
 	time.Sleep(time.Second)
 	waitFor("the panel to restart", 2*time.Minute, func() bool {
@@ -184,7 +168,6 @@ func jobState(c *client, id string) job {
 	return r.Job
 }
 
-// waitDone waits for a job to finish, whatever its outcome.
 func waitDone(c *client, id string, timeout time.Duration) job {
 	var j job
 	waitFor("job "+id, timeout, func() bool {
@@ -217,7 +200,6 @@ func waitSiteActive(c *client, domain string, timeout time.Duration) site {
 	return s
 }
 
-// waitIdle waits until no job of the site runs.
 func waitIdle(c *client, slug string) {
 	waitFor("the site's jobs to finish", 5*time.Minute, func() bool {
 		var r struct {

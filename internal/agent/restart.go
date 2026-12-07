@@ -9,16 +9,8 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// Core services restart by themselves. Ubuntu's units restart MariaDB only
-// after a crash and Nginx and PHP-FPM not at all: one that could not start
-// (a full disk at boot, memory pressure) stayed down after the cause was
-// gone, and every website with it, until someone logged in over SSH. The
-// real-VM test found it: MariaDB failed at a boot with a full disk and was
-// still down after the disk was freed.
-//
-// A systemd drop-in makes each of them start again every 30 seconds,
-// without a limit. It works while the panel itself is down. A service
-// someone stops on purpose stays stopped (a clean stop is not a failure).
+// Ubuntu restarts MariaDB only after a crash, Nginx and PHP-FPM never: one that failed at boot (a full
+// disk) stayed down after the cause was gone. This drop-in retries every 30 s; a clean stop stays stopped.
 
 const restartDropIn = "skpanel-restart.conf"
 
@@ -33,7 +25,6 @@ Restart=on-failure
 RestartSec=30s
 `)
 
-// coreUnits lists the installed services websites depend on.
 func (w *WebStack) coreUnits(ctx context.Context) []string {
 	var units []string
 	if w.nginxInstalled() {
@@ -54,9 +45,6 @@ func (w *WebStack) coreUnits(ctx context.Context) []string {
 	return units
 }
 
-// ensureRestart writes the drop-in for each unit and reloads systemd when
-// one changed. A unit that is down after a failure is started again now.
-// It reports a change.
 func (w *WebStack) ensureRestart(ctx context.Context, units ...string) (bool, error) {
 	txn := &fileTxn{root: w.Root}
 	changed := false

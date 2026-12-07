@@ -114,7 +114,6 @@ func (s *Server) cronLog(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// cronPreview describes a schedule as the person types it.
 func (s *Server) cronPreview(w http.ResponseWriter, r *http.Request) {
 	sc, err := cron.Parse(r.URL.Query().Get("schedule"))
 	if err != nil {

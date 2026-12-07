@@ -11,7 +11,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sshkeys"
 )
 
-// MaxSSHKeys bounds the keys of one site.
 const MaxSSHKeys = 50
 
 type SSHKey struct {
@@ -60,7 +59,6 @@ func (svc *Service) sshKeys(ctx context.Context, q interface {
 	return keys, lines, rows.Err()
 }
 
-// SSH returns the site's login settings.
 func (svc *Service) SSH(ctx context.Context, site Site) (SSHAccess, error) {
 	keys, _, err := svc.sshKeys(ctx, svc.db, site.ID)
 	if err != nil {
@@ -77,8 +75,6 @@ func (svc *Service) SSH(ctx context.Context, site Site) (SSHAccess, error) {
 	return SSHAccess{Mode: site.SSHMode, PasswordOn: site.SSHPassword, Keys: keys, User: site.SystemUser, Port: info.Port, Installed: info.Installed, StartFolder: start}, nil
 }
 
-// applySSH pushes the stored settings to the server inside tx; password,
-// when set, becomes the user's new password.
 func (svc *Service) applySSH(ctx context.Context, tx *sql.Tx, site Site, password string) error {
 	var mode string
 	var pw int
@@ -103,9 +99,6 @@ type SSHSettings struct {
 	ResetPassword bool   `json:"reset_password"`
 }
 
-// UpdateSSH changes the login mode and password setting. A new password is
-// generated (and returned once) when password logins are switched on or a
-// reset is asked for.
 func (svc *Service) UpdateSSH(ctx context.Context, site Site, s SSHSettings) (string, error) {
 	switch s.Mode {
 	case "none", "sftp", "shell":

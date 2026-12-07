@@ -4,7 +4,6 @@ import { navigate } from "../router";
 import { type Article, type Block } from "./types";
 import { HelpContext } from "./Help";
 
-/** Inline renders **bold**, `code` and [text](/path) in article text. */
 export function Inline({ text }: { text: string }) {
   const help = useContext(HelpContext);
   const parts: ReactNode[] = [];
@@ -111,12 +110,6 @@ function BlockView({ b }: { b: Block }) {
   );
 }
 
-// ------------------------------------------------------------------ panel
-
-/**
- * ArticlePanel shows one article beside the page, so the steps can be
- * followed in the panel while reading. It does not block the page.
- */
 export function ArticlePanel({
   article,
   articles,
@@ -208,5 +201,3 @@ export function ArticlePanel({
     </aside>
   );
 }
-
-// ------------------------------------------------------------------ dock

@@ -14,9 +14,6 @@ import (
 	"github.com/coder/websocket"
 )
 
-// The app sites live in /etc/hosts (run.sh) so they are reached by name,
-// over HTTPS once they have a certificate. Certificates are checked with
-// curl and the test CA in run.sh; here only the content matters.
 const (
 	nodeHost = "node.ci-test.example"
 	pyHost   = "py.ci-test.example"
@@ -24,8 +21,6 @@ const (
 
 var appHTTP = &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: nil, TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 
-// appGet fetches http://host/path (following a redirect to HTTPS) until the
-// body contains want: an app takes a moment to start after a restart.
 func appGet(host, want string) (int, string) {
 	return appGetPath(host, "/", want)
 }
@@ -48,7 +43,6 @@ func appGetPath(host, path, want string) (int, string) {
 	return code, body
 }
 
-// wsHello opens a WebSocket through Nginx and returns the app's first message.
 func wsHello(url string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -96,7 +90,6 @@ func getAppStatus(c *client, id int64) appStatus {
 	}
 	var code int
 	var err error
-	// Retried: the agent may be restarting.
 	for range 20 {
 		if code, err = c.do("GET", fmt.Sprintf("/api/v1/sites/%d/app", id), nil, &r); err == nil && code == 200 {
 			return r.Status
@@ -149,8 +142,6 @@ func mode(p string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// The Node.js test app: an npm package, a WebSocket endpoint (written out
-// by hand, so no other package is needed) and a page that eats memory.
 const nodeMain = `const http = require("http"), crypto = require("crypto"), ms = require("ms");
 const server = http.createServer((q, r) => {
   if (q.url === "/eat") { const a = []; setInterval(() => a.push(Buffer.alloc(16 << 20, 1)), 10); return; }
@@ -175,10 +166,6 @@ func pySettings(command string) map[string]any {
 
 const gunicorn = "gunicorn -w 2 -b 127.0.0.1:$PORT web:app"
 
-// apps runs a Node.js app and a Python app through the panel: packages,
-// settings, WebSockets, HTTPS, version change, memory limit, crashes,
-// stop/start and what a reboot does. The two sites stay for the backup and
-// update stages (apps-backup, apps-final).
 func apps(c *client) error {
 	node := nodeApp(c)
 	nodeFailedInstall(c, node)
@@ -197,7 +184,6 @@ func apps(c *client) error {
 	appCrashRestarts(c, py)
 	appsAtBoot(c, node, py)
 
-	// Restarting the panel's agent leaves the apps alone.
 	unit := appUnit(node)
 	pid := mainPID(unit)
 	out, err := exec.Command("systemctl", "restart", "skpanel-agent").CombinedOutput()
@@ -211,8 +197,6 @@ func apps(c *client) error {
 
 func appUnit(s site) string { return "skp-app-" + s.Slug + ".service" }
 
-// nodeApp creates the Node.js site, checks its starter app, then installs
-// the test app with an npm package.
 func nodeApp(c *client) site {
 	node := createApp(c, nodeHost, "node")
 	code, body := appGet(nodeHost, "Your Node.js app is running")
@@ -234,7 +218,6 @@ func nodeApp(c *client) site {
 	return node
 }
 
-// nodeFailedInstall: a failed install is reported with npm's own message.
 func nodeFailedInstall(c *client, node site) {
 	dir := "/home/s_" + node.Slug + "/app"
 	writeAs(node.Slug, dir+"/package.json", `{"name":"ci","private":true,"dependencies":{"ms":"999.0.0"}}`)
@@ -254,7 +237,6 @@ func nodeFailedInstall(c *client, node site) {
 	writeAs(node.Slug, dir+"/package.json", `{"name":"ci","private":true,"dependencies":{"ms":"2.1.3"}}`)
 }
 
-// appStopStart: stop keeps it stopped (also after a reboot); start brings it back.
 func appStopStart(c *client, node site) {
 	unit := appUnit(node)
 	st := appControl(c, node.ID, "stop")
@@ -270,7 +252,6 @@ func appStopStart(c *client, node site) {
 	expect(strings.Contains(appLog(c, node.ID), "ci app listening"), "the log lacks the app's output")
 }
 
-// nodeVersionSwitch moves Node.js 22 -> 24; the website's terminal follows.
 func nodeVersionSwitch(c *client, node site) {
 	updateApp(c, node.ID, nodeSettings("24", 256))
 	code, body := appGet(nodeHost, "ci-node hello-ci 7200000 v24.")
@@ -280,7 +261,6 @@ func nodeVersionSwitch(c *client, node site) {
 		"v24.", "/tmp/.npm", "ms@2.1.3", "cache-ok")
 }
 
-// appMemoryLimit: over its memory limit the app is restarted (no swapping).
 func appMemoryLimit(c *client, node site) {
 	unit := appUnit(node)
 	updateApp(c, node.ID, nodeSettings("24", 128))
@@ -301,7 +281,6 @@ func appMemoryLimit(c *client, node site) {
 	updateApp(c, node.ID, nodeSettings("24", 256))
 }
 
-// pythonApp runs Flask under gunicorn, in the app's virtual environment.
 func pythonApp(c *client) site {
 	py := createApp(c, pyHost, "python")
 	code, body := appGet(pyHost, "Your Python app is running")
@@ -318,7 +297,6 @@ func pythonApp(c *client) site {
 	return py
 }
 
-// appCrashRestarts: a crashing app is restarted again and again, and the log says why.
 func appCrashRestarts(c *client, py site) {
 	updateApp(c, py.ID, pySettings(`python -c "import sys; print('ci-crash', flush=True); sys.exit(3)"`))
 	var st appStatus
@@ -333,7 +311,6 @@ func appCrashRestarts(c *client, py site) {
 	expect(code == 200, "after fixing the crash: %d", code)
 }
 
-// appsAtBoot: running apps start at boot, stopped ones stay stopped.
 func appsAtBoot(c *client, node, py site) {
 	unit, pyUnit := appUnit(node), appUnit(py)
 	appControl(c, py.ID, "stop")
@@ -350,7 +327,6 @@ func appsAtBoot(c *client, node, py site) {
 	expect(code == 200, "python after start: %d", code)
 }
 
-// appsBackup backs up the Node.js site, breaks it and restores it.
 func appsBackup(c *client) error {
 	node := findSite(c, nodeHost)
 	expect(node.ID != 0, "%s not found", nodeHost)
@@ -367,7 +343,6 @@ func appsBackup(c *client) error {
 	snap := newestSiteSnapshot(c, dest, node.ID)
 	expect(snap != "", "no snapshot of %s", nodeHost)
 
-	// Break the app: new code that crashes, packages gone.
 	dir := "/home/s_" + node.Slug + "/app"
 	writeAs(node.Slug, dir+"/main.js", "throw new Error('ci-broken')\n")
 	expect(os.RemoveAll(dir+"/node_modules") == nil, "remove node_modules")
@@ -386,7 +361,6 @@ func appsBackup(c *client) error {
 	return nil
 }
 
-// newestSiteSnapshot is the site's newest snapshot that is not a safety copy.
 func newestSiteSnapshot(c *client, dest, siteID int64) string {
 	var snaps struct {
 		Snapshots []struct {
@@ -408,7 +382,6 @@ func newestSiteSnapshot(c *client, dest, siteID int64) string {
 	return snap
 }
 
-// appsFinal checks the apps after the panel updates, then deletes them.
 func appsFinal(c *client) error {
 	code, body := appGet(nodeHost, "ci-node hello-ci 7200000 v24. proto=https")
 	expect(code == 200, "node app after the panel updates: %d %q", code, body)

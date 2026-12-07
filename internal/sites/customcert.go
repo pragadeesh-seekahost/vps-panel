@@ -17,38 +17,29 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// SSL sources.
 const (
 	SourceLetsEncrypt = "letsencrypt"
 	SourceCustom      = "custom"
 )
 
-// CertUpload is a certificate the owner bought or made elsewhere.
 type CertUpload struct {
-	Certificate string `json:"certificate"` // PEM; may already include the chain
-	PrivateKey  string `json:"private_key"` // PEM
-	Chain       string `json:"chain"`       // PEM intermediates (optional)
-	// AllowUntrusted accepts a certificate browsers will not trust
-	// (self-signed or from a private CA).
-	AllowUntrusted bool `json:"allow_untrusted"`
+	Certificate    string `json:"certificate"`
+	PrivateKey     string `json:"private_key"`
+	Chain          string `json:"chain"`
+	AllowUntrusted bool   `json:"allow_untrusted"`
 }
 
-// CheckedCert is an upload that passed every check.
 type CheckedCert struct {
-	FullChain string // leaf first, then intermediates
+	FullChain string
 	Key       string
 	NotAfter  time.Time
-	Hosts     []string // the site's names the certificate covers
-	Missing   []string // the site's names it does not cover
+	Hosts     []string
+	Missing   []string
 	Issuer    string
 }
 
 const maxCertPEM = 64 << 10
 
-// CheckCertUpload validates an uploaded certificate for a site: the key
-// matches, it is valid now, it covers the site's main name, its key is
-// strong enough and, unless allowed otherwise, browsers trust its chain.
-// roots nil means the system's trusted roots.
 func CheckCertUpload(up CertUpload, site agentproto.SiteSpec, now time.Time, roots *x509.CertPool) (CheckedCert, error) {
 	var c CheckedCert
 	if len(up.Certificate)+len(up.Chain) > maxCertPEM || len(up.PrivateKey) > maxCertPEM {
@@ -94,8 +85,6 @@ func CheckCertUpload(up CertUpload, site agentproto.SiteSpec, now time.Time, roo
 	return c, nil
 }
 
-// parseCertChain reads the pasted certificates, leaf first, and returns
-// them again as clean PEM.
 func parseCertChain(sources ...string) ([]*x509.Certificate, string, error) {
 	var certs []*x509.Certificate
 	var chainPEM strings.Builder
@@ -127,8 +116,6 @@ func parseCertChain(sources ...string) ([]*x509.Certificate, string, error) {
 	return certs, chainPEM.String(), nil
 }
 
-// checkCertKey checks that the key belongs to the certificate and is one
-// browsers accept.
 func checkCertKey(chainPEM, keyPEM string) error {
 	pair, err := tls.X509KeyPair([]byte(chainPEM), []byte(strings.TrimSpace(keyPEM)))
 	if err != nil {
@@ -169,8 +156,6 @@ func certNames(c *x509.Certificate) []string {
 	return names
 }
 
-// UploadCert installs the owner's own certificate and switches the site to
-// HTTPS. It is never renewed automatically.
 func (svc *Service) UploadCert(ctx context.Context, id int64, up CertUpload, actorID int64) (jobs.Job, CheckedCert, error) {
 	site, err := svc.Get(ctx, id)
 	if err != nil {
@@ -202,13 +187,11 @@ func (svc *Service) UploadCert(ctx context.Context, id int64, up CertUpload, act
 	return job, checked, err
 }
 
-// installCert puts a certificate in place, records it and re-applies the
-// site with HTTPS (and moves WordPress to https).
 func (svc *Service) installCert(ctx context.Context, p *jobs.Progress, site Site, certPEM, keyPEM string, notAfter time.Time, hosts []string, source string, first bool) error {
 	if err := svc.agent.Call(ctx, agentproto.OpSiteCert, agentproto.SiteCertParams{Slug: site.Slug, CertPEM: certPEM, KeyPEM: keyPEM}, nil); err != nil {
 		return err
 	}
-	force := site.ForceHTTPS || first // new certificates redirect HTTP to HTTPS by default
+	force := site.ForceHTTPS || first
 	if _, err := svc.db.ExecContext(ctx, `UPDATE sites SET ssl_state = 'active', ssl_expires = ?, ssl_error = '', ssl_hosts = ?, ssl_source = ?, force_https = ? WHERE id = ?`,
 		notAfter.Unix(), strings.Join(hosts, " "), source, force, site.ID); err != nil {
 		return err
@@ -220,7 +203,6 @@ func (svc *Service) installCert(ctx context.Context, p *jobs.Progress, site Site
 	if err := svc.agent.Call(ctx, agentproto.OpSiteApply, cur.spec(), nil); err != nil {
 		return err
 	}
-	// WordPress keeps its own address; move it to https too.
 	if cur.Kind == "php" {
 		if err := svc.WordPressToHTTPS(ctx, cur); err != nil {
 			p.Logf("Note: WordPress could not be switched to https automatically: %v", err)

@@ -16,7 +16,6 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// raw sends a non-JSON request (uploads, downloads) with the session.
 func (c *client) raw(method, path string, body io.Reader, contentType string) (int, []byte, error) {
 	req, _ := http.NewRequest(method, c.st.Base+path, body)
 	req.Header.Set("Origin", c.st.Base)
@@ -36,7 +35,6 @@ func (c *client) raw(method, path string, body io.Reader, contentType string) (i
 	return resp.StatusCode, b, err
 }
 
-// databases creates a database with a user, imports gzip SQL and exports it.
 func databases(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
@@ -78,7 +76,6 @@ func databases(c *client, domain string) error {
 	return nil
 }
 
-// cronJobs adds a job, checks the crontab via run-now and removes it.
 func cronJobs(c *client, domain string) error {
 	s := findSite(c, domain)
 	base := fmt.Sprintf("/api/v1/sites/%d", s.ID)
@@ -98,7 +95,6 @@ func cronJobs(c *client, domain string) error {
 	return nil
 }
 
-// files uploads, edits, extracts and downloads through the file manager.
 func files(c *client, domain string) error {
 	s := findSite(c, domain)
 	base := fmt.Sprintf("/api/v1/sites/%d", s.ID)
@@ -135,8 +131,6 @@ func files(c *client, domain string) error {
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
-// sshAccess adds a new key and switches the site to SFTP; the private key
-// is written to keyPath for the shell test.
 func sshAccess(c *client, domain, keyPath string) error {
 	s := findSite(c, domain)
 	base := fmt.Sprintf("/api/v1/sites/%d", s.ID)
@@ -154,7 +148,6 @@ func sshAccess(c *client, domain, keyPath string) error {
 	return nil
 }
 
-// roles creates a site manager for the site and checks what it can reach.
 func roles(c *client, domain string) error {
 	s := findSite(c, domain)
 	var created struct{ Password string }

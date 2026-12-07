@@ -14,15 +14,14 @@ func (s *Service) createSession(ctx context.Context, u User, m Meta) (string, Se
 	token := newToken(sessionTokenSize)
 	now := s.now()
 	sess := Session{
-		PublicID:  newToken(12),
-		User:      u,
-		CSRFToken: newToken(32),
-		IP:        m.IP,
-		UserAgent: format.Truncate(m.UserAgent, 300),
-		CreatedAt: now.UTC().Truncate(time.Second),
-		LastSeen:  now.UTC().Truncate(time.Second),
-		ExpiresAt: now.Add(SessionAbsolute).UTC().Truncate(time.Second),
-		// Signing in has just proved the password.
+		PublicID:       newToken(12),
+		User:           u,
+		CSRFToken:      newToken(32),
+		IP:             m.IP,
+		UserAgent:      format.Truncate(m.UserAgent, 300),
+		CreatedAt:      now.UTC().Truncate(time.Second),
+		LastSeen:       now.UTC().Truncate(time.Second),
+		ExpiresAt:      now.Add(SessionAbsolute).UTC().Truncate(time.Second),
 		ConfirmedUntil: now.Add(ConfirmWindow).UTC().Truncate(time.Second),
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (token_hash, public_id, user_id, csrf_token, ip, user_agent, created_at, last_seen_at, expires_at, confirmed_until)
@@ -31,7 +30,6 @@ func (s *Service) createSession(ctx context.Context, u User, m Meta) (string, Se
 	return token, sess, err
 }
 
-// Authenticate resolves a session cookie, enforcing idle and absolute timeouts.
 func (s *Service) Authenticate(ctx context.Context, token string) (Session, error) {
 	if token == "" {
 		return Session{}, ErrSessionInvalid
@@ -69,12 +67,9 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 	return sess, nil
 }
 
-// Confirmed reports whether the session may take sensitive actions now.
 func (s *Service) Confirmed(sess Session) bool { return s.now().Before(sess.ConfirmedUntil) }
 
-// checkPassword verifies the signed-in user's password for a sensitive
-// step. Wrong guesses count like failed sign-ins (rate limit, lockout), so
-// a stolen session cannot be used to guess the password.
+// Wrong guesses count like failed sign-ins, so a stolen session cannot guess the password.
 func (s *Service) checkPassword(ctx context.Context, sess Session, password, reason string, m Meta) (userRow, error) {
 	if ok, wait := s.loginLimit.Allow("login:" + limiterKey(m.IP)); !ok {
 		return userRow{}, &ErrRateLimited{wait}
@@ -101,7 +96,6 @@ func (s *Service) checkPassword(ctx context.Context, sess Session, password, rea
 	return u, nil
 }
 
-// ConfirmPassword unlocks sensitive actions for ConfirmWindow.
 func (s *Service) ConfirmPassword(ctx context.Context, sess Session, password string, m Meta) (time.Time, error) {
 	u, err := s.checkPassword(ctx, sess, password, "bad_password_confirm", m)
 	if err != nil {
@@ -123,7 +117,6 @@ func (s *Service) Logout(ctx context.Context, token string, sess Session, m Meta
 	return nil
 }
 
-// ListSessions returns the user's active sessions, newest first.
 func (s *Service) ListSessions(ctx context.Context, userID int64) ([]Session, error) {
 	cutoff := s.now().Add(-SessionIdle).Unix()
 	rows, err := s.db.QueryContext(ctx, `SELECT public_id, ip, user_agent, created_at, last_seen_at, expires_at FROM sessions

@@ -38,9 +38,6 @@ func (w *WebStack) lookupUser(name string) (int, int, error) {
 	return siteAccount(u)
 }
 
-// siteAccount accepts only an account the panel made for a site: its home
-// is the site's, and it is not root by uid or group, since file workers,
-// cron jobs and terminals run with these ids.
 func siteAccount(u *user.User) (int, int, error) {
 	uid, err := strconv.Atoi(u.Uid)
 	if err != nil {
@@ -57,8 +54,6 @@ func siteAccount(u *user.User) (int, int, error) {
 	return uid, gid, nil
 }
 
-// ensureUser creates the site's system user (with its own group) if needed
-// and lets Nginx read the site's files through that group.
 func (w *WebStack) ensureUser(ctx context.Context, slug string) (int, int, error) {
 	name := stack.SystemUser(slug)
 	uid, gid, err := w.lookupUser(name)
@@ -90,8 +85,7 @@ main{background:#171a21;border-radius:20px;padding:40px;max-width:480px}h1{color
 <body><main><h1>Your site is ready</h1><p>Upload your files to replace this page.</p></main></body></html>
 `
 
-// ensureHome lays out the site's home. The home itself is root-owned so
-// the site user cannot replace its subdirectories with symlinks.
+// The home is root-owned so the site user cannot swap its subfolders for symlinks.
 func (w *WebStack) ensureHome(slug string, uid, gid int) error {
 	home := w.path(stack.HomeDir(slug))
 	if _, err := ensureDir(home, w.rootUID, gid, 0o750); err != nil {
@@ -114,9 +108,7 @@ func (w *WebStack) ensureHome(slug string, uid, gid int) error {
 	return nil
 }
 
-// createOwned creates a new file for the site user in a folder that user
-// already owns: O_EXCL and O_NOFOLLOW refuse anything put there first, so
-// a planted symlink cannot point the write elsewhere.
+// O_EXCL|O_NOFOLLOW: a planted symlink cannot redirect the write.
 func createOwned(path string, data []byte, uid, gid int) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o644)
 	if err != nil {
@@ -129,9 +121,6 @@ func createOwned(path string, data []byte, uid, gid int) error {
 	return errors.Join(err, f.Close())
 }
 
-// Apply makes the server match a site spec. Configuration is written in one
-// transaction and checked with php-fpm -t and nginx -t before anything is
-// reloaded; if a check fails every file is put back.
 func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 	if stack.IsAppKind(s.Kind) && s.App != nil {
 		if err := w.ensureRuntime(ctx, s); err != nil {
@@ -160,7 +149,6 @@ func (w *WebStack) Apply(ctx context.Context, s agentproto.SiteSpec) error {
 	if err := w.reloadOrStart(ctx, w.OS.Services.WebServer, a.nginxChanged); err != nil {
 		return err
 	}
-	// The site's own logs rotate, so they never fill the disk.
 	rot := w.siteLogrotate(s.Slug)
 	if err := atomicfile.Write(w.path(rot.Path), rot.Data, rot.Mode); err != nil {
 		return err
@@ -186,8 +174,6 @@ func (w *WebStack) checkApplicable(s agentproto.SiteSpec) error {
 	return nil
 }
 
-// prepareSite makes the site's user and home, and starts an app before
-// Nginx forwards to it.
 func (w *WebStack) prepareSite(ctx context.Context, s agentproto.SiteSpec) error {
 	uid, gid, err := w.ensureUser(ctx, s.Slug)
 	if err != nil {
@@ -202,9 +188,6 @@ func (w *WebStack) prepareSite(ctx context.Context, s agentproto.SiteSpec) error
 	return nil
 }
 
-// reloadOrStart reloads a service only for a change; otherwise it only
-// starts it if stopped, so repairing many sites does not reload it over and
-// over.
 func (w *WebStack) reloadOrStart(ctx context.Context, unit string, changed bool) error {
 	if changed {
 		return w.reload(ctx, unit)
@@ -218,7 +201,7 @@ type siteApply struct {
 	txn          *fileTxn
 	nginxChanged bool
 	poolChanged  bool
-	stale        []string // PHP versions with an old pool for the site
+	stale        []string
 }
 
 func (a *siteApply) rollback(err error) error {
@@ -228,8 +211,6 @@ func (a *siteApply) rollback(err error) error {
 	return err
 }
 
-// write puts the new PHP pool live before Nginx points at it; pools for
-// other versions are removed only after Nginx has switched over.
 func (a *siteApply) write(ctx context.Context, vhost []byte) error {
 	var err error
 	if a.nginxChanged, err = a.w.writeBase(a.txn); err != nil {
@@ -293,7 +274,6 @@ func (a *siteApply) removeStalePools(ctx context.Context) error {
 	return nil
 }
 
-// removePool removes a site's pool for one PHP version, if it has one.
 func (w *WebStack) removePool(ctx context.Context, slug, version string) error {
 	err := os.Remove(w.path(w.OS.PHP.PoolFile(version, stack.PoolName(slug))))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -318,9 +298,6 @@ func (w *WebStack) waitFor(ctx context.Context, path string, d time.Duration) {
 	}
 }
 
-// Delete removes everything the panel created for a site: its vhost, PHP
-// pools, certificate, logs, system user and home with all files. It is safe
-// to repeat.
 func (w *WebStack) Delete(ctx context.Context, slug string) error {
 	w.cfgMu.Lock()
 	defer w.cfgMu.Unlock()
@@ -328,7 +305,7 @@ func (w *WebStack) Delete(ctx context.Context, slug string) error {
 	_, _, userErr := w.lookupUser(name)
 	var ae *agentproto.Error
 	if errors.As(userErr, &ae) {
-		return userErr // a user the panel did not create: touch nothing
+		return userErr
 	}
 	if w.DB != nil {
 		if err := w.DB.dropSite(ctx, slug); err != nil {
@@ -351,7 +328,6 @@ func (w *WebStack) Delete(ctx context.Context, slug string) error {
 }
 
 func (w *WebStack) removeSiteConfig(ctx context.Context, slug string) error {
-	// The log rule goes first: it names the site's user, removed later.
 	if err := os.Remove(w.path(w.siteLogrotate(slug).Path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -373,8 +349,6 @@ func (w *WebStack) removeSiteConfig(ctx context.Context, slug string) error {
 	return nil
 }
 
-// removeSiteUser removes the user's cron jobs, stops anything still running
-// as the user (cron jobs, SSH sessions) and deletes the user.
 func (w *WebStack) removeSiteUser(ctx context.Context, name string) error {
 	_, _ = w.run(ctx, "crontab", "-u", name, "-r")
 	_, _ = w.run(ctx, "pkill", "-KILL", "-u", name)
@@ -410,8 +384,7 @@ func registerSiteOps(s *Server, w *WebStack) {
 		return w.Check(ctx, agentproto.SiteSpec(p))
 	})})
 	s.Register(Op{
-		Name: agentproto.OpSiteApply,
-		// An app site may first download Node.js or install Python.
+		Name:    agentproto.OpSiteApply,
 		Timeout: 15 * time.Minute,
 		Handle: Typed(func(ctx context.Context, p siteSpecParams) (struct{}, error) {
 			return struct{}{}, w.Apply(ctx, agentproto.SiteSpec(p))

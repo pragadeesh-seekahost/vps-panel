@@ -52,8 +52,6 @@ func (w *Watcher) addEvent(e agentproto.MalwareWatchEvent) error {
 	return w.writeEvents(ev)
 }
 
-// Status reports what the watcher follows and the events the panel has not
-// recorded yet.
 func (w *Watcher) Status() agentproto.MalwareWatchStatus {
 	w.mu.Lock()
 	st := agentproto.MalwareWatchStatus{Running: w.dirs != nil, Sites: len(w.homes), Folders: len(w.dirs), Limited: w.limited}
@@ -67,7 +65,6 @@ func (w *Watcher) Status() agentproto.MalwareWatchStatus {
 	return st
 }
 
-// Ack drops the events the panel has recorded.
 func (w *Watcher) Ack(upto int64) error {
 	w.stMu.Lock()
 	defer w.stMu.Unlock()
@@ -76,7 +73,6 @@ func (w *Watcher) Ack(upto int64) error {
 	return w.writeEvents(ev)
 }
 
-// recent returns the event for a file caught in the last minute, if any.
 func (w *Watcher) recent(slug, rel string) (agentproto.MalwareWatchEvent, bool) {
 	w.stMu.Lock()
 	defer w.stMu.Unlock()
@@ -111,8 +107,6 @@ func (w *Watcher) allowed(slug, sum string) bool {
 	return slices.Contains(list, slug+":"+sum)
 }
 
-// Allow remembers a file's content as wanted (restored or ignored), so it
-// is not caught again unless it changes.
 func (w *Watcher) Allow(slug, rel string) error {
 	sum, err := fileSum(filepath.Join(w.home(slug), filepath.Clean("/"+rel)))
 	if err != nil {

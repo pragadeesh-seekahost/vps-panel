@@ -52,7 +52,6 @@ export default function Logs() {
     if (q.data) setEntries(q.data.entries);
   }, [q.data]);
 
-  // Live tail: fetch entries after the newest one every 3 seconds.
   useEffect(() => {
     if (!live || source === "panel-auth") return;
     const id = setInterval(async () => {

@@ -18,13 +18,10 @@ func (s *Server) updateInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
-// updateAction runs an update op and audits it.
 func (s *Server) updateAction(op, action string, params any) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sess := sessionFrom(r)
 		if op == agentproto.OpUpdateApply && s.jobs != nil {
-			// Installing restarts the panel, which would cut a running
-			// backup, restore or install off half-way.
 			running, err := s.jobs.RunningNow(r.Context())
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, "internal", "could not check the running tasks")

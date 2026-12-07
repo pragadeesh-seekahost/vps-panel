@@ -29,7 +29,6 @@ export function timeAgo(iso: string): string {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-/** timeUntil is how long until a moment: "in 14 h", "in 25 min". */
 export function timeUntil(iso: string): string {
   const s = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
   if (s < 60) return "in a moment";
@@ -38,7 +37,6 @@ export function timeUntil(iso: string): string {
   return `in ${Math.floor(s / 86400)} d`;
 }
 
-// describeBrowser turns a user-agent string into "Chrome on Windows".
 export function describeBrowser(ua: string): string {
   const browser = /Edg\//.test(ua)
     ? "Edge"

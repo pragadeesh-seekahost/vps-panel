@@ -1,6 +1,5 @@
 import Wordmark from "../Wordmark";
 
-/** BrandMark is SeekaDock's logo: three stacked containers on a dark disc. */
 function BrandMark({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden>
@@ -12,10 +11,6 @@ function BrandMark({ size = 36 }: { size?: number }) {
   );
 }
 
-/**
- * Brand is the logo with the product name, shown on every page. The name is
- * a drawing, not text: it cannot be selected or copied.
- */
 export function Brand() {
   return (
     <span

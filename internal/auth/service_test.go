@@ -54,7 +54,6 @@ const (
 	ownerPass  = "tidy-lamp-orbit-91"
 )
 
-// claim runs the full claim wizard and returns the TOTP secret.
 func (f *fixture) claim(t *testing.T) (string, ClaimComplete) {
 	t.Helper()
 	ctx := context.Background()
@@ -177,7 +176,6 @@ func TestLoginWithTOTPAndRecoveryCode(t *testing.T) {
 	if _, _, err := f.svc.VerifyMFA(ctx, res.Challenge, "123456", "", meta); !errors.Is(err, ErrInvalidCode) {
 		t.Fatalf("bad code: %v", err)
 	}
-	// The code used during claim must not work again (replay protection).
 	f.advance(30 * time.Second)
 	code, _ := TOTPCode(secret, TOTPStep(f.svc.now()))
 	token, sess, err := f.svc.VerifyMFA(ctx, res.Challenge, code, "", meta)
@@ -191,7 +189,6 @@ func TestLoginWithTOTPAndRecoveryCode(t *testing.T) {
 		t.Fatalf("challenge reused: %v", err)
 	}
 
-	// Same code on a fresh challenge = replay.
 	res2, _ := f.svc.Login(ctx, ownerEmail, ownerPass, meta)
 	if _, _, err := f.svc.VerifyMFA(ctx, res2.Challenge, code, "", meta); !errors.Is(err, ErrInvalidCode) {
 		t.Fatalf("replayed code: %v", err)
@@ -221,7 +218,7 @@ func TestAccountLockout(t *testing.T) {
 	other := Meta{IP: "198.51.100.1"}
 	for i := 0; i < lockAfter; i++ {
 		f.svc.Login(ctx, ownerEmail, "wrong-password-x", other)
-		f.advance(31 * time.Second) // stay under the per-IP limit
+		f.advance(31 * time.Second)
 	}
 	var rl *ErrRateLimited
 	if _, err := f.svc.Login(ctx, ownerEmail, ownerPass, other); !errors.As(err, &rl) {
@@ -391,7 +388,6 @@ func TestConfirmPassword(t *testing.T) {
 	if !f.svc.Confirmed(sess) {
 		t.Fatal("not confirmed after entering the password")
 	}
-	// Guessing through a stolen session locks the account like sign-in does.
 	var err error
 	for range 12 {
 		if _, err = f.svc.ConfirmPassword(ctx, sess, "guess-guess-guess", meta); err != nil && !errors.Is(err, ErrWrongPassword) {

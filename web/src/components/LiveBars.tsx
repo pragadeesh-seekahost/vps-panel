@@ -1,16 +1,10 @@
 import { YAxis, nicePercent, ticks, useBoxSize } from "./chart";
 
 interface Sample {
-  t: number; // ms since epoch
-  value: number; // 0-100
+  t: number;
+  value: number;
 }
 
-/**
- * Bar chart in the overview style: hatched bars with the latest reading
- * highlighted in the accent colour and labelled. It fills its box (at least
- * 220 px tall) and draws at the box's real size, so the text stays the same
- * size however tall the box is.
- */
 export default function LiveBars({
   samples,
   label,
@@ -32,7 +26,6 @@ export default function LiveBars({
   const barW = Math.min(34, slotW * 0.62);
   const padded: (Sample | null)[] = [...Array<null>(Math.max(0, slots - samples.length)).fill(null), ...samples];
   const last = samples[samples.length - 1];
-  // Scale the axis to the data so low readings stay visible.
   const peak = Math.max(0, ...samples.map((s) => s.value));
   const yMax = nicePercent(peak, 1.25);
 
@@ -99,8 +92,6 @@ export default function LiveBars({
               )}
               {isLast &&
                 (() => {
-                  // Keep the reading's pill inside the chart, even for the
-                  // right-most bar or a bar that reaches the top.
                   const pillW = 52;
                   const cx = Math.min(Math.max(x + barW / 2, left + pillW / 2), w - pillW / 2 - 1);
                   const py = Math.max(1, top + plotH - bh - 28);

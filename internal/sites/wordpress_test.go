@@ -12,12 +12,11 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 )
 
-// wpAgent extends fakeAgent with WP-CLI, database, cron and file calls.
 type wpAgent struct {
 	*fakeAgent
 	mu        sync.Mutex
 	wp        []agentproto.WPRunParams
-	failOn    string // WP-CLI "group sub" that fails
+	failOn    string
 	dbs       []string
 	users     []string
 	files     map[string]string
@@ -181,7 +180,6 @@ func TestInstallWordPress(t *testing.T) {
 	if got.State != jobs.StateSucceeded {
 		t.Fatalf("job %s: %s\n%s", got.State, got.Error, got.Log)
 	}
-	// Secrets travel on stdin, never as arguments.
 	var install, config *agentproto.WPRunParams
 	for i, c := range ag.wp {
 		for _, a := range c.Args {
@@ -227,8 +225,6 @@ func TestInstallWordPress(t *testing.T) {
 	if _, _, err := svc.InstallWordPress(ctx, site, req, 1); err == nil {
 		t.Error("installed twice")
 	}
-	// What wp-config.php connects with can't be removed from the
-	// Databases page; it would take the site down.
 	if err := svc.DBs("").Drop(ctx, site, app.DBName); err == nil || !strings.Contains(err.Error(), "remove WordPress") {
 		t.Errorf("dropped WordPress's database: %v", err)
 	}
@@ -238,13 +234,12 @@ func TestInstallWordPress(t *testing.T) {
 	if _, err := svc.DBs("").ApplyUser(ctx, site, app.DBUser, "", true, []string{app.DBName}); err == nil {
 		t.Error("changed WordPress's database user")
 	}
-	// A one-time login link: random token, only its hash stored.
 	url, err := svc.LoginLink(ctx, site)
 	if err != nil || !strings.HasPrefix(url, "http://a.com/?skpanel_login=") {
 		t.Fatalf("login link %q %v", url, err)
 	}
 	token := url[strings.Index(url, "=")+1:]
-	last := ag.wp[len(ag.wp)-2] // option update, then option get home
+	last := ag.wp[len(ag.wp)-2]
 	if strings.Join(last.Args[:2], " ") != "option update" || strings.Contains(strings.Join(last.Args, " "), token) {
 		t.Fatalf("token stored in clear: %+v", last.Args)
 	}
@@ -269,7 +264,6 @@ func TestInstallWordPressFailureCleansUp(t *testing.T) {
 	if app, _ := svc.app(ctx, site.ID); app != nil {
 		t.Error("app recorded after a failed install")
 	}
-	// The folder has files now? Then a second try needs "replace".
 	ag.files["custom.php"] = "x"
 	ag.failOn = ""
 	if _, _, err := svc.InstallWordPress(ctx, site, WPInstallRequest{Title: "T", AdminUser: "owner", AdminEmail: "me@a.com"}, 1); err == nil {
@@ -321,7 +315,7 @@ func TestParsePluginCheck(t *testing.T) {
 		ok   bool
 	}{
 		{"", 0, true},
-		{"Success: Verified 2 of 2 plugins.\n", 0, true}, // what WP-CLI prints when all match
+		{"Success: Verified 2 of 2 plugins.\n", 0, true},
 		{"[{\"plugin_name\":\"akismet\",\"file\":\"a.php\",\"message\":\"Checksum does not match\"}]\nWarning: Could not retrieve the checksums for version 1.0 of plugin custom, skipping.\n", 1, true},
 		{"PHP Fatal error: something broke\n", 0, false},
 		{"[{\"plugin_name\":", 0, false},

@@ -8,12 +8,6 @@ import (
 	"strings"
 )
 
-// postgres installs PostgreSQL through the panel and checks a site's
-// databases end to end: local-only, a database and user the site's code
-// uses over TCP, no way in for another site, export and import, backup and
-// restore, and deleting a site removes its databases and users.
-
-// psqlAs runs SQL as a database user over TCP, as a website would.
 func psqlAs(user, password, db, sql string) (string, error) {
 	cmd := exec.Command("psql", "-X", "-q", "-A", "-t", "-h", "127.0.0.1", "-U", user, "-d", db, "-c", sql)
 	cmd.Env = append(os.Environ(), "PGPASSWORD="+password, "PGCONNECT_TIMEOUT=5")
@@ -21,9 +15,7 @@ func psqlAs(user, password, db, sql string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// psqlRoot runs SQL as the postgres superuser. It starts in / (psql warns
-// when the postgres user cannot enter the current folder) and returns only
-// the answer, not warnings.
+// From /: psql warns when the postgres user cannot enter the current folder.
 func psqlRoot(db, sql string) string {
 	cmd := exec.Command("runuser", "-u", "postgres", "--", "psql", "-X", "-q", "-A", "-t", "-d", db, "-c", sql)
 	cmd.Dir = "/"
@@ -58,7 +50,6 @@ func postgres(c *client, domain string) error {
 	expect(psqlRoot("postgres", fmt.Sprintf(`SELECT count(*) FROM pg_database WHERE datname = '%s'`, odb.Name)) == "0", "the deleted site's database is still there")
 	expect(psqlRoot("postgres", fmt.Sprintf(`SELECT count(*) FROM pg_roles WHERE rolname LIKE '%s%%'`, odb.Name)) == "0", "the deleted site's roles are still there")
 
-	// ---- Dropping a database (password confirmed above).
 	code, err := c.do("DELETE", fmt.Sprintf("/api/v1/sites/%d/databases", s.ID)+"/"+cp.Name+"?engine=postgres", map[string]string{"confirm": cp.Name}, nil)
 	expect(err == nil && code == 204, "drop %s: %d %v", cp.Name, code, err)
 	expect(psqlRoot("postgres", fmt.Sprintf(`SELECT count(*) FROM pg_roles WHERE rolname = '%s@owner'`, cp.Name)) == "0", "the dropped database's owner role is still there")
@@ -67,7 +58,6 @@ func postgres(c *client, domain string) error {
 	return nil
 }
 
-// pgInstall installs PostgreSQL through the panel, like the other components.
 func pgInstall(c *client) {
 	j := runJob(c, "POST", "/api/v1/stack/install", map[string]any{"nginx": false, "mariadb": false, "postgres": true, "php": []string{}})
 	expect(strings.Contains(j.Log, "listens on this server only"), "install log:\n%s", j.Log)
@@ -101,7 +91,6 @@ func pgInstall(c *client) {
 	expect(listed, "%s missing from the services list", unit)
 }
 
-// pgSiteDatabase creates a database and user the site's code uses over TCP.
 func pgSiteDatabase(c *client, s site) pgCreated {
 	app := pgCreate(c, s.ID, "pgapp")
 	got, err := psqlAs(app.User, app.Password, app.Name, "CREATE TABLE notes (id int, body text); INSERT INTO notes VALUES (1, 'kept'); SELECT current_user;")
@@ -118,7 +107,6 @@ func pgSiteDatabase(c *client, s site) pgCreated {
 	}
 	code, err := c.do("GET", fmt.Sprintf("/api/v1/sites/%d/databases?engine=postgres", s.ID), nil, &list)
 	expect(err == nil && code == 200 && len(list.DBs) == 1 && list.DBs[0].Tables == 1 && len(list.Users) == 1, "list: %d %v %+v", code, err, list)
-	// A second user given the database shares the tables.
 	var u2 struct{ Name, Password string }
 	code, err = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/database-users?engine=postgres", s.ID), map[string]any{"name": "pgreader", "dbs": []string{app.Name}}, &u2)
 	expect(err == nil && code == 200 && u2.Password != "", "second user: %d %v", code, err)
@@ -127,7 +115,6 @@ func pgSiteDatabase(c *client, s site) pgCreated {
 	return app
 }
 
-// pgOtherSiteKeptOut: another site cannot get in, nor into the shared database.
 func pgOtherSiteKeptOut(c *client, domain string, app pgCreated) (site, pgCreated) {
 	other := "pg-other." + domain
 	expect(siteCreate(c, other, "") == nil, "create %s", other)
@@ -142,7 +129,6 @@ func pgOtherSiteKeptOut(c *client, domain string, app pgCreated) (site, pgCreate
 	return o, odb
 }
 
-// pgExportImport exports the site's database and imports it into a new one.
 func pgExportImport(c *client, s site, app pgCreated) pgCreated {
 	base := fmt.Sprintf("/api/v1/sites/%d/databases", s.ID)
 	code, dump, err := c.raw("GET", base+"/"+app.Name+"/export?engine=postgres", nil, "")
@@ -159,7 +145,6 @@ func pgExportImport(c *client, s site, app pgCreated) pgCreated {
 	return cp
 }
 
-// pgBackupRestore backs the database up with the site and restores it.
 func pgBackupRestore(c *client, s site, app pgCreated) {
 	dest := localDestination(c)
 	runJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/backups", s.ID), map[string]any{"destination_id": dest})

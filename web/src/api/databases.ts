@@ -29,7 +29,6 @@ export interface PMAStatus {
   busy: boolean;
 }
 
-/** A database server: MariaDB ("") or PostgreSQL ("postgres"). */
 export type DBEngine = "" | "postgres";
 
 const engineQuery = (e: DBEngine) => (e ? `?engine=${e}` : "");

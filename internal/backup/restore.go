@@ -21,14 +21,13 @@ var snapshotRe = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
 
 type Snapshot struct {
 	agentproto.BackupSnapshot
-	Site    string `json:"site,omitempty"` // site domain, when the snapshot is of a site
+	Site    string `json:"site,omitempty"`
 	SiteID  int64  `json:"site_id,omitempty"`
 	System  bool   `json:"system"`
-	Safety  bool   `json:"safety"` // taken automatically before a restore
+	Safety  bool   `json:"safety"`
 	Deleted bool   `json:"site_deleted,omitempty"`
 }
 
-// Snapshots lists a destination's snapshots, optionally of one site.
 func (svc *Service) Snapshots(ctx context.Context, destID int64, site *sites.Site) ([]Snapshot, error) {
 	repo, _, err := svc.repo(ctx, destID)
 	if err != nil {
@@ -63,14 +62,13 @@ func (svc *Service) Snapshots(ctx context.Context, destID int64, site *sites.Sit
 			}
 		}
 		if !snap.System && snap.Site == "" {
-			continue // not made by the panel
+			continue
 		}
 		out = append(out, snap)
 	}
 	return out, nil
 }
 
-// Browse lists a folder of a site's public folder inside a snapshot.
 func (svc *Service) Browse(ctx context.Context, destID int64, site sites.Site, snapshot, path string) (agentproto.BackupLsResult, error) {
 	var res agentproto.BackupLsResult
 	repo, _, err := svc.repo(ctx, destID)
@@ -81,7 +79,6 @@ func (svc *Service) Browse(ctx context.Context, destID int64, site sites.Site, s
 	return res, err
 }
 
-// RestoreRequest says what to put back.
 type RestoreRequest struct {
 	DestinationID int64    `json:"destination_id"`
 	Snapshot      string   `json:"snapshot"`
@@ -90,8 +87,6 @@ type RestoreRequest struct {
 	DBs           []string `json:"dbs"`
 }
 
-// SafetyStep is a job step that backs a site up before something replaces
-// it (a staging copy pushed to live); the job stops if the backup fails.
 func (svc *Service) SafetyStep(ctx context.Context, site sites.Site, destinationID int64, doing, undo string) (jobs.Step, error) {
 	repo, destName, err := svc.repo(ctx, destinationID)
 	if err != nil {
@@ -100,9 +95,6 @@ func (svc *Service) SafetyStep(ctx context.Context, site sites.Site, destination
 	return svc.safetyStep(repo, destinationID, destName, site, doing, undo), nil
 }
 
-// safetyStep backs the site up, tagged pre-restore, as part of a job that
-// is about to replace its files or databases. doing names what replaces
-// them ("restoring"), undo what the snapshot undoes ("restore").
 func (svc *Service) safetyStep(repo agentproto.BackupRepo, destID int64, destName string, site sites.Site, doing, undo string) jobs.Step {
 	t := target{site: &site}
 	return jobs.Step{Name: "Safety backup of the site as it is now", Run: func(ctx context.Context, p *jobs.Progress) error {
@@ -127,9 +119,6 @@ func (svc *Service) safetyStep(repo agentproto.BackupRepo, destID int64, destNam
 	}}
 }
 
-// StartRestore restores a site from one of its snapshots. A safety backup
-// of the site as it is now goes to the same destination first, so a
-// restore can always be undone; if that fails, nothing is restored.
 func (svc *Service) StartRestore(ctx context.Context, actorID int64, site sites.Site, req RestoreRequest) (jobs.Job, error) {
 	repo, destName, err := svc.repo(ctx, req.DestinationID)
 	if err != nil {
@@ -144,8 +133,6 @@ func (svc *Service) StartRestore(ctx context.Context, actorID int64, site sites.
 			return svc.restore(ctx, p, repo, site, req)
 		}},
 	}
-	// The site's job slot keeps the site's other changes (and other
-	// restores) out meanwhile.
 	return svc.jobs.SubmitTimeout(ctx, 12*time.Hour, "backup.restore", "site:"+site.Slug, "Restore "+site.Display, actorID, steps, nil)
 }
 

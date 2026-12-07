@@ -24,11 +24,10 @@ var wpSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,99}$`)
 
 type WPUpdateRequest struct {
 	Core    bool     `json:"core"`
-	Plugins []string `json:"plugins"` // names, or ["*"] for all
+	Plugins []string `json:"plugins"`
 	Themes  []string `json:"themes"`
 }
 
-// UpdateWordPress updates core, plugins and themes as a job.
 func (svc *Service) UpdateWordPress(ctx context.Context, site Site, req WPUpdateRequest, actorID int64) (jobs.Job, error) {
 	plugins, err := updateTargets(req.Plugins)
 	if err != nil {
@@ -64,7 +63,6 @@ func (svc *Service) UpdateWordPress(ctx context.Context, site Site, req WPUpdate
 	return svc.jobs.Submit(ctx, "wordpress.update", site.target(), "Update WordPress on "+site.Display, actorID, steps, nil)
 }
 
-// updateTargets checks plugin or theme names; "*" means all.
 func updateTargets(names []string) ([]string, error) {
 	if slices.Contains(names, "*") {
 		return []string{"--all"}, nil
@@ -77,7 +75,6 @@ func updateTargets(names []string) ([]string, error) {
 	return names, nil
 }
 
-// wpStep is a job step that runs WP-CLI commands in turn, logging their output.
 func (svc *Service) wpStep(site Site, name string, commands ...[]string) jobs.Step {
 	return jobs.Step{Name: name, Run: func(ctx context.Context, p *jobs.Progress) error {
 		for _, args := range commands {
@@ -91,7 +88,6 @@ func (svc *Service) wpStep(site Site, name string, commands ...[]string) jobs.St
 	}}
 }
 
-// adminID returns the panel-recorded admin's ID, or the first administrator.
 func (svc *Service) adminID(ctx context.Context, site Site) (int, error) {
 	if app, _ := svc.app(ctx, site.ID); app != nil && app.AdminUser != "" {
 		if out, err := svc.wp(ctx, site, "", 60, "user", "get", app.AdminUser, "--field=ID"); err == nil {
@@ -111,8 +107,6 @@ func (svc *Service) adminID(ctx context.Context, site Site) (int, error) {
 	return id, nil
 }
 
-// ensureLoginPlugin writes the one-time sign-in plugin (WordPress does not
-// create wp-content/mu-plugins by default).
 func (svc *Service) ensureLoginPlugin(ctx context.Context, site Site) error {
 	if _, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "mkdir", Path: "public/wp-content/mu-plugins"}); err != nil {
 		var ae *agentproto.Error
@@ -124,14 +118,11 @@ func (svc *Service) ensureLoginPlugin(ctx context.Context, site Site) error {
 	return err
 }
 
-// LoginLink creates a one-time link (valid 2 minutes) that signs in to
-// wp-admin as the site's administrator.
 func (svc *Service) LoginLink(ctx context.Context, site Site) (string, error) {
 	id, err := svc.adminID(ctx, site)
 	if err != nil {
 		return "", err
 	}
-	// The sign-in plugin may be missing on sites not installed by the panel.
 	if err := svc.ensureLoginPlugin(ctx, site); err != nil {
 		return "", err
 	}
@@ -150,7 +141,6 @@ func (svc *Service) LoginLink(ctx context.Context, site Site) (string, error) {
 	return home + "/?skpanel_login=" + token, nil
 }
 
-// ResetWPPassword gives the administrator a new password (returned once).
 func (svc *Service) ResetWPPassword(ctx context.Context, site Site) (string, string, error) {
 	id, err := svc.adminID(ctx, site)
 	if err != nil {
@@ -167,7 +157,6 @@ func (svc *Service) ResetWPPassword(ctx context.Context, site Site) (string, str
 	return strings.TrimSpace(login), pw, nil
 }
 
-// SetMaintenance turns WordPress maintenance mode on or off.
 func (svc *Service) SetMaintenance(ctx context.Context, site Site, on bool) error {
 	action := "deactivate"
 	if on {
@@ -181,7 +170,6 @@ func (svc *Service) SetMaintenance(ctx context.Context, site Site, on bool) erro
 	return err
 }
 
-// SetPluginAutoUpdates turns automatic plugin updates on or off for all plugins.
 func (svc *Service) SetPluginAutoUpdates(ctx context.Context, site Site, on bool) error {
 	action := "disable"
 	if on {
@@ -195,11 +183,10 @@ func (svc *Service) SetPluginAutoUpdates(ctx context.Context, site Site, on bool
 	return err
 }
 
-// WordPressToHTTPS switches the site's URLs to https after a certificate.
 func (svc *Service) WordPressToHTTPS(ctx context.Context, site Site) error {
 	host := stack.CanonicalHost(site.spec())
 	if _, err := svc.wp(ctx, site, "", 60, "core", "is-installed"); err != nil {
-		return nil // no WordPress here
+		return nil
 	}
 	for _, opt := range []string{"home", "siteurl"} {
 		if _, err := svc.wp(ctx, site, "", 60, "option", "update", opt, "https://"+host); err != nil {
@@ -210,8 +197,6 @@ func (svc *Service) WordPressToHTTPS(ctx context.Context, site Site) error {
 	return err
 }
 
-// UninstallWordPress removes WordPress files, its database and user, and
-// its cron job.
 func (svc *Service) UninstallWordPress(ctx context.Context, site Site, confirm string, actorID int64) (jobs.Job, error) {
 	if confirm != site.Domain && confirm != site.Display {
 		return jobs.Job{}, fault.Invalid("type the site's domain to confirm")

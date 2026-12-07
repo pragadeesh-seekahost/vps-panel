@@ -43,7 +43,6 @@ func signalContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 }
 
-// panel is the opened state shared by `serve` and the admin commands.
 type panel struct {
 	box   *secretbox.Box
 	db    *store.DB
@@ -51,18 +50,14 @@ type panel struct {
 	auth  *auth.Service
 }
 
-// keepHistory is how long finished jobs, alerts, backup runs, scans and the
-// activity log are kept.
 const keepHistory = 365 * 24 * time.Hour
 
-// housekeep removes expired sessions and old history.
 func (p *panel) housekeep(ctx context.Context) error {
 	cutoff := time.Now().Add(-keepHistory)
 	_, auditErr := p.audit.Prune(ctx, cutoff)
 	return errors.Join(p.auth.Cleanup(ctx), p.db.PruneHistory(ctx, cutoff), auditErr)
 }
 
-// agentRootPassword checks root's password through the agent.
 type agentRootPassword struct{ c *agentclient.Client }
 
 func (a agentRootPassword) Available(ctx context.Context) (bool, error) {
@@ -104,7 +99,6 @@ func openPanel(ctx context.Context, cfg config.Config, log *slog.Logger) (*panel
 	return &panel{db: db, box: box, audit: al, auth: svc}, nil
 }
 
-// acmeHTTPClient trusts the system roots plus, for test CAs, caFile.
 func acmeHTTPClient(caFile string) (*http.Client, error) {
 	if caFile == "" {
 		return &http.Client{Timeout: 60 * time.Second}, nil
@@ -162,8 +156,6 @@ func runServe(args []string) error {
 	return a.serve(ctx)
 }
 
-// app is the running panel: its services, their background work and the
-// HTTPS server.
 type app struct {
 	cfg         config.Config
 	log         *slog.Logger
@@ -219,9 +211,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger, p *panel, 
 	return a, nil
 }
 
-// recover marks what the last stop cut off. When that fails (a full disk),
-// the panel still starts: the owner needs it most then, to see why and free
-// space. The next start cleans up.
+// A failed recovery (a full disk) must not stop the start: the owner needs the panel to see why.
 func (a *app) recover(ctx context.Context) {
 	var err error
 	if a.interrupted, err = a.jobs.Recover(ctx); err != nil {
@@ -246,10 +236,6 @@ func (a *app) tasks() []schedule.Task {
 	)
 }
 
-// repairAfterStart repairs the sites whose change the stop cut off, then,
-// after an update, puts every site's configuration in line with what this
-// version writes. The agent may still be starting (after a crash or a
-// reboot), so each is tried for ten minutes.
 func (a *app) repairAfterStart(ctx context.Context) {
 	schedule.Retry(ctx, a.log, "repair of interrupted changes", 40, 15*time.Second, func(ctx context.Context) error {
 		return a.sites.RepairInterrupted(ctx, a.interrupted)
@@ -296,7 +282,6 @@ func (a *app) serve(ctx context.Context) error {
 	return err
 }
 
-// waitForJobs gives running jobs a moment to finish, so their record is complete.
 func (a *app) waitForJobs(limit time.Duration) {
 	done := make(chan struct{})
 	go func() { a.jobs.Wait(); close(done) }()

@@ -24,11 +24,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 )
 
-// phpMyAdmin is served under /pma/ to signed-in users. Its PHP pool listens
-// on a socket only the panel's user can open, and the panel hands it a
-// temporary MariaDB login (one per panel session, for one site) with every
-// request. Browsers never see a database password, and signing out of the
-// panel signs out of phpMyAdmin.
 const (
 	pmaPrefix       = "/pma/"
 	pmaJobTarget    = "phpmyadmin"
@@ -36,10 +31,8 @@ const (
 	pmaMaxBody      = 600 << 20
 )
 
-// pmaScripts are the only PHP entry points phpMyAdmin needs.
 var pmaScripts = map[string]bool{"index.php": true, "url.php": true, "js/messages.php": true}
 
-// pmaStatic lists the folders and file types served as plain files.
 var (
 	pmaStaticDirs = map[string]bool{"js": true, "themes": true, "doc": true}
 	pmaStaticExts = map[string]bool{
@@ -59,13 +52,11 @@ type pmaLogin struct {
 
 type pmaGateway struct {
 	mu       sync.Mutex
-	logins   map[string]pmaLogin // by panel session ID
+	logins   map[string]pmaLogin
 	status   agentproto.PMAStatus
 	statusAt time.Time
 }
 
-// pmaStatus returns phpMyAdmin's state, asking the agent at most every 30
-// seconds unless fresh is set.
 func (s *Server) pmaStatus(ctx context.Context, fresh bool) (agentproto.PMAStatus, error) {
 	g := &s.pma
 	g.mu.Lock()
@@ -96,7 +87,6 @@ func (s *Server) pmaLoginOf(sessionID string) (pmaLogin, bool) {
 	return l, ok
 }
 
-// pmaForget ends a panel session's phpMyAdmin login.
 func (s *Server) pmaForget(ctx context.Context, sessionID string) {
 	s.pma.mu.Lock()
 	l, ok := s.pma.logins[sessionID]
@@ -113,8 +103,6 @@ func (s *Server) pmaDrop(ctx context.Context, user string) {
 	}
 }
 
-// pmaLoginFor returns the session's login for site, creating a new one when
-// there is none for that site or it is close to expiring.
 func (s *Server) pmaLoginFor(ctx context.Context, sess auth.Session, site sites.Site) (pmaLogin, error) {
 	if l, ok := s.pmaLoginOf(sess.PublicID); ok && l.siteID == site.ID && time.Until(l.expires) > 30*time.Minute {
 		return l, nil
@@ -138,8 +126,6 @@ func (s *Server) pmaLoginFor(ctx context.Context, sess auth.Session, site sites.
 	return l, nil
 }
 
-// Tasks forget expired phpMyAdmin logins and have the agent drop expired
-// MariaDB users (also those left behind by a panel restart).
 func (s *Server) Tasks() []schedule.Task {
 	return []schedule.Task{{Name: "sweeping phpMyAdmin logins", Every: 10 * time.Minute, Run: s.sweepPMA}}
 }
@@ -157,8 +143,6 @@ func (s *Server) sweepPMA(ctx context.Context) error {
 	}
 	return s.agent.Call(ctx, agentproto.OpPMASweep, nil, &agentproto.PMASweepResult{})
 }
-
-// ------------------------------------------------------------ API
 
 type pmaStatusResponse struct {
 	Installed bool   `json:"installed"`
@@ -200,8 +184,6 @@ func (s *Server) phpMyAdminInstall(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
 }
 
-// openPhpMyAdmin signs the session in to phpMyAdmin for the site and returns
-// the address to open.
 func (s *Server) openPhpMyAdmin(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		DB string `json:"db"`
@@ -240,10 +222,7 @@ func (s *Server) openPhpMyAdmin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"url": target})
 }
 
-// ------------------------------------------------------------ gateway
-
 func (s *Server) pmaHandler(w http.ResponseWriter, r *http.Request) {
-	// phpMyAdmin sends its own content security policy.
 	w.Header().Del("Content-Security-Policy")
 	w.Header().Set("Cache-Control", "no-store")
 	clean := path.Clean(r.URL.Path)
@@ -285,8 +264,6 @@ func (s *Server) pmaHandler(w http.ResponseWriter, r *http.Request) {
 	s.pmaServe(w, r, st, sess, rel)
 }
 
-// pmaSession is the panel session behind r, if it may use phpMyAdmin:
-// signed in, with no password change or two-factor setup pending.
 func (s *Server) pmaSession(r *http.Request) (auth.Session, bool) {
 	sess, _, err := s.authenticate(r)
 	if err != nil {
@@ -317,7 +294,6 @@ func (s *Server) pmaServe(w http.ResponseWriter, r *http.Request, st agentproto.
 	s.pmaPHP(w, r, st, sess, script, pathInfo)
 }
 
-// pmaFile serves one of phpMyAdmin's scripts, styles or images.
 func (s *Server) pmaFile(w http.ResponseWriter, r *http.Request, root, rel string) {
 	first, _, _ := strings.Cut(rel, "/")
 	if !(pmaStaticDirs[first] || rel == "favicon.ico") || !pmaStaticExts[strings.ToLower(path.Ext(rel))] || r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -341,13 +317,10 @@ func (s *Server) pmaFile(w http.ResponseWriter, r *http.Request, root, rel strin
 		http.NotFound(w, r)
 		return
 	}
-	// phpMyAdmin adds its version to these addresses, so they can be kept.
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
 }
 
-// pmaPHP runs a phpMyAdmin script with the session's login, if it has one
-// and may still change that site.
 func (s *Server) pmaPHP(w http.ResponseWriter, r *http.Request, st agentproto.PMAStatus, sess auth.Session, script, pathInfo string) {
 	if r.ContentLength < 0 {
 		writeError(w, http.StatusLengthRequired, "length_required", "Send a Content-Length.")
@@ -382,8 +355,6 @@ func (s *Server) pmaPHP(w http.ResponseWriter, r *http.Request, st agentproto.PM
 	}
 }
 
-// pmaCurrentLogin is the session's database login, while its site is
-// still there and the person may still change it.
 func (s *Server) pmaCurrentLogin(r *http.Request, sess auth.Session) (pmaLogin, bool) {
 	login, ok := s.pmaLoginOf(sess.PublicID)
 	if !ok {
@@ -438,11 +409,10 @@ func addPMAHeaders(env map[string]string, r *http.Request) {
 	for k, vs := range r.Header {
 		name := "HTTP_" + strings.ToUpper(strings.ReplaceAll(k, "-", "_"))
 		switch {
-		case strings.Contains(k, "_"), // would collide with dashed names
-			strings.HasPrefix(name, "HTTP_X_SKPANEL"), // only the panel sets these
+		case strings.Contains(k, "_"),
+			strings.HasPrefix(name, "HTTP_X_SKPANEL"),
 			name == "HTTP_PROXY", name == "HTTP_AUTHORIZATION", name == "HTTP_CONTENT_TYPE", name == "HTTP_CONTENT_LENGTH":
 		case name == "HTTP_COOKIE":
-			// phpMyAdmin has no business with the panel's session.
 			var keep []string
 			for _, c := range r.Cookies() {
 				if c.Name != sessionCookie {
@@ -458,7 +428,6 @@ func addPMAHeaders(env map[string]string, r *http.Request) {
 	}
 }
 
-// pmaWriter remembers whether the response has started.
 type pmaWriter struct {
 	http.ResponseWriter
 	started bool
@@ -480,7 +449,6 @@ func (p *pmaWriter) Flush() {
 	}
 }
 
-// pmaPage writes a small page of the panel's own.
 func pmaPage(w http.ResponseWriter, status int, title, text string) {
 	h := w.Header()
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")

@@ -13,7 +13,6 @@ import (
 func TestCopySite(t *testing.T) {
 	w, sys := newTestStack(t)
 	sys.users["s_shop"], sys.users["s_shopstg"] = true, true
-	// Real tar, without switching users (tests are not root).
 	w.Proc = func(ctx context.Context, p Proc) ([]byte, error) {
 		p.UID = -1
 		return runProc(ctx, p)
@@ -27,7 +26,6 @@ func TestCopySite(t *testing.T) {
 	mustWrite(t, stg+"/public/wp-content/uploads/new.jpg", "picture")
 	ctx := context.Background()
 
-	// Pushed to live: the staging files replace live's, live keeps its config.
 	res, err := w.CopySite(ctx, agentproto.SiteCopyParams{From: "shopstg", To: "shop", Keep: []string{"wp-config.php"}})
 	if err != nil {
 		t.Fatal(err)
@@ -60,12 +58,10 @@ func TestCopySite(t *testing.T) {
 	if len(left) != 0 {
 		t.Errorf("left behind: %v", left)
 	}
-	// The source is untouched.
 	if read(stg+"/public/wp-config.php") != "staging config" {
 		t.Error("the source changed")
 	}
 
-	// Names to keep are names in the public folder, never paths.
 	for _, bad := range []agentproto.SiteCopyParams{
 		{From: "shop", To: "shop"},
 		{From: "shopstg", To: "shop", Keep: []string{"../etc/passwd"}},
@@ -75,7 +71,6 @@ func TestCopySite(t *testing.T) {
 			t.Errorf("accepted %+v", bad)
 		}
 	}
-	// A copy cut off by a crash is swept when the agent starts.
 	if err := os.Mkdir(live+"/.skp-copy-abc", 0o750); err != nil {
 		t.Fatal(err)
 	}

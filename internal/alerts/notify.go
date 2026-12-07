@@ -20,13 +20,12 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
-// Message is what a notification says.
 type Message struct {
 	Server   string    `json:"server"`
 	Rule     string    `json:"rule"`
 	Subject  string    `json:"subject,omitempty"`
 	Severity string    `json:"severity"`
-	State    string    `json:"state"` // firing or resolved (or "test")
+	State    string    `json:"state"`
 	Value    float64   `json:"value"`
 	Text     string    `json:"message"`
 	Time     time.Time `json:"time"`
@@ -46,7 +45,6 @@ func (m Message) body() string {
 	return m.Text + "\n\nServer: " + m.Server + "\nTime: " + m.Time.UTC().Format(time.RFC1123)
 }
 
-// Notifier kinds and their configuration.
 const (
 	KindEmail    = "email"
 	KindWebhook  = "webhook"
@@ -55,21 +53,17 @@ const (
 	KindTelegram = "telegram"
 )
 
-// ChannelConfig holds every field any kind uses; only the kind's fields are set.
 type ChannelConfig struct {
-	// email
 	Host     string   `json:"host,omitempty"`
 	Port     int      `json:"port,omitempty"`
-	Security string   `json:"security,omitempty"` // starttls, tls, none
+	Security string   `json:"security,omitempty"`
 	Username string   `json:"username,omitempty"`
 	Password string   `json:"password,omitempty"`
 	From     string   `json:"from,omitempty"`
 	To       []string `json:"to,omitempty"`
-	// webhook, slack, discord
-	URL string `json:"url,omitempty"`
-	// telegram
-	BotToken string `json:"bot_token,omitempty"`
-	ChatID   string `json:"chat_id,omitempty"`
+	URL      string   `json:"url,omitempty"`
+	BotToken string   `json:"bot_token,omitempty"`
+	ChatID   string   `json:"chat_id,omitempty"`
 }
 
 var (
@@ -78,7 +72,6 @@ var (
 	telegramChat = regexp.MustCompile(`^-?[0-9]{1,20}$|^@[A-Za-z0-9_]{5,32}$`)
 )
 
-// Validate checks the fields the kind needs.
 func (c ChannelConfig) Validate(kind string) error {
 	switch kind {
 	case KindEmail:
@@ -131,7 +124,6 @@ func (c ChannelConfig) Validate(kind string) error {
 	return nil
 }
 
-// Redacted returns the config with secrets masked, for showing in the UI.
 func (c ChannelConfig) Redacted() ChannelConfig {
 	mask := func(s string) string {
 		if s == "" {
@@ -148,15 +140,12 @@ func (c ChannelConfig) Redacted() ChannelConfig {
 	return r
 }
 
-// Sender delivers a message through one configured channel.
 type Sender interface {
 	Send(ctx context.Context, kind string, c ChannelConfig, m Message) error
 }
 
-// DefaultSender talks SMTP and HTTP.
 type DefaultSender struct {
-	HTTP *http.Client
-	// TelegramAPI overrides https://api.telegram.org (tests).
+	HTTP        *http.Client
 	TelegramAPI string
 }
 

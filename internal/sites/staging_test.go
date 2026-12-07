@@ -18,20 +18,17 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 )
 
-// stagingAgent answers the calls a staging copy makes: databases per site
-// and engine, streamed dumps, file copies and WP-CLI.
 type stagingAgent struct {
 	*fakeAgent
 	mu     sync.Mutex
-	log    []string            // every call, in order, with its main parameters
-	dbs    map[string][]string // slug/engine -> databases
-	loaded map[string]string   // database -> the dump loaded into it
+	log    []string
+	dbs    map[string][]string
+	loaded map[string]string
 	wpArgs [][]string
 	stdin  []string
-	config map[string]string // slug -> wp-config.php
+	config map[string]string
 }
 
-// wpConfigSample is how WP-CLI writes the database settings.
 const wpConfigSample = `<?php
 define( 'DB_NAME', 'acom_wp' );
 define( 'DB_USER', "acom_wp" );
@@ -105,7 +102,7 @@ func (a *stagingAgent) Download(_ context.Context, op string, params any, w io.W
 		defer a.mu.Unlock()
 		cfg, ok := a.config[p.Slug]
 		if !ok {
-			cfg = wpConfigSample // copied from live
+			cfg = wpConfigSample
 		}
 		*result.(*agentproto.FSResponse) = agentproto.FSResponse{OK: true, Entry: &agentproto.FSEntry{Name: "wp-config.php", ModTime: 42}}
 		_, err := io.WriteString(w, cfg)
@@ -186,7 +183,6 @@ func TestCreateStaging(t *testing.T) {
 		t.Errorf("the copy is not hidden from search engines: %+v", spec)
 	}
 
-	// Files, then every database on both engines, under the copy's names.
 	if !ag.has("copy acom -> stagingacom keep=[]") {
 		t.Errorf("files not copied:\n%s", strings.Join(ag.log, "\n"))
 	}
@@ -199,8 +195,6 @@ func TestCreateStaging(t *testing.T) {
 		t.Errorf("the PostgreSQL database went to the wrong engine:\n%s", strings.Join(ag.log, "\n"))
 	}
 
-	// WordPress uses the copy's database with a user and password of its own,
-	// at the copy's address, hidden from search engines.
 	for _, want := range []string{
 		"db.user stagingacom_wp [stagingacom_wp] pw=true",
 		"write stagingacom public/wp-config.php mtime=42",
@@ -232,8 +226,6 @@ func TestCreateStaging(t *testing.T) {
 		t.Errorf("the copy's WordPress record: %+v", app)
 	}
 
-	// One copy per site; a copy is not copied; the live site cannot be
-	// deleted while it has one.
 	if _, _, err := svc.CreateStaging(ctx, live, StagingRequest{Domain: "test.a.com"}, 1); err == nil || !strings.Contains(err.Error(), "already has a staging copy") {
 		t.Errorf("second copy: %v", err)
 	}
@@ -277,7 +269,6 @@ func TestPushStaging(t *testing.T) {
 		t.Error("a push of nothing")
 	}
 
-	// The safety backup fails: nothing reaches the live site.
 	ag.log = nil
 	failing := jobs.Step{Name: "Safety backup", Run: func(context.Context, *jobs.Progress) error { return errors.New("disk full") }}
 	job, err := svc.PushStaging(ctx, stg, PushRequest{Files: true, Databases: true}, 1, failing)
@@ -322,7 +313,6 @@ func TestPushStaging(t *testing.T) {
 		}
 	}
 
-	// Files only: the live databases and WordPress's addresses stay.
 	ag.log = nil
 	if _, err := svc.PushStaging(ctx, stg, PushRequest{Files: true}, 1, safe); err != nil {
 		t.Fatal(err)
@@ -346,7 +336,6 @@ func TestRenameDB(t *testing.T) {
 	}
 }
 
-// A staging copy cannot be deleted while it is being pushed to live.
 func TestDeleteStagingDuringPush(t *testing.T) {
 	svc, _, r, live := newStagingService(t)
 	ctx := context.Background()

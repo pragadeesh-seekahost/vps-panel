@@ -15,10 +15,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// Server-wide SSH settings live in the panel's sshd drop-in, ahead of the
-// site users' Match blocks. The choice is kept in sshdSettingsFile so the
-// drop-in can be rewritten (site changes) without losing it.
-
 const sshdSettingsFile = "/etc/skpanel/sshd.json"
 
 func (w *WebStack) sshdGlobal() agentproto.SSHDSettings {
@@ -55,7 +51,6 @@ func validSSHD(st agentproto.SSHDSettings, panelPort int) error {
 	return nil
 }
 
-// rootKeys counts the keys in root's authorized_keys.
 func (w *WebStack) rootKeys() int {
 	b, err := os.ReadFile(w.path("/root/.ssh/authorized_keys"))
 	if err != nil {
@@ -71,7 +66,6 @@ func (w *WebStack) rootKeys() int {
 	return n
 }
 
-// SSHDStatus reports sshd's effective server-wide settings.
 func (s *SecurityOps) SSHDStatus(ctx context.Context) agentproto.SSHDStatus {
 	w := s.Stack
 	st := agentproto.SSHDStatus{Installed: w.sshdInstalled(), Port: 22, PermitRootLogin: "prohibit-password", Managed: w.sshdGlobal(), Sessions: []agentproto.SSHSession{}}
@@ -105,7 +99,6 @@ func (s *SecurityOps) SSHDStatus(ctx context.Context) agentproto.SSHDStatus {
 	return st
 }
 
-// parseWho reads `who` lines: "root pts/0 2026-11-05 06:00 (203.0.113.9)".
 func parseWho(out string) []agentproto.SSHSession {
 	res := []agentproto.SSHSession{}
 	for line := range strings.SplitSeq(out, "\n") {
@@ -118,7 +111,7 @@ func parseWho(out string) []agentproto.SSHSession {
 			sess.From = strings.Trim(last, "()")
 		}
 		if sess.From == "" {
-			continue // local console
+			continue
 		}
 		res = append(res, sess)
 	}
@@ -139,9 +132,7 @@ func (w *WebStack) sshSocketActive(ctx context.Context) bool {
 	return err == nil
 }
 
-// restartSSH makes sshd listen on its configured port. Ubuntu 24.04 starts
-// sshd from a socket unit, whose port is generated from sshd_config on
-// daemon-reload. Existing sessions are separate processes and stay up.
+// Ubuntu 24.04 generates the ssh socket's port from sshd_config on daemon-reload.
 func (w *WebStack) restartSSH(ctx context.Context) error {
 	if w.sshSocketActive(ctx) {
 		if out, err := w.run(ctx, "systemctl", "daemon-reload"); err != nil {
@@ -158,7 +149,6 @@ func (w *WebStack) restartSSH(ctx context.Context) error {
 	return nil
 }
 
-// SSHDApply changes the server-wide SSH settings.
 func (s *SecurityOps) SSHDApply(ctx context.Context, p agentproto.SSHDApplyParams) error {
 	w := s.Stack
 	cur, err := s.checkSSHDChange(ctx, p)
@@ -167,9 +157,6 @@ func (s *SecurityOps) SSHDApply(ctx context.Context, p agentproto.SSHDApplyParam
 	}
 	next := p.Settings
 	if next.Port == 0 {
-		// No port keeps the current one, as the page says. Dropping it would
-		// move SSH back to its default port without opening that port in
-		// the firewall.
 		next.Port = cur.Managed.Port
 	}
 	portChange := next.Port != cur.Managed.Port
@@ -227,9 +214,6 @@ func (s *SecurityOps) checkSSHDChange(ctx context.Context, p agentproto.SSHDAppl
 	return cur, nil
 }
 
-// openSSHPort opens the new port before sshd moves to it. Not while a
-// firewall change waits for confirmation: its undo would remove the rule.
-// The firewall stays locked until unlock.
 func (s *SecurityOps) openSSHPort(ctx context.Context, port int) (unlock func(), err error) {
 	if !s.ufwInstalled() {
 		return func() {}, nil
@@ -250,9 +234,6 @@ func (s *SecurityOps) openSSHPort(ctx context.Context, port int) (unlock func(),
 	return s.fwMu.Unlock, nil
 }
 
-// writeSSHD saves the choice with the drop-in, so both change or neither
-// (the drop-in is rewritten from it on every site change), and has sshd
-// check the result.
 func (w *WebStack) writeSSHD(ctx context.Context, txn *fileTxn, next agentproto.SSHDSettings) error {
 	b, _ := json.Marshal(next)
 	if _, err := txn.Write(sshdSettingsFile, b, 0o640); err != nil {
@@ -269,7 +250,7 @@ func (w *WebStack) writeSSHD(ctx context.Context, txn *fileTxn, next agentproto.
 
 func (w *WebStack) waitListening(ctx context.Context, port int) bool {
 	if w.Run != nil {
-		return true // tests
+		return true
 	}
 	for range 20 {
 		if w.portInUse(ctx, port) {

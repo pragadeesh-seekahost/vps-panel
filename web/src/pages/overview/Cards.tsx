@@ -6,7 +6,6 @@ import { Alert, Badge, Button, Card } from "../../components/ui";
 import { timeAgo } from "../../format";
 import { navigate } from "../../router";
 
-/** ProtectionCard sums up the security score and the latest backup. */
 export function ProtectionCard() {
   const sec = useQuery({
     queryKey: ["security"],
@@ -72,7 +71,6 @@ export function ProtectionCard() {
   );
 }
 
-/** SupportCard downloads a support file for SeekaHost support. */
 export function SupportCard() {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);

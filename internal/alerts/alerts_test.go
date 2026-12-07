@@ -97,7 +97,7 @@ func (f *fixture) step(t *testing.T, d time.Duration) {
 	if err := f.e.Evaluate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(20 * time.Millisecond) // notifications are sent in the background
+	time.Sleep(20 * time.Millisecond)
 }
 
 func TestCPUAlertWaitsFiresAndResolvesWithMargin(t *testing.T) {
@@ -112,8 +112,8 @@ func TestCPUAlertWaitsFiresAndResolvesWithMargin(t *testing.T) {
 	if got := f.rec.states(); len(got) != 1 || got[0] != "firing High CPU usage " {
 		t.Fatalf("after 10 minutes: %v", got)
 	}
-	f.step(t, 30*time.Second)             // still high: no repeat
-	f.sample.Values[metrics.CPUUsed] = 89 // under threshold but inside the margin
+	f.step(t, 30*time.Second)
+	f.sample.Values[metrics.CPUUsed] = 89
 	f.step(t, 30*time.Second)
 	if len(f.rec.states()) != 1 {
 		t.Fatalf("resolved inside the margin: %v", f.rec.states())
@@ -141,7 +141,6 @@ func TestDiskAlertsPerMount(t *testing.T) {
 	if len(active) != 2 {
 		t.Fatalf("active %+v", active)
 	}
-	// The mount disappears: its alerts resolve.
 	f.set(map[string]float64{"fs.used_pct:/home": 50})
 	f.step(t, 30*time.Second)
 	if active, _ := f.e.Events(context.Background(), true, 10); len(active) != 0 {
@@ -154,7 +153,7 @@ func TestServiceStoppedAlert(t *testing.T) {
 	f.set(map[string]float64{})
 	f.services = []agentproto.ServiceStatus{
 		{Unit: "nginx", ActiveState: "failed", UnitFileState: "enabled"},
-		{Unit: "clamav-daemon", ActiveState: "inactive", UnitFileState: "disabled"}, // not meant to run
+		{Unit: "clamav-daemon", ActiveState: "inactive", UnitFileState: "disabled"},
 	}
 	f.step(t, 0)
 	f.step(t, time.Minute)
@@ -175,7 +174,7 @@ func TestServiceStoppedAlert(t *testing.T) {
 func TestStaleDataAndDisabledRules(t *testing.T) {
 	f := newFixture(t)
 	f.set(map[string]float64{"fs.used_pct:/": 99})
-	f.sample.Time = f.now().Add(-10 * time.Minute) // collector stopped
+	f.sample.Time = f.now().Add(-10 * time.Minute)
 	f.advance(time.Second)
 	f.e.Evaluate(context.Background())
 	if len(f.rec.states()) != 0 {

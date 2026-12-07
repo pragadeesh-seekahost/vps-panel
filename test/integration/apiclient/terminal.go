@@ -10,10 +10,6 @@ import (
 	"github.com/coder/websocket"
 )
 
-// terminals opens a website's terminal and the root terminal over the
-// panel's WebSocket and runs commands in them.
-// termRun opens a terminal, waits for the prompt, types input and exit, and
-// returns everything the shell printed.
 func termRun(c *client, path, input string, want ...string) string {
 	h := http.Header{}
 	h.Set("Origin", c.st.Base)
@@ -30,9 +26,7 @@ func termRun(c *client, path, input string, want ...string) string {
 		expect(false, "open %s: %d %v", path, code, err)
 	}
 	defer ws.CloseNow()
-	// Type once the shell shows its prompt, as a person would: input
-	// sent before the shell starts (systemd-run --pty is still
-	// setting up the root session) can be discarded.
+	// Input sent before the shell starts (systemd-run --pty) can be lost.
 	var out strings.Builder
 	for !strings.Contains(out.String(), "$ ") && !strings.Contains(out.String(), "# ") {
 		typ, b, err := ws.Read(ctx)
@@ -65,7 +59,6 @@ func terminals(c *client, domain string) error {
 		user, "sum-42", "WP-CLI")
 	expect(strings.Count(out, "Permission denied") >= 2, "the website terminal could read /root or /etc/shadow:\n%s", out)
 
-	// The root terminal asks for a recent password first.
 	code, err := c.do("POST", "/api/v1/terminal/ready", nil, nil)
 	expect(err == nil && code == 204, "terminal ready: %d %v", code, err)
 	termRun(c, "/api/v1/terminal", "whoami; echo root-$((2+3))", "root", "root-5")

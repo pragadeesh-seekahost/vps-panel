@@ -1,5 +1,4 @@
-// Package doctor checks that a server running the panel is healthy, for
-// `skpanel doctor`, support bundles and the post-install smoke test.
+// Package doctor checks that a server running the panel is healthy.
 package doctor
 
 import (
@@ -40,10 +39,9 @@ type Result struct {
 	Fix    string `json:"fix,omitempty"`
 }
 
-// Env is what the checks touch; tests substitute it.
 type Env struct {
 	Cfg     config.Config
-	Root    string // filesystem root, "/" in production
+	Root    string
 	Command func(ctx context.Context, name string, args ...string) (string, error)
 	HTTP    *http.Client
 	Now     time.Time
@@ -67,7 +65,6 @@ func DefaultEnv(cfg config.Config) Env {
 
 func (e Env) path(p string) string { return filepath.Join(e.Root, p) }
 
-// Run executes every check.
 func Run(ctx context.Context, e Env) []Result {
 	checks := []func(context.Context, Env) Result{
 		checkOS, checkUnits, checkAgentSocket, checkHealth, checkCertificate,
@@ -80,7 +77,6 @@ func Run(ctx context.Context, e Env) []Result {
 	return out
 }
 
-// Worst returns the most severe level in results.
 func Worst(results []Result) Level {
 	w := OK
 	for _, r := range results {
@@ -124,8 +120,6 @@ func checkUnits(ctx context.Context, e Env) Result {
 	case len(bad) > 0:
 		r.Level, r.Detail, r.Fix = Fail, strings.Join(bad, "; "), "journalctl -u skpanel -u skpanel-agent -n 50"
 	case !hasUpdateRoot(e):
-		// Nothing to check updates against: the timer is off on purpose
-		// (see "Signed updates"), not a fault to switch back on.
 		r.Detail = "agent and panel running; the update timer is off because automatic updates are off"
 	case timer != "active":
 		r.Level, r.Detail, r.Fix = Warn, "agent and panel running; update timer is "+orUnknown(timer), "systemctl enable --now skpanel-update.timer"
@@ -205,7 +199,6 @@ func checkCertificate(_ context.Context, e Env) Result {
 	return Result{Name: r.Name, Level: OK, Detail: fmt.Sprintf("%s, valid for %d days", kind, days)}
 }
 
-// Two-step login codes depend on an accurate clock.
 func checkTimeSync(ctx context.Context, e Env) Result {
 	out, err := e.Command(ctx, "timedatectl", "show", "-p", "NTPSynchronized", "--value")
 	switch {
@@ -214,8 +207,6 @@ func checkTimeSync(ctx context.Context, e Env) Result {
 	case err != nil:
 		return Result{Name: "Clock sync", Level: Warn, Detail: "could not ask timedatectl"}
 	}
-	// Many VMs keep time through the hypervisor without NTP reporting as
-	// synchronised, so this is a warning rather than a failure.
 	return Result{Name: "Clock sync", Level: Warn, Detail: "NTP does not report the clock as synchronised; two-step login codes need accurate time", Fix: "timedatectl set-ntp true"}
 }
 
@@ -236,8 +227,6 @@ func checkDisk(_ context.Context, e Env) Result {
 	return Result{Name: "Disk space", Level: OK, Detail: detail}
 }
 
-// hasUpdateRoot reports whether this installation can check for signed
-// updates: a release built for the update server bundles its trusted root.
 func hasUpdateRoot(e Env) bool {
 	_, err := os.Stat(e.path(e.Cfg.Update.RootFile))
 	return err == nil
@@ -246,10 +235,6 @@ func hasUpdateRoot(e Env) bool {
 func checkUpdates(_ context.Context, e Env) Result {
 	r := Result{Name: "Signed updates"}
 	if !hasUpdateRoot(e) {
-		// Builds made before the update server exists (test and hand-installed
-		// releases) have no root to trust, so they never check. That is
-		// expected, not a fault: they are updated by installing the next
-		// release by hand.
 		return Result{Name: r.Name, Level: OK,
 			Detail: "automatic updates are off: this version was installed by hand and has no update server to check yet; install new versions with install.sh"}
 	}

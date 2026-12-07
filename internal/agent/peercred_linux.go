@@ -8,8 +8,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// peerUID returns the kernel-verified uid and pid of the process on the other
-// end of a Unix socket connection.
 func peerUID(c *net.UnixConn) (uid uint32, pid int32, err error) {
 	raw, err := c.SyscallConn()
 	if err != nil {

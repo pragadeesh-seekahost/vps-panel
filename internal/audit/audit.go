@@ -1,6 +1,4 @@
-// Package audit records who did what, when and from where. Entries are
-// append-only and hash-chained: each row's hash covers the previous row's
-// hash, so editing or deleting any row breaks the chain from that point on.
+// Package audit keeps the hash-chained record of who did what, when and from where.
 package audit
 
 import (
@@ -21,15 +19,12 @@ import (
 
 const genesis = "0000000000000000000000000000000000000000000000000000000000000000"
 
-// anchorKey holds the hash of the last pruned entry: the chain is verified
-// from it instead of from genesis once old entries are gone.
 const anchorKey = "audit.anchor"
 
 type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// start is the hash the first entry in the table must follow.
 func start(ctx context.Context, q querier) (string, error) {
 	h := genesis
 	err := q.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, anchorKey).Scan(&h)
@@ -39,18 +34,17 @@ func start(ctx context.Context, q querier) (string, error) {
 	return h, err
 }
 
-// Entry is one audited action.
 type Entry struct {
 	ID        int64             `json:"id"`
 	Time      time.Time         `json:"time"`
 	ActorID   int64             `json:"actor_id,omitempty"`
-	Actor     string            `json:"actor"` // email, "cli", "system" or "anonymous"
+	Actor     string            `json:"actor"`
 	IP        string            `json:"ip"`
 	UserAgent string            `json:"user_agent"`
-	Action    string            `json:"action"` // e.g. "auth.login", "service.restart"
+	Action    string            `json:"action"`
 	Target    string            `json:"target"`
-	Details   map[string]string `json:"details,omitempty"` // never secrets
-	Result    string            `json:"result"`            // "ok" or "failed"
+	Details   map[string]string `json:"details,omitempty"`
+	Result    string            `json:"result"`
 	PrevHash  string            `json:"prev_hash"`
 	Hash      string            `json:"hash"`
 }
@@ -63,7 +57,7 @@ const (
 type Log struct {
 	db     *store.DB
 	log    *slog.Logger
-	mirror string // JSON-lines copy for log shipping; "" disables it
+	mirror string
 	mu     sync.Mutex
 	now    func() time.Time
 }
@@ -72,7 +66,6 @@ func New(db *store.DB, log *slog.Logger, mirrorPath string) *Log {
 	return &Log{db: db, log: log, mirror: mirrorPath, now: time.Now}
 }
 
-// Record appends e. Time, PrevHash, Hash and ID are filled in.
 func (l *Log) Record(ctx context.Context, e Entry) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -113,8 +106,6 @@ func (l *Log) Record(ctx context.Context, e Entry) error {
 	return nil
 }
 
-// MustRecord records e and logs (rather than returns) a failure, for paths
-// where the user action has already happened.
 func (l *Log) MustRecord(ctx context.Context, e Entry) {
 	if err := l.Record(ctx, e); err != nil {
 		l.log.Error("audit record failed", "action", e.Action, "err", err)
@@ -134,7 +125,6 @@ func (l *Log) writeMirror(e Entry) {
 	_ = json.NewEncoder(f).Encode(e)
 }
 
-// chainHash covers every field except ID and Hash itself.
 func chainHash(e Entry) string {
 	canon, _ := json.Marshal(struct {
 		Time      int64             `json:"t"`
@@ -144,7 +134,7 @@ func chainHash(e Entry) string {
 		UserAgent string            `json:"ua"`
 		Action    string            `json:"act"`
 		Target    string            `json:"tgt"`
-		Details   map[string]string `json:"d"` // encoding/json sorts map keys
+		Details   map[string]string `json:"d"`
 		Result    string            `json:"r"`
 	}{e.Time.Unix(), e.ActorID, e.Actor, e.IP, e.UserAgent, e.Action, e.Target, e.Details, e.Result})
 	h := sha256.New()
@@ -154,7 +144,6 @@ func chainHash(e Entry) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// List returns up to limit entries older than beforeID (0 = newest), newest first.
 func (l *Log) List(ctx context.Context, beforeID int64, limit int) ([]Entry, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
@@ -184,8 +173,6 @@ func (l *Log) List(ctx context.Context, beforeID int64, limit int) ([]Entry, err
 	return out, rows.Err()
 }
 
-// LastServiceActions returns the latest successful start, stop, restart or
-// reload from the panel for each service, keyed by unit.
 func (l *Log) LastServiceActions(ctx context.Context) (map[string]Entry, error) {
 	rows, err := l.db.QueryContext(ctx, `SELECT id, ts, COALESCE(actor_id, 0), actor, ip, user_agent, action, target, details, result, prev_hash, hash
 		FROM audit_log WHERE id IN (
@@ -207,15 +194,13 @@ func (l *Log) LastServiceActions(ctx context.Context) (map[string]Entry, error) 
 	return out, rows.Err()
 }
 
-// VerifyResult reports whether the chain is intact.
 type VerifyResult struct {
 	OK        bool  `json:"ok"`
 	Entries   int   `json:"entries"`
-	BrokenAt  int64 `json:"broken_at,omitempty"` // first entry whose hash does not match
+	BrokenAt  int64 `json:"broken_at,omitempty"`
 	CheckedAt int64 `json:"checked_at"`
 }
 
-// Verify walks the whole chain from the first entry.
 func (l *Log) Verify(ctx context.Context) (VerifyResult, error) {
 	res := VerifyResult{OK: true, CheckedAt: l.now().Unix()}
 	prev, err := start(ctx, l.db)
@@ -243,8 +228,6 @@ func (l *Log) Verify(ctx context.Context) (VerifyResult, error) {
 	return res, rows.Err()
 }
 
-// Prune deletes the entries recorded before cutoff and anchors the chain at
-// the last one deleted, so what is kept still verifies.
 func (l *Log) Prune(ctx context.Context, cutoff time.Time) (int64, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

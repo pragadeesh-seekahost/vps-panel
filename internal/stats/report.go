@@ -10,7 +10,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// Ranges a report covers.
 const (
 	RangeToday  = "today"
 	Range7Days  = "7d"
@@ -18,11 +17,8 @@ const (
 	Range12Mon  = "12m"
 )
 
-// ErrRange is returned for a range that is not one of the above.
 var ErrRange = errors.New("the range is today, 7d, 30d or 12m")
 
-// Counts are the totals of a period. Visitors are counted once a day: over
-// several days, a visitor who came back on another day counts again.
 type Counts struct {
 	Visitors  int64 `json:"visitors"`
 	PageViews int64 `json:"page_views"`
@@ -35,8 +31,6 @@ type Counts struct {
 	S5xx      int64 `json:"s5xx"`
 }
 
-// Point is one bar of the chart: an hour ("10:00"), a day ("2026-12-03")
-// or a month ("2026-12").
 type Point struct {
 	Label     string `json:"label"`
 	Visitors  int64  `json:"visitors"`
@@ -50,18 +44,15 @@ type Entry struct {
 }
 
 type Report struct {
-	Range  string             `json:"range"`
-	From   string             `json:"from"`
-	To     string             `json:"to"`
-	Totals Counts             `json:"totals"`
-	Series []Point            `json:"series"`
-	Top    map[string][]Entry `json:"top"`
-	// Geo is true when countries were looked up in the last read.
-	Geo bool `json:"geo"`
-	// CollectedAt is when the log was last read (zero: never).
-	CollectedAt time.Time `json:"collected_at,omitzero"`
-	// Since is the first day with stats ("" when none yet).
-	Since string `json:"since"`
+	Range       string             `json:"range"`
+	From        string             `json:"from"`
+	To          string             `json:"to"`
+	Totals      Counts             `json:"totals"`
+	Series      []Point            `json:"series"`
+	Top         map[string][]Entry `json:"top"`
+	Geo         bool               `json:"geo"`
+	CollectedAt time.Time          `json:"collected_at,omitzero"`
+	Since       string             `json:"since"`
 }
 
 const countCols = `COALESCE(SUM(visitors), 0), COALESCE(SUM(page_views), 0), COALESCE(SUM(requests), 0), COALESCE(SUM(bytes), 0),
@@ -71,7 +62,6 @@ func scanCounts(row interface{ Scan(...any) error }, c *Counts) error {
 	return row.Scan(&c.Visitors, &c.PageViews, &c.Requests, &c.Bytes, &c.Bots, &c.S2xx, &c.S3xx, &c.S4xx, &c.S5xx)
 }
 
-// Report sums up a site's stats over a range ending now.
 func (s *Service) Report(ctx context.Context, siteID int64, rng string) (Report, error) {
 	now := s.now()
 	r := Report{Range: rng, To: now.Format("2006-01-02"), Top: map[string][]Entry{}}
@@ -107,8 +97,6 @@ func (s *Service) Report(ctx context.Context, siteID int64, rng string) (Report,
 	return r, s.readCollected(ctx, siteID, &r)
 }
 
-// span is a report's range: its chart bars, the rows of the daily table
-// in it and the periods of the top lists in it.
 type span struct {
 	from   string
 	series []Point
@@ -169,8 +157,6 @@ func (s *Service) monthsSpan(ctx context.Context, siteID int64, now time.Time) (
 	return sp, s.fill(ctx, siteID, `substr(day, 1, 7)`, sp.where, sp.args, sp.series)
 }
 
-// readCollected adds when the log was last read and the first day with
-// stats.
 func (s *Service) readCollected(ctx context.Context, siteID int64, r *Report) error {
 	var at sql.NullInt64
 	var geo sql.NullBool
@@ -190,7 +176,6 @@ func (s *Service) readCollected(ctx context.Context, siteID int64, r *Report) er
 	return nil
 }
 
-// fill puts the daily table's sums, grouped by label, into the series.
 func (s *Service) fill(ctx context.Context, siteID int64, label, where string, args []any, series []Point) error {
 	at := map[string]*Point{}
 	for i := range series {

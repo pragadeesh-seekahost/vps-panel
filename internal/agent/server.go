@@ -1,6 +1,4 @@
-// Package agent is the root-privileged half of the panel. It exposes a fixed
-// allow-list of typed operations on a Unix socket and refuses every caller
-// except root and the panel's own system user.
+// Package agent is the root half of the panel: a fixed set of operations on a Unix socket.
 package agent
 
 import (
@@ -47,8 +45,6 @@ func (s *Server) Register(op Op) {
 	s.ops[op.Name] = op
 }
 
-// Listen creates the agent socket at path, replacing a stale one, owned by
-// root and the given group with mode 0660. gid < 0 leaves the group as is.
 func Listen(path string, gid int) (*net.UnixListener, error) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("remove stale socket: %w", err)
@@ -71,8 +67,6 @@ func Listen(path string, gid int) (*net.UnixListener, error) {
 	return ln, nil
 }
 
-// Serve accepts connections until ctx is cancelled, then waits for in-flight
-// operations to finish.
 func (s *Server) Serve(ctx context.Context, ln *net.UnixListener) error {
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -117,7 +111,6 @@ func (s *Server) handle(ctx context.Context, conn *net.UnixConn) {
 	log = log.With("op", op.Name)
 	opCtx, cancel := context.WithTimeout(ctx, op.Timeout)
 	defer cancel()
-	// A stalled peer must not hold a stream open past the op's timeout.
 	stopDeadline := context.AfterFunc(opCtx, func() { _ = conn.SetDeadline(time.Now()) })
 	defer stopDeadline()
 	start := time.Now()
@@ -139,8 +132,7 @@ func (s *Server) handle(ctx context.Context, conn *net.UnixConn) {
 	s.write(conn, log, result, nil)
 }
 
-// admit lets in only the users the agent serves, checked by the kernel's
-// peer credentials.
+// Peer credentials come from the kernel, not from the client.
 func (s *Server) admit(conn *net.UnixConn) (*slog.Logger, bool) {
 	uid, pid, err := peerUID(conn)
 	if err != nil {
@@ -168,8 +160,6 @@ func (s *Server) readRequest(conn *net.UnixConn, log *slog.Logger) (agentproto.R
 	return req, dec, true
 }
 
-// call runs a plain or upload op. An upload handler that stopped early
-// still needs the whole stream.
 func call(ctx context.Context, op Op, params json.RawMessage, dec *json.Decoder, conn *net.UnixConn) (any, error) {
 	if op.Upload == nil {
 		return op.Handle(ctx, params)
@@ -182,7 +172,6 @@ func call(ctx context.Context, op Op, params json.RawMessage, dec *json.Decoder,
 	return result, err
 }
 
-// opError converts a handler error into what the caller is told.
 func (s *Server) opError(ctx context.Context, log *slog.Logger, err error, dur time.Duration) *agentproto.Error {
 	var ae *agentproto.Error
 	switch {
@@ -197,8 +186,6 @@ func (s *Server) opError(ctx context.Context, log *slog.Logger, err error, dur t
 	return ae
 }
 
-// lazyHeader writes the OK response header before the first data frame, so
-// a handler that fails before producing data reports a plain error.
 type lazyHeader struct {
 	conn    net.Conn
 	fw      *agentproto.FrameWriter
@@ -248,8 +235,6 @@ func (s *Server) download(ctx context.Context, conn *net.UnixConn, log *slog.Log
 	s.write(conn, log, result, ae)
 }
 
-// interactive runs a two-way session. Once the handler opens it, the
-// connection belongs to the session until either side closes it.
 func (s *Server) interactive(ctx context.Context, conn *net.UnixConn, dec *json.Decoder, log *slog.Logger, op Op, params json.RawMessage, start time.Time) {
 	opened := false
 	open := func() (io.ReadWriter, error) {

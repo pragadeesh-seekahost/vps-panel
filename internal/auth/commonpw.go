@@ -17,8 +17,6 @@ var (
 	commonSet  map[string]struct{}
 )
 
-// isCommonPassword reports whether password (case-insensitively) appears in
-// the embedded list of leaked passwords. The list loads on first use.
 func isCommonPassword(password string) bool {
 	commonOnce.Do(func() {
 		commonSet = map[string]struct{}{}

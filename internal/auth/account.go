@@ -8,8 +8,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
 )
 
-// ChangePassword verifies the current password, sets the new one and signs
-// out every other session.
 func (s *Service) ChangePassword(ctx context.Context, sess Session, current, next string, m Meta) error {
 	u, err := s.checkPassword(ctx, sess, current, "bad_password_change", m)
 	if err != nil {
@@ -36,7 +34,6 @@ func (s *Service) ChangePassword(ctx context.Context, sess Session, current, nex
 	return nil
 }
 
-// RegenerateRecoveryCodes replaces all recovery codes after re-checking the password.
 func (s *Service) RegenerateRecoveryCodes(ctx context.Context, sess Session, password string, m Meta) ([]string, error) {
 	u, err := s.checkPassword(ctx, sess, password, "bad_password_confirm", m)
 	if err != nil {
@@ -59,15 +56,12 @@ func (s *Service) RegenerateRecoveryCodes(ctx context.Context, sess Session, pas
 	return codes, nil
 }
 
-// RecoveryCodesLeft counts unused recovery codes.
 func (s *Service) RecoveryCodesLeft(ctx context.Context, userID int64) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM recovery_codes WHERE user_id = ? AND used_at = 0`, userID).Scan(&n)
 	return n, err
 }
 
-// StartTOTPEnrollment issues a new secret for a signed-in user without TOTP
-// (after a CLI reset). The secret is held server-side until confirmed.
 func (s *Service) StartTOTPEnrollment(ctx context.Context, sess Session) (ClaimStart, error) {
 	if sess.User.TOTPEnabled {
 		return ClaimStart{}, ErrTOTPAlreadyEnabled
@@ -84,8 +78,6 @@ func (s *Service) StartTOTPEnrollment(ctx context.Context, sess Session) (ClaimS
 	return s.totpSetup(ticket, secret, sess.User.Email)
 }
 
-// ConfirmTOTPEnrollment turns TOTP on once the user proves their app works,
-// and issues fresh recovery codes.
 func (s *Service) ConfirmTOTPEnrollment(ctx context.Context, sess Session, ticket, code string, m Meta) ([]string, error) {
 	key := "enroll:" + strconv.FormatInt(sess.User.ID, 10) + ":" + ticket
 	s.mu.Lock()

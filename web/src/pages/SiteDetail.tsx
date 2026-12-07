@@ -49,7 +49,6 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
     if (j.kind === "site.delete" && j.state === "succeeded") navigate("/sites");
   };
 
-  // The way back to the list is on the title line (App.tsx).
   if (q.isError) return <Alert>{errorMessage(q.error)}</Alert>;
   if (!site) return <p className="text-sm text-ink-muted">Loading…</p>;
   const scheme = site.ssl_state === "active" ? "https" : "http";

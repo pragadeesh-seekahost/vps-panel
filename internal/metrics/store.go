@@ -14,14 +14,11 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Tier is one resolution of stored history.
 type Tier struct {
 	Step      time.Duration
 	Retention time.Duration
 }
 
-// Tiers: raw 10-second samples are averaged into 1-minute, 5-minute and
-// 1-hour points, each kept for longer. About 2.5 MB per series per year.
 var Tiers = []Tier{
 	{10 * time.Second, 48 * time.Hour},
 	{time.Minute, 14 * 24 * time.Hour},
@@ -29,16 +26,12 @@ var Tiers = []Tier{
 	{time.Hour, 730 * 24 * time.Hour},
 }
 
-// Store is the metrics history in its own SQLite file, kept apart from the
-// panel state so heavy writes never contend with logins.
 type Store struct {
 	db  *sql.DB
 	mu  sync.Mutex
-	ids map[string]int64 // series name -> series.id
+	ids map[string]int64
 }
 
-// Points refer to their series by number: most of a point's size was its
-// name.
 const schema = `
 CREATE TABLE IF NOT EXISTS series (
     id   INTEGER PRIMARY KEY,
@@ -78,8 +71,6 @@ func (s *Store) Close() error { return s.db.Close() }
 
 func step(t Tier) int64 { return int64(t.Step / time.Second) }
 
-// seriesID returns the number of a series, adding it the first time. New
-// numbers go into added, to be remembered once the transaction commits.
 func (s *Store) seriesID(ctx context.Context, tx *sql.Tx, name string, added map[string]int64) (int64, error) {
 	s.mu.Lock()
 	id, ok := s.ids[name]
@@ -97,7 +88,6 @@ func (s *Store) seriesID(ctx context.Context, tx *sql.Tx, name string, added map
 	return id, nil
 }
 
-// Write stores one raw sample, aligned to its 10-second slot.
 func (s *Store) Write(ctx context.Context, smp Sample) error {
 	res := step(Tiers[0])
 	ts := smp.Time.Unix() / res * res
@@ -130,8 +120,6 @@ func (s *Store) Write(ctx context.Context, smp Sample) error {
 	return nil
 }
 
-// Rollup averages each finer tier into the next coarser one for every
-// bucket that has completed, then drops points past their retention.
 func (s *Store) Rollup(ctx context.Context, now time.Time) error {
 	for i := 1; i < len(Tiers); i++ {
 		src, dst := step(Tiers[i-1]), step(Tiers[i])
@@ -140,7 +128,7 @@ func (s *Store) Rollup(ctx context.Context, now time.Time) error {
 		if err != nil && err != sql.ErrNoRows {
 			return err
 		}
-		end := now.Unix() / dst * dst // start of the bucket still in progress
+		end := now.Unix() / dst * dst
 		if end <= done {
 			continue
 		}
@@ -162,14 +150,11 @@ func (s *Store) Rollup(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// Point is one value at a Unix time.
 type Point struct {
 	T int64   `json:"t"`
 	V float64 `json:"v"`
 }
 
-// Resolution picks the finest tier that covers the range in at most
-// maxPoints points and still holds data that far back.
 func Resolution(rng time.Duration, maxPoints int) Tier {
 	for _, t := range Tiers {
 		if rng <= t.Retention && int(rng/t.Step) <= maxPoints {
@@ -179,8 +164,6 @@ func Resolution(rng time.Duration, maxPoints int) Tier {
 	return Tiers[len(Tiers)-1]
 }
 
-// Query returns points for the given series over [from, to]. A series
-// ending in ":*" matches every filesystem, e.g. "fs.used_pct:*".
 func (s *Store) Query(ctx context.Context, series []string, from, to time.Time, t Tier) (map[string][]Point, error) {
 	out := map[string][]Point{}
 	const sel = `SELECT s.name, p.ts, p.value FROM points p JOIN series s ON s.id = p.series WHERE p.res = ? AND `
@@ -225,7 +208,6 @@ func scanInto(rows *sql.Rows, out map[string][]Point) error {
 	return rows.Err()
 }
 
-// Mounts lists filesystems with recent data, for chart legends.
 func (s *Store) Mounts(ctx context.Context, since time.Time) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT s.name FROM series s JOIN points p ON p.series = s.id
 		WHERE p.res = ? AND s.name >= ? AND s.name < ? AND p.ts >= ?`,

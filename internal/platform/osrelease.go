@@ -10,16 +10,14 @@ import (
 	"strings"
 )
 
-// OS identifies a Linux distribution release, from /etc/os-release.
 type OS struct {
-	ID         string   // "ubuntu", "debian", "almalinux", ...
-	IDLike     []string // "debian", "rhel", ...
-	VersionID  string   // "24.04", "12", "9.4"
-	Codename   string   // "noble", "bookworm"; empty where not used
-	PrettyName string   // "Ubuntu 24.04.1 LTS"
+	ID         string
+	IDLike     []string
+	VersionID  string
+	Codename   string
+	PrettyName string
 }
 
-// String names the release for messages.
 func (o OS) String() string {
 	if o.PrettyName != "" {
 		return o.PrettyName
@@ -30,9 +28,6 @@ func (o OS) String() string {
 	return strings.TrimSpace(o.ID + " " + o.VersionID)
 }
 
-// ReadOS reads root/etc/os-release (root is "/" on a real system; tests use
-// a temporary directory). It falls back to root/usr/lib/os-release, as the
-// os-release specification asks.
 func ReadOS(root string) (OS, error) {
 	var lastErr error
 	for _, p := range []string{"etc/os-release", "usr/lib/os-release"} {
@@ -45,8 +40,6 @@ func ReadOS(root string) (OS, error) {
 	return OS{}, fmt.Errorf("reading os-release: %w", lastErr)
 }
 
-// ParseOSRelease parses the os-release format: KEY=value lines, values
-// optionally quoted with shell quoting.
 func ParseOSRelease(b []byte) OS {
 	vals := map[string]string{}
 	sc := bufio.NewScanner(bytes.NewReader(b))

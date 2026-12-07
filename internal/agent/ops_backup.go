@@ -21,15 +21,8 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// Backups use restic: deduplicated, compressed and encrypted snapshots in a
-// local folder, an S3-compatible bucket or over SFTP. The binary is pinned
-// and verified against the checksums restic publishes with each release.
-//
-// A site snapshot holds the site's home folder and a dump of each of its
-// databases. Restores only accept snapshots tagged for the same site, land
-// in a root-only folder inside the site's home first, and are moved into
-// place by the site's own file worker, so restored data can never be
-// written through a link the site planted.
+// Restores accept only snapshots tagged for the same site, land in a root-only folder first and
+// are moved into place by the site's own file worker, so nothing is written through a planted link.
 
 const (
 	ResticVersion = "0.18.1"
@@ -40,12 +33,11 @@ const (
 	backupHosts   = "/etc/skpanel/backup_known_hosts"
 	backupStaging = "backup-staging"
 	restorePrefix = ".skpanel-restore-"
-	stateCopy     = "backup-state.db" // written by the panel (VACUUM INTO) before a system backup
+	stateCopy     = "backup-state.db"
 	initTimeout   = 2 * time.Minute
 )
 
-// ResticSHA256 are the published SHA-256 sums of the release's .bz2 files
-// (SHA256SUMS, signed by the restic release key CF8F18F2844575973F79D4E191A6868BD3F7A907).
+// SHA256SUMS signed by the restic release key CF8F18F2844575973F79D4E191A6868BD3F7A907.
 var ResticSHA256 = map[string]string{
 	"amd64": "680838f19d67151adba227e1570cdd8af12c19cf1735783ed1ba928bc41f363d",
 	"arm64": "87f53fddde38764095e9c058a3b31834052c37e5826d2acf34e18923c006bd45",
@@ -57,8 +49,6 @@ func resticURL(arch string) string {
 	return fmt.Sprintf("https://github.com/restic/restic/releases/download/v%s/restic_%s_linux_%s.bz2", ResticVersion, ResticVersion, arch)
 }
 
-// systemPaths are backed up in the "system" snapshot when they exist: the
-// panel's own settings and what it wrote into the system's configuration.
 func (b *BackupOps) systemPaths() []string {
 	paths := []string{
 		"/etc/skpanel", stack.AppConfDir, sshKeyDir, b.Stack.sshdDropIn(),
@@ -79,19 +69,16 @@ var (
 	accessKeyRe  = regexp.MustCompile(`^[A-Za-z0-9/+=._-]{3,256}$`)
 )
 
-// BackupOps runs restic for the panel.
 type BackupOps struct {
 	Stack    *WebStack
 	Files    *FileOps
 	DB       *DBOps
-	StateDir string // /var/lib/skpanel
-	// Restic overrides the restic binary (tests).
-	Restic string
+	StateDir string
+	Restic   string
 
-	mu sync.Mutex // restic install
+	mu sync.Mutex
 }
 
-// Init creates the repository, or opens it if it exists with this password.
 func (b *BackupOps) Init(ctx context.Context, r agentproto.BackupRepo) (agentproto.BackupInitResult, error) {
 	if r.Kind == "local" {
 		if err := os.MkdirAll(b.Stack.path(r.Path), 0o700); err != nil {
@@ -103,9 +90,6 @@ func (b *BackupOps) Init(ctx context.Context, r agentproto.BackupRepo) (agentpro
 			return agentproto.BackupInitResult{}, err
 		}
 	}
-	// Creating comes first: on a new destination it is all that is needed,
-	// and asking a storage service about a repository that is not there
-	// can be retried by restic for minutes when the service answers oddly.
 	ctx, cancel := context.WithTimeout(ctx, initTimeout)
 	defer cancel()
 	run, err := b.restic(ctx, r, nil, "init")
@@ -118,7 +102,6 @@ func (b *BackupOps) Init(ctx context.Context, r agentproto.BackupRepo) (agentpro
 	if !strings.Contains(string(run.stderr), "already exists") && !strings.Contains(string(run.stderr), "already initialized") {
 		return agentproto.BackupInitResult{}, resticError("creating the repository", run, err)
 	}
-	// An existing repository: opening it proves the password.
 	if run, err := b.restic(ctx, r, nil, "cat", "config"); err != nil {
 		if ctx.Err() != nil {
 			return agentproto.BackupInitResult{}, &agentproto.Error{Code: agentproto.CodeTimeout, Message: "the destination did not answer within " + initTimeout.String()}
@@ -132,14 +115,11 @@ func (b *BackupOps) stagingDir(name string) string {
 	return filepath.Join(b.Stack.path(b.StateDir), backupStaging, name)
 }
 
-// In backups, PostgreSQL databases are named "pg:<db>" and dumped to
-// <db>.pgsql; MariaDB's are plain names, dumped to <db>.sql.
 const (
 	pgPrefix  = "pg:"
 	pgDumpExt = ".pgsql"
 )
 
-// dumpFile is the file a database's dump is kept in, in a snapshot.
 func dumpFile(db string) string {
 	if name, ok := strings.CutPrefix(db, pgPrefix); ok {
 		return name + pgDumpExt
@@ -147,7 +127,6 @@ func dumpFile(db string) string {
 	return db + ".sql"
 }
 
-// dumpDatabases writes a plain SQL dump of each database into dir.
 func (b *BackupOps) dumpDatabases(ctx context.Context, slug string, dbs []string, dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -193,8 +172,6 @@ func (b *BackupOps) dumpDatabases(ctx context.Context, slug string, dbs []string
 	return nil
 }
 
-// requireDumpSpace checks the staging folder has room for the databases'
-// dumps (about the size of their data).
 func (b *BackupOps) requireDumpSpace(ctx context.Context, slug string, dbs []string) error {
 	var need uint64
 	if list, err := b.DB.List(ctx, slug); err == nil {
@@ -214,7 +191,6 @@ func (b *BackupOps) requireDumpSpace(ctx context.Context, slug string, dbs []str
 	return b.Stack.requireFree(b.StateDir, need, "back up the databases")
 }
 
-// Run takes one snapshot.
 func (b *BackupOps) Run(ctx context.Context, p agentproto.BackupRunParams) (agentproto.BackupRunResult, error) {
 	var res agentproto.BackupRunResult
 	args := []string{"backup", "--json", "--host", "skpanel", "--tag", "skpanel", "--one-file-system"}
@@ -256,7 +232,6 @@ func (b *BackupOps) Run(ctx context.Context, p agentproto.BackupRunParams) (agen
 	var out bytes.Buffer
 	run, err := b.restic(ctx, p.Repo, &out, append(args, paths...)...)
 	sum, warns := ParseBackupJSON(out.Bytes())
-	// Exit code 3: some files could not be read, but the snapshot was made.
 	if err != nil && !(run.code == 3 && sum.SnapshotID != "") {
 		return res, resticError("the backup", run, err)
 	}
@@ -267,7 +242,6 @@ func (b *BackupOps) Run(ctx context.Context, p agentproto.BackupRunParams) (agen
 	return res, nil
 }
 
-// Forget applies retention to one site's (or the system's) snapshots.
 func (b *BackupOps) Forget(ctx context.Context, p agentproto.BackupForgetParams) (agentproto.BackupForgetResult, error) {
 	args := []string{"forget", "--json", "--tag", p.Tag, "--group-by", "tags"}
 	for _, k := range []struct {
@@ -289,7 +263,6 @@ func (b *BackupOps) Forget(ctx context.Context, p agentproto.BackupForgetParams)
 	var groups []struct {
 		Remove []json.RawMessage `json:"remove"`
 	}
-	// With --prune, prune's text follows the JSON on stdout.
 	line, _, _ := bytes.Cut(out.Bytes(), []byte("\n"))
 	_ = json.Unmarshal(line, &groups)
 	n := 0
@@ -299,7 +272,6 @@ func (b *BackupOps) Forget(ctx context.Context, p agentproto.BackupForgetParams)
 	return agentproto.BackupForgetResult{Removed: n}, nil
 }
 
-// Check verifies the repository's structure and reads back part of the data.
 func (b *BackupOps) Check(ctx context.Context, p agentproto.BackupCheckParams) (agentproto.CommandOutput, error) {
 	args := []string{"check"}
 	if p.ReadSubset > 0 {
@@ -313,7 +285,6 @@ func (b *BackupOps) Check(ctx context.Context, p agentproto.BackupCheckParams) (
 	return agentproto.CommandOutput{Output: tail(out.Bytes(), 4000, nil)}, nil
 }
 
-// Snapshots lists snapshots, newest first.
 func (b *BackupOps) Snapshots(ctx context.Context, p agentproto.BackupSnapshotsParams) (agentproto.BackupSnapshotsResult, error) {
 	var filter []string
 	if p.Tag != "" {
@@ -323,8 +294,6 @@ func (b *BackupOps) Snapshots(ctx context.Context, p agentproto.BackupSnapshotsP
 	return agentproto.BackupSnapshotsResult{Snapshots: list}, err
 }
 
-// Ls lists one folder of the site's public folder in a snapshot, plus the
-// database dumps it holds.
 func (b *BackupOps) Ls(ctx context.Context, p agentproto.BackupLsParams) (agentproto.BackupLsResult, error) {
 	res := agentproto.BackupLsResult{Entries: []agentproto.BackupEntry{}, Databases: []string{}}
 	snap, err := b.siteSnapshot(ctx, p.Repo, p.Snapshot, p.Slug)
@@ -371,8 +340,6 @@ func (b *BackupOps) Ls(ctx context.Context, p agentproto.BackupLsParams) (agentp
 	return res, nil
 }
 
-// SSHKey returns the public key SFTP destinations must accept, creating it
-// on first use.
 func (b *BackupOps) SSHKey(ctx context.Context) (agentproto.BackupSSHKeyResult, error) {
 	priv := b.Stack.path(backupKey)
 	if _, err := os.Stat(priv); errors.Is(err, os.ErrNotExist) {
@@ -392,8 +359,6 @@ func (b *BackupOps) SSHKey(ctx context.Context) (agentproto.BackupSSHKeyResult, 
 }
 
 func registerBackupOps(s *Server, b *BackupOps) {
-	// Database dumps of backups a crash or restart cut off (copies of
-	// customer data) are removed; no backup runs before the agent starts.
 	if b.Stack != nil && b.StateDir != "" {
 		_ = os.RemoveAll(filepath.Join(b.Stack.path(b.StateDir), backupStaging))
 	}

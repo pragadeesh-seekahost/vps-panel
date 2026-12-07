@@ -21,8 +21,6 @@ var (
 	pythonMu sync.Mutex
 )
 
-// ensureNode installs a pinned Node.js release if it is missing, checking
-// the download against its published SHA-256.
 func (w *WebStack) ensureNode(ctx context.Context, major string) error {
 	rel, ok := stack.NodeReleases[major]
 	if !ok {
@@ -76,7 +74,6 @@ func (w *WebStack) ensureNode(ctx context.Context, major string) error {
 	return os.Rename(out, dir)
 }
 
-// ensurePython installs what Python apps need (venv and pip) if missing.
 func (w *WebStack) ensurePython(ctx context.Context) error {
 	pythonMu.Lock()
 	defer pythonMu.Unlock()
@@ -103,8 +100,6 @@ func (w *WebStack) ensurePython(ctx context.Context) error {
 	return pm.Install(ctx, step, want...)
 }
 
-// ensureRuntime installs the app's Node.js or Python. It runs before the
-// configuration lock is taken (it may download or use apt for minutes).
 func (w *WebStack) ensureRuntime(ctx context.Context, s agentproto.SiteSpec) error {
 	if !stack.IsAppKind(s.Kind) {
 		return nil

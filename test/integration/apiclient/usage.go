@@ -6,9 +6,6 @@ import (
 	"time"
 )
 
-// diskUsage measures a site (run.sh put an 8 MB file in it, a hard link to
-// that file and a link to /usr) and checks what the report counts: the file
-// once, not the folder behind the link, and the WordPress database.
 type usageItem struct {
 	Path  string `json:"path"`
 	Bytes int64  `json:"bytes"`
@@ -65,8 +62,6 @@ func diskUsage(c *client, domain string) error {
 	return nil
 }
 
-// linksCountedOnce: the 8 MB file and its hard link are one file, listed
-// once; the link to /usr is not followed.
 func linksCountedOnce(r siteUsage) {
 	d := r.Detail
 	names := 0
@@ -81,6 +76,5 @@ func linksCountedOnce(r siteUsage) {
 	for _, f := range d.Folders {
 		expect(!strings.HasPrefix(f.Path, "public/ci-usr"), "the link to /usr was followed: %s", f.Path)
 	}
-	// /usr alone is far larger than the site.
 	expect(d.Files < 1<<30, "files: %d bytes (the link to /usr was followed?)", d.Files)
 }

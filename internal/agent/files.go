@@ -12,9 +12,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 )
 
-// fileTxn writes configuration files so they can all be put back if a later
-// check (nginx -t, php-fpm -t) fails. Each write is atomic: a temporary file
-// in the same directory is synced and renamed over the target.
 type fileTxn struct {
 	root  string
 	saved []savedFile
@@ -24,7 +21,7 @@ type savedFile struct {
 	path    string
 	data    []byte
 	mode    fs.FileMode
-	link    string // symlink target, when the file was a symlink
+	link    string
 	existed bool
 }
 
@@ -33,7 +30,7 @@ func (t *fileTxn) abs(p string) string { return filepath.Join(t.root, p) }
 func (t *fileTxn) save(path string) error {
 	for _, s := range t.saved {
 		if s.path == path {
-			return nil // first state wins
+			return nil
 		}
 	}
 	st, err := os.Lstat(t.abs(path))
@@ -60,7 +57,6 @@ func (t *fileTxn) save(path string) error {
 	return nil
 }
 
-// Write replaces path with data. It reports whether the content changed.
 func (t *fileTxn) Write(path string, data []byte, mode fs.FileMode) (bool, error) {
 	if cur, err := os.ReadFile(t.abs(path)); err == nil && bytes.Equal(cur, data) {
 		return false, nil
@@ -71,7 +67,6 @@ func (t *fileTxn) Write(path string, data []byte, mode fs.FileMode) (bool, error
 	return true, atomicfile.Write(t.abs(path), data, mode)
 }
 
-// Remove deletes path if it exists and reports whether it did.
 func (t *fileTxn) Remove(path string) (bool, error) {
 	if _, err := os.Lstat(t.abs(path)); errors.Is(err, fs.ErrNotExist) {
 		return false, nil
@@ -82,7 +77,6 @@ func (t *fileTxn) Remove(path string) (bool, error) {
 	return true, os.Remove(t.abs(path))
 }
 
-// Rollback restores every touched file to its state before the transaction.
 func (t *fileTxn) Rollback() error {
 	var errs []error
 	for i := len(t.saved) - 1; i >= 0; i-- {
@@ -100,10 +94,7 @@ func (t *fileTxn) Rollback() error {
 	return errors.Join(errs...)
 }
 
-// ensureDir makes path a real directory (never a symlink) with the given
-// owner and mode. Ownership and mode are set through a descriptor opened
-// with O_NOFOLLOW, so a symlink swapped in cannot redirect them. It reports
-// whether the directory was created.
+// Owner and mode are set through an O_NOFOLLOW descriptor, so a swapped-in symlink cannot redirect them.
 func ensureDir(path string, uid, gid int, mode fs.FileMode) (bool, error) {
 	created := false
 	if err := os.Mkdir(path, 0o700); err == nil {

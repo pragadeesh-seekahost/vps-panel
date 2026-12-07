@@ -4,7 +4,6 @@ package sysinfo
 
 import "golang.org/x/sys/unix"
 
-// diskUsage reports the size and free space of the filesystem holding root.
 func diskUsage(root string) (total, free uint64, err error) {
 	var st unix.Statfs_t
 	if err := unix.Statfs(root, &st); err != nil {

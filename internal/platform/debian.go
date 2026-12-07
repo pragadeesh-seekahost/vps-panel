@@ -1,9 +1,5 @@
 package platform
 
-// The Debian family: Ubuntu now; Debian itself shares all of this except
-// where PHP's extra versions come from.
-
-// debianBase is what every Debian-family release has in common.
 func debianBase() Profile {
 	return Profile{
 		Family: FamilyDebian,
@@ -20,9 +16,8 @@ func debianBase() Profile {
 		},
 		Web: WebServer{
 			User: "www-data", Group: "www-data",
-			Binary:    "/usr/sbin/nginx",
-			StockSite: "/etc/nginx/sites-enabled/default",
-			// /etc/logrotate.d/nginx rotates /var/log/nginx/*.log daily.
+			Binary:      "/usr/sbin/nginx",
+			StockSite:   "/etc/nginx/sites-enabled/default",
 			LogsRotated: true,
 		},
 		Database: Database{
@@ -63,8 +58,6 @@ func debianBase() Profile {
 	}
 }
 
-// ubuntu is an Ubuntu LTS release; PHP versions other than the native one
-// come from the ondrej/php PPA.
 func ubuntu(version, name, nativePHP, postgres string) Profile {
 	p := debianBase()
 	p.Key = "ubuntu-" + version

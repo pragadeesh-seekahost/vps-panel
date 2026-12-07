@@ -68,7 +68,7 @@ export default function Files({ site }: { site: Site }) {
       dir: cwd,
     }));
     setUploads((list) => [...list.filter((x) => x.state !== "done"), ...items]);
-    for (const item of items) await runUpload(item, false); // one at a time keeps the connection steady
+    for (const item of items) await runUpload(item, false);
   };
 
   const onDrop = (e: DragEvent) => {

@@ -11,9 +11,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// SetRedirects replaces a site's redirects and applies them. Nginx checks
-// the new config before it is used; if the change fails, the server keeps
-// the previous config and the panel the previous list.
 func (svc *Service) SetRedirects(ctx context.Context, id int64, in []agentproto.Redirect, actorID int64) (Site, jobs.Job, error) {
 	svc.changeMu.Lock()
 	defer svc.changeMu.Unlock()

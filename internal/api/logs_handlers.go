@@ -12,8 +12,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// sourcePanelAuth is the panel's own sign-in failure log (auth.log), read
-// here rather than through the agent because the panel writes it.
 const sourcePanelAuth = "panel-auth"
 
 type logSource struct {
@@ -65,8 +63,6 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// readAuthLog returns the last limit lines of the panel's auth log that
-// contain search, as journal-style entries (oldest first).
 func readAuthLog(path, search string, limit int) ([]agentproto.JournalEntry, error) {
 	if limit < 1 || limit > 500 {
 		limit = 200

@@ -11,10 +11,6 @@ type Attention = {
   to: string;
 };
 
-/**
- * NeedsAttention gathers everything on the server that wants an action,
- * worst first, each linking to where it is fixed.
- */
 export function NeedsAttention({ me }: { me: Me }) {
   const alerts = useQuery({
     queryKey: ["alerts"],
@@ -115,7 +111,6 @@ export function NeedsAttention({ me }: { me: Me }) {
       });
   }
   for (const c of (sec.data?.checks ?? []).filter((c) => c.status === "fail").slice(0, 4)) {
-    // The check's title states the goal ("Firewall is on"); its detail says what is wrong.
     items.push({ tone: "bad", text: c.detail || c.title, to: "/security" });
   }
   if (upd.data?.status.available)
@@ -183,7 +178,6 @@ export function NeedsAttention({ me }: { me: Me }) {
       fill
       className="xl:h-[460px]"
     >
-      {/* Same height as the chart beside it; a long list scrolls inside. */}
       <div className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-3">
         {!loading && items.length === 0 ? (
           <div className="flex items-start gap-3 rounded-control border border-line bg-surface-sunken p-4">

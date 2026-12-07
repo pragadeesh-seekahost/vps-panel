@@ -22,12 +22,10 @@ var wpLoginPlugin string
 
 const wpLoginPluginPath = "public/wp-content/mu-plugins/skpanel-login.php"
 
-// WPError is a WP-CLI failure; its message is meant for the user.
 type WPError struct{ msg string }
 
 func (e *WPError) Error() string { return e.msg }
 
-// wp runs WP-CLI for the site and fails on a non-zero exit.
 func (svc *Service) wp(ctx context.Context, site Site, stdin string, timeout int, args ...string) (string, error) {
 	if site.Kind != "php" {
 		return "", fault.Invalid("WordPress needs a PHP site")
@@ -51,17 +49,12 @@ func (svc *Service) wp(ctx context.Context, site Site, stdin string, timeout int
 	return res.Output, nil
 }
 
-// wpRaw runs WP-CLI and returns its full result without judging the exit code.
 func (svc *Service) wpRaw(ctx context.Context, site Site, timeout int, args ...string) (agentproto.WPRunResult, error) {
 	var res agentproto.WPRunResult
 	err := svc.agent.Call(ctx, agentproto.OpWPRun, agentproto.WPRunParams{Slug: site.Slug, PHP: site.PHP, Args: args, Timeout: timeout}, &res)
 	return res, err
 }
 
-// ChecksumReport classifies WP-CLI's checksum output. Files that changed or
-// are missing mean the installation was altered; files WordPress.org's list
-// does not mention are reported separately, because new releases sometimes
-// ship files before the official list includes them.
 type ChecksumReport struct {
 	OK      bool     `json:"ok"`
 	Changed []string `json:"changed"`
@@ -85,14 +78,12 @@ func parseChecksums(res agentproto.WPRunResult) ChecksumReport {
 	}
 	r.OK = len(r.Changed) == 0 && len(r.Missing) == 0
 	if res.ExitCode != 0 && r.OK && len(r.Extra) == 0 {
-		// Failed for another reason (no network, unknown version).
 		r.OK = false
 		r.Detail = strings.TrimSpace(res.Errors)
 	}
 	return r
 }
 
-// verifyCore checks WordPress core files.
 func (svc *Service) verifyCore(ctx context.Context, site Site) (ChecksumReport, error) {
 	res, err := svc.wpRaw(ctx, site, 300, "core", "verify-checksums")
 	if err != nil {
@@ -113,7 +104,6 @@ func (r ChecksumReport) summary() string {
 	return "Every WordPress file matches the official checksums"
 }
 
-// siteURL is the address WordPress should use for the site.
 func siteURL(site Site) string {
 	scheme := "http"
 	if site.SSLState == SSLActive {
@@ -157,15 +147,13 @@ type WPItem struct {
 }
 
 type WPStatus struct {
-	Installed  bool     `json:"installed"`
-	Managed    bool     `json:"managed"` // installed by the panel
-	App        *App     `json:"app,omitempty"`
-	Version    string   `json:"version,omitempty"`
-	CoreUpdate string   `json:"core_update,omitempty"`
-	Plugins    []WPItem `json:"plugins"`
-	Themes     []WPItem `json:"themes"`
-	// ListError says why the plugin or theme list could not be read (they
-	// are then shown empty).
+	Installed      bool     `json:"installed"`
+	Managed        bool     `json:"managed"`
+	App            *App     `json:"app,omitempty"`
+	Version        string   `json:"version,omitempty"`
+	CoreUpdate     string   `json:"core_update,omitempty"`
+	Plugins        []WPItem `json:"plugins"`
+	Themes         []WPItem `json:"themes"`
 	ListError      string   `json:"list_error,omitempty"`
 	Maintenance    bool     `json:"maintenance"`
 	URL            string   `json:"url,omitempty"`
@@ -173,7 +161,6 @@ type WPStatus struct {
 	PublicHasFiles []string `json:"public_files,omitempty"`
 }
 
-// WordPress reports the site's WordPress (installed by the panel or not).
 func (svc *Service) WordPress(ctx context.Context, site Site) (WPStatus, error) {
 	st := WPStatus{Plugins: []WPItem{}, Themes: []WPItem{}}
 	app, err := svc.app(ctx, site.ID)
@@ -197,7 +184,6 @@ func (svc *Service) WordPress(ctx context.Context, site Site) (WPStatus, error) 
 	return st, nil
 }
 
-// wordpressInstalled tells without WP-CLI when there is no wp-config.php.
 func (svc *Service) wordpressInstalled(ctx context.Context, site Site) (bool, error) {
 	_, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "stat", Path: "public/wp-config.php"})
 	var ae *agentproto.Error
@@ -215,7 +201,6 @@ func (svc *Service) wordpressInstalled(ctx context.Context, site Site) (bool, er
 	return err == nil, err
 }
 
-// describeEmptySite says what an install would need and would replace.
 func (svc *Service) describeEmptySite(ctx context.Context, site Site, st *WPStatus) {
 	dbs, err := svc.DBs("").List(ctx, site)
 	st.MariaDB = err == nil && dbs.Installed && dbs.Running
@@ -228,8 +213,6 @@ func (svc *Service) describeEmptySite(ctx context.Context, site Site, st *WPStat
 	}
 }
 
-// readWordPress fills the status. Each WP-CLI run boots WordPress (about
-// half a second), so the reads run side by side, each into its own fields.
 func (svc *Service) readWordPress(ctx context.Context, site Site, st *WPStatus) {
 	var (
 		wg       sync.WaitGroup
@@ -265,7 +248,6 @@ func (svc *Service) readWordPress(ctx context.Context, site Site, st *WPStatus) 
 		list("themes", &st.Themes, "theme", "list", "--format=json", "--fields=name,title,status,version,update,update_version")
 	})
 	wg.Go(func() {
-		// Maintenance mode is the .maintenance file, which is what WP-CLI checks too.
 		_, err := svc.FileOp(ctx, site, agentproto.FSRequest{Op: "stat", Path: "public/.maintenance"})
 		st.Maintenance = err == nil
 	})
@@ -273,7 +255,6 @@ func (svc *Service) readWordPress(ctx context.Context, site Site, st *WPStatus) 
 	st.ListError = strings.Join(problems, "; ")
 }
 
-// coreUpdate names the WordPress release available, if any.
 func (svc *Service) coreUpdate(ctx context.Context, site Site) string {
 	out, err := svc.wp(ctx, site, "", 120, "core", "check-update", "--format=json", "--fields=version,update_type")
 	var ups []struct{ Version string }
@@ -289,7 +270,6 @@ type WPIntegrity struct {
 	Summary string         `json:"summary"`
 }
 
-// VerifyWordPress compares core and plugin files with the official checksums.
 func (svc *Service) VerifyWordPress(ctx context.Context, site Site) (WPIntegrity, error) {
 	var r WPIntegrity
 	var err error
@@ -322,17 +302,13 @@ func (svc *Service) VerifyWordPress(ctx context.Context, site Site) (WPIntegrity
 	}
 	r.Plugins.OK = len(r.Plugins.Changed) == 0 && len(r.Plugins.Missing) == 0
 	if strings.Contains(res.Errors, "Could not retrieve the checksums") {
-		// Plugins not hosted on WordPress.org have no official checksums.
 		r.Plugins.Detail = "Some plugins are not hosted on WordPress.org, so they cannot be checked."
 	}
 	r.Summary = r.Core.summary()
 	return r, nil
 }
 
-// parsePluginCheck reads `wp plugin verify-checksums --format=json`: a JSON
-// list of differences and WP-CLI's own "Success:" or "Warning:" lines
-// ("Success: Verified 2 of 2 plugins."). Any other output is a result that
-// cannot be trusted either way, so it is an error, never "all verified".
+// Output that is neither is an error, never "all verified".
 func parsePluginCheck[T any](out string, rows *[]T) error {
 	for line := range strings.SplitSeq(out, "\n") {
 		line = strings.TrimSpace(line)

@@ -1,6 +1,4 @@
-// Package backup is the panel's side of backups: where they go
-// (destinations), when they run and how long they are kept (plans), what
-// happened (runs), and restoring a site. The agent runs restic.
+// Package backup is the panel's side of backups: destinations, plans, runs and restores.
 package backup
 
 import (
@@ -26,24 +24,18 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
-// Agent is the subset of agentclient.Client the service needs.
 type Agent interface {
 	Call(ctx context.Context, op string, params, result any) error
 }
 
-// JobTarget serialises backup runs and checks: restic locks a repository
-// for most operations, and a backup takes disk and network bandwidth.
 const JobTarget = "backup"
 
 const (
-	stateCopy   = "backup-state.db" // the agent backs this up in the system snapshot
+	stateCopy   = "backup-state.db"
 	pruneEvery  = 7 * 24 * time.Hour
 	checkEvery  = 7 * 24 * time.Hour
-	checkSubset = 5 // percent of the data read back by the weekly check
-	// keepLast backups are always kept besides the plan's daily, weekly and
-	// monthly ones, so a manual or safety backup made today survives the
-	// night's retention.
-	keepLast = 3
+	checkSubset = 5
+	keepLast    = 3
 )
 
 type Service struct {
@@ -66,7 +58,7 @@ type Config struct {
 	Sites   *sites.Service
 	Alerts  *alerts.Engine
 	Log     *slog.Logger
-	DataDir string // the panel's data folder (/var/lib/skpanel), shared with the agent
+	DataDir string
 }
 
 func New(c Config) *Service {
@@ -80,7 +72,7 @@ type Run struct {
 	Destination   string    `json:"destination"`
 	Title         string    `json:"title"`
 	Origin        string    `json:"origin"`
-	State         string    `json:"state"` // running, done, partial, failed
+	State         string    `json:"state"`
 	JobID         string    `json:"job_id,omitempty"`
 	Snapshots     int       `json:"snapshots"`
 	Failures      int       `json:"failures"`
@@ -129,15 +121,13 @@ func (svc *Service) Runs(ctx context.Context, limit int) ([]Run, error) {
 	return out, rows.Err()
 }
 
-// Recover marks runs left "running" by a panel restart.
 func (svc *Service) Recover(ctx context.Context) error {
 	_, err := svc.db.ExecContext(ctx, `UPDATE backup_runs SET state = 'failed', error = 'The panel restarted while this was running.', finished_at = ? WHERE state = 'running'`, svc.now().Unix())
 	return err
 }
 
-// target is one snapshot a run takes.
 type target struct {
-	site   *sites.Site // nil for the system configuration
+	site   *sites.Site
 	system bool
 }
 
@@ -155,7 +145,6 @@ func (t target) tag() string {
 	return "site:" + t.site.Slug
 }
 
-// planTargets resolves what a plan backs up now (sites deleted since are skipped).
 func (svc *Service) planTargets(ctx context.Context, p Plan) ([]target, error) {
 	all, err := svc.sites.List(ctx)
 	if err != nil {
@@ -179,7 +168,6 @@ func (svc *Service) planTargets(ctx context.Context, p Plan) ([]target, error) {
 
 type retention struct{ daily, weekly, monthly int }
 
-// StartPlan runs a plan now in the background.
 func (svc *Service) StartPlan(ctx context.Context, actorID, planID int64, origin string) (jobs.Job, error) {
 	p, err := svc.Plan(ctx, planID)
 	if err != nil {
@@ -196,14 +184,10 @@ func (svc *Service) StartPlan(ctx context.Context, actorID, planID int64, origin
 	return svc.startRun(ctx, actorID, p.ID, p.DestinationID, JobTarget, "Back up: "+p.Name, origin, ts, keep)
 }
 
-// StartSite backs up one site to a destination now.
 func (svc *Service) StartSite(ctx context.Context, actorID int64, site sites.Site, destID int64) (jobs.Job, error) {
 	if _, err := svc.Destination(ctx, destID); err != nil {
 		return jobs.Job{}, fault.Invalid("choose a destination")
 	}
-	// The site's own job slot: its managers can follow it, and it keeps
-	// the site's other changes out meanwhile. restic lets backups to the
-	// same repository run side by side.
 	return svc.startRun(ctx, actorID, 0, destID, "site:"+site.Slug, "Back up "+site.Display, "manual", []target{{site: &site}}, nil)
 }
 
@@ -249,7 +233,6 @@ func (svc *Service) insertRun(ctx context.Context, planID, destID int64, destNam
 	return r.LastInsertId()
 }
 
-// backupRun is one run of backups to a destination, added up for its record.
 type backupRun struct {
 	svc      *Service
 	id       int64
@@ -266,8 +249,6 @@ type backupRun struct {
 	failed          []string
 }
 
-// backUp takes one target's snapshot. A failure does not stop the others;
-// the run reports it.
 func (r *backupRun) backUp(ctx context.Context, p *jobs.Progress, t target) {
 	res, err := r.svc.backupTarget(ctx, r.repo, t, nil)
 	if err != nil {
@@ -295,7 +276,6 @@ func (r *backupRun) finish(context.Context, *jobs.Progress) error {
 	return nil
 }
 
-// record saves how the run ended; a scheduled run that failed raises an alert.
 func (r *backupRun) record(ctx context.Context, jobErr error) {
 	state, msg := "done", ""
 	switch {
@@ -311,7 +291,6 @@ func (r *backupRun) record(ctx context.Context, jobErr error) {
 	}
 }
 
-// backupTarget takes one snapshot.
 func (svc *Service) backupTarget(ctx context.Context, repo agentproto.BackupRepo, t target, tags []string) (agentproto.BackupRunResult, error) {
 	var res agentproto.BackupRunResult
 	params := agentproto.BackupRunParams{Repo: repo, Tags: tags}
@@ -319,7 +298,6 @@ func (svc *Service) backupTarget(ctx context.Context, repo agentproto.BackupRepo
 		params.System = true
 		cp := filepath.Join(svc.dataDir, stateCopy)
 		_ = os.Remove(cp)
-		// A consistent copy of the panel's database while it keeps running.
 		if _, err := svc.db.ExecContext(ctx, `VACUUM INTO ?`, cp); err != nil {
 			return res, fmt.Errorf("copying the panel database: %w", err)
 		}
@@ -336,7 +314,6 @@ func (svc *Service) backupTarget(ctx context.Context, repo agentproto.BackupRepo
 		for _, d := range dbs.DBs {
 			params.DBs = append(params.DBs, d.Name)
 		}
-		// PostgreSQL databases go in as "pg:<name>" (dumped to <name>.pgsql).
 		pg, err := svc.sites.DBs(agentproto.EnginePostgres).List(ctx, *t.site)
 		switch {
 		case err != nil:
@@ -352,8 +329,6 @@ func (svc *Service) backupTarget(ctx context.Context, repo agentproto.BackupRepo
 	return res, err
 }
 
-// applyRetention forgets snapshots the plan no longer keeps; once a week
-// it also frees their space (prune), which takes longer.
 func (svc *Service) applyRetention(ctx context.Context, p *jobs.Progress, destID int64, repo agentproto.BackupRepo, tag string, keep retention) {
 	var lastPrune int64
 	_ = svc.db.QueryRowContext(ctx, `SELECT last_prune_at FROM backup_destinations WHERE id = ?`, destID).Scan(&lastPrune)
@@ -375,7 +350,6 @@ func (svc *Service) applyRetention(ctx context.Context, p *jobs.Progress, destID
 	}
 }
 
-// StartCheck verifies a destination's repository in the background.
 func (svc *Service) StartCheck(ctx context.Context, actorID, destID int64, origin string) (jobs.Job, error) {
 	repo, name, err := svc.repo(ctx, destID)
 	if err != nil {
@@ -410,21 +384,14 @@ func short(id string) string {
 	return id
 }
 
-// SiteBackupSize is the space one site's snapshots take at a destination.
 type SiteBackupSize struct {
 	DestinationID int64  `json:"destination_id"`
 	Name          string `json:"name"`
-	Kind          string `json:"kind"` // local (this server), s3 or sftp
+	Kind          string `json:"kind"`
 	Bytes         int64  `json:"bytes"`
 	Snapshots     int    `json:"snapshots"`
 }
 
-// SiteSizes adds up, per site slug, the space each site's snapshots added
-// at each destination (after compression when restic recorded it).
-// Repositories share data between snapshots, so this is what the site's
-// backups brought in, not what deleting them would free exactly. A
-// destination that cannot be read is left out and its error returned
-// with the rest.
 func (svc *Service) SiteSizes(ctx context.Context) (map[string][]SiteBackupSize, error) {
 	dests, err := svc.Destinations(ctx)
 	if err != nil {

@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 )
 
-// Bytes writes a size the way the web app does: "512 B", "1.5 KB", "3.0 GB".
 func Bytes[T int64 | uint64](n T) string {
 	if n < 1024 {
 		return fmt.Sprintf("%d B", n)
@@ -19,8 +18,6 @@ func Bytes[T int64 | uint64](n T) string {
 	return fmt.Sprintf("%.1f %cB", v, "KMGTPE"[unit])
 }
 
-// Truncate shortens s to at most n bytes, "…" included, without splitting
-// a character.
 func Truncate(s string, n int) string {
 	const mark = "…"
 	if len(s) <= n {

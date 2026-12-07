@@ -37,7 +37,6 @@ func TestParseOSRelease(t *testing.T) {
 	if o.ID != "ubuntu" || o.VersionID != "24.04" || o.Codename != "noble" || o.PrettyName != "Ubuntu 24.04.1 LTS" || !slices.Equal(o.IDLike, []string{"debian"}) {
 		t.Fatalf("%+v", o)
 	}
-	// Single quotes, escapes, comments and a codename only in UBUNTU_CODENAME.
 	o = ParseOSRelease([]byte("# comment\nID='Ubuntu'\nPRETTY_NAME=\"A \\\"quoted\\\" name\"\nUBUNTU_CODENAME=jammy\nVERSION_ID=22.04\n"))
 	if o.ID != "ubuntu" || o.PrettyName != `A "quoted" name` || o.Codename != "jammy" || o.VersionID != "22.04" {
 		t.Fatalf("%+v", o)
@@ -67,7 +66,6 @@ func TestDetect(t *testing.T) {
 	if _, err := Detect(t.TempDir()); err == nil {
 		t.Fatal("no os-release accepted")
 	}
-	// usr/lib/os-release is the fallback.
 	root := t.TempDir()
 	os.MkdirAll(filepath.Join(root, "usr/lib"), 0o755)
 	os.WriteFile(filepath.Join(root, "usr/lib/os-release"), []byte(noble), 0o644)
@@ -85,8 +83,6 @@ func TestProfilesIndependent(t *testing.T) {
 	}
 }
 
-// Every profile must answer everything features ask; a new distribution
-// fails here before it can ship half described.
 func TestProfileContract(t *testing.T) {
 	comps := []Component{CompNginx, CompMariaDB, CompPythonApps, CompFirewall, CompFail2ban, CompClamAV, CompAutoUpdates, CompOpenSSH, CompAppGuard, CompPostgreSQL}
 	keys := map[string]bool{}
@@ -197,7 +193,6 @@ func TestApt(t *testing.T) {
 		!strings.Contains(last, "Dpkg::Options::=--force-confold") || !strings.HasSuffix(last, " nginx") {
 		t.Fatalf("install command: %s", last)
 	}
-	// The repository needs add-apt-repository, installed first when missing.
 	if pm.HasRepo(p.PHP.Extra) {
 		t.Fatal("repository present in an empty root")
 	}
@@ -213,7 +208,6 @@ func TestApt(t *testing.T) {
 	if !pm.HasRepo(p.PHP.Extra) {
 		t.Fatal("repository not seen")
 	}
-	// Automatic updates.
 	if pm.AutoUpdates(ctx) {
 		t.Fatal("auto updates on without a configuration")
 	}
@@ -231,7 +225,6 @@ func TestApt(t *testing.T) {
 	if !pm.RebootRequired() {
 		t.Fatal("reboot not seen")
 	}
-	// A failing install reaches the step with its output.
 	f.out["install -y"], f.fail = "E: Unable to locate package nope", map[string]bool{"install -y": true}
 	if err := pm.Install(ctx, step, "nope"); err == nil {
 		t.Fatal("failed install succeeded")

@@ -1,15 +1,4 @@
-// Command skpanel is the VPS control panel. One binary provides every
-// component, selected by subcommand:
-//
-//	skpanel serve                       HTTPS API + web UI (runs as the unprivileged panel user)
-//	skpanel agent                       privileged agent on a Unix socket (runs as root)
-//	skpanel claim-token [--regenerate]  show the one-time code that claims this server
-//	skpanel admin reset-password        set a new random password for the owner
-//	skpanel admin disable-2fa           turn off two-step login so it can be set up again
-//	skpanel update ...                  check for, install and roll back signed updates (root)
-//	skpanel db backup --out FILE        consistent copy of the panel database
-//	skpanel platform                    which supported system this is (the installer asks)
-//	skpanel version                     print build information
+// Command skpanel is the VPS control panel: the web panel, the root agent and the admin commands.
 package main
 
 import (
@@ -73,7 +62,7 @@ func main() {
 		err = runFirstboot(args)
 	case "image-prep":
 		err = runImagePrep(args)
-	case "fs-worker": // internal: started by the agent as a site user
+	case "fs-worker":
 		err = runFSWorker(args)
 	case "platform":
 		err = runPlatform()
@@ -91,7 +80,6 @@ func main() {
 	}
 }
 
-// flags holds the flags every subcommand accepts.
 type flags struct {
 	*flag.FlagSet
 	config string

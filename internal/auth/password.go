@@ -1,5 +1,4 @@
-// Package auth implements the panel's identity primitives and flows:
-// password hashing, TOTP, recovery codes, claim, login and sessions.
+// Package auth handles accounts, passwords, two-step login, sessions and the claim.
 package auth
 
 import (
@@ -15,7 +14,6 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// argon2id parameters (OWASP: m=64 MiB, t=3, p=2 is comfortably above the minimum).
 const (
 	argonMemory  = 64 * 1024
 	argonTime    = 3
@@ -27,11 +25,9 @@ const (
 	MaxPasswordLen = 256
 )
 
-// hashSlots caps concurrent argon2 hashes so a burst of logins cannot exhaust
-// memory (each hash uses 64 MiB).
+// Each argon2 hash takes 64 MiB: a burst of logins must not exhaust memory.
 var hashSlots = make(chan struct{}, 2)
 
-// HashPassword returns a PHC-format argon2id hash.
 func HashPassword(password string) (string, error) {
 	salt := make([]byte, argonSaltLen)
 	if _, err := rand.Read(salt); err != nil {
@@ -43,7 +39,6 @@ func HashPassword(password string) (string, error) {
 		argon2.Version, argonMemory, argonTime, argonThreads, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
 }
 
-// VerifyPassword reports whether password matches the PHC hash.
 func VerifyPassword(password, encoded string) (bool, error) {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" {
@@ -77,19 +72,16 @@ func deriveKey(password, salt []byte, t, m uint32, p uint8, keyLen uint32) []byt
 	return argon2.IDKey(password, salt, t, m, p, keyLen)
 }
 
-// dummyHash is verified against when an account does not exist, so the
-// response time does not reveal which emails are registered.
+// Checked when an account does not exist, so the response time does not reveal registered emails.
 var dummyHash = sync.OnceValue(func() string {
 	h, _ := HashPassword("not-a-real-password-just-timing")
 	return h
 })
 
-// ErrWeakPassword describes why a new password was rejected.
 type ErrWeakPassword struct{ Reason string }
 
 func (e *ErrWeakPassword) Error() string { return e.Reason }
 
-// CheckPasswordPolicy applies the length-first policy (NIST SP 800-63B).
 func CheckPasswordPolicy(password, email string) error {
 	n := utf8.RuneCountInString(password)
 	switch {

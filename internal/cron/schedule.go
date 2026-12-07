@@ -1,6 +1,4 @@
-// Package cron parses crontab schedules, computes their next run times and
-// describes them in plain words. It accepts what Debian's cron accepts in
-// the five time fields, plus the @hourly-style shortcuts.
+// Package cron parses crontab schedules and computes their next runs.
 package cron
 
 import (
@@ -11,7 +9,6 @@ import (
 	"time"
 )
 
-// Schedule is a parsed five-field schedule.
 type Schedule struct {
 	minute, hour, dom, month, dow uint64
 	domStar, dowStar              bool
@@ -37,12 +34,10 @@ var shortcuts = map[string]string{
 	"@weekly": "0 0 * * 0", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@hourly": "0 * * * *",
 }
 
-// Error is a validation message for the person typing the schedule.
 type Error string
 
 func (e Error) Error() string { return string(e) }
 
-// Parse checks a schedule such as "*/5 * * * *" or "@daily".
 func Parse(s string) (Schedule, error) {
 	text := strings.Join(strings.Fields(s), " ")
 	if text == "@reboot" {
@@ -73,7 +68,7 @@ func Parse(s string) (Schedule, error) {
 	if sc.dow, err = parseField(parts[4], dowF); err != nil {
 		return sc, err
 	}
-	if sc.dow&(1<<7) != 0 { // 7 is Sunday too
+	if sc.dow&(1<<7) != 0 {
 		sc.dow = sc.dow&^(1<<7) | 1
 	}
 	sc.domStar = strings.HasPrefix(parts[2], "*")
@@ -137,22 +132,18 @@ func (f field) value(s string) (int, error) {
 	return v, nil
 }
 
-// String returns the schedule as it goes into the crontab.
 func (s Schedule) String() string { return s.text }
 
 func has(set uint64, v int) bool { return set&(1<<uint(v)) != 0 }
 
 func (s Schedule) dayMatches(t time.Time) bool {
 	dom, dow := has(s.dom, t.Day()), has(s.dow, int(t.Weekday()))
-	// As in cron: if both day fields are restricted, either may match.
 	if !s.domStar && !s.dowStar {
 		return dom || dow
 	}
 	return dom && dow
 }
 
-// Next returns the first run time strictly after t (in t's location), or
-// the zero time if the schedule never runs (e.g. 30 February).
 func (s Schedule) Next(t time.Time) time.Time {
 	t = t.Truncate(time.Minute).Add(time.Minute)
 	limit := t.AddDate(5, 0, 0)
@@ -199,8 +190,6 @@ func full(set uint64, f field) bool {
 	return true
 }
 
-// Describe puts common schedules into words and falls back to the
-// schedule itself for unusual ones.
 func (s Schedule) Describe() string {
 	everyDay := full(s.dom, domF) && full(s.month, monthF) && full(s.dow, dowF)
 	m, mOK := single(s.minute)
@@ -233,7 +222,6 @@ func (s Schedule) Describe() string {
 	return s.text
 }
 
-// evenStep returns n if the set is exactly {0, n, 2n, ...} below max.
 func evenStep(set uint64, max int) int {
 	for n := 2; n < max; n++ {
 		var want uint64

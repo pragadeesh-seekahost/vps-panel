@@ -2,7 +2,6 @@ import { type FormEvent, useState } from "react";
 import { errorMessage } from "../../../api";
 import { Alert, Button, Field, Modal } from "../../../components/ui";
 
-/** PromptDialog asks for one value (a name or a path). */
 export function PromptDialog({
   title,
   label,

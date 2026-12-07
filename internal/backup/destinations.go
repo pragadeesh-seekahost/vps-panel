@@ -29,7 +29,6 @@ type Destination struct {
 	Plans          int       `json:"plans"`
 }
 
-// DestinationInput is a new destination as the owner typed it.
 type DestinationInput struct {
 	Name      string `json:"name"`
 	Kind      string `json:"kind"`
@@ -42,16 +41,13 @@ type DestinationInput struct {
 	Host      string `json:"host"`
 	Port      int    `json:"port"`
 	User      string `json:"user"`
-	// Password opens an existing repository; empty creates a new one with a
-	// generated password.
-	Password string `json:"password"`
+	Password  string `json:"password"`
 }
 
-// CreatedDestination is returned once, with the repository password.
 type CreatedDestination struct {
 	Destination Destination `json:"destination"`
 	Password    string      `json:"password"`
-	Created     bool        `json:"created"` // false: an existing repository was connected
+	Created     bool        `json:"created"`
 }
 
 var nameRe = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} ._()-]{0,59}$`)
@@ -78,7 +74,6 @@ func summarize(r agentproto.BackupRepo) string {
 	return ""
 }
 
-// generatePassword makes a 32-character repository password.
 func generatePassword() string {
 	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
 	b := make([]byte, 32)
@@ -89,8 +84,6 @@ func generatePassword() string {
 	return string(b)
 }
 
-// CreateDestination connects a destination: it creates the restic
-// repository (or opens an existing one) before anything is saved.
 func (svc *Service) CreateDestination(ctx context.Context, in DestinationInput) (CreatedDestination, error) {
 	var res CreatedDestination
 	in.Name = strings.TrimSpace(in.Name)
@@ -103,7 +96,6 @@ func (svc *Service) CreateDestination(ctx context.Context, in DestinationInput) 
 		Host: strings.TrimSpace(in.Host), Port: in.Port, User: strings.TrimSpace(in.User), Password: in.Password,
 	}
 	if repo.Kind == "s3" {
-		// People paste URLs; restic wants the host.
 		repo.Endpoint = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(repo.Endpoint, "https://"), "http://"), "/")
 	}
 	if repo.Password == "" {
@@ -188,7 +180,6 @@ func (svc *Service) Destination(ctx context.Context, id int64) (Destination, err
 	return Destination{}, fault.ErrNotFound
 }
 
-// repo opens a destination's sealed configuration.
 func (svc *Service) repo(ctx context.Context, id int64) (agentproto.BackupRepo, string, error) {
 	var r agentproto.BackupRepo
 	var enc []byte
@@ -207,13 +198,11 @@ func (svc *Service) repo(ctx context.Context, id int64) (agentproto.BackupRepo, 
 	return r, name, json.Unmarshal(plain, &r)
 }
 
-// Password returns a destination's repository password (for safekeeping).
 func (svc *Service) Password(ctx context.Context, id int64) (string, error) {
 	r, _, err := svc.repo(ctx, id)
 	return r.Password, err
 }
 
-// DeleteDestination forgets a destination. The backups stored there stay.
 func (svc *Service) DeleteDestination(ctx context.Context, id int64) error {
 	d, err := svc.Destination(ctx, id)
 	if err != nil {
@@ -226,7 +215,6 @@ func (svc *Service) DeleteDestination(ctx context.Context, id int64) error {
 	return err
 }
 
-// SSHKey is the public key an SFTP server must accept.
 func (svc *Service) SSHKey(ctx context.Context) (string, error) {
 	var res agentproto.BackupSSHKeyResult
 	err := svc.agent.Call(ctx, agentproto.OpBackupSSHKey, nil, &res)

@@ -1,6 +1,4 @@
-// Package security is the panel's side of server protection: the security
-// score and its one-click fixes, the firewall, Fail2ban and SSH settings
-// (carried out by the agent), and malware scans with their findings.
+// Package security is the panel's side of server protection and malware scans.
 package security
 
 import (
@@ -17,16 +15,12 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
-// Agent is the subset of agentclient.Client the service needs.
 type Agent interface {
 	Call(ctx context.Context, op string, params, result any) error
 }
 
 const (
-	// JobTarget serialises installs and updates (one apt run at a time).
-	JobTarget = "security"
-	// ScanTarget serialises malware scans: the scanner needs about 1 GB of
-	// memory while it runs.
+	JobTarget  = "security"
 	ScanTarget = "malware"
 )
 
@@ -53,11 +47,8 @@ func New(c Config) *Service {
 	return &Service{db: c.DB, agent: c.Agent, jobs: c.Jobs, sites: c.Sites, alerts: c.Alerts, log: c.Log, now: time.Now}
 }
 
-// ------------------------------------------------------------ tools and updates
-
 var toolNames = map[string]string{"ufw": "the firewall (UFW)", "fail2ban": "Fail2ban", "clamav": "the malware scanner (ClamAV)"}
 
-// Install installs a security tool in the background.
 func (svc *Service) Install(ctx context.Context, actorID int64, tool string) (jobs.Job, error) {
 	name, ok := toolNames[tool]
 	if !ok {
@@ -76,7 +67,6 @@ func (svc *Service) Install(ctx context.Context, actorID int64, tool string) (jo
 	}}, nil)
 }
 
-// SetAutoUpdates turns automatic security updates on or off.
 func (svc *Service) SetAutoUpdates(ctx context.Context, on bool) error {
 	action := "auto_off"
 	if on {
@@ -86,7 +76,6 @@ func (svc *Service) SetAutoUpdates(ctx context.Context, on bool) error {
 	return svc.agent.Call(ctx, agentproto.OpSecurityUpdates, agentproto.SecurityUpdatesParams{Action: action}, &out)
 }
 
-// InstallUpdates installs every pending package update in the background.
 func (svc *Service) InstallUpdates(ctx context.Context, actorID int64) (jobs.Job, error) {
 	return svc.jobs.SubmitTimeout(ctx, time.Hour, "security.updates", JobTarget, "Install system updates", actorID, []jobs.Step{{
 		Name: "Install updates",
@@ -100,8 +89,6 @@ func (svc *Service) InstallUpdates(ctx context.Context, actorID int64) (jobs.Job
 		},
 	}}, nil)
 }
-
-// ------------------------------------------------------------ firewall
 
 func (svc *Service) Firewall(ctx context.Context) (agentproto.FirewallStatus, error) {
 	var st agentproto.FirewallStatus
@@ -119,8 +106,6 @@ func (svc *Service) FirewallConfirm(ctx context.Context, id string) error {
 	return svc.agent.Call(ctx, agentproto.OpFirewallConfirm, agentproto.FirewallConfirmParams{ID: id}, nil)
 }
 
-// ------------------------------------------------------------ fail2ban
-
 func (svc *Service) Fail2ban(ctx context.Context) (agentproto.Fail2banStatus, error) {
 	var st agentproto.Fail2banStatus
 	err := svc.agent.Call(ctx, agentproto.OpFail2banStatus, nil, &st)
@@ -137,8 +122,6 @@ func (svc *Service) Fail2banApply(ctx context.Context, st agentproto.Fail2banSet
 func (svc *Service) Fail2banUnban(ctx context.Context, jail, ip string) error {
 	return svc.agent.Call(ctx, agentproto.OpFail2banUnban, agentproto.Fail2banUnbanParams{Jail: jail, IP: ip}, nil)
 }
-
-// ------------------------------------------------------------ SSH
 
 func (svc *Service) SSH(ctx context.Context) (agentproto.SSHDStatus, error) {
 	var st agentproto.SSHDStatus

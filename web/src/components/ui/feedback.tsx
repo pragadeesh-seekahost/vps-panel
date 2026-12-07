@@ -19,10 +19,6 @@ export function Alert({ tone = "error", children }: { tone?: keyof typeof alertT
   );
 }
 
-/**
- * InfoTip is a small (i) next to a title: the explanation shows on hover
- * or keyboard focus, so it is there when wanted and out of the way when not.
- */
 export function InfoTip({ children, label = "More information" }: { children: ReactNode; label?: string }) {
   const id = useId();
   return (
@@ -67,7 +63,6 @@ export function Badge({
   );
 }
 
-/** EmptyState is the centred placeholder for an empty list. */
 export function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-3 py-10 text-center">
@@ -80,7 +75,6 @@ export function EmptyState({ icon, title, children }: { icon: ReactNode; title: 
   );
 }
 
-/** Modal is a centred dialog over a dimmed page; Escape and the backdrop close it. */
 export function Modal({
   title,
   description,

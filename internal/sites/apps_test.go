@@ -49,7 +49,6 @@ func TestApps(t *testing.T) {
 	if spec := ag.specs[len(ag.specs)-1]; spec.App.Env["DB_PASSWORD"] != "hunter2" || spec.App.MemoryMB != 1024 {
 		t.Fatalf("agent did not get the variables: %+v", spec.App)
 	}
-	// The variables are sealed in the database.
 	var raw []byte
 	var appJSON string
 	if err := svc.db.QueryRowContext(ctx, `SELECT app, app_env FROM sites WHERE id = ?`, site.ID).Scan(&appJSON, &raw); err != nil {
@@ -62,7 +61,6 @@ func TestApps(t *testing.T) {
 	if settings.Env["API_URL"] != "https://x" {
 		t.Fatalf("settings %+v", settings)
 	}
-	// Other changes to the site keep the app's variables.
 	if _, _, err := svc.Update(ctx, site.ID, UpdateRequest{WWW: "off", Aliases: []string{"www2.example.com"}}, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +69,6 @@ func TestApps(t *testing.T) {
 		t.Fatalf("site update lost the app's variables: %+v", spec.App)
 	}
 
-	// Python apps use the server's Python and python app.py.
 	py, _, err := svc.Create(ctx, CreateRequest{Domain: "py.example.com", Kind: "python", WWW: "off"}, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +80,6 @@ func TestApps(t *testing.T) {
 	if py.App.Version != "" || py.App.Command != "python app.py" {
 		t.Fatalf("python app %+v", py.App)
 	}
-	// A PHP site has no app.
 	php, _, err := svc.Create(ctx, CreateRequest{Domain: "wp.example.com", Kind: "php", PHP: "8.3", WWW: "off"}, 1)
 	if err != nil {
 		t.Fatal(err)

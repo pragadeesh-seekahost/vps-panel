@@ -40,7 +40,7 @@ func TestParseUFWRule(t *testing.T) {
 
 func TestOpenToAndProtects(t *testing.T) {
 	rules := []agentproto.FirewallRule{
-		parseUFWRule("allow from 203.0.113.9 to any port 22 proto tcp"), // one address only: not "open"
+		parseUFWRule("allow from 203.0.113.9 to any port 22 proto tcp"),
 		parseUFWRule("limit 22/tcp"),
 		parseUFWRule("allow 8000:9000/tcp"),
 		parseUFWRule("allow 443/tcp"),
@@ -53,7 +53,6 @@ func TestOpenToAndProtects(t *testing.T) {
 	if rules[1].Protects != "ssh" || rules[2].Protects != "panel" || rules[0].Protects != "" || rules[3].Protects != "" {
 		t.Fatalf("protects: %+v", rules)
 	}
-	// Two rules keep the port open: either may go.
 	two := []agentproto.FirewallRule{parseUFWRule("allow 22/tcp"), parseUFWRule("allow OpenSSH")}
 	markProtecting(two, 22, "ssh")
 	if two[0].Protects != "" || two[1].Protects != "" {
@@ -97,8 +96,6 @@ func TestValidRuleSpec(t *testing.T) {
 	}
 }
 
-// fakeUFW keeps rules in /etc/ufw/user.rules and the on/off state in
-// /etc/ufw/ufw.conf, so snapshots and restores work on the real files.
 type fakeUFW struct {
 	root string
 	mu   sync.Mutex
@@ -171,7 +168,6 @@ func (f *fakeUFW) run(_ context.Context, name string, args ...string) ([]byte, e
 		}
 		f.setRules(keep)
 	default:
-		// An add, in UFW's own form for "from any": "allow 22/tcp comment '...'".
 		spec := map[string]string{"action": args[0]}
 		for i := 1; i+1 < len(args); i += 2 {
 			spec[args[i]] = args[i+1]
@@ -227,13 +223,11 @@ func TestFirewallEnableRevertsUnlessConfirmed(t *testing.T) {
 	if st.Pending == nil || len(st.Rules) != 3 || st.Rules[1].Protects != "ssh" || st.Rules[2].Protects != "panel" {
 		t.Fatalf("after enable: %+v", st)
 	}
-	// A second risky change waits for the first.
 	var ae *agentproto.Error
 	if _, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "delete", RuleID: st.Rules[1].ID, Force: true}); !errors.As(err, &ae) || ae.Code != agentproto.CodeConflict {
 		t.Fatalf("risky change while one is pending: %v", err)
 	}
 
-	// Not confirmed: the firewall goes back off with the rules it had.
 	deadline := time.Now().Add(3 * time.Second)
 	for f.active() && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
@@ -248,7 +242,6 @@ func TestFirewallEnableRevertsUnlessConfirmed(t *testing.T) {
 		t.Fatal("confirmed a reverted change")
 	}
 
-	// Confirmed: it stays.
 	res, err = sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "enable"})
 	if err != nil {
 		t.Fatal(err)
@@ -295,7 +288,6 @@ func TestFirewallDeleteProtectedRule(t *testing.T) {
 	if !slices.Contains(f.rules(), ssh) || !f.active() {
 		t.Fatalf("SSH rule not restored: %v active=%v", f.rules(), f.active())
 	}
-	// An ordinary rule goes without confirmation.
 	_, _ = sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "add", Rule: &agentproto.FirewallRuleSpec{Action: "allow", Port: "8080", Proto: "tcp", From: "any"}})
 	res, err = sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "delete", RuleID: "allow 8080/tcp"})
 	if err != nil || res.Pending != nil || slices.Contains(f.rules(), "allow 8080/tcp") {
@@ -310,13 +302,11 @@ func TestFirewallChangesWaitForPendingOne(t *testing.T) {
 	if _, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "enable"}); err != nil {
 		t.Fatal(err)
 	}
-	// A rule added now would vanish with the undo: it waits.
 	var ae *agentproto.Error
 	_, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "add", Rule: &agentproto.FirewallRuleSpec{Action: "allow", Port: "3000", Proto: "tcp", From: "any"}})
 	if !errors.As(err, &ae) || ae.Code != agentproto.CodeConflict {
 		t.Fatalf("add while pending: %v", err)
 	}
-	// Turning the firewall off is always allowed and replaces the undo.
 	if _, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "disable"}); err != nil {
 		t.Fatal(err)
 	}
@@ -337,8 +327,6 @@ func TestFirewallResumeAfterRestart(t *testing.T) {
 	if _, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "enable"}); err != nil {
 		t.Fatal(err)
 	}
-	// The agent restarts inside the window: the new instance finds the
-	// change on disk and still undoes it.
 	sec.mu.Lock()
 	sec.timer.Stop()
 	sec.mu.Unlock()
@@ -353,12 +341,9 @@ func TestFirewallResumeAfterRestart(t *testing.T) {
 	}
 }
 
-// If the automatic undo of a risky change cannot be recorded, the change
-// is undone at once: an agent restart would otherwise forget the undo.
 func TestFirewallUndoneWhenUndoCannotBeRecorded(t *testing.T) {
 	ctx := context.Background()
 	sec, f := newFirewallTest(t)
-	// A folder where the undo's record goes: it cannot be written.
 	if err := os.MkdirAll(filepath.Join(sec.Stack.Root, sec.StateDir, fwPendingFile, "x"), 0o755); err != nil {
 		t.Fatal(err)
 	}

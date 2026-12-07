@@ -1,5 +1,4 @@
-// Package secretbox encrypts small secrets at rest (TOTP seeds, and later
-// SMTP, S3 and backup passwords) with a per-server key.
+// Package secretbox encrypts small secrets at rest.
 package secretbox
 
 import (
@@ -17,8 +16,6 @@ type Box struct {
 	key []byte
 }
 
-// LoadOrCreate reads the 32-byte key at path, creating it (mode 0600) if it
-// does not exist yet.
 func LoadOrCreate(path string) (*Box, error) {
 	key, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -45,16 +42,13 @@ func LoadOrCreate(path string) (*Box, error) {
 	if len(key) != keySize {
 		return nil, fmt.Errorf("secret key %s: want %d bytes, got %d", path, keySize, len(key))
 	}
-	// A key copied back by hand (from a backup, another server) may have
-	// come with wider permissions: only its owner may read it. Best effort:
-	// a key the panel does not own is left to the administrator.
+	// A key copied back by hand may come with wider permissions: only its owner may read it.
 	if fi, err := os.Stat(path); err == nil && fi.Mode().Perm()&0o077 != 0 {
 		_ = os.Chmod(path, 0o600)
 	}
 	return &Box{key: key}, nil
 }
 
-// New returns a Box for an in-memory key (tests).
 func New(key []byte) (*Box, error) {
 	if len(key) != keySize {
 		return nil, fmt.Errorf("want %d-byte key", keySize)
@@ -62,8 +56,7 @@ func New(key []byte) (*Box, error) {
 	return &Box{key: key}, nil
 }
 
-// Seal encrypts plaintext; aad binds the ciphertext to its context (for
-// example "totp:user:3") so it cannot be moved to another row.
+// aad binds the ciphertext to its row, so it cannot be moved to another.
 func (b *Box) Seal(plaintext, aad []byte) ([]byte, error) {
 	aead, err := chacha20poly1305.NewX(b.key)
 	if err != nil {

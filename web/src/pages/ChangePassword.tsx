@@ -2,7 +2,6 @@ import { FormEvent, useState } from "react";
 import { api, errorMessage } from "../api";
 import { Alert, AuthLayout, Button, Field } from "../components/ui";
 
-/** Shown at first sign-in with a temporary password from an admin. */
 export default function ChangePassword({
   email,
   onDone,

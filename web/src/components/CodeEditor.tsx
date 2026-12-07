@@ -1,5 +1,3 @@
-// CodeEditor wraps CodeMirror 6. It is loaded lazily (only when a file is
-// opened) so the main bundle stays small.
 import { useEffect, useRef } from "react";
 import { basicSetup } from "codemirror";
 import { EditorState, Extension } from "@codemirror/state";
@@ -55,8 +53,6 @@ function language(name: string): Extension[] {
   return [];
 }
 
-// Colours follow the panel's light theme: a white page with dark, saturated
-// syntax colours that stay readable (4.5:1 or better on white).
 const theme = EditorView.theme(
   {
     "&": { backgroundColor: "#ffffff", color: "rgb(var(--ink))", height: "100%", fontSize: "13px" },

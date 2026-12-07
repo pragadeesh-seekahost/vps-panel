@@ -24,7 +24,7 @@ type fakeAgent struct {
 	mu       sync.Mutex
 	calls    []string
 	repos    []agentproto.BackupRepo
-	failSlug map[string]bool // backup.run fails for these sites
+	failSlug map[string]bool
 	failAll  bool
 }
 
@@ -117,7 +117,7 @@ func newTest(t *testing.T) (*Service, *fakeAgent, *jobs.Runner, []sites.Site) {
 
 func TestSchedule(t *testing.T) {
 	loc := time.UTC
-	mon := time.Date(2026, 11, 2, 10, 30, 0, 0, loc) // a Monday
+	mon := time.Date(2026, 11, 2, 10, 30, 0, 0, loc)
 	daily := Plan{Enabled: true, Frequency: "daily", Hour: 3}
 	if !due(daily, "", mon) || due(daily, "2026-11-02", mon) {
 		t.Fatal("daily due")
@@ -131,7 +131,7 @@ func TestSchedule(t *testing.T) {
 	if got := nextRun(daily, "", mon); !got.Equal(mon) {
 		t.Fatalf("overdue run should be now: %v", got)
 	}
-	weekly := Plan{Enabled: true, Frequency: "weekly", Weekday: 0, Hour: 4} // Sundays
+	weekly := Plan{Enabled: true, Frequency: "weekly", Weekday: 0, Hour: 4}
 	if due(weekly, "", mon) {
 		t.Fatal("weekly due on a Monday")
 	}
@@ -164,7 +164,6 @@ func TestDestinationsAndPlans(t *testing.T) {
 	if ag.repos[1].Endpoint != "s3.eu-central-1.amazonaws.com" {
 		t.Fatalf("endpoint not cleaned: %q", ag.repos[1].Endpoint)
 	}
-	// Secrets are sealed: nothing readable in the row.
 	var enc []byte
 	_ = svc.db.QueryRowContext(ctx, `SELECT config_enc FROM backup_destinations WHERE id = ?`, s3.Destination.ID).Scan(&enc)
 	if strings.Contains(string(enc), "secretsecret") || len(enc) == 0 {
@@ -225,10 +224,8 @@ func TestRunsAndRetention(t *testing.T) {
 	if ag.count(agentproto.OpBackupForget) != 3 {
 		t.Fatalf("retention calls: %d", ag.count(agentproto.OpBackupForget))
 	}
-	// Sites' databases go into their snapshots.
 	found := false
 	for _, c := range ag.calls {
-		// MariaDB's databases by name, PostgreSQL's as "pg:<name>".
 		if strings.HasPrefix(c, agentproto.OpBackupRun) && strings.Contains(c, `"dbs":["shopexample_wp","pg:shopexample_app"]`) {
 			found = true
 		}
@@ -242,7 +239,6 @@ func TestRunsAndRetention(t *testing.T) {
 		t.Fatal("first run did not prune")
 	}
 
-	// One site fails: the others are still backed up; the run is partial.
 	ag.failSlug["blogexample"] = true
 	j, _ = svc.StartPlan(ctx, 1, p.ID, "manual")
 	r.Wait()
@@ -303,7 +299,6 @@ func TestSnapshotsAndRestore(t *testing.T) {
 	if got, _ := r.Get(ctx, j.ID); got.State != jobs.StateSucceeded || ag.count(agentproto.OpBackupRestore) != 1 {
 		t.Fatalf("restore job: %+v", got)
 	}
-	// The safety snapshot is tagged and recorded.
 	if !strings.Contains(strings.Join(ag.calls, "\n"), `"tags":["pre-restore"]`) {
 		t.Fatal("no safety backup before the restore")
 	}
@@ -312,7 +307,6 @@ func TestSnapshotsAndRestore(t *testing.T) {
 		t.Fatalf("safety run: %+v", runs)
 	}
 
-	// If the safety backup fails, nothing is restored.
 	ag.failAll = true
 	j, _ = svc.StartRestore(ctx, 1, shop, RestoreRequest{DestinationID: d.Destination.ID, Snapshot: "aaaaaaaa11111111", Files: true})
 	r.Wait()
@@ -325,7 +319,6 @@ func TestSnapshotsAndRestore(t *testing.T) {
 func TestTickStartsDuePlansOnce(t *testing.T) {
 	ctx := context.Background()
 	svc, ag, r, _ := newTest(t)
-	// Created after today's 03:00: the first run is tomorrow, not now.
 	svc.now = func() time.Time { return time.Date(2026, 11, 4, 9, 0, 0, 0, time.Local) }
 	d, _ := svc.CreateDestination(ctx, DestinationInput{Name: "Local", Kind: "local", Path: "/var/backups/skpanel"})
 	_, _ = svc.CreatePlan(ctx, Plan{Name: "Nightly", DestinationID: d.Destination.ID, AllSites: true, Frequency: "daily", Hour: 3, KeepDaily: 7, Enabled: true})
@@ -356,11 +349,9 @@ func TestTickStartsDuePlansOnce(t *testing.T) {
 	if ag.count(agentproto.OpBackupRun) != 2 {
 		t.Fatal("ran twice in a day")
 	}
-	// A destination added yesterday is not checked yet...
 	if ag.count(agentproto.OpBackupCheck) != 0 {
 		t.Fatalf("a new destination was checked at once: %d", ag.count(agentproto.OpBackupCheck))
 	}
-	// ...but a week after it was added, it is (once).
 	svc.now = func() time.Time { return time.Date(2026, 11, 11, 10, 0, 0, 0, time.Local) }
 	svc.tick(ctx)
 	r.Wait()
@@ -374,8 +365,6 @@ func TestTickStartsDuePlansOnce(t *testing.T) {
 	}
 }
 
-// A scheduled backup that cannot start (its websites were deleted) is a
-// failed run on the Backups page, not only a log line.
 func TestScheduledRunThatCannotStartIsRecorded(t *testing.T) {
 	ctx := context.Background()
 	svc, ag, r, list := newTest(t)
@@ -413,7 +402,6 @@ func TestSiteSizes(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Away") {
 		t.Errorf("the unreadable destination was not reported: %v", err)
 	}
-	// Compressed size when restic recorded it, else what was added.
 	shop := sizes["shopexample"]
 	if len(shop) != 1 || shop[0].Name != "This server" || shop[0].Kind != "local" || shop[0].Snapshots != 1 || shop[0].Bytes != 3000 {
 		t.Errorf("shop: %+v", shop)

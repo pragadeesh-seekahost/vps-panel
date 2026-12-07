@@ -18,12 +18,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
-// The admin commands are for the server's owner at the root shell (SSH or
-// VNC console) when they cannot get into the panel. They act on the panel
-// database directly.
-
-// dropToPanelUser switches a root process to the panel user before it
-// touches the database, so files it creates stay owned by that user.
 func dropToPanelUser(cfg config.Config, dev bool) error {
 	if os.Geteuid() != 0 {
 		if dev {
@@ -43,7 +37,6 @@ func dropToPanelUser(cfg config.Config, dev bool) error {
 	if err != nil {
 		return err
 	}
-	// Go applies these to every thread (Linux, Go 1.16+).
 	if err := syscall.Setgroups([]int{gid}); err != nil {
 		return err
 	}
@@ -143,8 +136,6 @@ func runAdmin(args []string) error {
 	return nil
 }
 
-// runDB implements `skpanel db backup --out FILE`: a consistent copy of the
-// live database (VACUUM INTO), taken as the panel user.
 func runDB(args []string) error {
 	if len(args) > 0 && args[0] == "busy" {
 		return runDBBusy(args[1:])
@@ -171,13 +162,9 @@ func runDB(args []string) error {
 	return nil
 }
 
-// busyWindow bounds how old a running job may be and still hold an update
-// back: a row left "running" by a panel that crashed and never came back
-// must not block the update that may fix it.
+// A job left "running" by a crashed panel must not block the update that may fix it.
 const busyWindow = 12 * time.Hour
 
-// runDBBusy prints the title of every job the panel is running, one per
-// line (nothing when idle). The updater asks before restarting the panel.
 func runDBBusy(args []string) error {
 	f := newFlags("db busy")
 	p, err := openForAdmin(f, args)

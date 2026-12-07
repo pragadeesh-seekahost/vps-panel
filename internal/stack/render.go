@@ -12,12 +12,9 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 )
 
-// MaxAliases caps the extra host names one site can serve.
 const MaxAliases = 50
 
-// ValidateSite checks a site spec completely. Every value that reaches a
-// template passes through here first, so the templates never see anything
-// but [a-z0-9.-] host names, slugs and known keywords.
+// Every value that reaches a template passes here first.
 func ValidateSite(s agentproto.SiteSpec) error {
 	if err := ValidSlug(s.Slug); err != nil {
 		return err
@@ -45,8 +42,6 @@ func ValidateSite(s agentproto.SiteSpec) error {
 	return validAliases(s)
 }
 
-// validKind checks the site type and what only some types have: a PHP
-// version and settings, or an app.
 func validKind(s agentproto.SiteSpec) error {
 	switch s.Kind {
 	case "php":
@@ -99,7 +94,6 @@ func validAliases(s agentproto.SiteSpec) error {
 	return nil
 }
 
-// CanonicalHost is the name the site redirects to.
 func CanonicalHost(s agentproto.SiteSpec) string {
 	if s.WWW == "www" {
 		return "www." + s.Domain
@@ -107,8 +101,6 @@ func CanonicalHost(s agentproto.SiteSpec) string {
 	return s.Domain
 }
 
-// RedirectHost is the www/apex counterpart that redirects to the canonical
-// host, or "" when www handling is off.
 func RedirectHost(s agentproto.SiteSpec) string {
 	switch s.WWW {
 	case "apex":
@@ -119,7 +111,6 @@ func RedirectHost(s agentproto.SiteSpec) string {
 	return ""
 }
 
-// PrimaryHosts are the domain and its www counterpart (if handled).
 func PrimaryHosts(s agentproto.SiteSpec) []string {
 	h := []string{CanonicalHost(s)}
 	if r := RedirectHost(s); r != "" {
@@ -128,17 +119,14 @@ func PrimaryHosts(s agentproto.SiteSpec) []string {
 	return h
 }
 
-// CertHosts are all names a certificate for the site must cover.
 func CertHosts(s agentproto.SiteSpec) []string {
 	return slices.Concat(PrimaryHosts(s), s.Aliases)
 }
 
-// DefaultPHPSettings are what a site gets until its owner changes them.
 func DefaultPHPSettings() agentproto.PHPSettings {
 	return agentproto.PHPSettings{MemoryMB: 256, UploadMB: 128, MaxExecution: 300, MaxInputVars: 3000}
 }
 
-// EffectivePHP returns the site's PHP settings, or the defaults.
 func EffectivePHP(s agentproto.SiteSpec) agentproto.PHPSettings {
 	if s.PHPSettings != nil {
 		return *s.PHPSettings
@@ -146,8 +134,6 @@ func EffectivePHP(s agentproto.SiteSpec) agentproto.PHPSettings {
 	return DefaultPHPSettings()
 }
 
-// Limits for PHP settings: generous enough for big WordPress sites, small
-// enough that one site cannot be told to hold the whole server.
 const (
 	MinPHPMemoryMB, MaxPHPMemoryMB   = 64, 4096
 	MinPHPUploadMB, MaxPHPUploadMB   = 2, 4096
@@ -169,12 +155,9 @@ func ValidPHPSettings(p agentproto.PHPSettings) error {
 	return nil
 }
 
-// Host describes the server a config is rendered for.
 type Host struct {
-	// OS is the distribution's profile: PHP sockets, the web server's user.
 	OS *platform.Profile
-	// IPv6 is false on servers booted with IPv6 disabled, where Nginx
-	// refuses to start if asked to listen on [::].
+	// Nginx refuses to start on [::] when the kernel has IPv6 disabled.
 	IPv6 bool
 }
 
@@ -183,14 +166,14 @@ type vhostData struct {
 	Host
 	Canonical string
 	Redirect  string
-	Names     string // canonical host and aliases
+	Names     string
 	DocRoot   string
 	Socket    string
 	Cert, Key string
 	ACME      string
 	LogDir    string
-	BodyMB    int // client_max_body_size
-	Timeout   int // fastcgi_read_timeout, seconds
+	BodyMB    int
+	Timeout   int
 	Rules     []redirectRule
 }
 
@@ -323,7 +306,6 @@ server {
 {{- end}}
 `))
 
-// RenderVhost renders the Nginx config for a validated site.
 func RenderVhost(s agentproto.SiteSpec, h Host) ([]byte, error) {
 	if err := ValidateSite(s); err != nil {
 		return nil, err
@@ -346,8 +328,7 @@ func RenderVhost(s agentproto.SiteSpec, h Host) ([]byte, error) {
 	}
 	if s.Kind == "php" {
 		php := EffectivePHP(s)
-		// A little room over the PHP limit, so PHP (not Nginx) reports an
-		// upload that is too big, and finishes long requests itself.
+		// Room over PHP's limit, so PHP (not Nginx) reports a too-big upload.
 		d.BodyMB = php.UploadMB + 1
 		d.Timeout = max(60, php.MaxExecution+30)
 	}
@@ -358,8 +339,7 @@ func RenderVhost(s agentproto.SiteSpec, h Host) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// DisabledFunctions are switched off in every site's PHP: they run programs
-// on the server, which most sites never need and most web shells rely on.
+// They run programs on the server: most sites never need them, most web shells rely on them.
 var DisabledFunctions = []string{
 	"exec", "passthru", "shell_exec", "system", "proc_open", "popen",
 	"pcntl_exec", "show_source", "dl",
@@ -411,14 +391,11 @@ php_value[max_input_vars] = {{.PHP.MaxInputVars}}
 php_flag[display_errors] = {{if .PHP.DisplayErrors}}on{{else}}off{{end}}
 `))
 
-// MaxChildren sizes a site's PHP worker limit from the server's memory:
-// roughly a quarter of RAM at ~64 MB per worker, between 2 and 20.
 func MaxChildren(memBytes uint64) int {
 	n := int(memBytes / 4 / (64 << 20))
 	return max(2, min(n, 20))
 }
 
-// RenderPool renders a site's PHP-FPM pool.
 func RenderPool(s agentproto.SiteSpec, h Host, memBytes uint64) ([]byte, error) {
 	if err := ValidSlug(s.Slug); err != nil {
 		return nil, err
@@ -438,8 +415,6 @@ func RenderPool(s agentproto.SiteSpec, h Host, memBytes uint64) ([]byte, error) 
 	return b.Bytes(), err
 }
 
-// PanelNginxConf is the panel's http-level config: the access log format
-// the panel parses, a few safe defaults and the include of all site vhosts.
 func PanelNginxConf() []byte {
 	return []byte(`# Managed by skpanel. Changes here are overwritten.
 log_format skpanel escape=json '{"t":"$time_iso8601","ip":"$remote_addr","host":"$host",'
@@ -457,7 +432,6 @@ include ` + SitesDir + `/*.conf;
 `)
 }
 
-// ACMESnippetConf serves HTTP-01 challenge responses from ACMERoot.
 func ACMESnippetConf() []byte {
 	return []byte(`# Managed by skpanel. Serves Let's Encrypt HTTP-01 challenges.
 location ^~ /.well-known/acme-challenge/ {
@@ -468,9 +442,6 @@ location ^~ /.well-known/acme-challenge/ {
 `)
 }
 
-// DefaultSiteConf answers HTTP requests for host names no site claims,
-// while still serving ACME challenges, so a stray DNS record never shows
-// another customer's site.
 func DefaultSiteConf(h Host) []byte {
 	v6 := ""
 	if h.IPv6 {

@@ -11,8 +11,6 @@ import (
 	"testing"
 )
 
-// distroWords are names only a distribution profile may know. Features
-// that spell them out would break on the next distribution.
 var distroWords = []string{
 	"apt-get", "dpkg", "add-apt-repository", "ondrej", "unattended-upgrades",
 	"www-data", "/etc/php/", "/run/php/", "-fpm", "/usr/bin/php", "/usr/share/php",
@@ -22,8 +20,6 @@ var distroWords = []string{
 	"/var/run/reboot-required", "VERSION_CODENAME",
 }
 
-// TestNoDistributionKnowledgeOutsidePlatform reads every string literal in
-// the panel's Go code (tests excluded) and fails on distribution names.
 func TestNoDistributionKnowledgeOutsidePlatform(t *testing.T) {
 	root := filepath.Join("..", "..")
 	fset := token.NewFileSet()

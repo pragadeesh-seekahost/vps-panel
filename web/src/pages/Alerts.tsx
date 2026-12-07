@@ -129,7 +129,6 @@ function RuleRow({ rule }: { rule: AlertRule }) {
 function Rules() {
   const q = useQuery({ queryKey: ["alert-rules"], queryFn: api.alertRules });
   return (
-    // As tall as the two cards beside it; the rules scroll inside.
     <Card
       title="Alert rules"
       info="When an alert starts or ends, every notification channel is told."

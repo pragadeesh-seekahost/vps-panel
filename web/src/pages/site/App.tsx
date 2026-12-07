@@ -16,7 +16,6 @@ function runtimeName(site: Site, version?: string): string {
   return site.kind === "node" ? `Node.js ${version ?? site.app?.version ?? ""}` : "Python 3";
 }
 
-/** Switched on but not running: it stopped with an error (systemd keeps restarting it). */
 function crashed(st: AppStatus): boolean {
   return (
     st.enabled &&
@@ -33,7 +32,6 @@ function stateBadge(st: AppStatus) {
   return <Badge tone="accent">Starting</Badge>;
 }
 
-/** Status: running or not, and the controls. */
 function StatusCard({ site, status }: { site: Site; status: AppStatus }) {
   const qc = useQueryClient();
   const canEdit = useCanEdit();
@@ -42,7 +40,6 @@ function StatusCard({ site, status }: { site: Site; status: AppStatus }) {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["app", site.id] }),
   });
   const running = status.active === "active";
-  // Switched on: running, starting, or crashed and being restarted.
   const on = running || status.enabled;
   return (
     <Card
@@ -103,7 +100,6 @@ function StatusCard({ site, status }: { site: Site; status: AppStatus }) {
 
 type Row = { key: string; value: string };
 
-/** Settings: version, start command, memory and environment variables. */
 function SettingsCard({
   site,
   app,
@@ -232,7 +228,6 @@ function SettingsCard({
   );
 }
 
-/** Dependencies: npm install or pip install, then a restart. */
 function DepsCard({ site }: { site: Site }) {
   const qc = useQueryClient();
   const [job, setJob] = useState<string>();
@@ -262,7 +257,6 @@ function DepsCard({ site }: { site: Site }) {
   );
 }
 
-/** Log: what the app printed, newest at the bottom. */
 function LogCard({ site }: { site: Site }) {
   const q = useQuery({ queryKey: ["app-log", site.id], queryFn: () => api.appLog(site.id), refetchInterval: 5000 });
   const box = useRef<HTMLPreElement>(null);
@@ -299,7 +293,6 @@ function LogCard({ site }: { site: Site }) {
   );
 }
 
-/** The App tab of a Node.js or Python site. */
 export default function AppTab({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
   const canEdit = useCanEdit();
   const q = useQuery({ queryKey: ["app", site.id], queryFn: () => api.app(site.id), refetchInterval: 5000 });

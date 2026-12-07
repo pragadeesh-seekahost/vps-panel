@@ -12,18 +12,12 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// Usage measures the disk space under the root, as du does: blocks on
-// disk, each hard-linked file once, no link followed. Every folder is
-// opened from its parent's descriptor with O_NOFOLLOW, so a folder swapped
-// for a link during the walk is not entered. It also finds the largest
-// folders and files.
+// Each folder is opened from its parent with O_NOFOLLOW, so one swapped for a link is not entered.
 
 const (
-	// MaxUsageEntries bounds the walk; past it the result is marked
-	// truncated.
 	MaxUsageEntries = 5_000_000
 	usageMaxDepth   = 128
-	usageDirDepth   = 6 // folders this deep are candidates for the largest
+	usageDirDepth   = 6
 	usageTop        = 10
 )
 
@@ -35,7 +29,6 @@ type usageWalk struct {
 	files   fileHeap
 }
 
-// Usage measures the root.
 func (w *Worker) Usage() (Response, error) {
 	fd, err := unix.Openat(w.root, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -64,8 +57,6 @@ func cmpBytes(a, b agentproto.FSUsageItem) int {
 	return strings.Compare(a.Path, b.Path)
 }
 
-// dir adds up the folder open on fd (closed here), at rel, and returns its
-// size.
 func (u *usageWalk) dir(fd int, rel string, depth int) int64 {
 	f := os.NewFile(uintptr(fd), rel)
 	defer f.Close()
@@ -126,14 +117,12 @@ func (u *usageWalk) entry(dirfd int, rel, name string, depth int) int64 {
 		u.res.Bytes += size
 		u.files.offer(agentproto.FSUsageItem{Path: path, Bytes: size})
 		return size
-	default: // links and the rest take a block at most
+	default:
 		u.res.Bytes += size
 		return size
 	}
 }
 
-// pickFolders chooses the folders that explain the space best: the largest
-// first, a folder replaced by its subfolder when that holds most of it.
 func pickFolders(dirs map[string]int64) []agentproto.FSUsageItem {
 	all := make([]agentproto.FSUsageItem, 0, len(dirs))
 	for p, b := range dirs {
@@ -144,7 +133,6 @@ func pickFolders(dirs map[string]int64) []agentproto.FSUsageItem {
 	slices.SortFunc(all, cmpBytes)
 	var picked []agentproto.FSUsageItem
 	for _, d := range all {
-		// The deepest folder already picked that holds this one.
 		at := -1
 		for i, p := range picked {
 			if strings.HasPrefix(d.Path, p.Path+"/") && (at < 0 || len(p.Path) > len(picked[at].Path)) {
@@ -153,7 +141,7 @@ func pickFolders(dirs map[string]int64) []agentproto.FSUsageItem {
 		}
 		switch {
 		case at >= 0 && d.Bytes*10 >= picked[at].Bytes*8:
-			picked[at] = d // it holds most of its parent: show it instead
+			picked[at] = d
 		case len(picked) < usageTop:
 			picked = append(picked, d)
 		}
@@ -165,7 +153,6 @@ func pickFolders(dirs map[string]int64) []agentproto.FSUsageItem {
 	return picked
 }
 
-// fileHeap keeps the largest files (smallest on top).
 type fileHeap []agentproto.FSUsageItem
 
 func (h fileHeap) Len() int           { return len(h) }

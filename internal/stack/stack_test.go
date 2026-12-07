@@ -244,7 +244,6 @@ func TestApps(t *testing.T) {
 	}
 }
 
-// ubuntu is the profile golden files are written for.
 func ubuntu(t *testing.T) *platform.Profile {
 	t.Helper()
 	p, ok := platform.ByKey("ubuntu-24.04")
@@ -254,8 +253,6 @@ func ubuntu(t *testing.T) *platform.Profile {
 	return p
 }
 
-// Every supported system renders every kind of site; what differs between
-// systems comes from the profile, never from the templates.
 func TestRenderEveryProfile(t *testing.T) {
 	php := agentproto.SiteSpec{Slug: "shop", Domain: "shop.example.com", Kind: "php", PHP: "8.2", WWW: "apex", TLS: true, ForceHTTPS: true}
 	node := agentproto.SiteSpec{Slug: "api", Domain: "api.example.com", Kind: "node", WWW: "off",
@@ -292,7 +289,6 @@ func TestLogrotate(t *testing.T) {
 	if !strings.Contains(panel, "/var/log/skpanel/*.log {") || !strings.Contains(panel, "su skpanel skpanel") || strings.Contains(panel, "skp-*.log") {
 		t.Errorf("panel rule:\n%s", panel)
 	}
-	// Where the distribution does not rotate the web server's logs, the panel does.
 	if !strings.Contains(string(RenderPanelLogrotate("/var/log/skpanel", "skpanel", "skpanel", "/var/log/nginx")), "/var/log/nginx/skp-*.log {") {
 		t.Error("web logs not rotated")
 	}

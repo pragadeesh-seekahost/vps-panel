@@ -11,14 +11,13 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
-// MaxCronJobs bounds the jobs of one site.
 const MaxCronJobs = 100
 
 type CronJob struct {
 	ID          int64      `json:"id"`
 	Label       string     `json:"label"`
 	Schedule    string     `json:"schedule"`
-	Description string     `json:"description"` // the schedule in words
+	Description string     `json:"description"`
 	NextRun     *time.Time `json:"next_run,omitempty"`
 	Command     string     `json:"command"`
 	Enabled     bool       `json:"enabled"`
@@ -84,13 +83,10 @@ func (svc *Service) cronRows(ctx context.Context, q interface {
 	return out, rows.Err()
 }
 
-// CronJobs lists the site's cron jobs.
 func (svc *Service) CronJobs(ctx context.Context, site Site) ([]CronJob, error) {
 	return svc.cronRows(ctx, svc.db, site.ID)
 }
 
-// syncCron writes the enabled jobs to the server inside tx, so a failure
-// rolls the database change back too.
 func (svc *Service) syncCron(ctx context.Context, tx *sql.Tx, site Site) error {
 	jobs, err := svc.cronRows(ctx, tx, site.ID)
 	if err != nil {
@@ -174,7 +170,6 @@ func (svc *Service) cronJob(ctx context.Context, site Site, id int64) (CronJob, 
 	return CronJob{}, fault.ErrNotFound
 }
 
-// RunCronJob runs a job now and returns its output.
 func (svc *Service) RunCronJob(ctx context.Context, site Site, id int64) (agentproto.CronRunResult, error) {
 	j, err := svc.cronJob(ctx, site, id)
 	if err != nil {
@@ -185,7 +180,6 @@ func (svc *Service) RunCronJob(ctx context.Context, site Site, id int64) (agentp
 	return res, err
 }
 
-// CronLog returns the output of the job's last scheduled run.
 func (svc *Service) CronLog(ctx context.Context, site Site, id int64) (agentproto.CronLogResult, error) {
 	if _, err := svc.cronJob(ctx, site, id); err != nil {
 		return agentproto.CronLogResult{}, err
@@ -195,7 +189,6 @@ func (svc *Service) CronLog(ctx context.Context, site Site, id int64) (agentprot
 	return res, err
 }
 
-// ResyncCron reinstalls the site's crontab from the database (after a repair).
 func (svc *Service) ResyncCron(ctx context.Context, site Site) error {
 	return svc.db.Tx(ctx, func(tx *sql.Tx) error { return svc.syncCron(ctx, tx, site) })
 }

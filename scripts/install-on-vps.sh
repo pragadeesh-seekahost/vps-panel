@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Copy a release tarball to a disposable test VPS over SSH, install it and run
-# the health check. Never point this at a customer server.
-#
-#   scripts/install-on-vps.sh root@203.0.113.10 dist/skpanel_1.0.0_linux_amd64.tar.gz
+# usage: scripts/install-on-vps.sh root@HOST dist/skpanel_<version>_linux_amd64.tar.gz (a disposable test VPS, never a customer's)
 set -euo pipefail
 
 if [ $# -ne 2 ]; then

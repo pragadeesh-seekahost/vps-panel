@@ -17,30 +17,16 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// Staging copies. A staging copy is a site of its own (own system user,
-// PHP pool and databases, isolated like any site) made from a live site's
-// files and databases, at an address such as staging.example.com, hidden
-// from search engines. Changes are tried there and pushed back to live,
-// always after a safety backup of the live site.
-//
-// Databases map by name: the live site's <live>_<name> is the copy's
-// <copy>_<name>, on the same engine.
-
-// StagingRequest asks for a staging copy of a live site.
 type StagingRequest struct {
-	// Domain is the copy's address; empty means staging.<live domain>.
 	Domain string `json:"domain"`
 }
 
-// PushRequest pushes a staging copy back to its live site.
 type PushRequest struct {
-	Files     bool `json:"files"`
-	Databases bool `json:"databases"`
-	// DestinationID is where the live site's safety backup goes.
+	Files         bool  `json:"files"`
+	Databases     bool  `json:"databases"`
 	DestinationID int64 `json:"destination_id"`
 }
 
-// StagingOf returns the staging copy of a live site, or nil.
 func (svc *Service) StagingOf(ctx context.Context, liveID int64) (*Site, error) {
 	var id int64
 	err := svc.db.QueryRowContext(ctx, `SELECT id FROM sites WHERE staging_of = ?`, liveID).Scan(&id)
@@ -57,15 +43,11 @@ func (svc *Service) StagingOf(ctx context.Context, liveID int64) (*Site, error) 
 	return &s, nil
 }
 
-// stagingEngines are the database engines copied, in order.
 var stagingEngines = []struct{ engine, name string }{
 	{agentproto.EngineMariaDB, "MariaDB"},
 	{agentproto.EnginePostgres, "PostgreSQL"},
 }
 
-// siteDBs lists a site's databases on an engine; none when the engine is
-// not installed. A database server that is installed but stopped is an
-// error: its databases cannot be copied.
 func (svc *Service) siteDBs(ctx context.Context, site Site, engine, name string) ([]string, error) {
 	res, err := svc.DBs(engine).List(ctx, site)
 	if err != nil {
@@ -84,7 +66,6 @@ func (svc *Service) siteDBs(ctx context.Context, site Site, engine, name string)
 	return names, nil
 }
 
-// renameDB maps a database of one site to the same name in another.
 func renameDB(from Site, db string, to Site) (string, bool) {
 	suffix, ok := strings.CutPrefix(db, from.Slug+"_")
 	if !ok || !dbSuffixRe.MatchString(suffix) {
@@ -93,9 +74,6 @@ func renameDB(from Site, db string, to Site) (string, bool) {
 	return to.Slug + "_" + suffix, true
 }
 
-// copyDB streams a database from one site into another's: imported into an
-// existing (empty) database, or replacing a live one (its users keep their
-// access).
 func (svc *Service) copyDB(ctx context.Context, engine string, from Site, fromDB string, to Site, toDB string, replace bool) error {
 	pr, pw := io.Pipe()
 	exported := make(chan error, 1)
@@ -123,14 +101,11 @@ func (svc *Service) copyDB(ctx context.Context, engine string, from Site, fromDB
 	return nil
 }
 
-// wpOption reads a WordPress option.
 func (svc *Service) wpOption(ctx context.Context, site Site, name string) (string, error) {
 	out, err := svc.wp(ctx, site, "", 60, "option", "get", name)
 	return strings.TrimSpace(out), err
 }
 
-// wpReplaceURL changes every old address in the site's database to the new
-// one (serialized values included; guids stay, as WordPress asks).
 func (svc *Service) wpReplaceURL(ctx context.Context, site Site, old, new string) error {
 	if old == "" || old == new {
 		return nil
@@ -139,14 +114,8 @@ func (svc *Service) wpReplaceURL(ctx context.Context, site Site, old, new string
 	return err
 }
 
-// wpDefineRe matches define( 'NAME', 'value' ) in wp-config.php, with
-// either quote style; %s is the constant's name.
 const wpDefineRe = `define\(\s*['"]%s['"]\s*,\s*(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")\s*\)`
 
-// setWPConfig changes string constants in the site's wp-config.php. It is
-// read and written through the site's own user by the file operations, so
-// the database password never appears on a command line. Values must not
-// need quoting (database names, users and generated passwords never do).
 func (svc *Service) setWPConfig(ctx context.Context, site Site, values map[string]string) error {
 	const path = "public/wp-config.php"
 	fc, err := svc.ReadText(ctx, site, path)
@@ -174,7 +143,6 @@ func (svc *Service) setWPConfig(ctx context.Context, site Site, values map[strin
 	return err
 }
 
-// otherScheme turns http://x into https://x and back.
 func otherScheme(u string) string {
 	if rest, ok := strings.CutPrefix(u, "https://"); ok {
 		return "http://" + rest
@@ -185,7 +153,6 @@ func otherScheme(u string) string {
 	return ""
 }
 
-// CreateStaging makes a staging copy of a live PHP or static site.
 func (svc *Service) CreateStaging(ctx context.Context, live Site, req StagingRequest, actorID int64) (Site, jobs.Job, error) {
 	svc.changeMu.Lock()
 	defer svc.changeMu.Unlock()
@@ -225,7 +192,6 @@ func (svc *Service) checkStageable(ctx context.Context, live Site) error {
 	} else if stg != nil {
 		return fault.Invalid("this site already has a staging copy: " + stg.Display)
 	}
-	// Checked before anything is made: the copy would fail half-way.
 	for _, e := range stagingEngines {
 		if _, err := svc.siteDBs(ctx, live, e.engine, e.name); err != nil {
 			return err
@@ -238,7 +204,7 @@ type stagingCopy struct {
 	svc       *Service
 	live, stg Site
 	app       *App
-	copied    map[string]string // live database -> the copy's
+	copied    map[string]string
 }
 
 func (c *stagingCopy) wordpress() bool { return c.app != nil && c.app.Kind == "wordpress" }
@@ -349,9 +315,6 @@ func (c *stagingCopy) moveAddress(ctx context.Context, p *jobs.Progress) error {
 	return nil
 }
 
-// PushStaging copies a staging copy's files, databases or both over its
-// live site. safety is the job step that backs the live site up first; the
-// push stops if it fails.
 func (svc *Service) PushStaging(ctx context.Context, stg Site, req PushRequest, actorID int64, safety jobs.Step) (jobs.Job, error) {
 	svc.changeMu.Lock()
 	defer svc.changeMu.Unlock()
@@ -380,7 +343,7 @@ type stagingPush struct {
 	req          PushRequest
 	wordpress    bool
 	dbs          []pushDB
-	home, public string // the live WordPress's address and search setting
+	home, public string
 }
 
 func (svc *Service) newPush(ctx context.Context, stg Site, req PushRequest) (*stagingPush, error) {

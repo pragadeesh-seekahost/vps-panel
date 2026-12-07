@@ -15,10 +15,8 @@ import (
 	"time"
 )
 
-// compressible lists the asset types sent gzip-compressed.
 var compressible = map[string]bool{".js": true, ".css": true, ".svg": true, ".json": true, ".map": true, ".txt": true}
 
-// gzipCache holds compressed copies of the (immutable, embedded) assets.
 type gzipCache struct{ m sync.Map }
 
 func (c *gzipCache) get(ui fs.FS, name string) ([]byte, bool) {
@@ -58,8 +56,6 @@ func newNonce() string {
 	return base64.StdEncoding.EncodeToString(b)
 }
 
-// spaHandler serves the built single-page app. Unknown paths fall back to
-// index.html so client-side routes work on reload.
 func spaHandler(ui fs.FS) http.Handler {
 	files := http.FileServerFS(ui)
 	var gz gzipCache
@@ -73,7 +69,6 @@ func spaHandler(ui fs.FS) http.Handler {
 		if name != "" && name != "index.html" {
 			if st, err := fs.Stat(ui, name); err == nil && !st.IsDir() {
 				if strings.HasPrefix(name, "assets/") {
-					// Vite fingerprints everything under assets/.
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 					ext := path.Ext(name)
 					if compressible[ext] {
@@ -101,8 +96,6 @@ func spaHandler(ui fs.FS) http.Handler {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		// A fresh nonce lets the code editor add its own <style> element
-		// without allowing inline styles in general.
 		nonce := newNonce()
 		page := strings.Replace(string(index), "</head>", `<meta name="csp-nonce" content="`+nonce+`"></head>`, 1)
 		w.Header().Set("Content-Security-Policy", strings.Replace(contentSecurityPolicy, "style-src 'self'", "style-src 'self' 'nonce-"+nonce+"'", 1))

@@ -2,8 +2,6 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MoreHorizontal } from "lucide-react";
 
-/** RowMenu opens above everything else (a portal) so the table's scroll
- * container never clips it; it opens upwards near the bottom of the window. */
 export function RowMenu({ children }: { children: ReactNode }) {
   const [pos, setPos] = useState<{
     top?: number;

@@ -13,10 +13,6 @@ export function setCsrfToken(t: string) {
   csrfToken = t;
 }
 
-/**
- * upload sends a file as a raw body with progress reports (fetch cannot
- * report upload progress). Resolves with the parsed JSON response.
- */
 export function upload<T>(
   path: string,
   file: Blob,
@@ -58,17 +54,11 @@ export function upload<T>(
   });
 }
 
-// Called when the server says the session is gone, so the app can show sign-in.
 let onUnauthenticated: () => void = () => {};
 export function setUnauthenticatedHandler(fn: () => void) {
   onUnauthenticated = fn;
 }
 
-/**
- * Sensitive actions answer "confirm_required" when the password was last
- * entered more than a few minutes ago. The app registers a handler that asks
- * for it; the request is then sent again once.
- */
 let confirmHandler: (() => Promise<boolean>) | null = null;
 let pendingConfirm: Promise<boolean> | null = null;
 export function setConfirmHandler(fn: (() => Promise<boolean>) | null) {
@@ -80,7 +70,6 @@ async function withConfirm<T>(fn: () => Promise<T>): Promise<T> {
     return await fn();
   } catch (e) {
     if (!(e instanceof ApiError && e.code === "confirm_required" && confirmHandler)) throw e;
-    // Several requests may need it at once: ask only once.
     pendingConfirm ??= confirmHandler().finally(() => {
       pendingConfirm = null;
     });
@@ -93,7 +82,6 @@ export function request<T>(method: string, path: string, body?: unknown): Promis
   return withConfirm(() => send<T>(method, path, body));
 }
 
-/** saveDownload fetches a file (asking for the password if needed) and saves it. */
 export async function saveDownload(path: string, fallbackName: string): Promise<undefined> {
   const res = await withConfirm(async () => {
     const r = await fetch(path, { credentials: "same-origin" });

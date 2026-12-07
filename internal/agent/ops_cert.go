@@ -27,8 +27,6 @@ func (p siteCertParams) Validate() error {
 	return nil
 }
 
-// parseCert checks that the chain and key belong together and returns the
-// leaf certificate.
 func parseCert(certPEM, keyPEM string) (*x509.Certificate, error) {
 	pair, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM))
 	if err != nil {
@@ -51,8 +49,6 @@ type SiteCertResult struct {
 	NotAfter int64 `json:"not_after"`
 }
 
-// InstallCert stores a site's certificate (root-only) and reloads Nginx if
-// the site already uses it.
 func (w *WebStack) InstallCert(ctx context.Context, p agentproto.SiteCertParams) (SiteCertResult, error) {
 	leaf, err := parseCert(p.CertPEM, p.KeyPEM)
 	if err != nil {

@@ -20,17 +20,13 @@ func queryID(r *http.Request, name string) int64 {
 	return id
 }
 
-// ------------------------------------------------------------ owners and admins
-
 type backupsResponse struct {
 	Destinations []backup.Destination `json:"destinations"`
 	Plans        []backup.Plan        `json:"plans"`
 	Runs         []backup.Run         `json:"runs"`
-	TimeZone     string               `json:"time_zone"` // the server's, which schedules use
+	TimeZone     string               `json:"time_zone"`
 }
 
-// serverTimeZone names the server's time zone for schedule labels, e.g.
-// "UTC" or "IST (UTC+05:30)".
 func serverTimeZone() string {
 	now := time.Now()
 	name, off := now.Zone()
@@ -200,15 +196,12 @@ func (s *Server) runBackupPlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, jobResponse{Job: job})
 }
 
-// ------------------------------------------------------------ one site (site managers too)
-
 type destinationName struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	Kind string `json:"kind"`
 }
 
-// siteBackupDestinations names the destinations, without where they are.
 func (s *Server) siteBackupDestinations(w http.ResponseWriter, r *http.Request) {
 	list, err := s.backups.Destinations(r.Context())
 	if err != nil {

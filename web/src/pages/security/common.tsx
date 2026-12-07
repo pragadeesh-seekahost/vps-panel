@@ -22,11 +22,6 @@ function secondsLeft(expires: number): number {
   return Math.max(0, Math.round(expires - Date.now() / 1000));
 }
 
-/**
- * PendingChange asks the owner to keep a firewall change that could have cut
- * them off. If the page cannot reach the server any more, nobody clicks and
- * the server undoes the change on its own.
- */
 export function PendingChange({ pending }: { pending: FirewallPending }) {
   const qc = useQueryClient();
   const [left, setLeft] = useState(() => secondsLeft(pending.expires));
@@ -73,7 +68,6 @@ export function PendingChange({ pending }: { pending: FirewallPending }) {
   );
 }
 
-/** ToolInstall offers to install a missing tool and follows the job. */
 export function ToolInstall({
   tool,
   title,
@@ -118,7 +112,6 @@ export function ToolInstall({
   );
 }
 
-/** useRunningJob finds a running job for a target (installs, scans). */
 export function useRunningJob(target: string, enabled = true) {
   return useQuery({
     queryKey: ["jobs", target],

@@ -10,7 +10,6 @@ export function stateTone(s: ServiceStatus) {
   return "neutral" as const;
 }
 
-/** stateLabel says what a service is doing in plain words. */
 export function stateLabel(s: ServiceStatus, me: Me) {
   switch (s.active_state) {
     case "active":
@@ -28,10 +27,6 @@ export function stateLabel(s: ServiceStatus, me: Me) {
   return "Stopped";
 }
 
-/**
- * stopImpact says what stops working with a service, so a stop is never a
- * surprise. Units are the distribution's names (Ubuntu today).
- */
 function stopImpact(unit: string): string {
   const php = /^php(\d+\.\d+)-fpm$/.exec(unit);
   if (php) return `Websites on PHP ${php[1]} stop working and show an error to visitors.`;
@@ -109,7 +104,6 @@ export function ServiceActions({ s, canManage }: { s: ServiceStatus; canManage: 
   return <Buttons />;
 }
 
-/** StopDialog asks before a stop and says plainly what goes down with it. */
 function StopDialog({ s, onClose }: { s: ServiceStatus; onClose: () => void }) {
   const qc = useQueryClient();
   const m = useMutation({

@@ -1,5 +1,4 @@
-// Package fastcgi is a small FastCGI client: it sends one HTTP request to a
-// FastCGI responder (PHP-FPM) and streams the response back.
+// Package fastcgi sends one HTTP request to a FastCGI server and returns its response.
 package fastcgi
 
 import (
@@ -31,17 +30,11 @@ const (
 	requestID     = 1
 )
 
-// Client talks to one FastCGI server.
 type Client struct {
-	// Dial opens a connection to the server.
-	Dial func(ctx context.Context) (net.Conn, error)
-	// Stderr receives what the application writes to its error stream
-	// (truncated to a few KB per request); it may be nil.
+	Dial   func(ctx context.Context) (net.Conn, error)
 	Stderr func(msg string)
 }
 
-// Serve runs the request described by env (CGI variables) with body as its
-// input, and writes the application's response to w.
 func (c *Client) Serve(ctx context.Context, w http.ResponseWriter, env map[string]string, body io.Reader) error {
 	conn, err := c.Dial(ctx)
 	if err != nil {
@@ -51,8 +44,6 @@ func (c *Client) Serve(ctx context.Context, w http.ResponseWriter, env map[strin
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 
-	// Input is written while the response is read, so an application that
-	// answers before reading all of its input cannot deadlock us.
 	writeErr := make(chan error, 1)
 	go func() {
 		writeErr <- writeRequest(conn, env, body)
@@ -63,9 +54,6 @@ func (c *Client) Serve(ctx context.Context, w http.ResponseWriter, env map[strin
 	if r.stderr.Len() > 0 && c.Stderr != nil {
 		c.Stderr(r.stderr.String())
 	}
-	// The response is complete (or failed); the application may not have
-	// read all of its input, which is not an error. The input must not be
-	// read once the caller returns, so wait for the writer to stop.
 	conn.Close()
 	<-writeErr
 	if err != nil && ctx.Err() != nil {
@@ -146,11 +134,9 @@ func appendPair(b []byte, k, v string) []byte {
 	return append(append(b, k...), v...)
 }
 
-// streamReader yields the application's output stream, collecting its
-// error stream on the side, until the end of the request.
 type streamReader struct {
 	br     *bufio.Reader
-	left   int // bytes of the current stdout record not read yet
+	left   int
 	pad    int
 	done   bool
 	stderr strings.Builder
@@ -183,7 +169,6 @@ func (s *streamReader) Read(p []byte) (int, error) {
 		case typeStdout:
 			s.left, s.pad = n, pad
 			if n == 0 {
-				// End of the output stream; END_REQUEST follows.
 				continue
 			}
 		case typeStderr:
@@ -213,7 +198,6 @@ func (s *streamReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// readResponse parses the CGI response headers and copies the body.
 func readResponse(r io.Reader, w http.ResponseWriter) error {
 	tp := textproto.NewReader(bufio.NewReaderSize(r, 16<<10))
 	hdr, err := tp.ReadMIMEHeader()
@@ -242,7 +226,6 @@ func readResponse(r io.Reader, w http.ResponseWriter) error {
 	return err
 }
 
-// flushWriter sends each chunk on so long downloads stream.
 type flushWriter struct{ w http.ResponseWriter }
 
 func (f flushWriter) Write(p []byte) (int, error) {

@@ -17,7 +17,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// sqlInput reads an uploaded dump, plain or gzip, counting what is read.
 func sqlInput(r io.Reader) (*countingReader, func(), error) {
 	br := bufio.NewReaderSize(r, 64<<10)
 	magic, err := br.Peek(2)
@@ -31,8 +30,6 @@ func sqlInput(r io.Reader) (*countingReader, func(), error) {
 	return &countingReader{r: zr}, func() { _ = zr.Close() }, nil
 }
 
-// writeSiteSecret writes a file only the site's user can read, in the
-// site's private tmp folder, and returns its path.
 func (w *WebStack) writeSiteSecret(slug, pattern, content string, uid, gid int, mode os.FileMode) (string, error) {
 	f, err := os.CreateTemp(w.path(filepath.Join(stack.HomeDir(slug), "tmp")), pattern)
 	if err != nil {
@@ -49,8 +46,6 @@ func (w *WebStack) writeSiteSecret(slug, pattern, content string, uid, gid int, 
 	return f.Name(), nil
 }
 
-// importError says that a dump is not one transaction: what ran before the
-// error stays, and the owner must know before they retry.
 func importError(ctx context.Context, err error, advice string) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -82,10 +77,8 @@ func (d *DBOps) hasSandbox(ctx context.Context) bool {
 	return d.sandbox
 }
 
-// Import loads SQL (plain or gzip) into one database. The SQL comes from the
-// customer, so it never runs with root's privileges: a temporary MariaDB user
-// that can touch only this database runs it, through a client process that
-// runs as the site's system user with local files and shell commands off.
+// Customer SQL never runs as root: a temporary user limited to this database runs it, through a
+// client running as the site user with local files and shell commands off.
 func (d *DBOps) Import(ctx context.Context, slug, name string, r io.Reader) (agentproto.DBImportResult, error) {
 	d.imports.RLock()
 	defer d.imports.RUnlock()
@@ -131,9 +124,6 @@ func (d *DBOps) Import(ctx context.Context, slug, name string, r io.Reader) (age
 	return res, nil
 }
 
-// Replace empties a database (making it if missing) and loads a dump into
-// it. The users' grants stay: MariaDB keeps database-level privileges when
-// a database is dropped.
 func (d *DBOps) Replace(ctx context.Context, slug, db string, r io.Reader) error {
 	if _, err := d.sql(ctx, fmt.Sprintf("DROP DATABASE IF EXISTS `%s`;\nCREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;", db, db)); err != nil {
 		return err
@@ -142,13 +132,8 @@ func (d *DBOps) Replace(ctx context.Context, slug, db string, r io.Reader) error
 	return err
 }
 
-// importUserPrefix names the temporary MariaDB users imports run as.
 const importUserPrefix = "skpimp_"
 
-// sweepImports removes what imports cut off by an agent crash or restart
-// left behind: temporary MariaDB users with rights on a site's database,
-// and their credential files. It runs when the agent starts, before any
-// import can.
 func (d *DBOps) sweepImports(ctx context.Context) {
 	if d.Stack == nil || d.Stack.OS == nil || !d.installed() {
 		return
@@ -161,7 +146,6 @@ func (d *DBOps) sweepImports(ctx context.Context) {
 	}
 	var rows [][]string
 	var err error
-	// MariaDB may still be starting after a reboot.
 	for range 12 {
 		if rows, err = d.sql(ctx, fmt.Sprintf("SELECT User FROM mysql.user WHERE User LIKE '%s%%';", strings.ReplaceAll(importUserPrefix, "_", `\_`))); err == nil {
 			break
@@ -186,14 +170,10 @@ func (d *DBOps) sweepImports(ctx context.Context) {
 	}
 }
 
-// pgImportPrefix names the temporary roles imports run as.
 const pgImportPrefix = "skpimp_"
 
-// Import loads SQL (plain or gzip) into one database. The SQL comes from the
-// customer, so it never runs as the superuser: a temporary role that is a
-// member of the database's owner role only runs it, through psql running as
-// the site's system user, connecting to 127.0.0.1 with a password file only
-// that user can read. The first error stops it.
+// Customer SQL never runs as the superuser: a temporary member of the owner role runs it, through
+// psql as the site user with a password file only that user can read.
 func (g *PGOps) Import(ctx context.Context, slug, name string, r io.Reader) (res agentproto.DBImportResult, retErr error) {
 	g.imports.RLock()
 	defer g.imports.RUnlock()
@@ -214,7 +194,6 @@ func (g *PGOps) Import(ctx context.Context, slug, name string, r io.Reader) (res
 		return agentproto.DBImportResult{}, err
 	}
 	defer g.removeImportRole(ctx, name, tmpUser, &retErr)
-	// psql refuses a password file others could read.
 	pass, err := g.Stack.writeSiteSecret(slug, ".skpanel-import-*.pgpass", fmt.Sprintf("127.0.0.1:5432:%s:%s:%s\n", name, tmpUser, tmpPass), uid, gid, 0o600)
 	if err != nil {
 		return agentproto.DBImportResult{}, err
@@ -233,9 +212,7 @@ func (g *PGOps) Import(ctx context.Context, slug, name string, r io.Reader) (res
 	return res, nil
 }
 
-// removeImportRole removes an import's role. It must not outlive the
-// import: a failure to remove it is reported, never hidden (the next agent
-// start sweeps it as well).
+// An import's role must not outlive the import: a failed removal is reported, never hidden.
 func (g *PGOps) removeImportRole(ctx context.Context, db, role string, retErr *error) {
 	derr := g.dropTempRole(context.WithoutCancel(ctx), db, role)
 	if derr == nil {
@@ -251,9 +228,6 @@ func (g *PGOps) removeImportRole(ctx context.Context, db, role string, retErr *e
 	}
 }
 
-// dropTempRole removes an import's role: its sessions end first (psql may
-// have just exited, its server process not yet), anything it owns in the
-// database goes, and the drop is tried again for a few seconds.
 func (g *PGOps) dropTempRole(ctx context.Context, db, role string) error {
 	var err error
 	for range 5 {
@@ -272,9 +246,6 @@ func (g *PGOps) dropTempRole(ctx context.Context, db, role string) error {
 	return err
 }
 
-// sweepImports removes what imports cut off by an agent crash or restart
-// left: temporary roles and their password files. It runs when the agent
-// starts.
 func (g *PGOps) sweepImports(ctx context.Context) {
 	if g.Stack == nil || g.Stack.OS == nil || !g.installed() {
 		return
@@ -287,7 +258,7 @@ func (g *PGOps) sweepImports(ctx context.Context) {
 	}
 	var rows [][]string
 	var err error
-	for range 12 { // PostgreSQL may still be starting after a reboot
+	for range 12 {
 		if rows, err = g.sql(ctx, "postgres", fmt.Sprintf(`SELECT rolname FROM pg_roles WHERE rolname LIKE '%s%%' ESCAPE '\';`, strings.ReplaceAll(pgImportPrefix, "_", `\_`))); err == nil {
 			break
 		}

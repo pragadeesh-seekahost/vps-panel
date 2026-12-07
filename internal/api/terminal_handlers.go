@@ -15,16 +15,9 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// Terminals: the browser speaks WebSocket to the panel, the panel relays
-// to the agent, which runs the shell. Binary messages carry keystrokes and
-// screen output; text messages carry control:
-//
-//	browser → panel: {"type":"resize","cols":120,"rows":32}
-//	panel → browser: {"type":"exit","code":0}, {"type":"error","message":"…"},
-//	                 {"type":"closed","reason":"idle"}
 const (
-	termIdle    = 30 * time.Minute // close after this long without a keystroke
-	maxTerminal = 20               // open terminals on the whole panel
+	termIdle    = 30 * time.Minute
+	maxTerminal = 20
 )
 
 type interactiveAgent interface {
@@ -40,7 +33,6 @@ type termControl struct {
 	Reason  string `json:"reason,omitempty"`
 }
 
-// terminalSite opens a shell as the website's user.
 func (s *Server) terminalSite(w http.ResponseWriter, r *http.Request) {
 	site := siteFrom(r)
 	if !s.canChangeSite(r, site) {
@@ -50,18 +42,12 @@ func (s *Server) terminalSite(w http.ResponseWriter, r *http.Request) {
 	s.runTerminal(w, r, agentproto.OpTerminalSite, site.Slug, site.Domain, func(r *http.Request) bool { return s.canChangeSite(r, site) })
 }
 
-// terminalRoot opens a root shell (owners and admins, password confirmed).
 func (s *Server) terminalRoot(w http.ResponseWriter, r *http.Request) {
 	s.runTerminal(w, r, agentproto.OpTerminalRoot, "", "server", isAdmin)
 }
 
-// termRecheck is how often an open terminal checks that its session is
-// still valid and still allowed to use it.
 var termRecheck = 30 * time.Second
 
-// stillAllowed re-reads the session behind r: a terminal ends when the
-// person signs out, the session is revoked or expires, or their role or
-// site access no longer allows it.
 func (s *Server) stillAllowed(r *http.Request, allowed func(*http.Request) bool) bool {
 	token, _ := r.Context().Value(ctxToken).(string)
 	sess, err := s.auth.Authenticate(r.Context(), token)
@@ -71,8 +57,6 @@ func (s *Server) stillAllowed(r *http.Request, allowed func(*http.Request) bool)
 	return allowed(r.WithContext(context.WithValue(r.Context(), ctxSession, sess)))
 }
 
-// terminalReady lets the UI ask for the password before opening a root
-// terminal (a WebSocket cannot show the confirmation dialog itself).
 func (s *Server) terminalReady(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -92,7 +76,6 @@ func (s *Server) runTerminal(w http.ResponseWriter, r *http.Request, op, slug, t
 	}
 	cols, rows := termSize(r)
 	streaming(w)
-	// Accept checks that the page asking is the panel itself (Origin).
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -152,8 +135,6 @@ func (t *terminal) fail(err error) {
 	_ = t.ws.Close(websocket.StatusNormalClosure, "")
 }
 
-// relay copies both ways until the shell exits, the browser goes away or
-// idles, or the person is no longer allowed in.
 func (t *terminal) relay(allowed func() bool) {
 	shellDone := runDone(t.toBrowser)
 	browserDone := runDone(t.fromBrowser)
@@ -217,7 +198,6 @@ func (t *terminal) toBrowser() {
 	}
 }
 
-// fromBrowser waits at most termIdle for each keystroke.
 func (t *terminal) fromBrowser() {
 	for {
 		ctx, cancel := context.WithTimeout(t.ctx, termIdle)

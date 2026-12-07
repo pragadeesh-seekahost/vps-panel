@@ -5,7 +5,6 @@ import { Alert, Button, Card } from "../components/ui";
 
 const TerminalView = lazy(() => import("../components/TerminalView"));
 
-/** A root shell on the server, for owners and admins. */
 export default function ServerTerminal() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string>();
@@ -15,7 +14,7 @@ export default function ServerTerminal() {
     setError(undefined);
     setBusy(true);
     try {
-      await api.terminalReady(); // asks for the password if needed
+      await api.terminalReady();
       setOpen(true);
     } catch (e) {
       setError(errorMessage(e));

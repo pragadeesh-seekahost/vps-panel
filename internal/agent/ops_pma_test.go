@@ -17,11 +17,10 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// fakeMariaDB records the SQL the agent sends and answers SELECTs.
 type fakeMariaDB struct {
 	mu   sync.Mutex
 	sql  []string
-	rows map[string]string // statement prefix -> tab-separated output
+	rows map[string]string
 }
 
 func (f *fakeMariaDB) run(_ context.Context, p Proc) ([]byte, error) {
@@ -46,7 +45,6 @@ func (f *fakeMariaDB) last() string {
 	return f.sql[len(f.sql)-1]
 }
 
-// pmaArchive builds a small stand-in for the phpMyAdmin release.
 func pmaArchive(t *testing.T) []byte {
 	t.Helper()
 	if _, err := exec.LookPath("xz"); err != nil {
@@ -77,7 +75,6 @@ func pmaArchive(t *testing.T) []byte {
 func newTestPMA(t *testing.T) (*PMAOps, *fakeSystem, *fakeMariaDB) {
 	t.Helper()
 	w, sys := newTestStack(t)
-	// tar really runs; everything else is recorded.
 	fake := w.Run
 	w.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		if name == "tar" {
@@ -106,7 +103,6 @@ func TestPMAInstall(t *testing.T) {
 	ctx := context.Background()
 	root := p.Stack.Root
 
-	// The wrong checksum: nothing is installed.
 	p.SHA256 = strings.Repeat("0", 64)
 	if _, err := p.Install(ctx); err == nil || !strings.Contains(err.Error(), "checksum") {
 		t.Fatalf("bad checksum: %v", err)
@@ -148,7 +144,6 @@ func TestPMAInstall(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(root, pmaSignon)); !strings.Contains(string(b), "HTTP_X_SKPANEL_PMA_USER") {
 		t.Fatal("no signon script")
 	}
-	// The newest installed PHP (8.3) runs it; the 8.1 pool is gone.
 	pool, err := os.ReadFile(filepath.Join(root, testOS.PHP.PoolFile("8.3", pmaPoolName)))
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +164,6 @@ func TestPMAInstall(t *testing.T) {
 		t.Fatalf("status %+v", st)
 	}
 
-	// Again: no download, the cookie secret survives.
 	secret := blowfishRe.FindSubmatch(cfg)[1]
 	if _, err := p.Install(ctx); err != nil {
 		t.Fatal(err)
@@ -179,7 +173,6 @@ func TestPMAInstall(t *testing.T) {
 		t.Fatalf("reinstall: %d fetches", fetches)
 	}
 
-	// Its PHP version removed: reported, and installing again repairs it.
 	if err := os.Remove(filepath.Join(root, "/usr/sbin/php-fpm8.3")); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +219,6 @@ func TestPMALogins(t *testing.T) {
 		t.Fatalf("login %+v", res)
 	}
 	all := strings.Join(db.sql, "\n")
-	// Only the expired login of ours is swept.
 	if !strings.Contains(all, "DROP USER IF EXISTS 'skppma_1799999999_aabbccdd'") || strings.Contains(all, "skppma_1800000600_00112233'@") || strings.Contains(all, "'skppma_custom'") {
 		t.Fatalf("sweep: %s", all)
 	}
@@ -240,7 +232,6 @@ func TestPMALogins(t *testing.T) {
 		t.Fatalf("logout: %v %s", err, db.last())
 	}
 
-	// Deleting a site drops the logins that reach it.
 	db.rows["SELECT User FROM mysql.db"] = "skppma_1800003600_0a0b0c0d\n"
 	if err := p.DB.dropPMALogins(ctx, "shop"); err != nil {
 		t.Fatal(err)

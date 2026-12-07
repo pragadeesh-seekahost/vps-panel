@@ -10,7 +10,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// Ubuntu's default (yescrypt j9T) and the older sha512crypt format.
 const (
 	yescryptTest5 = "$y$j9T$fqIAg4Vpv9o1MKgWMnyax.$BxkUx27fLJlPOfyIfNEBPzjrDQ95LXKgN5OJii3GL7."
 	sha512Hash    = "$6$abcdefgh$9ka0Rb6fl5YA2JAvsRoDnCHKuMeEkNcSJ/MjRgBkPJXCQXBQP6zMH2d4nt59uJvthaWzr3ynS9rku09RUwxSY/"

@@ -1,5 +1,4 @@
-// Package metrics collects host metrics from /proc every 10 seconds, keeps
-// a downsampled history in metrics.db and streams live samples to the UI.
+// Package metrics collects host metrics from /proc and keeps their history.
 package metrics
 
 import (
@@ -13,7 +12,6 @@ import (
 	"strings"
 )
 
-// cpuTimes are cumulative jiffies from the aggregate "cpu" line of /proc/stat.
 type cpuTimes struct {
 	user, nice, system, idle, iowait, irq, softirq, steal uint64
 }
@@ -44,7 +42,7 @@ func readCPU(root string) (cpuTimes, error) {
 }
 
 type memInfo struct {
-	total, available, swapTotal, swapFree uint64 // bytes
+	total, available, swapTotal, swapFree uint64
 }
 
 func readMem(root string) (memInfo, error) {
@@ -96,10 +94,8 @@ func readLoad(root string) ([3]float64, error) {
 	return l, nil
 }
 
-// Virtual interfaces whose traffic is already counted on a real one.
 var virtualIface = regexp.MustCompile(`^(lo|veth.*|docker.*|br-.*|virbr.*|ifb.*|tun.*|tap.*|wg.*)$`)
 
-// readNet sums received and transmitted bytes over physical interfaces.
 func readNet(root string) (rx, tx uint64, err error) {
 	b, err := os.ReadFile(filepath.Join(root, "proc/net/dev"))
 	if err != nil {
@@ -126,10 +122,8 @@ func readNet(root string) (rx, tx uint64, err error) {
 	return rx, tx, nil
 }
 
-// Whole disks only: partitions would double-count their parent.
 var wholeDisk = regexp.MustCompile(`^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme\d+n\d+|mmcblk\d+)$`)
 
-// readDisk sums bytes read and written on physical disks.
 func readDisk(root string) (read, written uint64, err error) {
 	b, err := os.ReadFile(filepath.Join(root, "proc/diskstats"))
 	if err != nil {
@@ -140,8 +134,8 @@ func readDisk(root string) (read, written uint64, err error) {
 		if len(f) < 10 || !wholeDisk.MatchString(f[2]) {
 			continue
 		}
-		r, _ := strconv.ParseUint(f[5], 10, 64) // sectors read
-		w, _ := strconv.ParseUint(f[9], 10, 64) // sectors written
+		r, _ := strconv.ParseUint(f[5], 10, 64)
+		w, _ := strconv.ParseUint(f[9], 10, 64)
 		read += r * 512
 		written += w * 512
 	}
@@ -150,7 +144,6 @@ func readDisk(root string) (read, written uint64, err error) {
 
 var realFS = map[string]bool{"ext4": true, "ext3": true, "ext2": true, "xfs": true, "btrfs": true, "zfs": true, "f2fs": true, "jfs": true, "reiserfs": true}
 
-// readMounts lists mount points of real filesystems, one per device.
 func readMounts(root string) ([]string, error) {
 	b, err := os.ReadFile(filepath.Join(root, "proc/self/mounts"))
 	if err != nil {
@@ -174,7 +167,6 @@ func readMounts(root string) ([]string, error) {
 	return out, nil
 }
 
-// countProcs counts running processes (numeric directories in /proc).
 func countProcs(root string) int {
 	entries, err := os.ReadDir(filepath.Join(root, "proc"))
 	if err != nil {

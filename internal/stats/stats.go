@@ -1,8 +1,4 @@
-// Package stats keeps each site's visitor stats: the panel reads the site's
-// own web server log through the agent every few minutes and adds up what
-// it finds per hour, day and month. Nothing is added to the site's pages
-// and no address is stored: visitors are told apart by keyed hashes that
-// are deleted when their day is over.
+// Package stats keeps each site's visitor stats.
 package stats
 
 import (
@@ -25,27 +21,20 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
-// Agent is the subset of the agent client the service needs.
 type Agent interface {
 	Call(ctx context.Context, op string, params, result any) error
 }
 
 const (
-	// Interval is how often every site's log is read.
 	Interval = 5 * time.Minute
-	// maxReads bounds the agent calls of one collection (each reads up to
-	// a few megabytes); a larger backlog is finished on the next rounds.
 	maxReads = 20
-	// topCap bounds the entries of a top list in one day or month; more
-	// are added up under the "" entry.
-	topCap = 1000
-	// TopShown is how many entries of each top list a report shows.
+	topCap   = 1000
 	TopShown = 10
 
-	keepDays    = 400 // daily totals: 12 months and a bit
-	keepHours   = 8   // days of hourly totals
-	keepTopDays = 35  // days of daily top lists
-	keepMonths  = 13  // months of monthly top lists
+	keepDays    = 400
+	keepHours   = 8
+	keepTopDays = 35
+	keepMonths  = 13
 	geoEvery    = 24 * time.Hour
 	keySetting  = "stats_key"
 )
@@ -54,10 +43,8 @@ type Config struct {
 	DB    *store.DB
 	Agent Agent
 	Log   *slog.Logger
-	// Sites lists the sites to read.
 	Sites func(ctx context.Context) ([]sites.Site, error)
-	// Now replaces the clock in tests.
-	Now func() time.Time
+	Now   func() time.Time
 }
 
 type Service struct {
@@ -67,7 +54,7 @@ type Service struct {
 	sites func(ctx context.Context) ([]sites.Site, error)
 	now   func() time.Time
 
-	mu sync.Mutex // one collection at a time
+	mu sync.Mutex
 }
 
 func New(c Config) *Service {
@@ -80,7 +67,6 @@ func New(c Config) *Service {
 	return &Service{db: c.DB, agent: c.Agent, log: c.Log, sites: c.Sites, now: c.Now}
 }
 
-// key is the server's key for visitor hashes, made on first use.
 func (s *Service) key(ctx context.Context) ([]byte, error) {
 	var v string
 	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, keySetting).Scan(&v)
@@ -102,7 +88,6 @@ func (s *Service) key(ctx context.Context) ([]byte, error) {
 	return k, nil
 }
 
-// Collect reads what a site's log gained since the last read.
 func (s *Service) Collect(ctx context.Context, site sites.Site) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -138,7 +123,6 @@ func (s *Service) Collect(ctx context.Context, site sites.Site) error {
 	return nil
 }
 
-// CollectAll reads every site's log.
 func (s *Service) CollectAll(ctx context.Context) error {
 	list, err := s.sites(ctx)
 	if err != nil {
@@ -155,8 +139,6 @@ func (s *Service) CollectAll(ctx context.Context) error {
 	return nil
 }
 
-// Tasks keep the country database fresh, read the logs every Interval and
-// remove old stats.
 func (s *Service) Tasks() []schedule.Task {
 	return []schedule.Task{
 		{Name: "visitor stats: country database", First: 30 * time.Second, Every: geoEvery, Run: s.updateGeo},
@@ -174,7 +156,6 @@ func (s *Service) updateGeo(ctx context.Context) error {
 	return err
 }
 
-// merge adds a read to the site's stats and moves its cursor, together.
 func (s *Service) merge(ctx context.Context, siteID int64, res agentproto.SiteStatsResult) error {
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
 		m := &merger{tx: tx, ctx: ctx, site: siteID, keys: map[string]int{}}
@@ -194,7 +175,7 @@ type merger struct {
 	tx   *sql.Tx
 	ctx  context.Context
 	site int64
-	keys map[string]int // entries per period and kind
+	keys map[string]int
 }
 
 func validDay(d string) bool {
@@ -208,7 +189,6 @@ func (m *merger) day(day string, d *agentproto.StatsDay) error {
 	if d == nil || !validDay(day) {
 		return nil
 	}
-	// Visitors new to the day, at the hour first seen, and their countries.
 	var visitors int64
 	hourVisitors := map[string]int64{}
 	countries := map[string]int64{}
@@ -275,8 +255,6 @@ func (m *merger) counts(table, col, at string, c agentproto.StatsCounts, visitor
 	return err
 }
 
-// top adds n to an entry of a period's top list; a new entry past the cap
-// is added to the "" entry instead.
 func (m *merger) top(period, kind, key string, n int64) error {
 	r, err := m.tx.ExecContext(m.ctx, `UPDATE site_stats_top SET count = count + ? WHERE site_id = ? AND period = ? AND kind = ? AND key = ?`, n, m.site, period, kind, key)
 	if err != nil {
@@ -301,7 +279,6 @@ func (m *merger) top(period, kind, key string, n int64) error {
 	return err
 }
 
-// Cleanup removes stats past their keeping time.
 func (s *Service) Cleanup(ctx context.Context) error {
 	now := s.now()
 	day := func(back int) string { return now.AddDate(0, 0, -back).Format("2006-01-02") }

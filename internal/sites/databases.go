@@ -12,7 +12,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
-// StreamAgent is the agent client with streaming operations.
 type StreamAgent interface {
 	Agent
 	Upload(ctx context.Context, op string, params any, r io.Reader, result any) error
@@ -21,8 +20,6 @@ type StreamAgent interface {
 
 var dbSuffixRe = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 
-// DBName builds a database or database-user name from the part a person
-// types: the site's slug, "_" and the suffix.
 func DBName(site Site, suffix string) (string, error) {
 	if !dbSuffixRe.MatchString(suffix) {
 		return "", fault.Invalid("use 1-32 lowercase letters, digits or _")
@@ -30,8 +27,6 @@ func DBName(site Site, suffix string) (string, error) {
 	return site.Slug + "_" + suffix, nil
 }
 
-// GeneratePassword returns a strong password that MariaDB, PHP config files
-// and shells all accept without quoting.
 func GeneratePassword() string {
 	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_"
 	b := make([]byte, 24)
@@ -50,8 +45,6 @@ func (svc *Service) streamAgent() (StreamAgent, error) {
 	return sa, nil
 }
 
-// Engines are the database servers a site can use: MariaDB ("") and
-// PostgreSQL ("postgres").
 func ValidEngine(e string) error {
 	if e != agentproto.EngineMariaDB && e != agentproto.EnginePostgres {
 		return fault.Invalid("unknown database engine")
@@ -59,16 +52,13 @@ func ValidEngine(e string) error {
 	return nil
 }
 
-// DBs is a site's databases on one engine.
 type DBs struct {
 	svc    *Service
 	engine string
 }
 
-// DBs returns the database operations for an engine ("" is MariaDB).
 func (svc *Service) DBs(engine string) DBs { return DBs{svc: svc, engine: engine} }
 
-// List returns the site's databases and users on this engine.
 func (d DBs) List(ctx context.Context, site Site) (agentproto.DBListResult, error) {
 	var res agentproto.DBListResult
 	err := d.svc.agent.Call(ctx, agentproto.OpDBList, agentproto.DBSiteParams{Slug: site.Slug, Engine: d.engine}, &res)
@@ -83,7 +73,6 @@ func (d DBs) Create(ctx context.Context, site Site, suffix string) (string, erro
 	return name, d.svc.agent.Call(ctx, agentproto.OpDBCreate, agentproto.DBNameParams{Slug: site.Slug, Name: name, Engine: d.engine}, nil)
 }
 
-// Drop deletes a database the site's WordPress does not use.
 func (d DBs) Drop(ctx context.Context, site Site, name string) error {
 	if err := d.notWordPressDB(ctx, site, name, ""); err != nil {
 		return err
@@ -95,10 +84,6 @@ func (d DBs) drop(ctx context.Context, site Site, name string) error {
 	return d.svc.agent.Call(ctx, agentproto.OpDBDrop, agentproto.DBNameParams{Slug: site.Slug, Name: name, Engine: d.engine}, nil)
 }
 
-// notWordPressDB refuses to change what the site's WordPress connects with:
-// its database (db) or its user (user). wp-config.php holds them, so the
-// site would go down; removing WordPress removes both. WordPress uses
-// MariaDB only.
 func (d DBs) notWordPressDB(ctx context.Context, site Site, db, user string) error {
 	if d.engine != agentproto.EngineMariaDB {
 		return nil
@@ -116,8 +101,6 @@ func (d DBs) notWordPressDB(ctx context.Context, site Site, db, user string) err
 	return nil
 }
 
-// ApplyUser creates or updates a database user. generate makes a new
-// password, which is returned (the only time it can be seen).
 func (d DBs) ApplyUser(ctx context.Context, site Site, name, password string, generate bool, dbs []string) (string, error) {
 	if err := d.notWordPressDB(ctx, site, "", name); err != nil {
 		return "", err
@@ -142,7 +125,6 @@ func (d DBs) applyUser(ctx context.Context, site Site, name, password string, ge
 	return "", nil
 }
 
-// DropUser deletes a database user the site's WordPress does not use.
 func (d DBs) DropUser(ctx context.Context, site Site, name string) error {
 	if err := d.notWordPressDB(ctx, site, "", name); err != nil {
 		return err
@@ -162,8 +144,6 @@ func (d DBs) Export(ctx context.Context, site Site, name string, w io.Writer) er
 	return sa.Download(ctx, agentproto.OpDBExport, agentproto.DBNameParams{Slug: site.Slug, Name: name, Engine: d.engine}, w, nil)
 }
 
-// Import loads a dump; size is the upload's length when known (-1 or 0
-// when not).
 func (d DBs) Import(ctx context.Context, site Site, name string, size int64, r io.Reader) (agentproto.DBImportResult, error) {
 	var res agentproto.DBImportResult
 	sa, err := d.svc.streamAgent()

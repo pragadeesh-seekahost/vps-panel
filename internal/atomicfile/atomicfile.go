@@ -1,5 +1,4 @@
-// Package atomicfile replaces files so a reader sees the old or the new
-// content, never half of it, even after a power cut.
+// Package atomicfile replaces files so a reader sees the old or the new content, never a mix.
 package atomicfile
 
 import (
@@ -8,8 +7,7 @@ import (
 	"path/filepath"
 )
 
-// Write replaces path with data. The mode is set before the data is
-// written, so a secret is never readable with looser rights.
+// The mode is set before the data is written, so a secret is never readable with looser rights.
 func Write(path string, data []byte, mode os.FileMode) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {

@@ -19,7 +19,6 @@ const same = (a: Redirect[], b: Redirect[]) =>
     return !!o && r.from === o.from && r.to === o.to && r.code === o.code;
   });
 
-/** Redirects: old paths of the site sent to new pages or other addresses. */
 export default function Redirects({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
   const canEdit = useCanEdit();
   const [rows, setRows] = useState<Row[]>(() => toRows(site.redirects));

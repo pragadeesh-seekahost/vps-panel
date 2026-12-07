@@ -4,7 +4,6 @@ import (
 	"net/http"
 )
 
-// siteUsage reports the disk space a site last took, and its history.
 func (s *Server) siteUsage(w http.ResponseWriter, r *http.Request) {
 	if s.usage == nil {
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Disk usage is not available.")
@@ -20,7 +19,6 @@ func (s *Server) siteUsage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, rep)
 }
 
-// siteUsageMeasure measures a site now, as a job.
 func (s *Server) siteUsageMeasure(w http.ResponseWriter, r *http.Request) {
 	if s.usage == nil {
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Disk usage is not available.")

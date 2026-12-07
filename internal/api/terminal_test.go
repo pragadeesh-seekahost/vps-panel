@@ -16,8 +16,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// termAgent is a fakeAgent that also runs an "echo" shell: it repeats
-// keystrokes in upper case, reports resizes, and exits on "exit".
 type termAgent struct {
 	*fakeAgent
 	opened []string
@@ -56,7 +54,6 @@ func TestTerminals(t *testing.T) {
 	if _, err := e.db.ExecContext(context.Background(), `INSERT INTO sites (domain, slug, system_user, kind, php_version, state, created_at) VALUES ('shop.example.com', 'shop', 's_shop', 'php', '8.3', 'active', 1)`); err != nil {
 		t.Fatal(err)
 	}
-	// newEnv wires the plain fake; swap in the one with terminals.
 	e.server.agent = ag
 	srv := httptest.NewTLSServer(e.h)
 	defer srv.Close()
@@ -71,7 +68,6 @@ func TestTerminals(t *testing.T) {
 		return websocket.Dial(context.Background(), u, &websocket.DialOptions{HTTPClient: srv.Client(), HTTPHeader: h})
 	}
 
-	// Not signed in: refused before any shell starts.
 	if _, resp, err := dial("/api/v1/sites/1/terminal", nil); err == nil || resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("anonymous terminal: %v %v", err, resp)
 	}
@@ -105,7 +101,6 @@ func TestTerminals(t *testing.T) {
 		t.Fatalf("opened %v", ag.opened)
 	}
 
-	// Another site's page cannot be used from a foreign origin.
 	h := http.Header{}
 	h.Set("Origin", "https://evil.example")
 	h.Set("Cookie", owner.cookie.Name+"="+owner.cookie.Value)
@@ -113,7 +108,6 @@ func TestTerminals(t *testing.T) {
 		t.Fatal("cross-origin terminal accepted")
 	}
 
-	// The root terminal needs a recent password.
 	if _, err := e.db.ExecContext(context.Background(), `UPDATE sessions SET confirmed_until = 0`); err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +124,6 @@ func TestTerminals(t *testing.T) {
 	}
 	ws.CloseNow()
 
-	// A viewer of the site cannot open its terminal.
 	rec := owner.do("POST", "/api/v1/users", map[string]any{"email": "look@example.com", "role": "viewer", "site_ids": []int64{1}})
 	temp := decode[struct{ Password string }](t, rec).Password
 	viewer := e.signIn("look@example.com", temp)
@@ -139,7 +132,6 @@ func TestTerminals(t *testing.T) {
 		t.Fatalf("viewer terminal: %v", resp)
 	}
 
-	// An open terminal ends when its session does (sign-out, revocation).
 	old := termRecheck
 	termRecheck = 50 * time.Millisecond
 	defer func() { termRecheck = old }()

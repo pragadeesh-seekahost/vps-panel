@@ -11,19 +11,11 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/release"
 )
 
-// Policy is the owner's update preference, stored at
-// /etc/skpanel/update.json (root-owned, written by the agent).
 type Policy struct {
-	// Auto installs new releases inside Window. Forced updates (a revoked
-	// version, or one below the channel's minimum) install regardless.
 	Auto    bool   `json:"auto"`
 	Channel string `json:"channel"`
-	// Window is a daily local-time range "HH:MM-HH:MM" (may wrap midnight).
-	// Empty means any time.
-	Window string `json:"window"`
-	// Pin, when set, holds the server on this version: no automatic updates
-	// except forced ones.
-	Pin string `json:"pin,omitempty"`
+	Window  string `json:"window"`
+	Pin     string `json:"pin,omitempty"`
 }
 
 func DefaultPolicy() Policy {
@@ -70,7 +62,6 @@ func parseWindow(w string) (start, end time.Duration, err error) {
 	return start, end, nil
 }
 
-// InWindow reports whether t (in its own location) falls inside the window.
 func (p Policy) InWindow(t time.Time) bool {
 	if p.Window == "" {
 		return true
@@ -84,10 +75,9 @@ func (p Policy) InWindow(t time.Time) bool {
 	if start < end {
 		return now >= start && now < end
 	}
-	return now >= start || now < end // wraps midnight
+	return now >= start || now < end
 }
 
-// LoadPolicy reads the policy file, returning defaults when it is missing.
 func LoadPolicy(path string) (Policy, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -103,7 +93,6 @@ func LoadPolicy(path string) (Policy, error) {
 	return p, p.Validate()
 }
 
-// SavePolicy writes the policy atomically (0644: the panel may read it).
 func SavePolicy(path string, p Policy) error {
 	if err := p.Validate(); err != nil {
 		return err

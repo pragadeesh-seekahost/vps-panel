@@ -1,15 +1,5 @@
 #!/usr/bin/env bash
-# Single-quoted commands are expanded inside the VM, on purpose.
-# shellcheck disable=SC2016
-# Real-VM resilience test: boots an Ubuntu cloud image in QEMU/KVM (a real
-# kernel, systemd and disk, unlike the CI runner itself), installs the panel
-# as a customer would and then:
-#   1. reboots for real: everything must come back by itself;
-#   2. fills the disk completely and reboots: the panel must still start so
-#      the owner can see why; after freeing space everything recovers;
-#   3. runs a process that eats all memory: the kernel's out-of-memory
-#      killer must take it, not the panel or the agent.
-#
+# shellcheck disable=SC2016 # single-quoted commands are expanded inside the VM
 # usage: test/vm/run.sh <jammy|noble> <panel tarball> <apiclient binary>
 set -euo pipefail
 
@@ -45,7 +35,7 @@ vm() {
 		-o ConnectTimeout=5 -o ServerAliveInterval=10 -o LogLevel=ERROR root@127.0.0.1 "$@"
 }
 
-wait_ssh() { # seconds
+wait_ssh() {
 	local end=$((SECONDS + $1))
 	until vm true 2>/dev/null; do
 		[ $SECONDS -lt $end ] || fail "the VM did not come up over SSH in $1 s"
@@ -64,7 +54,7 @@ reboot_vm() {
 	[ "$(boot_id)" != "$before" ] || fail "the VM did not reboot"
 }
 
-client() { # command [args]
+client() {
 	local cmd=$1
 	shift
 	vm "/root/apiclient $cmd --state /root/st.json --domain $DOMAIN $*"
@@ -116,7 +106,7 @@ client vm-verify || fail "after a reboot"
 
 log "2. a completely full disk, then a reboot with it full"
 vm 'fallocate -l "$(df --output=avail -B1 / | tail -n 1)" /fill-1; dd if=/dev/zero of=/fill-2 bs=1M status=none 2>/dev/null; sync; df -h / | tail -n 1'
-check_full() { # what
+check_full() {
 	vm 'curl -fsk -o /dev/null https://127.0.0.1:8443/healthz' || fail "$1: the panel does not answer"
 	vm 'systemctl is-active --quiet nginx' || fail "$1: Nginx is down"
 	code=$(vm "curl -s -o /dev/null -w '%{http_code}' -H 'Host: $DOMAIN' http://127.0.0.1/")

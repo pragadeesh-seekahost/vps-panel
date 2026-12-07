@@ -19,14 +19,9 @@ import (
 )
 
 const (
-	// sshdDropInName sorts before cloud-init's 50-cloud-init.conf, so its
-	// Match blocks are read before any global setting that would otherwise
-	// win (sshd uses the first value it reads for each keyword).
 	sshdDropInName = "10-skpanel.conf"
-	// sshKeyDir holds each site user's keys, root-owned and outside the
-	// chroot, so a site user can never change who may log in. sshd reads
-	// authorized keys with the user's identity, so the directory must be
-	// traversable by everyone (unlike /etc/skpanel, which is 0750).
+	// Root-owned and outside the chroot, so a site user can never change who may log in.
+	// sshd reads keys as the user, so it must be traversable by everyone.
 	sshKeyDir = "/etc/ssh/skpanel_keys"
 
 	groupSFTP     = "skp-sftp"
@@ -36,12 +31,6 @@ const (
 	maxSSHKeys = 50
 )
 
-// SSHDConfig is the panel's sshd drop-in. Site users log in only with the
-// keys the panel manages, with password logins only when switched on per
-// site; SFTP users are locked into their site's home.
-//
-// Server-wide settings chosen in Security > SSH come first: sshd uses the
-// first value it reads, and this file is read before the rest.
 func SSHDConfig(global agentproto.SSHDSettings) []byte {
 	var g strings.Builder
 	if global.Port > 0 {
@@ -113,15 +102,12 @@ func (w *WebStack) sshdInstalled() bool {
 	return err == nil
 }
 
-// ensureSSHBase writes the drop-in and groups, checks the whole sshd
-// configuration and reloads sshd. A config sshd rejects is never left in
-// place: SSH is how the owner reaches the server.
+// A config sshd rejects is never left in place: SSH is how the owner reaches the server.
 func (w *WebStack) ensureSSHBase(ctx context.Context) error {
 	_, err := w.repairSSHBase(ctx)
 	return err
 }
 
-// repairSSHBase is ensureSSHBase reporting whether the drop-in changed.
 func (w *WebStack) repairSSHBase(ctx context.Context) (bool, error) {
 	if !w.sshdInstalled() {
 		return false, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "the SSH server (openssh-server) is not installed"}
@@ -153,12 +139,9 @@ func (w *WebStack) repairSSHBase(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-// sshdDropIn is the panel's sshd configuration file.
 func (w *WebStack) sshdDropIn() string { return w.OS.SSH.DropInDir + "/" + sshdDropInName }
 
-// ensureSSHDRuntimeDir creates sshd's privilege separation directory.
-// systemd makes it only while the SSH service runs, so on socket-activated
-// servers (Ubuntu 24.04) `sshd -t` and `sshd -T` fail without it.
+// systemd makes it only while ssh runs; with socket-activated sshd (Ubuntu 24.04) sshd -t fails without it.
 func (w *WebStack) ensureSSHDRuntimeDir() error {
 	dir := w.OS.SSH.RuntimeDir
 	_, err := ensureDir(w.path(dir), w.rootUID, -1, 0o755)
@@ -171,10 +154,7 @@ func (w *WebStack) ensureSSHDRuntimeDir() error {
 	return err
 }
 
-// reloadSSH applies sshd configuration when the SSH service runs; a
-// socket-activated sshd (Ubuntu 24.04) reads it per connection anyway.
-// The configuration was checked with sshd -t, so a failed reload means the
-// service is stopping or restarting, which also picks the file up.
+// Socket-activated sshd (Ubuntu 24.04) reads the config per connection anyway.
 func (w *WebStack) reloadSSH(ctx context.Context) {
 	unit := w.OS.Services.SSH + ".service"
 	if _, err := w.run(ctx, "systemctl", "is-active", "--quiet", unit); err == nil {
@@ -182,7 +162,6 @@ func (w *WebStack) reloadSSH(ctx context.Context) {
 	}
 }
 
-// ApplySSH sets a site user's login mode, keys and password.
 func (w *WebStack) ApplySSH(ctx context.Context, p agentproto.SSHApplyParams) error {
 	if _, _, err := w.siteUser(p.Slug); err != nil {
 		return err
@@ -223,7 +202,6 @@ func (w *WebStack) ApplySSH(ctx context.Context, p agentproto.SSHApplyParams) er
 		}
 	}
 	if !p.PasswordAuth {
-		// "!" is what useradd sets: no password can match it, keys still work.
 		if out, err := w.run(ctx, "usermod", "--password", "!", user); err != nil {
 			return cmdError("disabling the password", out, err)
 		}
@@ -234,8 +212,7 @@ func (w *WebStack) ApplySSH(ctx context.Context, p agentproto.SSHApplyParams) er
 	return nil
 }
 
-// runInput runs a command with input on stdin (the password never appears
-// in a process list).
+// On stdin, so the password never appears in a process list.
 func (w *WebStack) runInput(ctx context.Context, input, name string, args ...string) ([]byte, error) {
 	if w.Run != nil {
 		return w.Run(ctx, name, append(args, "<<stdin>>")...)
@@ -245,7 +222,6 @@ func (w *WebStack) runInput(ctx context.Context, input, name string, args ...str
 	return append(out.Bytes(), stderr...), err
 }
 
-// SSHInfo reports whether sshd is installed and the port it listens on.
 func (w *WebStack) SSHInfo(ctx context.Context) agentproto.SSHInfo {
 	info := agentproto.SSHInfo{Installed: w.sshdInstalled(), Port: 22}
 	if !info.Installed {

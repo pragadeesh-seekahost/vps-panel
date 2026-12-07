@@ -57,7 +57,6 @@ func TestEvaluate(t *testing.T) {
 		t.Fatalf("score %d", got)
 	}
 
-	// A fresh, unprotected server.
 	a := agentproto.SecurityAudit{
 		SSH:            agentproto.SSHDStatus{Installed: true, Port: 22, PermitRootLogin: "yes", PasswordAuth: true},
 		PendingUpdates: 12, SecurityUpdates: 3, RebootRequired: true,
@@ -69,13 +68,13 @@ func TestEvaluate(t *testing.T) {
 		WorldWritable: []string{"/home/s_shop/public/wp-config.php"},
 	}
 	old := site
-	old.PHP = "8.1" // end of life since 31 Dec 2025
+	old.PHP = "8.1"
 	old.SSLExpires = now.Add(5 * 24 * time.Hour)
 	cs = Evaluate(a, []sites.Site{old}, MalwareSummary{}, 8443, now)
 	want := map[string]struct{ status, fix string }{
 		"firewall":        {Fail, "install_ufw"},
 		"fail2ban":        {Fail, "install_fail2ban"},
-		"ssh_root":        {Fail, ""}, // no key for root: no one-click fix
+		"ssh_root":        {Fail, ""},
 		"ssh_password":    {Warn, ""},
 		"auto_updates":    {Fail, "auto_updates_on"},
 		"pending_updates": {Fail, "install_updates"},
@@ -100,7 +99,6 @@ func TestEvaluate(t *testing.T) {
 		t.Errorf("score of an unprotected server: %d", s)
 	}
 
-	// With a key, root's password login gets a one-click fix.
 	a.SSH.RootKeys = 2
 	cs = Evaluate(a, nil, MalwareSummary{}, 8443, now)
 	if c := check(t, cs, "ssh_root"); c.Fix != "ssh_root_keys" {
@@ -112,7 +110,6 @@ func TestEvaluate(t *testing.T) {
 	if c := check(t, cs, "malware"); c.Fix != "install_clamav" {
 		t.Errorf("malware: %+v", c)
 	}
-	// Not scanned for a week.
 	b := goodAudit()
 	cs = Evaluate(b, []sites.Site{site}, MalwareSummary{LastScan: now.Add(-10 * 24 * time.Hour)}, 8443, now)
 	if c := check(t, cs, "malware"); c.Status != Warn || c.Fix != "malware_scan" {
@@ -124,13 +121,12 @@ func TestEvaluate(t *testing.T) {
 	}
 }
 
-// fakeAgent answers the malware operations.
 type fakeAgent struct {
 	mu       sync.Mutex
 	findings []agentproto.MalwareFinding
 	calls    []string
-	upload   agentproto.MalwareCheckResult  // what a checked upload returns
-	watch    []agentproto.MalwareWatchEvent // the file watcher's unrecorded events
+	upload   agentproto.MalwareCheckResult
+	watch    []agentproto.MalwareWatchEvent
 	acked    int64
 }
 
@@ -229,8 +225,6 @@ func TestScanFindingsLifecycle(t *testing.T) {
 		t.Fatalf("ignore: %+v %v", f, err)
 	}
 
-	// The next scan: the quarantined file is gone from the site; the
-	// ignored one is still there and stays quiet.
 	ag.findings = ag.findings[1:]
 	scan()
 	if sum, _ := svc.MalwareSummary(ctx); sum.Open != 0 {
@@ -242,13 +236,11 @@ func TestScanFindingsLifecycle(t *testing.T) {
 	if f, err := svc.Act(ctx, x.ID, "restore"); err != nil || f.Status != "restored" {
 		t.Fatalf("restore: %+v %v", f, err)
 	}
-	// Restored and found again: open once more.
 	ag.findings = append(ag.findings, agentproto.MalwareFinding{Path: "public/wp-content/uploads/x.php", Signature: "Skpanel.PHP.Backdoor.EvalPost"})
 	scan()
 	if f := byPath("public/wp-content/uploads/x.php"); f.Status != "open" {
 		t.Fatalf("found again: %+v", f)
 	}
-	// Cleaned up some other way: gone.
 	ag.findings = nil
 	scan()
 	if f := byPath("public/wp-content/uploads/x.php"); f.Status != "gone" {
@@ -296,8 +288,6 @@ func TestRecoverMarksCutOffScansFailed(t *testing.T) {
 	}
 }
 
-// An upload that matches is recorded as quarantined, from an upload; a
-// clean one, or a server without a scanner, records nothing.
 func TestCheckUpload(t *testing.T) {
 	ctx := context.Background()
 	svc, ag, _, siteID := newTestService(t)
@@ -326,18 +316,15 @@ func TestCheckUpload(t *testing.T) {
 	if len(fs) != 1 || fs[0].Status != "quarantined" || fs[0].Source != "upload" || !fs[0].Quarantined || fs[0].Path != "public/shell.php" {
 		t.Fatalf("blocked upload finding: %+v", fs)
 	}
-	// It can be deleted from quarantine like any finding.
 	if f, err := svc.Act(ctx, fs[0].ID, "purge"); err != nil || f.Status != "deleted" {
 		t.Fatalf("purge: %+v %v", f, err)
 	}
-	// The same file uploaded again is blocked again, not left deleted.
 	if _, err := svc.CheckUpload(ctx, site, "public/shell.php"); err != nil {
 		t.Fatal(err)
 	}
 	if fs, _ := svc.Findings(ctx); len(fs) != 1 || fs[0].Status != "quarantined" {
 		t.Fatalf("uploaded again: %+v", fs)
 	}
-	// A scan that finds an open file elsewhere does not touch it.
 	ag.findings = nil
 	if _, err := svc.recordFindings(ctx, site, nil); err != nil {
 		t.Fatal(err)
@@ -347,9 +334,6 @@ func TestCheckUpload(t *testing.T) {
 	}
 }
 
-// Files the agent's watcher caught are recorded as quarantined findings
-// from the watcher, then acknowledged; events of a deleted site are
-// acknowledged without a finding. Ignoring a finding tells the watcher.
 func TestCollectWatch(t *testing.T) {
 	ctx := context.Background()
 	svc, ag, _, _ := newTestService(t)
@@ -371,7 +355,6 @@ func TestCollectWatch(t *testing.T) {
 	if w := svc.Watch(ctx); !w.Running || w.Sites != 1 {
 		t.Fatalf("watch status: %+v", w)
 	}
-	// Restored, then ignored: the agent is told to leave the file alone.
 	if _, err := svc.Act(ctx, fs[0].ID, "restore"); err != nil {
 		t.Fatal(err)
 	}

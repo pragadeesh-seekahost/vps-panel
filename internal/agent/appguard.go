@@ -15,14 +15,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// The app port guard (see internal/stack/appguard.go) follows the app
-// services on disk: each skp-app-<slug>.service names its port and its
-// site's user. syncAppGuard runs after an app is added, changed or removed,
-// when the agent starts (a rule set lost by hand comes back) and in the
-// server repair. The boot unit loads the same file before any app starts.
-
-// ensureAppGuardTool installs nftables when it is missing. Like the app
-// runtimes, it runs before the configuration lock (apt may take a while).
 func (w *WebStack) ensureAppGuardTool(ctx context.Context) error {
 	if _, err := os.Stat(w.path(stack.NftBinary)); err == nil {
 		return nil
@@ -39,7 +31,6 @@ func (w *WebStack) ensureAppGuardTool(ctx context.Context) error {
 	return pm.Install(ctx, step, want...)
 }
 
-// appGuardEntries reads the port and site user of every app service.
 func (w *WebStack) appGuardEntries() ([]stack.AppGuardEntry, error) {
 	units, err := filepath.Glob(w.path(stack.AppUnitFile("*")))
 	if err != nil {
@@ -67,7 +58,6 @@ func (w *WebStack) appGuardEntries() ([]stack.AppGuardEntry, error) {
 	return entries, errors.Join(errs...)
 }
 
-// unitPort reads PORT= from an app service the panel rendered.
 func unitPort(file string) (int, error) {
 	b, err := os.ReadFile(file)
 	if err != nil {
@@ -83,7 +73,6 @@ func unitPort(file string) (int, error) {
 	return 0, fmt.Errorf("no PORT in %s", file)
 }
 
-// webUID is the uid of the web server's user.
 func (w *WebStack) webUID() (int, error) {
 	if w.LookupUser != nil {
 		uid, _, err := w.LookupUser(w.OS.Web.User)
@@ -96,17 +85,11 @@ func (w *WebStack) webUID() (int, error) {
 	return strconv.Atoi(u.Uid)
 }
 
-// syncAppGuard makes the loaded guard match the app services on disk and
-// reports a change. Callers that change apps hold cfgMu. On a server that
-// never had an app it does nothing. A site whose app cannot be read (its
-// user is gone) is left out and reported, without stopping the others.
 func (w *WebStack) syncAppGuard(ctx context.Context) (bool, error) {
 	changed, err, skipped := w.loadAppGuard(ctx)
 	return changed, errors.Join(err, skipped)
 }
 
-// loadAppGuard is syncAppGuard with the two kinds of failure apart: err is
-// a guard that could not be loaded, skipped the sites left out of it.
 func (w *WebStack) loadAppGuard(ctx context.Context) (changed bool, err, skipped error) {
 	entries, skipped := w.appGuardEntries()
 	if len(entries) == 0 && skipped == nil {
@@ -133,8 +116,6 @@ func (w *WebStack) loadAppGuard(ctx context.Context) (changed bool, err, skipped
 	if err != nil {
 		return false, err, skipped
 	}
-	// Loaded every time: a rule set flushed by hand comes back. nft checks
-	// the whole file first and applies it as one transaction.
 	if out, err := w.run(ctx, stack.NftBinary, "-f", w.path(stack.AppGuardFile)); err != nil {
 		_ = txn.Rollback()
 		return false, cmdError("loading the app port guard", out, err), skipped
@@ -157,9 +138,6 @@ func (w *WebStack) loadAppGuard(ctx context.Context) (changed bool, err, skipped
 	return rulesChanged || unitChanged, nil, skipped
 }
 
-// SyncAppGuard is syncAppGuard for the agent's start. On a server with
-// apps but without nftables (updated from before the guard existed) it
-// installs nftables first.
 func (w *WebStack) SyncAppGuard(ctx context.Context) error {
 	if apps, _ := filepath.Glob(w.path(stack.AppUnitFile("*"))); len(apps) > 0 {
 		if err := w.ensureAppGuardTool(ctx); err != nil {

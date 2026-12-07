@@ -22,7 +22,7 @@ export function Manage({ site, status, onJob }: { site: Site; status: WPStatus; 
   });
   const login = useMutation({
     mutationFn: async () => {
-      // Open the tab now (inside the click) so pop-up blockers allow it.
+      // Open the tab inside the click so pop-up blockers allow it.
       const tab = window.open("about:blank", "_blank");
       try {
         const r = await api.wordpressLogin(site.id);
@@ -52,8 +52,6 @@ export function Manage({ site, status, onJob }: { site: Site; status: WPStatus; 
     },
   });
   const verify = useMutation({ mutationFn: () => api.verifyWordPress(site.id), onSuccess: setIntegrity });
-  // The switches flip at once; the server's answer follows in the background
-  // and a failure puts them back.
   const settings = useMutation({
     mutationFn: (b: Parameters<typeof api.wordpressSettings>[1]) => api.wordpressSettings(site.id, b),
     onMutate: async (b) => {

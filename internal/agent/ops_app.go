@@ -16,9 +16,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// Node.js and Python apps: the runtime, a starter app, the systemd service
-// that keeps the app running as the site's user, and the controls.
-
 const nodeStarter = `// A starter app from the panel. Replace it with your own: upload your code
 // to this folder, install its dependencies from the App tab and set the
 // start command there. The app must listen on the port in PORT.
@@ -55,7 +52,6 @@ if __name__ == "__main__":
     make_server("127.0.0.1", port, app).serve_forever()
 `
 
-// writeStarter puts a starter app into an empty app folder.
 func writeStarter(dir, kind, slug string, uid, gid int) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) > 0 {
@@ -77,8 +73,6 @@ func writeStarter(dir, kind, slug string, uid, gid int) error {
 	return nil
 }
 
-// uptime is how long the server has been up, from /proc/uptime. It counts
-// like systemd's monotonic timestamps (servers do not suspend).
 func (w *WebStack) uptime() (time.Duration, error) {
 	if w.Uptime != nil {
 		return w.Uptime()
@@ -108,9 +102,6 @@ func (w *WebStack) appEnabled(ctx context.Context, slug string) bool {
 	return strings.TrimSpace(string(out)) == "enabled"
 }
 
-// applyApp prepares an app site (its runtime is installed): folder, starter app, virtual
-// environment, start script, environment file and service. A changed
-// service is restarted; one the owner stopped stays stopped.
 func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid int) error {
 	if err := w.prepareAppDir(ctx, s, uid, gid); err != nil {
 		return err
@@ -119,9 +110,8 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 	if err != nil {
 		return err
 	}
-	// The folder can be passed through but not listed: each start script is
-	// readable by its own site only, and the environment files (secrets)
-	// by root only (systemd reads them before switching to the site's user).
+	// Start scripts are readable by their own site only; environment files (secrets) by root only,
+	// as systemd reads them before switching to the site's user.
 	if err := os.MkdirAll(w.path(stack.AppConfDir), 0o711); err != nil {
 		return err
 	}
@@ -136,7 +126,6 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 		_ = txn.Rollback()
 		return err
 	}
-	// Shells of the website (SSH, browser terminal) use the app's runtime.
 	for _, f := range files {
 		if f.restarts {
 			continue
@@ -145,9 +134,6 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 			return err
 		}
 	}
-	// The guard covers the app's port before the app first listens on it.
-	// Another site left out of it (its user is gone) does not stop this one;
-	// the server repair reports it.
 	if _, err, _ := w.loadAppGuard(ctx); err != nil {
 		return err
 	}
@@ -178,9 +164,6 @@ func (w *WebStack) prepareAppDir(ctx context.Context, s agentproto.SiteSpec, uid
 	return nil
 }
 
-// writeAppUnit writes the files that need a restart when they change.
-// Ownership and modes are set every time: an unchanged file is not
-// rewritten.
 func (w *WebStack) writeAppUnit(ctx context.Context, txn *fileTxn, slug string, gid int, files []desiredFile) (bool, error) {
 	changed := false
 	for _, f := range files {
@@ -210,8 +193,6 @@ func (w *WebStack) writeAppUnit(ctx context.Context, txn *fileTxn, slug string, 
 	return changed, nil
 }
 
-// startApp starts a new app (and after every reboot), keeps one the owner
-// stopped stopped, restarts a changed one and makes sure any other runs.
 func (w *WebStack) startApp(ctx context.Context, slug string, existed, changed bool) error {
 	unit := stack.AppUnit(slug) + ".service"
 	switch {
@@ -232,8 +213,6 @@ func (w *WebStack) startApp(ctx context.Context, slug string, existed, changed b
 	return nil
 }
 
-// appFiles are the files an app's settings produce. Those that restart
-// the app when they change are what systemd reads to run it.
 func (w *WebStack) appFiles(s agentproto.SiteSpec) ([]desiredFile, error) {
 	unit, err := stack.RenderAppUnit(s, w.host())
 	if err != nil {
@@ -248,7 +227,6 @@ func (w *WebStack) appFiles(s agentproto.SiteSpec) ([]desiredFile, error) {
 	}, nil
 }
 
-// removeApp stops and removes an app's service and settings.
 func (w *WebStack) removeApp(ctx context.Context, slug string) {
 	unit := w.path(stack.AppUnitFile(slug))
 	if _, err := os.Stat(unit); err != nil {
@@ -260,8 +238,6 @@ func (w *WebStack) removeApp(ctx context.Context, slug string) {
 	_ = os.Remove(w.path(stack.AppStartFile(slug)))
 	_ = os.Remove(w.path(stack.AppShellFile(slug)))
 	_, _ = w.systemctl(ctx, "daemon-reload")
-	// The port's rules go with the app; a rule left behind would be
-	// harmless (ports are never reused), so a failure is not fatal here.
 	_, _ = w.syncAppGuard(ctx)
 }
 
@@ -298,8 +274,6 @@ func (w *WebStack) appExists(slug string) error {
 	return nil
 }
 
-// AppControl starts, stops or restarts an app. Stopping also keeps it from
-// starting at boot; starting turns that back on.
 func (w *WebStack) AppControl(ctx context.Context, slug, action string) error {
 	if err := w.appExists(slug); err != nil {
 		return err
@@ -323,16 +297,13 @@ func (w *WebStack) AppControl(ctx context.Context, slug, action string) error {
 	return nil
 }
 
-// AppStatus reports the app's service state.
 func (w *WebStack) AppStatus(ctx context.Context, slug string) agentproto.AppStatus {
 	st := agentproto.AppStatus{Active: "inactive"}
 	if w.appExists(slug) != nil {
 		return st
 	}
 	st.Exists = true
-	// Only options every supported systemd has (Ubuntu 22.04 ships 249,
-	// which lacks --timestamp=unix): the start time comes as microseconds
-	// since boot and is turned into a date with the uptime.
+	// Ubuntu 22.04's systemd 249 lacks --timestamp=unix.
 	out, _ := w.systemctl(ctx, "show", stack.AppUnit(slug)+".service", "--property=ActiveState,SubState,UnitFileState,MemoryCurrent,NRestarts,ActiveEnterTimestampMonotonic")
 	var enteredUS int64
 	for line := range strings.SplitSeq(string(out), "\n") {
@@ -368,7 +339,6 @@ func (w *WebStack) AppStatus(ctx context.Context, slug string) agentproto.AppSta
 
 var ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 
-// AppLog returns the app's latest output.
 func (w *WebStack) AppLog(ctx context.Context, slug string, lines int) (agentproto.AppLogResult, error) {
 	res := agentproto.AppLogResult{Lines: []string{}}
 	if err := w.appExists(slug); err != nil {
@@ -389,9 +359,6 @@ func (w *WebStack) AppLog(ctx context.Context, slug string, lines int) (agentpro
 	return res, nil
 }
 
-// AppDeps installs the app's dependencies as the site's user: npm for
-// Node.js, pip into the virtual environment for
-// Python.
 func (w *WebStack) AppDeps(ctx context.Context, p agentproto.AppParams) (agentproto.CommandOutput, error) {
 	uid, gid, err := w.siteUser(p.Slug)
 	if err != nil {
@@ -417,8 +384,6 @@ func (w *WebStack) AppDeps(ctx context.Context, p agentproto.AppParams) (agentpr
 			return agentproto.CommandOutput{Output: "There is no package.json in the app folder, so there is nothing to install.\n"}, nil
 		}
 		env = append(env, "PATH="+stack.NodeDir(p.Version)+"/bin:/usr/local/bin:/usr/bin:/bin", "npm_config_cache="+home+"/tmp/.npm", "npm_config_update_notifier=false")
-		// npm install follows package-lock.json and brings it up to date
-		// when package.json changed (npm ci would refuse).
 		name, args = stack.NodeDir(p.Version)+"/bin/npm", []string{"install", "--no-audit", "--no-fund"}
 	default:
 		if err := w.ensurePython(ctx); err != nil {
@@ -441,8 +406,6 @@ func (w *WebStack) AppDeps(ctx context.Context, p agentproto.AppParams) (agentpr
 	stderr, err := runProc(ctx, Proc{Name: name, Args: args, UID: uid, GID: gid, Dir: w.path(dir), Env: env, Stdout: &out})
 	log := "$ " + filepath.Base(name) + " " + strings.Join(args, " ") + "\n" + string(tailBytes(append(out.Bytes(), stderr...), 12000))
 	if err != nil {
-		// The output says why; return it rather than an error, which would
-		// drop it.
 		return agentproto.CommandOutput{Output: log + "\n" + err.Error() + "\n", Failed: true}, nil
 	}
 	return agentproto.CommandOutput{Output: log}, nil

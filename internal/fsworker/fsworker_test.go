@@ -76,11 +76,9 @@ func TestListAndRead(t *testing.T) {
 
 func TestPathsCannotEscape(t *testing.T) {
 	w, root, outside := setup(t)
-	// ".." is clamped to the root.
 	if res, err := w.List("../../.."); err != nil || len(res.Entries) != 1 || res.Entries[0].Name != "public" {
 		t.Fatalf("../ listing: %+v %v", res, err)
 	}
-	// A symlink to a file outside cannot be read or written through.
 	if err := os.Symlink(outside, filepath.Join(root, "public", "leak")); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +93,6 @@ func TestPathsCannotEscape(t *testing.T) {
 	if b, _ := os.ReadFile(outside); string(b) != "TOP SECRET" {
 		t.Fatal("outside file changed")
 	}
-	// A symlinked folder pointing outside cannot be listed or written into.
 	if err := os.Symlink(filepath.Dir(outside), filepath.Join(root, "public", "up")); err != nil {
 		t.Fatal(err)
 	}
@@ -108,14 +105,12 @@ func TestPathsCannotEscape(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(outside), "new.txt")); err == nil {
 		t.Fatal("file created outside")
 	}
-	// Symlinks inside the root still work.
 	os.Symlink("index.php", filepath.Join(root, "public", "alias.php"))
 	if f, _, err := w.Read("public/alias.php", 0); err != nil {
 		t.Fatalf("in-root symlink: %v", err)
 	} else {
 		f.Close()
 	}
-	// Deleting a link removes the link, not its target.
 	if _, err := w.Delete([]string{"public/leak", "public/up"}); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +226,6 @@ func TestExtractIsContained(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(root, "public", "out", "site", "assets", "app.js")); string(b) != "js" {
 		t.Fatal("archive content missing")
 	}
-	// "../../evil.txt" lands inside the target folder, never above it.
 	if _, err := os.Stat(filepath.Join(root, "evil.txt")); err == nil {
 		t.Fatal("zip-slip wrote outside the target")
 	}
@@ -245,7 +239,6 @@ func TestExtractIsContained(t *testing.T) {
 		t.Errorf("count %d", res.Count)
 	}
 
-	// tar.gz
 	var tbuf bytes.Buffer
 	gz := gzip.NewWriter(&tbuf)
 	tw := tar.NewWriter(gz)
@@ -321,7 +314,6 @@ func TestServeProtocol(t *testing.T) {
 	}
 }
 
-// TestWalkFallback repeats the containment tests without openat2.
 func TestWalkFallback(t *testing.T) {
 	walkOnly.Store(true)
 	t.Cleanup(func() { walkOnly.Store(false) })
@@ -379,8 +371,6 @@ func TestMapErrFullDisk(t *testing.T) {
 	}
 }
 
-// A folder with more entries than a listing shows is still copied and
-// zipped whole.
 func TestTreeWalksSeeWholeFolders(t *testing.T) {
 	w, root, _ := setup(t)
 	big := filepath.Join(root, "public", "cache")
@@ -405,7 +395,7 @@ func TestTreeWalksSeeWholeFolders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(zr.File); got != n+1 { // the files and the folder itself
+	if got := len(zr.File); got != n+1 {
 		t.Errorf("zip has %d entries, want %d", got, n+1)
 	}
 	if _, err := w.Copy("public/cache", "public/cache2"); err != nil {

@@ -57,7 +57,7 @@ func TestTerminalHangup(t *testing.T) {
 		done <- runTerminal(context.Background(), exec.Command("/bin/sh", "-c", "sleep 300"), 80, 24, func() (io.ReadWriter, error) { return agent, nil })
 	}()
 	time.Sleep(200 * time.Millisecond)
-	panel.Close() // the browser went away
+	panel.Close()
 	select {
 	case err := <-done:
 		if err != nil {

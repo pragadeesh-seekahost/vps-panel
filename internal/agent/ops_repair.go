@@ -12,11 +12,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// RepairServer puts back the server-wide configuration the panel manages:
-// the shared Nginx files, MariaDB's memory settings, the SSH drop-in and
-// Fail2ban's jails. Each is rewritten from the panel's settings, checked,
-// and its service reloaded only when something changed. A part that is not
-// installed (or not managed by the panel yet) is skipped.
 func (s *SecurityOps) RepairServer(ctx context.Context) agentproto.ServerRepairResult {
 	w := s.Stack
 	res := agentproto.ServerRepairResult{Items: []agentproto.RepairItem{}}
@@ -78,10 +73,6 @@ func (s *SecurityOps) RepairServer(ctx context.Context) agentproto.ServerRepairR
 	return res
 }
 
-// RepairPanelLogrotate writes the rule that rotates the panel's own logs
-// (and the web server's site logs where the distribution does not). It
-// reports a change. The agent runs it at start, so a new installation has
-// it before any log grows.
 func (s *SecurityOps) RepairPanelLogrotate() (bool, error) {
 	w := s.Stack
 	webLogs := ""

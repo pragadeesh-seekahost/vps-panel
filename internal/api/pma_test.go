@@ -16,7 +16,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// get sends a browser-style GET to the gateway.
 func (c *client) get(path string, header map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest("GET", "https://panel.test"+path, nil)
 	if c.cookie != nil {
@@ -41,12 +40,10 @@ func TestPhpMyAdminGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Not set up yet.
 	if rec := owner.do("POST", "/api/v1/sites/1/phpmyadmin", map[string]string{}); rec.Code != http.StatusConflict {
 		t.Fatalf("open before setup: %d %s", rec.Code, rec.Body)
 	}
 
-	// A fake phpMyAdmin: files on disk and a FastCGI responder.
 	root := filepath.Join(t.TempDir(), "pma")
 	for name, body := range map[string]string{"index.php": "<?php", "config.inc.php": "secret", "js/app.js": "app()", "vendor/x.js": "v"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755); err != nil {
@@ -81,7 +78,6 @@ func TestPhpMyAdminGateway(t *testing.T) {
 	if rec.Code != http.StatusOK || decode[struct{ URL string }](t, rec).URL != "/pma/index.php?route=/database/structure&db=shop_wp" {
 		t.Fatalf("open: %d %s", rec.Code, rec.Body)
 	}
-	// Opening again reuses the login.
 	owner.do("POST", "/api/v1/sites/1/phpmyadmin", map[string]string{})
 	if n := len(slices.DeleteFunc(slices.Clone(agent.actions), func(a string) bool { return a != "pma.login shop" })); n != 1 {
 		t.Fatalf("logins %v", agent.actions)
@@ -106,7 +102,6 @@ func TestPhpMyAdminGateway(t *testing.T) {
 	if c := seen.Header.Get("Cookie"); strings.Contains(c, sessionCookie) || !strings.Contains(c, "pma_lang=en") {
 		t.Errorf("cookies passed on: %q", c)
 	}
-	// (net/http/fcgi keeps the standard variables out of ProcessEnv.)
 	if seenEnv["SCRIPT_FILENAME"] != root+"/index.php" || seen.URL.Path != "/pma/index.php" || seen.TLS == nil {
 		t.Errorf("env %v", seenEnv)
 	}
@@ -124,7 +119,6 @@ func TestPhpMyAdminGateway(t *testing.T) {
 		t.Fatalf("signed out: %d %v", rec.Code, rec.Header())
 	}
 
-	// A viewer may not open it.
 	rec = owner.do("POST", "/api/v1/users", map[string]any{"email": "look@example.com", "role": "viewer", "site_ids": []int64{1}})
 	viewer := e.signIn("look@example.com", decode[struct{ Password string }](t, rec).Password)
 	viewer.do("POST", "/api/v1/account/password", map[string]string{"current_password": decode[struct{ Password string }](t, rec).Password, "new_password": "my-own-strong-passphrase-3"})
@@ -132,7 +126,6 @@ func TestPhpMyAdminGateway(t *testing.T) {
 		t.Fatalf("viewer opened phpMyAdmin: %d %s", rec.Code, rec.Body)
 	}
 
-	// Signing out of phpMyAdmin drops the login; the next page gets none.
 	if rec := owner.get("/pma/skpanel-logout", nil); rec.Code != 200 || !slices.Contains(agent.actions, "pma.logout skppma_shop") {
 		t.Fatalf("logout: %d %v", rec.Code, agent.actions)
 	}
@@ -143,7 +136,6 @@ func TestPhpMyAdminGateway(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// Signing out of the panel drops it too.
 	owner.do("POST", "/api/v1/sites/1/phpmyadmin", map[string]string{})
 	agent.actions = nil
 	owner.do("POST", "/api/v1/auth/logout", nil)

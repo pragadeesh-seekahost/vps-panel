@@ -5,10 +5,6 @@ import { search } from "./search";
 import { type Article } from "./types";
 import { useHelp } from "./Help";
 
-/**
- * HelpDock is the search bar docked at the bottom of every page. Press \
- * to jump to it; matching articles appear above it and open beside the page.
- */
 export function HelpDock() {
   const { open, articles, article, load } = useHelp();
   const [q, setQ] = useState("");
@@ -18,8 +14,6 @@ export function HelpDock() {
   const results = useMemo(() => search(articles, q), [articles, q]);
   const showResults = focused && q.trim() !== "";
 
-  // Full width when a page opens; once the page is scrolled it shrinks to a
-  // small pill, and opens again on hover, focus or while there is a search.
   const path = usePath();
   const [scrolled, setScrolled] = useState(false);
   const [hover, setHover] = useState(false);
@@ -128,7 +122,6 @@ export function HelpDock() {
           className={`relative flex items-center overflow-hidden rounded-pill border border-white bg-white/85 shadow-pop backdrop-blur-xl transition-[height,box-shadow] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] focus-within:ring-4 focus-within:ring-accent/20 ${expanded ? "h-[52px]" : "h-10 cursor-pointer"}`}
           onClick={() => input.current?.focus()}
         >
-          {/* The short form: a sparkle, like a dock handle. */}
           <span
             className={`absolute inset-0 flex items-center justify-center text-ink transition-opacity duration-300 ${expanded ? "opacity-0" : "opacity-100"}`}
             aria-hidden

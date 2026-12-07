@@ -18,7 +18,7 @@ import (
 
 type fakeSystemd struct {
 	mu      sync.Mutex
-	units   map[string]string // unit -> ActiveState
+	units   map[string]string
 	actions []string
 }
 
@@ -47,7 +47,6 @@ func (f *fakeSystemd) Action(_ context.Context, action, unit string) error {
 	return nil
 }
 
-// startAgent runs an agent on a temporary socket that admits allowedUIDs.
 func startAgent(t *testing.T, sm ServiceManager, allowedUIDs ...uint32) *agentclient.Client {
 	return startAgentWith(t, sm, &RootPassword{ShadowPath: "/nonexistent"}, allowedUIDs...)
 }
@@ -57,7 +56,6 @@ func startAgentWith(t *testing.T, sm ServiceManager, rp *RootPassword, allowedUI
 	return startAgentOps(t, func(srv *Server) { RegisterDefaultOps(srv, Deps{OS: testOS, Services: sm, RootPassword: rp}) }, allowedUIDs...)
 }
 
-// startAgentOps runs an agent whose operations register adds.
 func startAgentOps(t *testing.T, register func(*Server), allowedUIDs ...uint32) *agentclient.Client {
 	t.Helper()
 	sock := filepath.Join(t.TempDir(), "agent.sock")
@@ -242,9 +240,6 @@ func TestUpdateOps(t *testing.T) {
 	}
 }
 
-// On a system without a profile the agent still answers what needs none
-// (pings, logs) and refuses the rest with the reason, so it never guesses
-// at packages or paths.
 func TestUnsupportedSystem(t *testing.T) {
 	reason := &platform.UnsupportedError{OS: platform.OS{ID: "rocky", VersionID: "9.4", PrettyName: "Rocky Linux 9.4"}}
 	c := startAgentOps(t, func(srv *Server) {

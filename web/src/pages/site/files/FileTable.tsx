@@ -6,7 +6,6 @@ import type { Dialog } from "./FileDialogs";
 import { MenuItem, RowMenu } from "./RowMenu";
 import { fileIcon, formatMtime, isArchive, isProbablyText, join, parentOf, permString } from "./paths";
 
-/** The folder's entries, with a menu of actions on each. */
 export function FileTable({
   site,
   cwd,

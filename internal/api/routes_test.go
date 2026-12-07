@@ -11,12 +11,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// TestEveryRouteIsProtected walks the panel's real route table, so a route
-// added later without the right checks fails here:
-//   - signed out, every API route answers 401 (except sign-in and claim);
-//   - server-wide routes refuse site managers and viewers (403);
-//   - routes about one website hide websites the account was not given
-//     (404), whatever the method.
 func TestEveryRouteIsProtected(t *testing.T) {
 	e := newEnv(t, &fakeAgent{})
 	owner, _ := e.claim()
@@ -28,7 +22,6 @@ func TestEveryRouteIsProtected(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// A site manager and a viewer of site 2; site 1 belongs to neither.
 	users := map[string]*client{}
 	for _, role := range []string{"site_manager", "viewer"} {
 		email := role + "@example.com"
@@ -46,8 +39,6 @@ func TestEveryRouteIsProtected(t *testing.T) {
 
 	public := map[string]bool{"GET /api/v1/status": true, "POST /api/v1/claim/start": true, "POST /api/v1/claim/complete": true,
 		"POST /api/v1/auth/login": true, "POST /api/v1/auth/mfa": true, "GET /api/v1/healthz": true, "GET /healthz": true}
-	// Routes every signed-in account may use (each limits itself to the
-	// account's websites or shows nothing about the server).
 	everyone := regexp.MustCompile(`^((GET|POST|DELETE|PUT) /api/v1/(auth|account)/.*|GET /api/v1/(sites|jobs|jobs/\{id\}|cron/preview|stack|phpmyadmin))$`)
 	oneSite := regexp.MustCompile(`^/api/v1/sites/\{id\}`)
 	param := regexp.MustCompile(`\{[^}]+\}`)
@@ -63,7 +54,6 @@ func TestEveryRouteIsProtected(t *testing.T) {
 			return nil
 		}
 		n++
-		// Site 1: not given to the site manager or the viewer.
 		path := param.ReplaceAllStringFunc(route, func(p string) string {
 			if p == "{id}" {
 				return "1"
@@ -78,14 +68,12 @@ func TestEveryRouteIsProtected(t *testing.T) {
 			t.Errorf("%s signed out: %d", key, rec.Code)
 		}
 		if everyone.MatchString(key) {
-			return nil // (calling them as the users would sign them out)
+			return nil
 		}
 		for role, c := range users {
 			rec := c.do(method, path, body)
 			switch {
 			case oneSite.MatchString(route):
-				// 404: the website is hidden; 403: the route is for owners
-				// and admins and refuses before looking the website up.
 				if rec.Code != http.StatusNotFound && rec.Code != http.StatusForbidden {
 					t.Errorf("%s as %s, another account's website: %d %s", key, role, rec.Code, rec.Body)
 				}

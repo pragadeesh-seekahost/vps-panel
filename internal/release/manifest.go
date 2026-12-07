@@ -1,14 +1,4 @@
-// Package release defines the signed update repository: the channel
-// manifest the updater reads, and (in repo.go) the tooling that builds and
-// signs the repository. The repository is plain static files, served by any
-// web server or CDN:
-//
-//	metadata/1.root.json, N.root.json   trusted root history (rotations)
-//	metadata/N.targets.json             what can be installed (signed by targets key)
-//	metadata/N.snapshot.json            consistent view of targets (snapshot key)
-//	metadata/timestamp.json             freshness, re-signed daily (timestamp key)
-//	targets/channels/<hash>.<channel>.json
-//	targets/releases/<hash>.skpanel_<version>_linux_<arch>.tar.gz
+// Package release defines the signed update repository.
 package release
 
 import (
@@ -17,24 +7,15 @@ import (
 	"strings"
 )
 
-// Manifest is the signed per-channel description of what servers on that
-// channel should run. It is itself a TUF target, so it is covered by the
-// same signatures, expiry and rollback protection as the artifacts.
 type Manifest struct {
-	Schema  int    `json:"schema"`
-	Channel string `json:"channel"`
-	// Latest is the version servers on this channel should move to.
-	Latest string `json:"latest"`
-	// Artifacts maps a GOARCH ("amd64", "arm64") to the target path of the
-	// release tarball for Latest.
-	Artifacts map[string]string `json:"artifacts"`
-	// MinVersion forces servers below it to update even if auto-update is off.
-	MinVersion string `json:"min_version,omitempty"`
-	// Revoked versions must not run: servers on them update at once, and the
-	// updater never installs them.
-	Revoked    []string `json:"revoked,omitempty"`
-	ReleasedAt string   `json:"released_at"`
-	NotesURL   string   `json:"notes_url,omitempty"`
+	Schema     int               `json:"schema"`
+	Channel    string            `json:"channel"`
+	Latest     string            `json:"latest"`
+	Artifacts  map[string]string `json:"artifacts"`
+	MinVersion string            `json:"min_version,omitempty"`
+	Revoked    []string          `json:"revoked,omitempty"`
+	ReleasedAt string            `json:"released_at"`
+	NotesURL   string            `json:"notes_url,omitempty"`
 }
 
 func ChannelTarget(channel string) string { return "channels/" + channel + ".json" }
@@ -52,7 +33,6 @@ func (m Manifest) IsRevoked(v string) bool {
 	return false
 }
 
-// ValidChannel accepts lowercase channel names such as "stable" or "beta".
 func ValidChannel(c string) bool {
 	if c == "" || len(c) > 32 {
 		return false
@@ -65,7 +45,6 @@ func ValidChannel(c string) bool {
 	return true
 }
 
-// Version is a parsed semantic version (MAJOR.MINOR.PATCH[-PRERELEASE]).
 type Version struct {
 	Major, Minor, Patch int
 	Pre                 string
@@ -106,8 +85,6 @@ func (v Version) String() string {
 	return s
 }
 
-// Compare returns -1, 0 or 1. A pre-release sorts before its release;
-// pre-release identifiers compare per SemVer 2.0 (numeric < alphanumeric).
 func (v Version) Compare(o Version) int {
 	for _, d := range [3]int{v.Major - o.Major, v.Minor - o.Minor, v.Patch - o.Patch} {
 		if d != 0 {
@@ -144,8 +121,6 @@ func (v Version) Compare(o Version) int {
 	return sign(len(a) - len(b))
 }
 
-// Newer reports whether a is a strictly higher version than b. Unparseable
-// versions (such as development builds) are never newer.
 func Newer(a, b string) bool {
 	va, err := ParseVersion(a)
 	if err != nil {
@@ -153,7 +128,7 @@ func Newer(a, b string) bool {
 	}
 	vb, err := ParseVersion(b)
 	if err != nil {
-		return true // anything released beats a dev build
+		return true
 	}
 	return va.Compare(vb) > 0
 }

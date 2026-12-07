@@ -5,8 +5,6 @@ import (
 	"time"
 )
 
-// Message is an error whose text is written for the panel user and shown
-// as-is (hence the capitals and full stops).
 type Message string
 
 func (m Message) Error() string { return string(m) }
@@ -28,7 +26,6 @@ const (
 	ErrRootPasswordUnavailable Message = "Claiming with the root password is not available on this server. Use the claim code instead."
 )
 
-// ErrRateLimited is returned when too many attempts were made.
 type ErrRateLimited struct{ RetryAfter time.Duration }
 
 func (e *ErrRateLimited) Error() string {

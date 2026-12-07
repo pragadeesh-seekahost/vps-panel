@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# skpanel installer.
-#
-# Run from an extracted release directory (skpanel_<version>_linux_<arch>/):
-#   sudo ./install.sh
+# usage: sudo ./install.sh [--force], from an extracted release folder
 set -euo pipefail
 
 PANEL_USER=skpanel
@@ -36,10 +33,6 @@ done
 [ -x "$SRC_DIR/skpanel" ] || die "skpanel binary not found next to install.sh"
 command -v systemctl >/dev/null || die "systemd is required"
 
-# --- OS check -----------------------------------------------------------
-# shellcheck disable=SC1091
-# The panel binary knows which systems it supports (package platform);
-# asking it keeps that list in one place.
 if PLATFORM=$("$SRC_DIR/skpanel" platform 2>&1); then
 	log "system: $PLATFORM"
 else
@@ -54,11 +47,8 @@ case "$VERSION" in
 esac
 log "installing skpanel $VERSION"
 
-# A server set up by a 0.9 test release keeps it: 1.0 starts from a new
-# database and does not take those over.
 "$SRC_DIR/skpanel" db check "$DATA/state.db" || die "$DATA/state.db cannot be upgraded; nothing was changed"
 
-# --- user and directories -----------------------------------------------
 if ! id "$PANEL_USER" >/dev/null 2>&1; then
 	log "creating system user $PANEL_USER"
 	useradd --system --user-group --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin "$PANEL_USER"
@@ -89,14 +79,11 @@ targets_url  = "${SKPANEL_UPDATE_URL:-https://updates.seekahost.com/skpanel}/tar
 CONF
 fi
 
-# --- update trust anchor ------------------------------------------------
-# The trusted TUF root ships with the release; after the first install the
-# updater follows signed root rotations itself, so an existing file is kept.
+# The updater follows signed root rotations itself, so an existing trust root is kept.
 if [ -f "$SRC_DIR/update/root.json" ] && [ ! -e "$ETC/update/root.json" ]; then
 	install -m 0644 "$SRC_DIR/update/root.json" "$ETC/update/root.json"
 fi
 
-# --- release + atomic switch --------------------------------------------
 REL="$PREFIX/releases/$VERSION"
 install -d -m 0755 "$REL"
 install -m 0755 "$SRC_DIR/skpanel" "$REL/skpanel.new"
@@ -104,16 +91,13 @@ mv -f "$REL/skpanel.new" "$REL/skpanel"
 ln -sfn "$REL" "$PREFIX/current.new"
 mv -T -f "$PREFIX/current.new" "$PREFIX/current"
 
-# `skpanel` on the PATH for the recovery commands (always the current release).
 ln -sfn "$PREFIX/current/skpanel" /usr/local/bin/skpanel
 
-# Keep the three newest releases.
 find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' |
-	sort -rn | awk 'NR>3 {print $2}' | while read -r old; do
+	sort -rn | awk 'NR>2 {print $2}' | while read -r old; do
 	[ "$(readlink -f "$PREFIX/current")" = "$old" ] || rm -rf -- "$old"
 done
 
-# --- systemd ------------------------------------------------------------
 for unit in "$SRC_DIR"/systemd/*; do
 	install -m 0644 "$unit" "/etc/systemd/system/$(basename "$unit")"
 done
@@ -130,13 +114,11 @@ else
 	log "no update trust root in this build: automatic updates stay off"
 fi
 
-# --- firewall -----------------------------------------------------------
 if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
 	log "opening port $PORT/tcp in ufw"
 	ufw allow "$PORT/tcp" comment "skpanel" >/dev/null
 fi
 
-# --- health check -------------------------------------------------------
 log "waiting for the panel to become healthy"
 for _ in $(seq 1 30); do
 	if curl -fsk --max-time 2 "https://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; then

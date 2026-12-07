@@ -24,10 +24,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
 )
 
-// `skpanel update` runs as root from systemd (skpanel-update.service, on a
-// timer) or by hand. It is a separate process from the panel and agent so it
-// can restart both.
-
 func newUpdater(cfg config.Config, configPath string, policy updater.Policy) (*updater.Updater, error) {
 	root, err := os.ReadFile(cfg.Update.RootFile)
 	if err != nil {
@@ -136,11 +132,7 @@ func reportApply(res updater.CheckResult, err error) error {
 	return nil
 }
 
-// autoUpdate applies the owner's policy: forced updates always install;
-// otherwise only when auto-update is on, no version is pinned and the time
-// is inside the update window. Either way it waits while the panel runs a
-// job (a backup, a restore, a WordPress install): installing restarts the
-// panel and would cut the job off half-way. The timer asks again hourly.
+// Never while a job runs: installing restarts the panel and would cut the job off half-way.
 func autoUpdate(ctx context.Context, u updateChecker, p updater.Policy, busy func(context.Context) ([]string, error)) error {
 	res, err := u.Check(ctx)
 	if err != nil {
@@ -164,8 +156,6 @@ func autoUpdate(ctx context.Context, u updateChecker, p updater.Policy, busy fun
 	}
 	running, err := busy(ctx)
 	if err != nil {
-		// The panel's database can't be read: nothing it runs can be cut
-		// off, and the update may be what repairs it.
 		fmt.Printf("Could not check the panel's running tasks (%v); installing anyway.\n", err)
 	} else if len(running) > 0 {
 		fmt.Printf("%s is available; waiting for %d running task(s) to finish: %s.\n", res.Latest, len(running), strings.Join(running, "; "))
@@ -174,14 +164,11 @@ func autoUpdate(ctx context.Context, u updateChecker, p updater.Policy, busy fun
 	return reportApply(u.Apply(ctx))
 }
 
-// updateChecker is the part of the updater autoUpdate uses.
 type updateChecker interface {
 	Check(context.Context) (updater.CheckResult, error)
 	Apply(context.Context) (updater.CheckResult, error)
 }
 
-// panelBusy lists the jobs the panel is running, read as the panel user by
-// `skpanel db busy`.
 func panelBusy(configPath string) func(context.Context) ([]string, error) {
 	return func(ctx context.Context) ([]string, error) {
 		self, err := os.Executable()
@@ -209,8 +196,6 @@ func panelBusy(configPath string) func(context.Context) ([]string, error) {
 	}
 }
 
-// systemdServices restarts the panel's units, installing the unit files that
-// ship with the release first.
 type systemdServices struct{}
 
 var panelUnits = []string{"skpanel-agent.service", "skpanel.service"}
@@ -251,8 +236,7 @@ func (systemdServices) Activate(ctx context.Context, releaseDir string) error {
 	if err := systemctl(ctx, "daemon-reload"); err != nil {
 		return err
 	}
-	// A crashing release can trip systemd's start limit; clear it so the
-	// restart (including the one that rolls back) is not refused.
+	// A crashing release can trip systemd's start limit; clear it so the restart (and rollback) is not refused.
 	_ = systemctl(ctx, append([]string{"reset-failed"}, panelUnits...)...)
 	for _, unit := range panelUnits {
 		if err := systemctl(ctx, "restart", unit); err != nil {
@@ -271,9 +255,7 @@ func fileExists(p string) bool {
 	return err == nil
 }
 
-// panelDB backs the database up with `skpanel db backup` (which runs as the
-// panel user, so SQLite's own files keep their owner) and restores it while
-// the panel is stopped.
+// Backed up as the panel user, so SQLite's files keep their owner.
 type panelDB struct {
 	cfg        config.Config
 	self       string
@@ -320,14 +302,12 @@ func (d panelDB) Restore(_ context.Context, src string) error {
 	return os.Rename(tmp, db)
 }
 
-// healthCheck polls the local /healthz until it reports the wanted version.
 func healthCheck(listen string) updater.HealthChecker {
 	_, port, _ := net.SplitHostPort(listen)
 	url := "https://" + net.JoinHostPort("127.0.0.1", port) + "/healthz"
 	client := &http.Client{
 		Timeout: 3 * time.Second,
 		Transport: &http.Transport{
-			// Loopback only, against the panel's own self-signed certificate.
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec
 			Proxy:           nil,
 		},

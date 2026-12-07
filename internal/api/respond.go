@@ -75,8 +75,6 @@ var authErrors = []struct {
 	{auth.ErrTooManyUsers, http.StatusUnprocessableEntity, "invalid"},
 }
 
-// fail answers with the status err stands for. Typed errors carry text
-// written for the user; anything else is logged and hidden.
 func (s *Server) fail(w http.ResponseWriter, err error) {
 	var (
 		inv  fault.Invalid

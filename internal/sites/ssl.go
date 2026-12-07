@@ -14,11 +14,8 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// RenewBefore is how long before expiry a certificate is renewed.
 const RenewBefore = 30 * 24 * time.Hour
 
-// IssueCert obtains (or renews) a Let's Encrypt certificate for the site and
-// switches it to HTTPS.
 func (svc *Service) IssueCert(ctx context.Context, id int64, actorID int64) (jobs.Job, error) {
 	if svc.acme == nil {
 		return jobs.Job{}, fault.Invalid("certificates are not available on this server")
@@ -27,8 +24,6 @@ func (svc *Service) IssueCert(ctx context.Context, id int64, actorID int64) (job
 	if err != nil {
 		return jobs.Job{}, err
 	}
-	// A site whose last change failed keeps serving its certificate, and
-	// renewing it must not wait for that change to be fixed.
 	renewal := site.State == StateError && !site.SSLExpires.IsZero()
 	if site.State != StateActive && !renewal {
 		return jobs.Job{}, fault.Invalid("the site must be set up successfully before it can get a certificate")
@@ -47,16 +42,12 @@ func (svc *Service) IssueCert(ctx context.Context, id int64, actorID int64) (job
 		}
 		state := SSLError
 		if !site.SSLExpires.IsZero() && site.SSLExpires.After(svc.now()) {
-			state = SSLActive // the current certificate still works
+			state = SSLActive
 		}
 		svc.setSSL(ctx, id, state, err.Error())
 	})
 }
 
-// certSteps check the site's names, obtain a Let's Encrypt certificate for
-// those that point here (the main name must) and install it. The site is
-// read again when the steps run, so a certificate always matches the
-// site's names at that moment.
 func (svc *Service) certSteps(site Site, first bool) []jobs.Step {
 	var all, hosts []string
 	var certPEM, keyPEM string
@@ -99,9 +90,6 @@ func (svc *Service) certSteps(site Site, first bool) []jobs.Step {
 	}
 }
 
-// uncovered lists the site's names its Let's Encrypt certificate does not
-// cover (none for a site without one, or with its own certificate, which
-// the panel cannot extend).
 func uncovered(s Site) []string {
 	if s.SSLState == SSLActive && !s.SSLExpires.IsZero() && s.SSLSource == SourceLetsEncrypt {
 		var out []string
@@ -115,10 +103,6 @@ func uncovered(s Site) []string {
 	return nil
 }
 
-// extendCertStep follows a change that gave a site names its certificate
-// does not cover: it obtains a new certificate for them. A name whose DNS
-// does not point here yet is left out and reported; the change itself has
-// been applied either way, so a failure here is a note, not a failed job.
 func (svc *Service) extendCertStep(site Site) jobs.Step {
 	return jobs.Step{Name: "Extend the certificate to the new names", Run: func(ctx context.Context, p *jobs.Progress) error {
 		if svc.acme == nil {
@@ -144,14 +128,12 @@ func (svc *Service) setSSL(ctx context.Context, id int64, state, msg string) {
 	}
 }
 
-// RenewDue starts renewal jobs for certificates that expire soon.
 func (svc *Service) RenewDue(ctx context.Context) error {
 	list, err := svc.Serving(ctx)
 	if err != nil {
 		return err
 	}
 	for _, s := range list {
-		// Owners renew their own certificates; the security score warns as one nears expiry.
 		if s.SSLExpires.IsZero() || s.SSLSource == SourceCustom || s.SSLExpires.Sub(svc.now()) > RenewBefore {
 			continue
 		}
@@ -164,7 +146,6 @@ func (svc *Service) RenewDue(ctx context.Context) error {
 	return nil
 }
 
-// Tasks check for due certificate renewals shortly after start and twice a day.
 func (svc *Service) Tasks() []schedule.Task {
 	if svc.acme == nil {
 		return nil

@@ -8,21 +8,10 @@ import (
 	"io"
 )
 
-// Streaming operations (file transfers, database dumps) carry their data as
-// frames after the JSON request or response: a 4-byte big-endian length and
-// that many bytes. A zero-length frame ends the stream, and a final JSON
-// Response follows it, so a failure half-way through is always reported
-// rather than looking like a short but complete transfer.
-//
-//	upload:   Request, frames..., end  →  Response
-//	download: Request  →  Response (header), frames..., end, Response (trailer)
-
-// MaxFrame bounds a single frame.
 const MaxFrame = 256 << 10
 
 var ErrFrameTooLarge = errors.New("agentproto: frame too large")
 
-// FrameWriter turns writes into frames. Close writes the end frame.
 type FrameWriter struct {
 	w      io.Writer
 	closed bool
@@ -54,7 +43,6 @@ func (f *FrameWriter) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// Close writes the end-of-stream frame.
 func (f *FrameWriter) Close() error {
 	if f.closed {
 		return nil
@@ -64,8 +52,6 @@ func (f *FrameWriter) Close() error {
 	return err
 }
 
-// FrameReader reads the payload of a framed stream and returns io.EOF at
-// the end frame.
 type FrameReader struct {
 	r         io.Reader
 	remaining int
@@ -110,18 +96,13 @@ func (f *FrameReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// Drain reads to the end frame, discarding data.
 func (f *FrameReader) Drain() error {
 	_, err := io.Copy(io.Discard, f)
 	return err
 }
 
-// Done reports whether the end frame was read.
 func (f *FrameReader) Done() bool { return f.done }
 
-// AfterJSON returns what follows a JSON value just decoded by dec from r:
-// the decoder's buffered bytes and then r, without the newline that
-// json.Encoder writes after each value.
 func AfterJSON(dec interface{ Buffered() io.Reader }, r io.Reader) io.Reader {
 	br := bufio.NewReader(io.MultiReader(dec.Buffered(), r))
 	if b, err := br.Peek(1); err == nil && b[0] == '\n' {

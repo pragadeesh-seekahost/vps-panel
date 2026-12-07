@@ -78,25 +78,21 @@ func TestWatcher(t *testing.T) {
 	}
 	waitUntil("the site to be watched", func() bool { return wt.Status().Sites == 1 && sec.watch.Load() == wt })
 
-	// A new file, however it arrives, is checked.
 	mustWrite(t, filepath.Join(home, "public/index.php"), "<?php echo 1;")
 	waitUntil("a new file to be checked", func() bool { return wasChecked("public/index.php") })
 
-	// A folder that arrives whole (unpacked, moved in) is checked file by file.
 	mustWrite(t, filepath.Join(home, "plugin-tmp/inc/x.php"), "<?php echo 2;")
 	if err := os.Rename(filepath.Join(home, "plugin-tmp"), filepath.Join(home, "public/wp-content/plugin")); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil("a folder moved in to be checked", func() bool { return wasChecked("public/wp-content/plugin/inc/x.php") })
 
-	// A backdoor goes to quarantine and is kept as an event for the panel.
 	mustWrite(t, filepath.Join(home, "public/wp-content/plugin/shell.php"), `<?php eval($_POST["c"]);`)
 	waitUntil("the backdoor to be quarantined", func() bool { return len(wt.Status().Events) == 1 })
 	ev := wt.Status().Events[0]
 	if ev.Slug != "shop" || ev.Path != "public/wp-content/plugin/shell.php" || ev.QuarantineID != "00112233aabbccdd" || ev.Signature != "Skpanel.PHP.Backdoor.EvalPost" {
 		t.Fatalf("event: %+v", ev)
 	}
-	// Kept across a restart of the agent until acknowledged.
 	if got := (&Watcher{Sec: sec}).Status().Events; len(got) != 1 {
 		t.Fatalf("event not kept on disk: %+v", got)
 	}
@@ -104,14 +100,11 @@ func TestWatcher(t *testing.T) {
 		t.Fatalf("ack: %v %+v", err, wt.Status().Events)
 	}
 
-	// Logs, temporary files and installed dependencies are not followed.
 	mustWrite(t, filepath.Join(home, "tmp/cache.php"), "x")
 	mustWrite(t, filepath.Join(home, "logs/access.log"), "x")
 	mustWrite(t, filepath.Join(home, "public/node_modules/a/index.js"), "x")
-	// A file an upload check owns is left to it.
 	wt.Claim("shop", "public/upload.php")
 	mustWrite(t, filepath.Join(home, "public/upload.php"), `<?php eval($_POST["u"]);`)
-	// A file restored or ignored on purpose is not caught again.
 	mustWrite(t, filepath.Join(home, "public/tool.php"), `<?php eval($_POST["admin"]);`)
 	if err := wt.Allow("shop", "public/tool.php"); err != nil {
 		t.Fatal(err)
@@ -134,7 +127,6 @@ func TestWatcher(t *testing.T) {
 		t.Errorf("allowed file: %v", err)
 	}
 
-	// Without the scanner nothing is watched.
 	if err := os.Remove(w.path(clamscanBin)); err != nil {
 		t.Fatal(err)
 	}
@@ -144,8 +136,6 @@ func TestWatcher(t *testing.T) {
 	}
 }
 
-// A staging copy is checked once, when it becomes the public folder, not
-// while it is unpacked.
 func TestWatchSkipsStagingFolders(t *testing.T) {
 	for rel, want := range map[string]bool{".skp-copy-ab12": true, ".skp-old-ab12": true, "public": false, "public/.skp-copy-x": false, "logs": true} {
 		if got := skipDir(rel); got != want {

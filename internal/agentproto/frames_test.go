@@ -21,7 +21,7 @@ func TestFramesRoundTrip(t *testing.T) {
 	if err := fw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	buf.WriteString(`{"ok":true}`) // what follows the stream stays readable
+	buf.WriteString(`{"ok":true}`)
 	fr := NewFrameReader(&buf)
 	got, err := io.ReadAll(fr)
 	if err != nil {
@@ -39,7 +39,7 @@ func TestFramesTruncated(t *testing.T) {
 	var buf bytes.Buffer
 	fw := NewFrameWriter(&buf)
 	_, _ = fw.Write([]byte("hello world"))
-	b := buf.Bytes()[:8] // header + part of the payload, no end frame
+	b := buf.Bytes()[:8]
 	if _, err := io.ReadAll(NewFrameReader(bytes.NewReader(b))); err == nil {
 		t.Fatal("truncated stream read as complete")
 	}

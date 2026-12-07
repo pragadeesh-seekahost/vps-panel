@@ -16,14 +16,8 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// The firewall is UFW, Ubuntu's own. The panel never keeps a separate copy
-// of the rules: it reads them from UFW ("ufw show added") and changes them
-// with UFW commands, so rules added on the command line show up too.
-//
-// Two changes can cut the owner off: turning the firewall on and removing
-// a rule that keeps SSH or the panel reachable. Those are applied together
-// with a snapshot of UFW's files and undone automatically unless the panel
-// confirms them within the confirm window (commit-confirm, as on routers).
+// Turning the firewall on, or removing a rule that keeps SSH or the panel reachable, is undone
+// unless the panel confirms it in time (commit-confirm, as on routers).
 
 const (
 	ufwBin          = "/usr/sbin/ufw"
@@ -32,8 +26,6 @@ const (
 	defaultFWWindow = 60 * time.Second
 )
 
-// ufwFiles are what a snapshot saves: the rules, and whether UFW is on.
-// ufwRuleFiles hold the rules; ufwFiles are everything a change snapshots.
 var (
 	ufwRuleFiles = []string{"/etc/ufw/user.rules", "/etc/ufw/user6.rules"}
 	ufwFiles     = append(slices.Clone(ufwRuleFiles), "/etc/ufw/ufw.conf", "/etc/default/ufw")
@@ -69,8 +61,6 @@ func (s *SecurityOps) ufwActive(ctx context.Context) bool {
 	return err == nil && bytes.HasPrefix(bytes.TrimSpace(out), []byte("Status: active"))
 }
 
-// ufwDefaults reads the default policies from /etc/default/ufw, which
-// holds them whether or not the firewall is on.
 func (s *SecurityOps) ufwDefaults() (in, out string) {
 	in, out = "deny", "allow"
 	b, err := os.ReadFile(s.Stack.path("/etc/default/ufw"))
@@ -103,7 +93,6 @@ func (s *SecurityOps) ufwDefaults() (in, out string) {
 	return
 }
 
-// ufwRules lists the rules in UFW's command form.
 func (s *SecurityOps) ufwRules(ctx context.Context) ([]string, error) {
 	out, err := s.Stack.run(ctx, "ufw", "show", "added")
 	if err != nil {
@@ -124,7 +113,6 @@ func (s *SecurityOps) sshPort(ctx context.Context) int {
 	return s.Stack.SSHInfo(ctx).Port
 }
 
-// FirewallStatus reports the firewall's state and rules.
 func (s *SecurityOps) FirewallStatus(ctx context.Context) (agentproto.FirewallStatus, error) {
 	st := agentproto.FirewallStatus{Rules: []agentproto.FirewallRule{}, SSHPort: s.sshPort(ctx), PanelPort: s.PanelPort}
 	st.Installed = s.ufwInstalled()
@@ -173,7 +161,6 @@ func (p firewallChangeParams) Validate() error {
 	return nil
 }
 
-// FirewallChange applies one change.
 func (s *SecurityOps) FirewallChange(ctx context.Context, p agentproto.FirewallChangeParams) (agentproto.FirewallChangeResult, error) {
 	if !s.ufwInstalled() {
 		return agentproto.FirewallChangeResult{}, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "the firewall (ufw) is not installed"}
@@ -184,9 +171,6 @@ func (s *SecurityOps) FirewallChange(ctx context.Context, p agentproto.FirewallC
 	if err != nil {
 		return agentproto.FirewallChangeResult{}, err
 	}
-	// The automatic undo restores the firewall as it was before the pending
-	// change, so a change made in between would be lost with it. Turning the
-	// firewall off is always safe and replaces the undo.
 	if st.Pending != nil && p.Action != "disable" {
 		return agentproto.FirewallChangeResult{}, &agentproto.Error{Code: agentproto.CodeConflict, Message: "confirm or wait out the previous firewall change first"}
 	}
@@ -232,8 +216,6 @@ func (s *SecurityOps) fwEnable(ctx context.Context, st agentproto.FirewallStatus
 	return res, nil
 }
 
-// keepWaysIn opens the owner's ways in before the firewall closes
-// everything else.
 func (s *SecurityOps) keepWaysIn(ctx context.Context, st agentproto.FirewallStatus) ([]string, error) {
 	type way struct {
 		port    int
@@ -278,7 +260,7 @@ func (s *SecurityOps) fwDelete(ctx context.Context, st agentproto.FirewallStatus
 	}
 	words := splitUFW(p.RuleID)
 	if ci := slices.Index(words, "comment"); ci >= 0 {
-		words = words[:ci] // UFW matches rules without their comment
+		words = words[:ci]
 	}
 	if out, err := s.Stack.run(ctx, "ufw", append([]string{"--force", "delete"}, words...)...); err != nil {
 		return res, cmdError("removing the rule", out, err)
@@ -292,8 +274,6 @@ func (s *SecurityOps) fwDelete(ctx context.Context, st agentproto.FirewallStatus
 	return res, nil
 }
 
-// ufwOnly refuses firewall changes on a system whose firewall tool the
-// panel does not drive (only ufw is implemented).
 func (s *SecurityOps) ufwOnly() error {
 	if s.Stack.OS == nil || s.Stack.OS.Firewall != "ufw" {
 		return &agentproto.Error{Code: agentproto.CodeUnsupported, Message: "the panel cannot manage this system's firewall yet"}

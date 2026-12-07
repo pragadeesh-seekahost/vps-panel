@@ -10,18 +10,13 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// desiredFile is a file the panel writes from its settings.
 type desiredFile struct {
-	Path string
-	Data []byte
-	Mode fs.FileMode
-	// restarts marks app files whose change restarts the app.
+	Path     string
+	Data     []byte
+	Mode     fs.FileMode
 	restarts bool
 }
 
-// siteFiles are every configuration file a site's settings produce, from
-// the same renderers Apply uses, so a check compares against exactly what
-// a repair would write.
 func (w *WebStack) siteFiles(s agentproto.SiteSpec) ([]desiredFile, error) {
 	var files []desiredFile
 	for path, data := range baseNginxFiles(w.host()) {
@@ -50,9 +45,6 @@ func (w *WebStack) siteFiles(s agentproto.SiteSpec) ([]desiredFile, error) {
 	return files, nil
 }
 
-// Check compares a site's configuration on the server with what its
-// settings produce, without changing anything. Every difference is one a
-// repair (site.apply) puts right, except a missing certificate.
 func (w *WebStack) Check(ctx context.Context, s agentproto.SiteSpec) (agentproto.SiteCheck, error) {
 	res := agentproto.SiteCheck{Problems: []agentproto.ConfigProblem{}}
 	if err := stack.ValidateSite(s); err != nil {
@@ -113,7 +105,6 @@ func (w *WebStack) Check(ctx context.Context, s agentproto.SiteSpec) (agentproto
 	return res, nil
 }
 
-// siteLogrotate is the rule that keeps a site's own logs from filling the disk.
 func (w *WebStack) siteLogrotate(slug string) desiredFile {
 	return desiredFile{Path: w.OS.LogrotateDir + "/" + stack.SiteLogrotateName(slug), Data: stack.RenderSiteLogrotate(slug), Mode: 0o644}
 }

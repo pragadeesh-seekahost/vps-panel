@@ -15,7 +15,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fsworker"
 )
 
-// inProcess runs the worker in a goroutine instead of a new process.
 func inProcess(_ context.Context, root string, _, _ int) (io.WriteCloser, io.ReadCloser, func() error, error) {
 	w, err := fsworker.Open(root)
 	if err != nil {
@@ -45,7 +44,7 @@ func TestFileOpsThroughAgent(t *testing.T) {
 	c := startAgentOps(t, func(s *Server) { registerFileOps(s, fo) }, self())
 	ctx := context.Background()
 
-	data := bytes.Repeat([]byte("0123456789"), 300_000) // 3 MB
+	data := bytes.Repeat([]byte("0123456789"), 300_000)
 	var res agentproto.FSResponse
 	if err := c.Upload(ctx, agentproto.OpFSWrite, agentproto.FSRequest{Slug: "shop", Path: "public/big.bin"}, bytes.NewReader(data), &res); err != nil {
 		t.Fatal(err)
@@ -63,7 +62,6 @@ func TestFileOpsThroughAgent(t *testing.T) {
 	if err := c.Call(ctx, agentproto.OpFS, agentproto.FSRequest{Slug: "shop", Op: "list", Path: "public"}, &res); err != nil || len(res.Entries) != 1 {
 		t.Fatalf("list: %+v %v", res, err)
 	}
-	// Errors keep their meaning.
 	err := c.Download(ctx, agentproto.OpFSRead, agentproto.FSRequest{Slug: "shop", Path: "public/missing"}, &got, nil)
 	if code := agentCode(t, err); code != agentproto.CodeNotFound {
 		t.Errorf("missing file code %s", code)
@@ -80,7 +78,6 @@ func TestFileOpsThroughAgent(t *testing.T) {
 	if err := c.Download(ctx, agentproto.OpFSZip, agentproto.FSRequest{Slug: "shop", Paths: []string{"public"}}, &zipped, nil); err != nil || zipped.Len() < 1000 {
 		t.Fatalf("zip: %d bytes, %v", zipped.Len(), err)
 	}
-	// A site without a system user is refused.
 	err = c.Call(ctx, agentproto.OpFS, agentproto.FSRequest{Slug: "other", Op: "list"}, nil)
 	if code := agentCode(t, err); code != agentproto.CodeNotFound {
 		t.Errorf("unknown site code %s", code)

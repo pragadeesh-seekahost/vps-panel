@@ -17,7 +17,6 @@ function scoreLabel(score: number): { text: string; tone: "good" | "accent" | "w
   return { text: "At risk", tone: "bad", color: "rgb(var(--bad))" };
 }
 
-/** ScoreRing draws the score as a ring that fills clockwise. */
 function ScoreRing({ score }: { score: number }) {
   const r = 58;
   const c = 2 * Math.PI * r;
@@ -72,7 +71,6 @@ const toneChip: Record<Tone, string> = {
   neutral: "bg-surface-sunken text-ink-muted",
 };
 
-/** ProtectionTile is one layer of protection: its state at a glance, and a way in. */
 function ProtectionTile({
   icon,
   label,
@@ -88,7 +86,6 @@ function ProtectionTile({
   value: string;
   tone: Tone;
   to?: string;
-  /** action replaces the page link: what the tile says and does when clicked. */
   action?: { label: string; run: () => void };
 }) {
   const go = to ? () => navigate(to) : action?.run;
@@ -218,7 +215,6 @@ export default function SecurityOverview() {
               </p>
             </div>
           </div>
-          {/* What the score is made of: one segment per kind of result. */}
           <div className="mt-6 flex h-2 gap-1" aria-hidden>
             {(["fail", "warn", "pass"] as const).map(
               (k) =>

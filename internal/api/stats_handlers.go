@@ -9,8 +9,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stats"
 )
 
-// siteStats reports a site's visitor stats over ?range= (today, 7d, 30d or
-// 12m), after reading what its log gained since the last collection.
 func (s *Server) siteStats(w http.ResponseWriter, r *http.Request) {
 	if s.stats == nil {
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Visitor stats are not available.")

@@ -54,7 +54,6 @@ func TestCollectorRates(t *testing.T) {
 	if first.Values[FSSeries(FSUsedPct, "/")] != 75 || first.Values[FSSeries(FSInodesPct, "/")] != 10 {
 		t.Fatalf("fs %v", first.Values)
 	}
-	// Same counters 10 s later: no CPU time passed, rates are zero.
 	c.prevCPU.user -= 500
 	c.prevCPU.idle -= 500
 	c.prevRx -= 10000
@@ -74,8 +73,8 @@ func TestStoreRollupAndQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	base := time.Unix(1_800_000_000/3600*3600, 0) // hour-aligned
-	for i := 0; i < 6*15; i++ {                   // 15 minutes of 10 s samples
+	base := time.Unix(1_800_000_000/3600*3600, 0)
+	for i := 0; i < 6*15; i++ {
 		st.Write(ctx, Sample{Time: base.Add(time.Duration(i) * 10 * time.Second), Values: map[string]float64{
 			CPUUsed: float64(i % 6 * 10), FSSeries(FSUsedPct, "/"): 40, FSSeries(FSUsedPct, "/home"): 60,
 		}})
@@ -88,7 +87,7 @@ func TestStoreRollupAndQuery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got[CPUUsed]) != 15 || got[CPUUsed][0].V != 25 { // avg of 0,10,20,30,40,50
+	if len(got[CPUUsed]) != 15 || got[CPUUsed][0].V != 25 {
 		t.Fatalf("1-minute points: %d, first %v", len(got[CPUUsed]), got[CPUUsed])
 	}
 	if len(got[FSSeries(FSUsedPct, "/home")]) != 15 || len(got[FSSeries(FSUsedPct, "/")]) != 15 {
@@ -98,13 +97,11 @@ func TestStoreRollupAndQuery(t *testing.T) {
 	if len(five[CPUUsed]) != 3 {
 		t.Fatalf("5-minute points: %d", len(five[CPUUsed]))
 	}
-	// Rolling up again is idempotent.
 	st.Rollup(ctx, base.Add(15*time.Minute))
 	again, _ := st.Query(ctx, []string{CPUUsed}, base, base.Add(time.Hour), minute)
 	if len(again[CPUUsed]) != 15 {
 		t.Fatal("rollup not idempotent")
 	}
-	// Retention: three days later raw points are gone, minute points remain.
 	st.Rollup(ctx, base.Add(72*time.Hour))
 	raw, _ := st.Query(ctx, []string{CPUUsed}, base, base.Add(time.Hour), Tiers[0])
 	kept, _ := st.Query(ctx, []string{CPUUsed}, base, base.Add(time.Hour), minute)
@@ -112,7 +109,7 @@ func TestStoreRollupAndQuery(t *testing.T) {
 		t.Fatalf("retention: raw %d, minute %d", len(raw[CPUUsed]), len(kept[CPUUsed]))
 	}
 	mounts, _ := st.Mounts(ctx, time.Unix(0, 0))
-	if len(mounts) != 0 { // raw points pruned
+	if len(mounts) != 0 {
 		t.Fatalf("mounts %v", mounts)
 	}
 }
@@ -147,7 +144,7 @@ func TestServiceSubscribe(t *testing.T) {
 		t.Fatal("no sample delivered")
 	}
 	cancel()
-	cancel() // idempotent
+	cancel()
 	if svc.Latest().Time.IsZero() {
 		t.Fatal("latest not kept")
 	}

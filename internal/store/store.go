@@ -1,5 +1,4 @@
-// Package store owns the panel's SQLite state database: opening it, applying
-// embedded migrations and running transactions.
+// Package store owns the panel's SQLite database and its schema.
 package store
 
 import (
@@ -18,7 +17,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
-	_ "modernc.org/sqlite" // pure-Go driver: keeps the binary static
+	_ "modernc.org/sqlite"
 )
 
 //go:embed migrations/*.sql
@@ -28,12 +27,7 @@ type DB struct {
 	*sql.DB
 }
 
-// Open opens (creating if needed) the database at file and applies pending
-// migrations. One connection is used: the panel's write volume is tiny and a
-// single writer rules out SQLITE_BUSY between our own goroutines.
 func Open(ctx context.Context, file string) (*DB, error) {
-	// Create the file private before SQLite touches it; SQLite gives the
-	// -wal and -shm files the same mode as the database.
 	f, err := os.OpenFile(file, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, err
@@ -57,12 +51,8 @@ func Open(ctx context.Context, file string) (*DB, error) {
 	return db, nil
 }
 
-// ErrTestRelease is returned for a database made by a 0.9 test release:
-// 1.0 starts from a new schema and does not upgrade those.
 var ErrTestRelease = errors.New("this database comes from a 0.9 test release: reinstall the server")
 
-// testRelease reports whether q's database was made by a 0.9 release
-// (they kept their schema in schema_migrations).
 func testRelease(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }) (bool, error) {
@@ -71,9 +61,6 @@ func testRelease(ctx context.Context, q interface {
 	return n > 0, err
 }
 
-// CheckUpgradable opens file read-only and fails with ErrTestRelease if
-// this version cannot take it over. The installer asks before it switches
-// to a new release; a missing file is fine (a new install).
 func CheckUpgradable(ctx context.Context, file string) error {
 	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -107,7 +94,7 @@ func (db *DB) migrate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, e := range entries { // sorted by name, so by number
+	for _, e := range entries {
 		num, _, ok := strings.Cut(e.Name(), "_")
 		version, err := strconv.Atoi(num)
 		if !ok || err != nil {
@@ -120,7 +107,6 @@ func (db *DB) migrate(ctx context.Context) error {
 	return nil
 }
 
-// apply runs one migration in a transaction, unless it already ran.
 func (db *DB) apply(ctx context.Context, version int, name string) error {
 	var applied int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_versions WHERE version = ?`, version).Scan(&applied); err != nil || applied > 0 {
@@ -139,7 +125,6 @@ func (db *DB) apply(ctx context.Context, version int, name string) error {
 	})
 }
 
-// Setting reads the JSON value saved under key into v; false when unset.
 func (db *DB) Setting(ctx context.Context, key string, v any) (bool, error) {
 	var raw string
 	err := db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&raw)
@@ -152,7 +137,6 @@ func (db *DB) Setting(ctx context.Context, key string, v any) (bool, error) {
 	return true, json.Unmarshal([]byte(raw), v)
 }
 
-// SetSetting saves v as JSON under key.
 func (db *DB) SetSetting(ctx context.Context, key string, v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -162,15 +146,12 @@ func (db *DB) SetSetting(ctx context.Context, key string, v any) error {
 	return err
 }
 
-// ExecLogged runs a status write whose failure must not stop the caller
-// but must not vanish either.
 func (db *DB) ExecLogged(ctx context.Context, log *slog.Logger, query string, args ...any) {
 	if _, err := db.ExecContext(ctx, query, args...); err != nil {
 		log.Error("saving state", "query", format.Truncate(query, 60), "err", err)
 	}
 }
 
-// Tx runs fn in a transaction, committing if it returns nil.
 func (db *DB) Tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {

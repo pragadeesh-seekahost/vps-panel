@@ -19,8 +19,6 @@ func randomName() string {
 	return tempPrefix + hex.EncodeToString(b)
 }
 
-// Write stores r at p atomically: a temporary file in the same folder is
-// filled, synced and renamed over the target, keeping its permissions.
 func (w *Worker) Write(p string, r io.Reader, overwrite bool, expectMtime int64) (Response, error) {
 	dir, name, err := split(p)
 	if err != nil {
@@ -75,7 +73,6 @@ func (w *Worker) Write(p string, r io.Reader, overwrite bool, expectMtime int64)
 	return Response{OK: true, Entry: &e}, nil
 }
 
-// Mkdir creates a folder (and missing parents).
 func (w *Worker) Mkdir(p string) (Response, error) {
 	c, err := clean(p)
 	if err != nil {
@@ -101,7 +98,6 @@ func (w *Worker) Mkdir(p string) (Response, error) {
 	return w.Stat(c)
 }
 
-// Rename moves from to to (never replacing an existing target).
 func (w *Worker) Rename(from, to string) (Response, error) {
 	fdir, fname, err := split(from)
 	if err != nil {
@@ -127,8 +123,6 @@ func (w *Worker) Rename(from, to string) (Response, error) {
 	return w.Stat(to)
 }
 
-// Delete removes each path; folders are removed with their contents.
-// Symlinks are removed themselves, never followed.
 func (w *Worker) Delete(paths []string) (Response, error) {
 	n := 0
 	for _, p := range paths {
@@ -179,7 +173,6 @@ func removeAllAt(dfd int, name string) error {
 	return unix.Unlinkat(dfd, name, unix.AT_REMOVEDIR)
 }
 
-// Chmod changes permissions. Set-user/group-ID bits are not allowed.
 func (w *Worker) Chmod(p string, mode uint32) (Response, error) {
 	if mode&^0o1777 != 0 {
 		return Response{}, fail("invalid", "only read, write and execute permissions can be set")
@@ -206,7 +199,6 @@ func (w *Worker) Chmod(p string, mode uint32) (Response, error) {
 	return w.Stat(p)
 }
 
-// Copy copies a file or folder to a new path.
 func (w *Worker) Copy(from, to string) (Response, error) {
 	if _, err := w.Stat(to); err == nil {
 		return Response{}, fail("exists", "%s already exists", to)
@@ -255,5 +247,5 @@ func (w *Worker) copyTree(from, to string, b *archiveBudget) error {
 		_, err = w.Write(to, f, false, 0)
 		return err
 	}
-	return nil // links and special files are skipped
+	return nil
 }

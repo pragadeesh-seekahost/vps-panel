@@ -9,7 +9,6 @@ import { useLiveSample } from "../hooks";
 
 type Range = "1h" | "6h" | "24h" | "7d" | "30d" | "1y";
 
-/** mountLabel names a filesystem the way people know it. */
 function mountLabel(m: string): string {
   if (m === "/") return "Main disk (/)";
   if (m === "/boot" || m === "/boot/efi") return `Boot partition (${m})`;

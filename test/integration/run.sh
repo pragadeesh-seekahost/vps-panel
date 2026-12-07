@@ -1,14 +1,5 @@
 #!/usr/bin/env bash
-# Real-server integration test: installs the panel on this Ubuntu machine
-# (a CI runner VM or a disposable test VPS — never a customer server), then
-# exercises claim, sign-in, service control, signed updates, rollback of a
-# broken release, forced upgrade of a withdrawn version and the recovery CLI,
-# plus the web stack: installing Nginx/PHP/MariaDB, isolated sites and
-# certificates from a local ACME server (Pebble).
-#
-#   sudo test/integration/run.sh
-#
-# Needs: Go (for building), Node 22 (or a prebuilt web/dist), python3, curl.
+# usage: sudo test/integration/run.sh, on a disposable Ubuntu machine, never a customer server
 set -euo pipefail
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -46,13 +37,12 @@ fi
 
 cd "$REPO_ROOT"
 build() { build_tarball "$REPO_ROOT" "$1" "$WORK/repo/metadata/1.root.json"; }
-publish() { # version tarball [extra flags]
+publish() {
 	local v=$1 t=$2
 	shift 2
 	"$WORK/skpanel-release" publish --repo "$WORK/repo" --keys "$WORK/keys" --channel stable --version "$v" --artifact "amd64=$t" "$@"
 }
-# expect_output PATTERN CMD...: run CMD, fail unless its output contains
-# PATTERN. Output is captured first so an early-exiting grep cannot SIGPIPE it.
+# Output is captured first, so an early-exiting grep cannot SIGPIPE the command.
 expect_output() {
 	local pattern=$1 out
 	shift
@@ -75,7 +65,6 @@ T1=$(build $V1)
 T2=$(build $V2)
 T3=$(build $V3)
 T5=$(build 1.0.5)
-# A broken release: passes the updater's `version` check but crashes on start.
 TBAD=$(build $VBAD)
 mkdir -p "$WORK/bad" && tar -C "$WORK/bad" -xzf "$TBAD"
 # shellcheck disable=SC2016 # $1 belongs to the generated script
@@ -181,7 +170,6 @@ curl -fsk https://localhost:15000/roots/0 >"$WORK/pebble-root.pem"
 expect_output "Your site is ready" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 [ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://$SITE/y")" = "301 https://$SITE/y" ] || fail "HTTP does not redirect to HTTPS"
 [ "$(stat -c %U:%a /etc/ssl/skpanel/shopcitestexample/privkey.pem)" = "root:600" ] || fail "certificate key permissions"
-# A name added later gets the certificate extended in the same change.
 "$WORK/apiclient" site-update --state "$STATE" --domain "$SITE" --aliases "alias.$SITE new.$SITE"
 expect_output "Your site is ready" curl -fsS --cacert "$WORK/pebble-root.pem" "https://new.$SITE/"
 
@@ -262,7 +250,6 @@ expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SIT
 
 log "phase 6: firewall, Fail2ban, SSH settings, security score"
 "$WORK/apiclient" security --state "$STATE"
-# Failed sign-ins to the panel and to WordPress reach Fail2ban's filters.
 curl -sk -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://127.0.0.1:8443' \
 	-d '{"email":"intruder@ci.example.com","password":"wrong-password-123"}' https://127.0.0.1:8443/api/v1/auth/login || true
 fail2ban-regex /var/log/skpanel/auth.log /etc/fail2ban/filter.d/skpanel.conf | grep -Eq 'Lines: .* [1-9][0-9]* matched' ||
@@ -320,8 +307,6 @@ grep -q "staging.$SITE" /etc/hosts || echo "127.0.0.1 staging.$SITE" >>/etc/host
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 
 log "phase 7: offsite backups (S3-compatible server and SFTP)"
-# A throwaway S3 server with its own certificate, trusted system-wide like
-# a real provider's; and an SFTP account on this machine's sshd.
 (cd "$REPO_ROOT/test/integration/s3server" && "$GO" build -o "$WORK/s3server" .)
 "$WORK/s3server" -addr 127.0.0.1:9000 -cert-out "$WORK/s3.pem" >"$WORK/s3server.log" 2>&1 &
 S3_PID=$!

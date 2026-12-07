@@ -50,7 +50,6 @@ func TestRepairSite(t *testing.T) {
 		t.Fatalf("state after a repair: %s", got.State)
 	}
 
-	// A missing certificate is reported, not papered over.
 	ag.checks = [][]agentproto.ConfigProblem{{{Path: "/etc/ssl/skpanel/examplecom/fullchain.pem", Problem: agentproto.ProblemNoCert}}}
 	job, _ = svc.RepairSite(ctx, site.ID, 1)
 	r.Wait()
@@ -58,7 +57,6 @@ func TestRepairSite(t *testing.T) {
 		t.Fatalf("missing certificate: %s %s", j.State, j.Error)
 	}
 
-	// Problems left after the apply fail the repair with what is left.
 	ag.checks = [][]agentproto.ConfigProblem{
 		{{Path: "/x", Problem: agentproto.ProblemChanged}},
 		{{Path: "/x", Problem: agentproto.ProblemChanged}},
@@ -80,7 +78,6 @@ func TestRepairAllAndAfterUpdate(t *testing.T) {
 	}
 	r.Wait()
 
-	// Nothing installed yet: the version is recorded, nothing repaired.
 	if err := svc.RepairAfterUpdate(ctx, "1.2.0"); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +95,6 @@ func TestRepairAllAndAfterUpdate(t *testing.T) {
 		t.Fatal("repaired twice for the same version")
 	}
 
-	// A new version repairs the server and every site, once.
 	applies := calls(ag, agentproto.OpSiteApply)
 	if err := svc.RepairAfterUpdate(ctx, "1.3.0"); err != nil {
 		t.Fatal(err)
@@ -120,7 +116,6 @@ func TestRepairAllAndAfterUpdate(t *testing.T) {
 		t.Fatal("repeated after the same update")
 	}
 
-	// One failing site does not stop the others; the job names it.
 	ag.fail[agentproto.OpCronSet] = &agentproto.Error{Code: agentproto.CodeInternal, Message: "crontab broke"}
 	job, err := svc.RepairAll(ctx, 1, "", nil)
 	if err != nil {
@@ -133,7 +128,6 @@ func TestRepairAllAndAfterUpdate(t *testing.T) {
 		t.Fatalf("partial failure: %s %s %v", j.State, j.Error, j.Steps)
 	}
 
-	// Development builds never repair by themselves.
 	if err := svc.RepairAfterUpdate(ctx, "0.0.0-dev"); err != nil {
 		t.Fatal(err)
 	}
@@ -145,8 +139,6 @@ func TestRepairInterrupted(t *testing.T) {
 	shop, _, _ := svc.Create(ctx, CreateRequest{Domain: "shop.example", Kind: "php", PHP: "8.3", WWW: "apex"}, 1)
 	gone, _, _ := svc.Create(ctx, CreateRequest{Domain: "gone.example", Kind: "php", PHP: "8.3", WWW: "apex"}, 1)
 	r.Wait()
-	// A crash cut off a change to shop and the deletion of gone; the panel
-	// starts again.
 	for _, q := range []string{
 		`INSERT INTO jobs (id, kind, target, title, state, steps, created_at) VALUES ('a', 'site.update', 'site:` + shop.Slug + `', 'x', 'running', '[]', 1)`,
 		`INSERT INTO jobs (id, kind, target, title, state, steps, created_at) VALUES ('b', 'site.delete', 'site:` + gone.Slug + `', 'x', 'running', '[]', 1)`,
@@ -180,7 +172,6 @@ func TestRepairInterrupted(t *testing.T) {
 	if s, _ := svc.Get(ctx, shop.ID); s.State != StateActive {
 		t.Fatalf("shop after repair: %s", s.State)
 	}
-	// The cut-off deletion is not undone: gone waits in error to be deleted again.
 	if s, _ := svc.Get(ctx, gone.ID); s.State != StateError {
 		t.Fatalf("gone after restart: %s", s.State)
 	}

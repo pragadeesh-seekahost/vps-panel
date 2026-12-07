@@ -19,41 +19,24 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sysinfo"
 )
 
-// WebStack installs and configures Nginx, PHP-FPM and MariaDB and manages
-// the sites on them. Every path it touches is derived from validated site
-// slugs and fixed locations in package stack.
 type WebStack struct {
-	// OS describes the distribution: packages, PHP layout, service names.
-	// Everything that depends on the system asks it.
-	OS *platform.Profile
-	// Root prefixes every file path (tests use a temporary directory).
-	Root string
-	// Run executes a command and returns its combined output; tests replace it.
-	Run func(ctx context.Context, name string, args ...string) ([]byte, error)
-	// Proc runs a program as a site's user (copies between sites); tests
-	// replace it.
-	Proc func(ctx context.Context, p Proc) ([]byte, error)
-	// LookupUser returns a system user's uid and gid; tests replace it.
+	OS         *platform.Profile
+	Root       string
+	Run        func(ctx context.Context, name string, args ...string) ([]byte, error)
+	Proc       func(ctx context.Context, p Proc) ([]byte, error)
 	LookupUser func(name string) (uid, gid int, err error)
-	// Fetch replaces downloads in tests.
-	Fetch func(ctx context.Context, url string) ([]byte, error)
-	// FreeBytes replaces the free-space reading in tests.
-	FreeBytes func(path string) (uint64, error)
-	// Uptime and Now replace /proc/uptime and the clock in tests.
-	Uptime func() (time.Duration, error)
-	Now    func() time.Time
-	// MemBytes is the server's RAM, used to size PHP and MariaDB.
-	MemBytes uint64
-	// DB manages the sites' databases (removed with the site).
-	DB *DBOps
+	Fetch      func(ctx context.Context, url string) ([]byte, error)
+	FreeBytes  func(path string) (uint64, error)
+	Uptime     func() (time.Duration, error)
+	Now        func() time.Time
+	MemBytes   uint64
+	DB         *DBOps
 
-	// rootUID owns root-owned files; tests set it to their own uid.
-	rootUID int
-	// socketWait bounds the wait for a new PHP-FPM socket (default 10s).
+	rootUID    int
 	socketWait time.Duration
 
-	aptMu sync.Mutex // one package operation at a time
-	cfgMu sync.Mutex // one configuration change at a time
+	aptMu sync.Mutex
+	cfgMu sync.Mutex
 }
 
 func (w *WebStack) path(p string) string { return filepath.Join(w.Root, p) }
@@ -68,7 +51,6 @@ func (w *WebStack) run(ctx context.Context, name string, args ...string) ([]byte
 	return cmd.CombinedOutput()
 }
 
-// cmdError turns a failed command into a message the panel can show.
 func cmdError(what string, out []byte, err error) error {
 	return &agentproto.Error{Code: agentproto.CodeInternal, Message: fmt.Sprintf("%s failed: %s", what, tail(out, 1500, err))}
 }
@@ -94,13 +76,10 @@ func (w *WebStack) memBytes() uint64 {
 	return 4 << 30
 }
 
-// pkgs is the distribution's package manager. Callers hold aptMu for
-// anything that changes packages.
 func (w *WebStack) pkgs() platform.PackageManager {
 	return w.OS.PackageManager(w.run, w.Root)
 }
 
-// packages reports the installed version of each package.
 func (w *WebStack) packages(ctx context.Context, names ...string) map[string]agentproto.Package {
 	res := map[string]agentproto.Package{}
 	for name, p := range w.pkgs().Query(ctx, names...) {
@@ -149,8 +128,6 @@ func (w *WebStack) nginxInstalled() bool {
 	return err == nil
 }
 
-// logStep records a command in an operation's log and turns its failure into
-// the error the operation returns.
 func logStep(log *bytes.Buffer, keep int) platform.Step {
 	return func(what string, out []byte, err error) error {
 		log.WriteString("$ " + what + "\n")
@@ -179,7 +156,6 @@ func (p stackInstallParams) Validate() error {
 	return fmt.Errorf("component %q: want nginx, mariadb, postgresql or php", p.Component)
 }
 
-// Install installs one component and applies the panel's configuration.
 func (w *WebStack) Install(ctx context.Context, p agentproto.StackInstallParams) (agentproto.CommandOutput, error) {
 	need := map[string]uint64{"nginx": spaceNginx, "mariadb": spaceMariaDB, "postgresql": spaceMariaDB, "php": spacePHP}[p.Component]
 	if err := w.requireFree("/", need, "install "+p.Component); err != nil {
@@ -262,7 +238,6 @@ func tailBytes(b []byte, n int) []byte {
 	return b
 }
 
-// baseNginxFiles are the panel's shared Nginx files.
 func baseNginxFiles(h stack.Host) map[string][]byte {
 	return map[string][]byte{
 		stack.PanelConf:   stack.PanelNginxConf(),
@@ -271,13 +246,11 @@ func baseNginxFiles(h stack.Host) map[string][]byte {
 	}
 }
 
-// host describes this server for config rendering.
 func (w *WebStack) host() stack.Host {
 	_, err := os.Stat(w.path("/proc/net/if_inet6"))
 	return stack.Host{OS: w.OS, IPv6: err == nil}
 }
 
-// writeBase writes the shared Nginx files into txn and reports whether any changed.
 func (w *WebStack) writeBase(txn *fileTxn) (bool, error) {
 	changed := false
 	for _, dir := range []string{stack.SitesDir, stack.ACMERoot + "/.well-known/acme-challenge"} {
@@ -298,9 +271,7 @@ func (w *WebStack) writeBase(txn *fileTxn) (bool, error) {
 		}
 		changed = changed || c
 	}
-	// The distribution's welcome site claims default_server; the panel's
-	// default replaces it (on Ubuntu it is a symlink into sites-available,
-	// which stays in place).
+	// On Ubuntu the welcome site is a symlink into sites-available, which stays.
 	if stock := w.OS.Web.StockSite; stock != "" {
 		if _, err := os.Lstat(w.path(stock)); err == nil {
 			if _, err := txn.Remove(stock); err != nil {
@@ -312,16 +283,11 @@ func (w *WebStack) writeBase(txn *fileTxn) (bool, error) {
 	return changed, nil
 }
 
-// configureNginx writes the base configuration, checks it and reloads.
-// The caller holds cfgMu.
 func (w *WebStack) configureNginx(ctx context.Context) error {
 	_, err := w.repairNginx(ctx)
 	return err
 }
 
-// repairNginx puts the panel's shared Nginx files back, reloading only if
-// one changed and otherwise making sure Nginx runs. It reports a change.
-// The caller holds cfgMu.
 func (w *WebStack) repairNginx(ctx context.Context) (bool, error) {
 	txn := &fileTxn{root: w.Root}
 	changed, err := w.writeBase(txn)
@@ -346,7 +312,6 @@ func (w *WebStack) nginxTest(ctx context.Context) error {
 	return nil
 }
 
-// ensureRunning starts a service that is stopped; a running one is left alone.
 func (w *WebStack) ensureRunning(ctx context.Context, unit string) error {
 	if out, err := w.run(ctx, "systemctl", "start", unit+".service"); err != nil {
 		return cmdError("starting "+unit, out, err)
@@ -354,7 +319,6 @@ func (w *WebStack) ensureRunning(ctx context.Context, unit string) error {
 	return nil
 }
 
-// reload applies new configuration, starting the service if it is stopped.
 func (w *WebStack) reload(ctx context.Context, unit string) error {
 	if out, err := w.run(ctx, "systemctl", "reload-or-restart", unit+".service"); err != nil {
 		return cmdError("reloading "+unit, out, err)
@@ -367,10 +331,8 @@ func (w *WebStack) configureMariaDB(ctx context.Context) error {
 	return err
 }
 
-// tuneMariaDB writes the memory settings, restarting MariaDB only when they
-// changed (and taking them back out if it will not start). It reports a change.
 func (w *WebStack) tuneMariaDB(ctx context.Context) (bool, error) {
-	pool := w.memBytes() / 4 >> 20 // a quarter of RAM, in MB
+	pool := w.memBytes() / 4 >> 20
 	pool = max(128, pool)
 	conf := fmt.Sprintf(`# Managed by skpanel: sized for this server's memory.
 [mysqld]

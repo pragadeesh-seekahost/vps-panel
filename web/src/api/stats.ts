@@ -16,7 +16,7 @@ export interface StatsCounts {
 }
 
 export interface StatsPoint {
-  label: string; // "10:00", "2026-12-03" or "2026-12"
+  label: string;
   visitors: number;
   page_views: number;
   requests: number;
@@ -40,7 +40,7 @@ export interface SiteStats {
 }
 
 export interface UsageItem {
-  path: string; // relative to the website's home folder
+  path: string;
   bytes: number;
 }
 
@@ -70,7 +70,7 @@ export interface UsageSummary {
   databases: number;
   backups_here: number;
   backups_elsewhere: number;
-  total: number; // on this server: files, databases and the backups kept here
+  total: number;
   measured_at: string;
 }
 

@@ -34,11 +34,8 @@ func (s *Server) apiRoutes(r chi.Router) {
 		r.Post("/auth/logout", s.logout)
 		r.Post("/account/totp/setup", s.totpSetup)
 		r.Post("/account/totp/confirm", s.totpConfirm)
-		// A temporary password must be replaced before anything else.
 		r.Post("/account/password", s.changePassword)
 		r.Group(func(r chi.Router) {
-			// Everything else needs a password of the user's own and, for
-			// owners and admins, two-step login.
 			r.Use(requireFreshPassword, requireTOTP)
 			s.everyRoleRoutes(r)
 			r.Group(func(r chi.Router) {
@@ -57,7 +54,6 @@ func (s *Server) apiRoutes(r chi.Router) {
 	})
 }
 
-// everyRoleRoutes serve every role, limited to the sites the account was given.
 func (s *Server) everyRoleRoutes(r chi.Router) {
 	r.Get("/account/sessions", s.listSessions)
 	r.Delete("/account/sessions/{id}", s.revokeSession)
@@ -74,7 +70,7 @@ func (s *Server) everyRoleRoutes(r chi.Router) {
 	r.Get("/jobs", s.listJobs)
 	r.Get("/jobs/{id}", s.getJob)
 	r.Get("/cron/preview", s.cronPreview)
-	r.Get("/stack", s.stackStatus) // installed PHP versions for site settings
+	r.Get("/stack", s.stackStatus)
 	r.Get("/phpmyadmin", s.phpMyAdminStatus)
 	r.Route("/sites/{id}/", func(r chi.Router) {
 		r.Use(s.withSite)
@@ -83,7 +79,6 @@ func (s *Server) everyRoleRoutes(r chi.Router) {
 	})
 }
 
-// siteRoutes manage one site.
 func (s *Server) siteRoutes(r chi.Router) {
 	r.Get("/stats", s.siteStats)
 	r.Get("/usage", s.siteUsage)
@@ -115,7 +110,6 @@ func (s *Server) siteRoutes(r chi.Router) {
 	r.Delete("/ssh/keys/{kid}", s.deleteSSHKey)
 }
 
-// siteFileRoutes manage one site's files, WordPress and backups.
 func (s *Server) siteFileRoutes(r chi.Router) {
 	r.Get("/files", s.listFiles)
 	r.Post("/files/op", s.fileOp)
@@ -139,7 +133,6 @@ func (s *Server) siteFileRoutes(r chi.Router) {
 	r.With(s.requireConfirmed).Post("/backups/restore", s.siteBackupRestore)
 }
 
-// serverRoutes manage the server itself.
 func (s *Server) serverRoutes(r chi.Router) {
 	r.Get("/system/info", s.systemInfo)
 	r.Get("/services", s.services)
@@ -180,7 +173,6 @@ func (s *Server) serverRoutes(r chi.Router) {
 	r.With(s.requireConfirmed).Post("/users/{id}/reset-totp", s.resetUserTOTP)
 }
 
-// securityRoutes manage the firewall, SSH, Fail2ban and malware scans.
 func (s *Server) securityRoutes(r chi.Router) {
 	r.Get("/security", s.securityOverview)
 	r.With(s.requireConfirmed).Post("/security/fix/{fix}", s.securityFix)
@@ -201,7 +193,6 @@ func (s *Server) securityRoutes(r chi.Router) {
 	r.Post("/malware/findings/{fid}/{action}", s.malwareAct)
 }
 
-// backupRoutes manage backup destinations and plans.
 func (s *Server) backupRoutes(r chi.Router) {
 	r.Get("/backups", s.backupsOverview)
 	r.Get("/backups/ssh-key", s.backupSSHKey)

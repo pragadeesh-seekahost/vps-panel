@@ -1,17 +1,4 @@
-// Command apiclient drives a real panel over HTTPS for the integration test
-// (test/integration/run.sh). It keeps its session in a small state file so
-// separate invocations act like one browser.
-//
-//	apiclient claim   --state F --root-password P
-//	apiclient check   --state F --want-version V
-//	apiclient login   --state F
-//	apiclient service --state F --unit cron --action restart
-//	apiclient policy  --state F --auto=false
-//	apiclient monitoring --state F
-//	apiclient stack-install --state F
-//	apiclient site-create|site-update|site-ssl|site-delete --state F --domain D [--aliases a,b]
-//	apiclient databases|cron|files|roles --state F --domain D
-//	apiclient ssh --state F --domain D --key PATH
+// Command apiclient drives a real panel over HTTPS for the integration tests.
 package main
 
 import (
@@ -53,12 +40,6 @@ func (c *client) save() error {
 	return os.WriteFile(c.path, b, 0o600)
 }
 
-// do sends one API request. Sensitive actions need the password entered
-// within the last few minutes; the owner's client confirms it and retries.
-//
-// "Busy" means another job holds the site or server (the panel renews
-// certificates 2 minutes after it starts, for example); like a person, the
-// client waits for it and tries again. Other conflicts are answers.
 func (c *client) do(method, path string, body any, out any) (int, error) {
 	code, raw, err := c.send(method, path, body, out)
 	for wait := 0; code == http.StatusConflict && bytes.Contains(raw, []byte(`"code":"busy"`)) && wait < 60; wait++ {
@@ -118,7 +99,6 @@ func (c *client) send(method, path string, body any, out any) (int, []byte, erro
 	return resp.StatusCode, raw, nil
 }
 
-// nextCode returns a TOTP code for a step not used before (replay protection).
 func (c *client) nextCode() string {
 	step := auth.TOTPStep(time.Now())
 	if step <= c.st.LastStep {
@@ -173,7 +153,7 @@ func main() {
 	fs.Parse(os.Args[2:])
 
 	c := &client{st: &state{Base: *base}, path: *stateFile, http: &http.Client{
-		Timeout:   3 * time.Minute,                                                                     // connecting a backup destination may take a while
+		Timeout:   3 * time.Minute,
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, Proxy: nil}, //nolint:gosec // test against self-signed panel
 	}}
 	if raw, err := os.ReadFile(*stateFile); err == nil {
@@ -360,7 +340,6 @@ func service(c *client, unit, action string) error {
 	return nil
 }
 
-// monitoring checks stored metrics, real journal logs and default alert rules.
 func monitoring(c *client) error {
 	var m struct {
 		Step   int64                            `json:"step"`
@@ -368,7 +347,7 @@ func monitoring(c *client) error {
 	}
 	var code int
 	var err error
-	for i := 0; i < 12; i++ { // the collector stores a point every 10 s
+	for i := 0; i < 12; i++ {
 		code, err = c.do("GET", "/api/v1/metrics?range=1h&series=mem.used_pct,cpu.used_pct,fs.used_pct:*", nil, &m)
 		expect(err == nil && code == 200, "metrics: %d %v", code, err)
 		if len(m.Series["mem.used_pct"]) > 0 && len(m.Series["cpu.used_pct"]) > 0 {

@@ -13,19 +13,17 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// pgCall is one program the PostgreSQL operations ran.
 type pgCall struct {
 	name, db, sql string
 	uid           int
 	env           []string
 }
 
-// fakePG answers psql like a server holding one site's databases and users.
 type fakePG struct {
 	mu    sync.Mutex
 	calls []pgCall
 	dbs   []string
-	users map[string][]string // user -> databases
+	users map[string][]string
 }
 
 func (f *fakePG) run(_ context.Context, p Proc) ([]byte, error) {
@@ -102,9 +100,6 @@ func TestPGCreateAndGrants(t *testing.T) {
 		t.Errorf("the database's schema not given to its owner role:\n%s", s)
 	}
 
-	// An existing user moved from one database to another: access to the
-	// old one is taken away, the new one granted with the switch to its
-	// owner role.
 	fake.dbs = []string{"shop_app", "shop_old"}
 	fake.users["shop_web"] = []string{"shop_old"}
 	fake.calls = nil
@@ -123,7 +118,6 @@ func TestPGCreateAndGrants(t *testing.T) {
 	if strings.Contains(sql, "PASSWORD") {
 		t.Error("the password changed without being asked")
 	}
-	// A new user needs a password and gets no extra powers.
 	if err := g.ApplyUser(ctx, agentproto.DBUserApplyParams{Slug: "shop", Name: "shop_new", DBs: []string{"shop_app"}}); err == nil {
 		t.Fatal("new user without a password")
 	}
@@ -134,12 +128,10 @@ func TestPGCreateAndGrants(t *testing.T) {
 	if sql := fake.sqlIn("postgres"); !strings.Contains(sql, `CREATE ROLE "shop_new" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD 'Long-Enough-Pass-1';`) {
 		t.Errorf("new user:\n%s", sql)
 	}
-	// Only the site's own databases.
 	if err := g.ApplyUser(ctx, agentproto.DBUserApplyParams{Slug: "shop", Name: "shop_web", DBs: []string{"shop_missing"}}); err == nil {
 		t.Fatal("granted a database that does not exist")
 	}
 
-	// Dropping a database ends its sessions and removes its owner role.
 	fake.calls = nil
 	if err := g.Drop(ctx, "shop", "shop_old"); err != nil {
 		t.Fatal(err)
@@ -151,7 +143,7 @@ func TestPGCreateAndGrants(t *testing.T) {
 
 func TestPGList(t *testing.T) {
 	g, fake, _ := newTestPG(t)
-	fake.dbs = []string{"shop_app", "other_db"} // the query filters by site; a stray row is ignored
+	fake.dbs = []string{"shop_app", "other_db"}
 	fake.users["shop_web"] = []string{"shop_app"}
 	res, err := g.List(context.Background(), "shop")
 	if err != nil {
@@ -163,9 +155,6 @@ func TestPGList(t *testing.T) {
 	}
 }
 
-// Imports run as the site's user, through a temporary role that is a
-// member of the database's owner role only, with a password file only the
-// site can read; the role and the file are gone afterwards.
 func TestPGImport(t *testing.T) {
 	g, fake, w := newTestPG(t)
 	fake.dbs = []string{"shop_app"}
@@ -220,8 +209,6 @@ func TestPGEngineValidation(t *testing.T) {
 	}
 }
 
-// Installing sets PostgreSQL to this server only, starts it (and at boot),
-// and closes the shared databases to site users.
 func TestPGConfigure(t *testing.T) {
 	g, fake, w := newTestPG(t)
 	sys := w.Run
@@ -245,7 +232,6 @@ func TestPGConfigure(t *testing.T) {
 	if !strings.Contains(fake.sqlIn("postgres"), "REVOKE CONNECT, TEMPORARY ON DATABASE postgres FROM PUBLIC;") || !strings.Contains(fake.sqlIn("template1"), "REVOKE CREATE ON SCHEMA public FROM PUBLIC;") {
 		t.Fatalf("shared databases still open:\n%s\n%s", fake.sqlIn("postgres"), fake.sqlIn("template1"))
 	}
-	// Unchanged: no restart, but a stopped server is started.
 	cmds = nil
 	if changed, err := g.configure(context.Background()); err != nil || changed {
 		t.Fatalf("second configure: %v %v", changed, err)

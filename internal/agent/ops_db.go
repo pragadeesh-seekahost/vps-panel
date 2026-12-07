@@ -22,26 +22,17 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-// DBOps manages each site's MariaDB databases and users. The agent talks to
-// MariaDB as root over the Unix socket (Ubuntu's root@localhost uses
-// unix_socket authentication), so no password is stored anywhere.
-//
-// Every name is the site's slug, "_" and a short suffix, so one site can
-// never name another site's database. Grants escape "_" because it is a
-// wildcard in database-level privileges.
+// MariaDB as root over the Unix socket (Ubuntu's unix_socket auth): no password is stored.
+// Grants escape "_": it is a wildcard in database-level privileges.
 type DBOps struct {
-	Stack *WebStack
-	// Run executes a program; tests replace it.
-	Run func(ctx context.Context, p Proc) ([]byte, error)
-	// PG is the PostgreSQL side (made on first use).
+	Stack  *WebStack
+	Run    func(ctx context.Context, p Proc) ([]byte, error)
 	PG     *PGOps
 	pgOnce sync.Once
 
 	sandboxOnce sync.Once
 	sandbox     bool
-	// imports is held (shared) by each import and (exclusive) by the sweep
-	// of what interrupted imports left, so the sweep never removes a
-	// running import's user.
+	// Held shared by each import and exclusively by the sweep, so the sweep never removes a running import's user.
 	imports sync.RWMutex
 }
 
@@ -57,7 +48,6 @@ func (d *DBOps) run(ctx context.Context, p Proc) ([]byte, error) {
 	return runProc(ctx, p)
 }
 
-// validDBName checks name is slug_ plus an allowed suffix.
 func validDBName(slug, name string) error {
 	if err := stack.ValidSlug(slug); err != nil {
 		return err
@@ -76,11 +66,8 @@ func validDBPassword(pw string) error {
 	return nil
 }
 
-// grantName escapes the LIKE wildcards "_" and "%" in a database name for
-// GRANT and REVOKE (names are already restricted to [a-z0-9_]).
 func grantName(db string) string { return strings.ReplaceAll(db, "_", `\_`) }
 
-// likePrefix is a LIKE pattern for every name of the site.
 func likePrefix(slug string) string { return slug + `\_%` }
 
 func validEngine(e string) error {
@@ -140,7 +127,6 @@ func (d *DBOps) installed() bool {
 
 var errNoMariaDB = &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "MariaDB is not installed; install it from the Websites page first"}
 
-// sql runs statements as root and returns the tab-separated rows.
 func (d *DBOps) sql(ctx context.Context, statements string) ([][]string, error) {
 	if !d.installed() {
 		return nil, errNoMariaDB
@@ -162,7 +148,6 @@ func (d *DBOps) sql(ctx context.Context, statements string) ([][]string, error) 
 	return rows, nil
 }
 
-// mariadbError turns client output into a message for the panel.
 func mariadbError(stderr []byte, err error) error {
 	msg := strings.TrimSpace(string(stderr))
 	if strings.Contains(msg, "Can't connect") || strings.Contains(msg, "No such file or directory") && strings.Contains(msg, "socket") {
@@ -171,14 +156,12 @@ func mariadbError(stderr []byte, err error) error {
 	if msg == "" {
 		msg = err.Error()
 	}
-	// "ERROR 1007 (HY000) at line 1: Can't create database ..." → keep the text.
 	if i := strings.Index(msg, ": "); strings.HasPrefix(msg, "ERROR") && i > 0 {
 		msg = msg[i+2:]
 	}
 	return &agentproto.Error{Code: agentproto.CodeInternal, Message: "MariaDB: " + tail([]byte(msg), 500, nil)}
 }
 
-// List returns the site's databases and users as MariaDB sees them.
 func (d *DBOps) List(ctx context.Context, slug string) (agentproto.DBListResult, error) {
 	res := agentproto.DBListResult{Installed: d.installed(), DBs: []agentproto.DBInfo{}, Users: []agentproto.DBUser{}}
 	if !res.Installed {
@@ -287,7 +270,6 @@ func (d *DBOps) Drop(ctx context.Context, slug, name string) error {
 	return err
 }
 
-// ApplyUser creates or updates a user so it can use exactly p.DBs.
 func (d *DBOps) ApplyUser(ctx context.Context, p agentproto.DBUserApplyParams) error {
 	cur, err := d.List(ctx, p.Slug)
 	if err != nil {
@@ -321,7 +303,6 @@ func (d *DBOps) DropUser(ctx context.Context, name string) error {
 	return err
 }
 
-// dropSite removes every database and user of a site (site deletion).
 func (d *DBOps) dropSite(ctx context.Context, slug string) error {
 	cur, err := d.List(ctx, slug)
 	if err != nil || !cur.Running {
@@ -358,7 +339,6 @@ func (d *DBOps) exists(ctx context.Context, slug, name string) error {
 	return nil
 }
 
-// Export streams a gzip-compressed dump of one database.
 func (d *DBOps) Export(ctx context.Context, slug, name string, w io.Writer) error {
 	if err := d.exists(ctx, slug, name); err != nil {
 		return err
@@ -382,7 +362,6 @@ func randomHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// dbEngine is MariaDB or PostgreSQL behind the same operations.
 type dbEngine interface {
 	List(ctx context.Context, slug string) (agentproto.DBListResult, error)
 	Create(ctx context.Context, slug, name string) error
@@ -399,7 +378,6 @@ func (d *DBOps) dataDir() string { return d.Stack.OS.Database.DataDir }
 
 func (g *PGOps) dataDir() string { return g.Stack.OS.Postgres.DataDir() }
 
-// engine picks MariaDB (empty) or PostgreSQL.
 func (d *DBOps) engine(name string) dbEngine {
 	if name == agentproto.EnginePostgres {
 		return d.pg()
@@ -407,7 +385,6 @@ func (d *DBOps) engine(name string) dbEngine {
 	return d
 }
 
-// loadSpace checks there is room for a dump of size bytes to load.
 func (d *DBOps) loadSpace(e dbEngine, size int64, what string) error {
 	if size <= 0 {
 		return nil
@@ -415,7 +392,6 @@ func (d *DBOps) loadSpace(e dbEngine, size int64, what string) error {
 	return d.Stack.requireFree(e.dataDir(), uint64(size)*importExpansion, what)
 }
 
-// registerDBOps serves both engines through the same operations.
 func registerDBOps(s *Server, d *DBOps) {
 	go d.sweepImports(context.Background())
 	go d.pg().sweepImports(context.Background())
@@ -444,8 +420,6 @@ func registerDBOps(s *Server, d *DBOps) {
 		}
 		return e.Import(ctx, p.Slug, p.Name, r)
 	})})
-	// db.replace empties a database (making it if missing) and loads a dump
-	// into it; its users keep their access (a staging copy pushed to live).
 	s.Register(Op{Name: agentproto.OpDBReplace, Timeout: 2 * time.Hour, Upload: TypedUpload(func(ctx context.Context, p dbNameParams, r io.Reader) (struct{}, error) {
 		e := d.engine(p.Engine)
 		if err := d.loadSpace(e, p.Size, "load this database"); err != nil {

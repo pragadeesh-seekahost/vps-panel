@@ -19,11 +19,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 )
 
-// Fail2ban watches logs and bans addresses that keep failing to log in.
-// The panel writes one jail file (read after Ubuntu's defaults, so its
-// values win) and two filters. Bans use Fail2ban's default iptables/nftables
-// action, separate from UFW's rules, so a ban never shows up as (or
-// disturbs) a firewall rule.
+// Read after Ubuntu's defaults, so these values win. Bans use Fail2ban's own action, apart from UFW's rules.
 
 const (
 	f2bClient      = "/usr/bin/fail2ban-client"
@@ -36,21 +32,16 @@ const (
 	f2bLog         = "/var/log/fail2ban.log"
 )
 
-// F2BJails are the jails the panel manages, in display order.
 var F2BJails = []string{"sshd", "skpanel", "wordpress", "recidive"}
 
 var f2bJailRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 
-// Fail2banPanelFilter matches the panel's sign-in failures (see auth.AuthLog).
 const Fail2banPanelFilter = `# Managed by skpanel: failed sign-ins to the panel.
 [Definition]
 failregex = skpanel: authentication failure; rhost=<HOST>(?:\s|$)
 ignoreregex =
 `
 
-// Fail2banWordPressFilter matches failed WordPress logins and XML-RPC calls
-// in the panel's JSON access log format. A failed login answers 200 (the
-// form again); a successful one redirects (302).
 const Fail2banWordPressFilter = `# Managed by skpanel: WordPress login and XML-RPC abuse.
 [Definition]
 failregex = "ip":"<HOST>","host":"[^"]*","m":"POST","u":"/(?:[^"?]*/)?(?:wp-login\.php|xmlrpc\.php)(?:\?[^"]*)?","s":(?:200|401|403)\b
@@ -134,16 +125,13 @@ func (s *SecurityOps) f2bInstalled() bool {
 	return err == nil
 }
 
-// JailEnv is what the jail file depends on besides the settings.
 type JailEnv struct {
 	SSHPort, PanelPort int
-	PanelLog           string // the panel's sign-in failure log
+	PanelLog           string
 	HavePanelLog       bool
-	HaveSiteLogs       bool // at least one website access log exists
+	HaveSiteLogs       bool
 }
 
-// RenderJails writes the panel's jail file. Jails whose logs do not exist
-// yet stay off: Fail2ban refuses to start with a missing log.
 func RenderJails(st agentproto.Fail2banSettings, env JailEnv) []byte {
 	var b strings.Builder
 	b.WriteString("# Managed by skpanel (Security > Fail2ban). Changes here are overwritten.\n")
@@ -162,8 +150,6 @@ func RenderJails(st agentproto.Fail2banSettings, env JailEnv) []byte {
 	return []byte(b.String())
 }
 
-// ensureLog creates an empty log file owned like its directory, so a jail
-// can watch it before anything was written.
 func (s *SecurityOps) ensureLog(path string) {
 	p := s.Stack.path(path)
 	if _, err := os.Stat(p); err == nil {
@@ -183,20 +169,15 @@ func (s *SecurityOps) ensureLog(path string) {
 	f.Close()
 }
 
-// Fail2banApply writes the configuration and (re)starts Fail2ban.
 func (s *SecurityOps) Fail2banApply(ctx context.Context, st agentproto.Fail2banSettings) error {
 	_, err := s.applyFail2ban(ctx, st)
 	return err
 }
 
-// applyFail2ban writes the jails, reloading Fail2ban only when they changed
-// and otherwise making sure it runs. It reports a change.
 func (s *SecurityOps) applyFail2ban(ctx context.Context, st agentproto.Fail2banSettings) (bool, error) {
 	if !s.f2bInstalled() {
 		return false, &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "Fail2ban is not installed"}
 	}
-	// The owner's save, an SSH port change and a new site's refresh can come
-	// at once; each writes the whole configuration.
 	s.f2bMu.Lock()
 	defer s.f2bMu.Unlock()
 	authLog := s.authLog()
@@ -226,7 +207,6 @@ func (s *SecurityOps) applyFail2ban(ctx context.Context, st agentproto.Fail2banS
 		_ = txn.Rollback()
 		return false, &agentproto.Error{Code: agentproto.CodeInternal, Message: "Fail2ban rejected the configuration, so nothing was changed: " + tail(out, 800, err)}
 	}
-	// Saved with the jails, so a later refresh renders what runs.
 	b, _ := json.Marshal(st)
 	if _, err := txn.Write(f2bSettings, b, 0o640); err != nil {
 		_ = txn.Rollback()
@@ -248,8 +228,6 @@ func (s *SecurityOps) applyFail2ban(ctx context.Context, st agentproto.Fail2banS
 	return true, nil
 }
 
-// refreshFail2ban re-renders the jails (after the SSH port changed or the
-// first website appeared) when the panel manages Fail2ban.
 func (s *SecurityOps) refreshFail2ban(ctx context.Context) {
 	if _, err := os.Stat(s.Stack.path(f2bJailFile)); err != nil || !s.f2bInstalled() {
 		return
@@ -259,7 +237,6 @@ func (s *SecurityOps) refreshFail2ban(ctx context.Context) {
 	}
 }
 
-// Fail2banStatus reports the jails and their bans.
 func (s *SecurityOps) Fail2banStatus(ctx context.Context) agentproto.Fail2banStatus {
 	st := agentproto.Fail2banStatus{Jails: []agentproto.Fail2banJail{}, Settings: s.fail2banSettings()}
 	st.Installed = s.f2bInstalled()
@@ -296,7 +273,6 @@ func (s *SecurityOps) Fail2banStatus(ctx context.Context) agentproto.Fail2banSta
 	return st
 }
 
-// f2bField returns the value after "key:" in fail2ban-client's tree output.
 func f2bField(out, key string) (string, bool) {
 	sc := bufio.NewScanner(strings.NewReader(out))
 	for sc.Scan() {

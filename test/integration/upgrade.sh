@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# Upgrade test on a disposable Ubuntu machine: install an earlier release,
-# put a website with a database, cron job and site user on it, then upgrade
-# with install.sh the way customers do, and check that nothing was lost and
-# the new features work.
-#
-# usage: test/integration/upgrade.sh <previous version> <its git commit>
+# usage: test/integration/upgrade.sh <previous version> <its git commit>, on a disposable Ubuntu machine
 set -euo pipefail
 
 PREV_VERSION=$1
@@ -37,7 +32,6 @@ trap on_exit EXIT
 [ "$(id -u)" -eq 0 ] || fail "run as root"
 [ ! -e /opt/skpanel ] || fail "/opt/skpanel exists; this test is for disposable machines"
 
-# Row counts of every table but the ones that change by themselves.
 counts() {
 	python3 - "$DB" <<'PY'
 import sqlite3, sys
@@ -123,8 +117,6 @@ wait_healthy "$NEW_VERSION"
 
 log "nothing was lost"
 counts >"$WORK/after.txt"
-# Every table that was there keeps exactly its rows; a table the upgrade
-# adds (a new feature's) starts empty.
 awk 'NR==FNR { seen[$1] = 1; next } seen[$1]' "$WORK/before.txt" "$WORK/after.txt" >"$WORK/after-known.txt"
 diff -u "$WORK/before.txt" "$WORK/after-known.txt" || fail "rows changed during the upgrade"
 awk 'NR==FNR { seen[$1] = 1; next } !seen[$1] && $2 != 0' "$WORK/before.txt" "$WORK/after.txt" >"$WORK/added.txt"

@@ -10,24 +10,22 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 )
 
-// Check results.
 const (
 	Pass = "pass"
-	Warn = "warn" // half the points
+	Warn = "warn"
 	Fail = "fail"
-	NA   = "na" // does not apply; left out of the score
+	NA   = "na"
 )
 
-// Check is one line of the security score.
 type Check struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
 	Status   string `json:"status"`
 	Detail   string `json:"detail"`
 	Weight   int    `json:"weight"`
-	Fix      string `json:"fix,omitempty"`       // a one-click fix (see Fix)
-	FixLabel string `json:"fix_label,omitempty"` //
-	Link     string `json:"link,omitempty"`      // panel page where it is handled
+	Fix      string `json:"fix,omitempty"`
+	FixLabel string `json:"fix_label,omitempty"`
+	Link     string `json:"link,omitempty"`
 }
 
 type Overview struct {
@@ -38,7 +36,6 @@ type Overview struct {
 	Checked time.Time                `json:"checked"`
 }
 
-// Overview runs every check.
 func (svc *Service) Overview(ctx context.Context, panelPort int) (Overview, error) {
 	var a agentproto.SecurityAudit
 	if err := svc.agent.Call(ctx, agentproto.OpSecurityAudit, nil, &a); err != nil {
@@ -56,7 +53,6 @@ func (svc *Service) Overview(ctx context.Context, panelPort int) (Overview, erro
 	return Overview{Score: Score(checks), Checks: checks, Audit: a, Malware: mal, Checked: svc.now().UTC()}, nil
 }
 
-// Score is the weighted share of passed checks, 0-100.
 func Score(checks []Check) int {
 	var got, total float64
 	for _, c := range checks {
@@ -76,14 +72,12 @@ func Score(checks []Check) int {
 	return int(math.Round(100 * got / total))
 }
 
-// FixResult is what a one-click fix started.
 type FixResult struct {
 	Job     *jobs.Job                   `json:"job,omitempty"`
-	Pending *agentproto.FirewallPending `json:"pending,omitempty"` // confirm it like any firewall change
+	Pending *agentproto.FirewallPending `json:"pending,omitempty"`
 	Added   []string                    `json:"added,omitempty"`
 }
 
-// Fix runs a check's one-click fix.
 func (svc *Service) Fix(ctx context.Context, actorID int64, id string) (FixResult, error) {
 	var res FixResult
 	job := func(j jobs.Job, err error) (FixResult, error) {

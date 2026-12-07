@@ -11,7 +11,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 )
 
-// configProblem is a ConfigProblem with a sentence for people.
 type configProblem struct {
 	agentproto.ConfigProblem
 	Text string `json:"text"`
@@ -25,7 +24,6 @@ func describe(ps []agentproto.ConfigProblem) []configProblem {
 	return out
 }
 
-// checkSite compares a site's configuration on the server with its settings.
 func (s *Server) checkSite(w http.ResponseWriter, r *http.Request) {
 	site, ok := s.scopedSite(w, r, true)
 	if !ok {
@@ -39,7 +37,6 @@ func (s *Server) checkSite(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"problems": describe(res.Problems)})
 }
 
-// repairSite puts the site's configuration, cron jobs and SSH access back.
 func (s *Server) repairSite(w http.ResponseWriter, r *http.Request) {
 	site, ok := s.scopedSite(w, r, true)
 	if !ok {
@@ -60,7 +57,6 @@ type siteProblems struct {
 	Problems []configProblem `json:"problems"`
 }
 
-// repairStatus checks every site and reports the last repair of everything.
 func (s *Server) repairStatus(w http.ResponseWriter, r *http.Request) {
 	list, err := s.sites.List(r.Context())
 	if err != nil {
@@ -88,7 +84,6 @@ func (s *Server) repairStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"sites": out, "busy": s.jobs.Busy(sites.RepairAllTarget), "last": last})
 }
 
-// repairAll puts the server-wide settings and every site back.
 func (s *Server) repairAll(w http.ResponseWriter, r *http.Request) {
 	job, err := s.sites.RepairAll(r.Context(), sessionFrom(r).User.ID, "", nil)
 	s.auditAction(r, "repair.all", "server", map[string]string{"job": job.ID, "sites": strconv.Itoa(len(job.Steps) - 2)}, err)
