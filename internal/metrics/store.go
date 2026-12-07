@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -30,13 +32,21 @@ var Tiers = []Tier{
 // Store is the metrics history in its own SQLite file, kept apart from the
 // panel state so heavy writes never contend with logins.
 type Store struct {
-	db *sql.DB
+	db  *sql.DB
+	mu  sync.Mutex
+	ids map[string]int64 // series name -> series.id
 }
 
+// Points refer to their series by number: most of a point's size was its
+// name.
 const schema = `
+CREATE TABLE IF NOT EXISTS series (
+    id   INTEGER PRIMARY KEY,
+    name TEXT    NOT NULL UNIQUE
+);
 CREATE TABLE IF NOT EXISTS points (
     res    INTEGER NOT NULL,
-    series TEXT    NOT NULL,
+    series INTEGER NOT NULL,
     ts     INTEGER NOT NULL,
     value  REAL    NOT NULL,
     PRIMARY KEY (res, series, ts)
@@ -61,12 +71,31 @@ func OpenStore(ctx context.Context, file string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("metrics schema: %w", err)
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, ids: map[string]int64{}}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
 
 func step(t Tier) int64 { return int64(t.Step / time.Second) }
+
+// seriesID returns the number of a series, adding it the first time. New
+// numbers go into added, to be remembered once the transaction commits.
+func (s *Store) seriesID(ctx context.Context, tx *sql.Tx, name string, added map[string]int64) (int64, error) {
+	s.mu.Lock()
+	id, ok := s.ids[name]
+	s.mu.Unlock()
+	if ok {
+		return id, nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO series (name) VALUES (?)`, name); err != nil {
+		return 0, err
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM series WHERE name = ?`, name).Scan(&id); err != nil {
+		return 0, err
+	}
+	added[name] = id
+	return id, nil
+}
 
 // Write stores one raw sample, aligned to its 10-second slot.
 func (s *Store) Write(ctx context.Context, smp Sample) error {
@@ -76,19 +105,29 @@ func (s *Store) Write(ctx context.Context, smp Sample) error {
 	if err != nil {
 		return err
 	}
+	defer tx.Rollback()
 	stmt, err := tx.PrepareContext(ctx, `INSERT OR REPLACE INTO points (res, series, ts, value) VALUES (?, ?, ?, ?)`)
 	if err != nil {
-		tx.Rollback()
 		return err
 	}
 	defer stmt.Close()
+	added := map[string]int64{}
 	for k, v := range smp.Values {
-		if _, err := stmt.ExecContext(ctx, res, k, ts, v); err != nil {
-			tx.Rollback()
+		id, err := s.seriesID(ctx, tx, k, added)
+		if err != nil {
+			return err
+		}
+		if _, err := stmt.ExecContext(ctx, res, id, ts, v); err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	maps.Copy(s.ids, added)
+	s.mu.Unlock()
+	return nil
 }
 
 // Rollup averages each finer tier into the next coarser one for every
@@ -144,11 +183,12 @@ func Resolution(rng time.Duration, maxPoints int) Tier {
 // ending in ":*" matches every filesystem, e.g. "fs.used_pct:*".
 func (s *Store) Query(ctx context.Context, series []string, from, to time.Time, t Tier) (map[string][]Point, error) {
 	out := map[string][]Point{}
+	const sel = `SELECT s.name, p.ts, p.value FROM points p JOIN series s ON s.id = p.series WHERE p.res = ? AND `
 	for _, name := range series {
-		q := `SELECT series, ts, value FROM points WHERE res = ? AND series = ? AND ts >= ? AND ts <= ? ORDER BY ts`
+		q := sel + `s.name = ? AND p.ts >= ? AND p.ts <= ? ORDER BY p.ts`
 		arg := name
 		if prefix, ok := strings.CutSuffix(name, ":*"); ok {
-			q = `SELECT series, ts, value FROM points WHERE res = ? AND series >= ? AND series < ? AND ts >= ? AND ts <= ? ORDER BY series, ts`
+			q = sel + `s.name >= ? AND s.name < ? AND p.ts >= ? AND p.ts <= ? ORDER BY s.name, p.ts`
 			rows, err := s.db.QueryContext(ctx, q, step(t), prefix+":", prefix+";", from.Unix(), to.Unix())
 			if err != nil {
 				return nil, err
@@ -187,7 +227,8 @@ func scanInto(rows *sql.Rows, out map[string][]Point) error {
 
 // Mounts lists filesystems with recent data, for chart legends.
 func (s *Store) Mounts(ctx context.Context, since time.Time) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT series FROM points WHERE res = ? AND series >= ? AND series < ? AND ts >= ?`,
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT s.name FROM series s JOIN points p ON p.series = s.id
+		WHERE p.res = ? AND s.name >= ? AND s.name < ? AND p.ts >= ?`,
 		step(Tiers[0]), FSUsedPct+":", FSUsedPct+";", since.Unix())
 	if err != nil {
 		return nil, err
