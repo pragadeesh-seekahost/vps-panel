@@ -232,7 +232,7 @@ rm -f "/home/$U1/public/ci-ini.php"
 
 log "phpMyAdmin with one-click sign-in"
 "$WORK/apiclient" phpmyadmin --state "$STATE" --domain "$SITE"
-[ "$(stat -c '%U %a' /run/php/skpanel-pma.sock)" = "skpanel 600" ] || fail "phpMyAdmin's socket is open to other users"
+[ "$(stat -c '%U %a' /run/php/skpanel-pma-php*.sock)" = "skpanel 600" ] || fail "phpMyAdmin's socket is open to other users"
 [ "$(stat -c '%U %G %a' /usr/local/lib/skpanel/phpmyadmin/pma/config.inc.php)" = "root skpanel-pma 640" ] || fail "phpMyAdmin's configuration is readable by others"
 [ ! -e /usr/local/lib/skpanel/phpmyadmin/pma/setup ] || fail "phpMyAdmin's setup wizard was left in place"
 [ -z "$(mariadb -N -e "SELECT User FROM mysql.user WHERE User LIKE 'skppma%'")" ] || fail "a phpMyAdmin login was left behind after signing out"
@@ -324,9 +324,21 @@ update-ca-certificates >/dev/null
 id skpbackup >/dev/null 2>&1 || useradd --create-home --shell /bin/bash skpbackup
 "$WORK/apiclient" remote-backups --state "$STATE" --domain "$SITE" --sftp-user skpbackup
 
+log "text that visitors, site users and logs control is shown as plain text in the browser test below"
+XSS='"><img src=x onerror=alert(1)><svg onload=alert(2)>'
+touch "/home/$U1/public/$XSS.php" && chown "$U1:$U1" "/home/$U1/public/$XSS.php"
+curl -s -o /dev/null -A "$XSS" -e "https://evil.example/?q=$XSS" --cacert "$WORK/pebble-root.pem" "https://$SITE/%22%3E%3Cimg%20src=x%20onerror=alert(3)%3E" || true
+logger -t ci-hostile "$XSS"
+curl -sk -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://127.0.0.1:8443' \
+	-d '{"email":"\"><img src=x onerror=alert(4)>@ci.example.com","password":"wrong-password-123"}' https://127.0.0.1:8443/api/v1/auth/login || true
+mkdir -p "/home/$U1/public/wp-content/plugins/ci-hostile"
+printf '<?php\n/*\nPlugin Name: %s\nVersion: 1.0\n*/\n' "$XSS" >"/home/$U1/public/wp-content/plugins/ci-hostile/ci-hostile.php"
+chown -R "$U1:$U1" "/home/$U1/public/wp-content/plugins/ci-hostile"
+
 log "every screen in a browser: each role, desktop and phone"
 "$WORK/apiclient" browser-accounts --state "$STATE" --domain "$SITE" --out "$WORK/browser.json"
 node test/browser/crawl.mjs "$WORK/browser.json" "${SCREENS_DIR:-$WORK/screens}"
+rm -rf "/home/$U1/public/$XSS.php" "/home/$U1/public/wp-content/plugins/ci-hostile"
 if [ "${FORMS_TEST:-}" = true ]; then
 	log "every form with empty, very long, Unicode and hostile values"
 	node test/browser/forms.mjs "$WORK/browser.json" "${SCREENS_DIR:-$WORK/screens}/forms"

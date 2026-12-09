@@ -17,7 +17,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -293,9 +293,18 @@ func addTop(d *agentproto.StatsDay, kind, key string, n int64) {
 	m[key] += n
 }
 
-var botRe = regexp.MustCompile(`(?i)bot|crawl|spider|slurp|curl|wget|python|go-http|java/|okhttp|libwww|http-?client|headless|lighthouse|pingdom|uptime|monitor|scan|facebookexternalhit|preview|axios|node-fetch|guzzle|php/|wordpress/|feedfetcher|ahrefs|semrush|mj12|dataprovider|zgrab|nmap|nikto|sqlmap`)
+var botWords = []string{"bot", "crawl", "spider", "slurp", "curl", "wget", "python", "go-http", "java/", "okhttp", "libwww",
+	"http-client", "httpclient", "headless", "lighthouse", "pingdom", "uptime", "monitor", "scan", "facebookexternalhit", "preview",
+	"axios", "node-fetch", "guzzle", "php/", "wordpress/", "feedfetcher", "ahrefs", "semrush", "mj12", "dataprovider", "zgrab",
+	"nmap", "nikto", "sqlmap"}
 
-func isBot(ua string) bool { return ua == "" || ua == "-" || botRe.MatchString(ua) }
+func isBot(ua string) bool {
+	if ua == "" || ua == "-" {
+		return true
+	}
+	ua = strings.ToLower(ua)
+	return slices.ContainsFunc(botWords, func(w string) bool { return strings.Contains(ua, w) })
+}
 
 var (
 	pageSkipDirs  = []string{"/wp-admin", "/wp-json", "/wp-content", "/wp-includes", "/.well-known"}

@@ -316,6 +316,17 @@ func TestIsPage(t *testing.T) {
 			t.Errorf("isBot(%q) = %v", ua, !want)
 		}
 	}
+	for _, word := range []string{"Bot", "CRAWL", "Spider", "Slurp", "Curl", "Wget", "Python", "Go-HTTP", "Java/", "OkHttp", "LibWWW",
+		"HTTP-Client", "HttpClient", "Headless", "Lighthouse", "Pingdom", "Uptime", "Monitor", "Scan", "FacebookExternalHit", "Preview",
+		"Axios", "Node-Fetch", "Guzzle", "PHP/", "WordPress/", "FeedFetcher", "Ahrefs", "Semrush", "MJ12", "DataProvider", "ZGrab",
+		"Nmap", "Nikto", "SQLMap"} {
+		if !isBot("Mozilla/5.0 (" + word + " 1.0)") {
+			t.Errorf("%s is not counted as a bot", word)
+		}
+	}
+	if isBot("Mozilla/5.0 (Java 21; HTTP Client)") {
+		t.Error("only java/ and http-client or httpclient name a bot library")
+	}
 }
 
 func gz(t *testing.T, b []byte) []byte {

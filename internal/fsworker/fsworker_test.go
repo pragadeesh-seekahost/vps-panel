@@ -405,3 +405,43 @@ func TestTreeWalksSeeWholeFolders(t *testing.T) {
 		t.Errorf("copy has %d files, want %d", len(names), n)
 	}
 }
+
+// A site user's links to files and folders outside the site never bring their contents into a
+// ZIP the owner downloads or an archive made in the site.
+func TestArchivesDoNotFollowLinksOut(t *testing.T) {
+	w, root, outside := setup(t)
+	for name, target := range map[string]string{"leak": outside, "up": filepath.Dir(outside)} {
+		if err := os.Symlink(target, filepath.Join(root, "public", name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	if _, err := w.WriteZip([]string{"public"}, &buf); err != nil {
+		t.Fatal(err)
+	}
+	expectOnlyInside(t, "the download", buf.Bytes())
+	if _, err := w.Compress([]string{"public"}, "public.zip"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(root, "public.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectOnlyInside(t, "the archive", b)
+}
+
+func expectOnlyInside(t *testing.T, what string, archive []byte) {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		c, _ := io.ReadAll(rc)
+		rc.Close()
+		if strings.Contains(string(c), "TOP SECRET") || strings.HasPrefix(f.Name, "public/up/") {
+			t.Fatalf("%s holds %s from outside the site", what, f.Name)
+		}
+	}
+}

@@ -25,6 +25,9 @@ and signing in: panel 40 MB, agent 29 MB. The whole server used 427 MB.
 | WordPress install (WP-CLI and PHP) | 50 to 150 MB | under a minute | estimate |
 | Disk usage measure (every 6 hours) | 10 to 50 MB per large site | seconds | estimate |
 | Visitor stats (every 5 minutes) | under 20 MB | seconds | estimate |
+| Visitor stats for a busy month (1 million log lines, 100,000 visitors) | 27 MB | 7 s | measured |
+| File Manager: open a folder of 100,000 files (first 20,000 shown) | 10 MB | 0.1 s | measured |
+| File Manager: delete that folder | 9 MB | 1 s | measured |
 
 Backups, restores and scans run at low CPU and disk priority, so websites
 stay fast while they run. restic uses more memory on servers with more
