@@ -155,3 +155,21 @@ one job is enough.
     exist.
   - CI minutes used: about 100 (about 570 left before the full run of
     2507d63).
+  - The screen crawl on real servers (pages with real logs, Fail2ban
+    counts, changed files and visitor stats) found: faint grey text and
+    words in status colours (log levels, error messages, failed steps,
+    upload states) too light to read; the log and changed-files lists not
+    reachable by keyboard; chart bar labels screen readers could not use;
+    the Updates page showing a raw lookup error when the update server has
+    no channel yet. All fixed: faint grey slightly darker, words use the
+    darker status shades (icons keep the bright ones), update check errors
+    in plain words.
+  - The robot user passed 500 sessions (20,000 random steps) twice. Its
+    people now sign in from their own addresses: from one address, the
+    sign-in limit (10 password checks per 30 seconds) rightly stopped it.
+  - Known limit for the report: Nginx opens two log files per site when it
+    loads, so with Ubuntu's default limit of 1,024 open files a server
+    holds about 500 sites. The real-server test now checks the 1,728 Nginx
+    combinations in batches of 200.
+  - CI minutes: about 135 more (three full runs and cancelled push runs);
+    about 435 left before the full run of b61b0b9.
