@@ -380,3 +380,16 @@ func TestOnlyCurrentAndPreviousReleasesAreKept(t *testing.T) {
 		t.Errorf("releases on disk: %v", kept)
 	}
 }
+
+// The Updates page shows these words as they are.
+func TestCheckErrorsAreReadable(t *testing.T) {
+	e := newEnv(t)
+	u := e.updater("1.0.0")
+	if _, err := u.Check(context.Background()); err == nil || err.Error() != `the update server offers no "stable" channel yet` {
+		t.Fatalf("empty server: %v", err)
+	}
+	e.srv.Close()
+	if _, err := u.Check(context.Background()); err == nil || !strings.HasPrefix(err.Error(), "could not reach the update server or verify its signed files: ") {
+		t.Fatalf("server down: %v", err)
+	}
+}

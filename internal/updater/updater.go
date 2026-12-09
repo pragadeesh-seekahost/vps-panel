@@ -159,25 +159,25 @@ func (u *Updater) check(ctx context.Context, st Status) (CheckResult, error) {
 	}
 	client, err := u.tuf()
 	if err != nil {
-		return CheckResult{}, fmt.Errorf("update metadata: %w", err)
+		return CheckResult{}, fmt.Errorf("the saved update keys could not be read: %w", err)
 	}
 	if err := client.Refresh(); err != nil {
-		return CheckResult{}, fmt.Errorf("verify update metadata: %w", err)
+		return CheckResult{}, fmt.Errorf("could not reach the update server or verify its signed files: %w", err)
 	}
 	info, err := client.GetTargetInfo(release.ChannelTarget(u.cfg.Channel))
 	if err != nil {
-		return CheckResult{}, fmt.Errorf("channel %q not found: %w", u.cfg.Channel, err)
+		return CheckResult{}, fmt.Errorf("the update server offers no %q channel yet", u.cfg.Channel)
 	}
 	_, data, err := client.DownloadTarget(info, filepath.Join(u.cfg.StateDir, "downloads", u.cfg.Channel+".json"), "")
 	if err != nil {
-		return CheckResult{}, fmt.Errorf("download channel manifest: %w", err)
+		return CheckResult{}, fmt.Errorf("could not download the %q release list: %w", u.cfg.Channel, err)
 	}
 	var m release.Manifest
 	if err := json.Unmarshal(data, &m); err != nil {
-		return CheckResult{}, fmt.Errorf("channel manifest: %w", err)
+		return CheckResult{}, fmt.Errorf("the %q release list is damaged: %w", u.cfg.Channel, err)
 	}
 	if m.Channel != u.cfg.Channel {
-		return CheckResult{}, fmt.Errorf("manifest is for channel %q, not %q", m.Channel, u.cfg.Channel)
+		return CheckResult{}, fmt.Errorf("the %q release list is for channel %q", u.cfg.Channel, m.Channel)
 	}
 
 	res := CheckResult{Latest: m.Latest, client: client}
