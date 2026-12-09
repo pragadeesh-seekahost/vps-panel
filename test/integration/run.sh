@@ -422,6 +422,13 @@ expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SIT
 "$WORK/apiclient" site-update --state "$STATE" --domain "$SITE" --aliases "alias.$SITE"
 "$WORK/apiclient" apps-final --state "$STATE"
 
+log "going back by hand: skpanel update rollback $V3 -> $V2"
+expect_output "$V2" /opt/skpanel/current/skpanel update rollback
+wait_healthy $V2
+[ "$(current)" = $V2 ] || fail "current is $(current) after a manual rollback"
+"$WORK/apiclient" check --state "$STATE" --want-version $V2
+expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+
 log "safety rails"
 if /opt/skpanel/current/skpanel image-prep --yes 2>"$WORK/prep.err"; then fail "image-prep wiped a claimed server"; fi
 grep -q "claimed by an owner" "$WORK/prep.err" || fail "image-prep refusal message: $(cat "$WORK/prep.err")"

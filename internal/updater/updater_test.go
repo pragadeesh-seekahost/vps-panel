@@ -303,6 +303,44 @@ func TestManualRollback(t *testing.T) {
 	}
 }
 
+// After 1.0.0 -> 1.1.0 and a failed 1.2.0, the releases folder holds all three. Going back
+// from 1.1.0 means 1.0.0, never the newer release that already failed.
+func TestManualRollbackGoesToTheOlderRelease(t *testing.T) {
+	e := newEnv(t)
+	e.publish("1.1.0")
+	if _, err := e.updater("1.0.0").Apply(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.publish("1.2.0")
+	e.broken["1.2.0"] = true
+	if _, err := e.updater("1.1.0").Apply(context.Background()); err == nil {
+		t.Fatal("broken 1.2.0 applied")
+	}
+	v, err := e.updater("1.1.0").Rollback(context.Background())
+	if err != nil || v != "1.0.0" || e.current() != "1.0.0" {
+		t.Fatalf("rollback: %s %v (current %s)", v, err, e.current())
+	}
+}
+
+func TestManualRollbackToABrokenReleaseKeepsTheCurrentOne(t *testing.T) {
+	e := newEnv(t)
+	e.publish("1.1.0")
+	if _, err := e.updater("1.0.0").Apply(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.broken["1.0.0"] = true
+	if _, err := e.updater("1.1.0").Rollback(context.Background()); err == nil {
+		t.Fatal("rollback to an unhealthy release reported success")
+	}
+	if got := e.services.activated; e.current() != "1.1.0" || got[len(got)-1] != "1.1.0" {
+		t.Fatalf("current %s, activations %v", e.current(), got)
+	}
+	st, _ := ReadStatus(filepath.Join(e.work, "state", "status.json"))
+	if st.isBad("1.1.0") {
+		t.Fatalf("the working release was marked bad: %+v", st)
+	}
+}
+
 func TestExtractRejectsUnsafeEntries(t *testing.T) {
 	for name, hdr := range map[string]tar.Header{
 		"traversal": {Name: "top/../../etc/passwd", Typeflag: tar.TypeReg, Size: 1, Mode: 0o644},

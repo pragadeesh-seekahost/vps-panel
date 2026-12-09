@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
@@ -330,27 +331,16 @@ func (u *Updater) Rollback(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	prev := ""
-	for _, r := range u.releases() {
-		if r.dir != cur {
-			prev = r.dir
-			break
-		}
-	}
+	prev := u.olderRelease(cur)
 	if prev == "" {
 		return "", errors.New("no earlier release is installed")
 	}
 	version := filepath.Base(prev)
-	if err := u.switchTo(prev); err != nil {
-		return "", err
-	}
-	if err := u.cfg.Services.Activate(ctx, prev); err != nil {
-		return "", err
-	}
-	hctx, cancel := context.WithTimeout(ctx, u.cfg.HealthTimeout)
-	defer cancel()
-	if err := u.cfg.Health(hctx, version); err != nil {
-		return "", fmt.Errorf("%s is not healthy after rollback: %w", version, err)
+	if err := u.activate(ctx, prev, version); err != nil {
+		if rerr := u.activate(ctx, cur, filepath.Base(cur)); rerr != nil {
+			return "", fmt.Errorf("%s is not healthy after rollback (%w), and going back to %s failed: %w", version, err, filepath.Base(cur), rerr)
+		}
+		return "", fmt.Errorf("%s is not healthy, so %s stays: %w", version, filepath.Base(cur), err)
 	}
 	st := u.loadStatus()
 	st.Current, st.State = version, StateRolledBack
@@ -360,4 +350,31 @@ func (u *Updater) Rollback(ctx context.Context) (string, error) {
 	st.addEvent(Event{Time: u.cfg.Now().UTC(), From: filepath.Base(cur), To: version, Result: StateRolledBack, Detail: "manual rollback"})
 	u.saveStatus(st)
 	return version, nil
+}
+
+// The newest installed release older than cur: a newer one there is a release that failed.
+func (u *Updater) olderRelease(cur string) string {
+	all := u.releases()
+	i := slices.IndexFunc(all, func(r installed) bool { return r.dir == cur })
+	if i < 0 || !all[i].ok {
+		return ""
+	}
+	for _, r := range all[i+1:] {
+		if r.ok && r.version.Compare(all[i].version) < 0 {
+			return r.dir
+		}
+	}
+	return ""
+}
+
+func (u *Updater) activate(ctx context.Context, dir, version string) error {
+	if err := u.switchTo(dir); err != nil {
+		return err
+	}
+	if err := u.cfg.Services.Activate(ctx, dir); err != nil {
+		return err
+	}
+	hctx, cancel := context.WithTimeout(ctx, u.cfg.HealthTimeout)
+	defer cancel()
+	return u.cfg.Health(hctx, version)
 }
