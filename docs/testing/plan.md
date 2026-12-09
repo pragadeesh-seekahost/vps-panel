@@ -211,3 +211,6 @@ one job is enough.
     retry with "replace existing files" uses it. If only the removal of
     old backups fails, the backup still counts as done (the next run
     removes them) and the log says so. A full disk answers 507.
+  - The full CI run of b61b0b9 passed every job. CI minutes: about 60
+    more (that run and cancelled push runs); about 375 left.
+  - Next: T8 real-server matrix.
