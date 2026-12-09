@@ -31,9 +31,11 @@ I act as the product owner, with these rules:
 ## Budget
 
 GitHub Actions: about 670 free minutes left in December (1,330 of 2,000 used
-by 9 December). This work may use at most 450; the rest stays for December.
-A full run costs about 70 minutes. Cancel automatic push runs; run single
-jobs where one job is enough.
+by 9 December). The owner said to use all of it for this testing. The budget
+is $0, so CI stops working once the 2,000 are used: always keep enough for
+the final full run on Monday (about 70 minutes), and add up the minutes used
+in the log after every run. Cancel automatic push runs; run single jobs where
+one job is enough.
 
 ## What is tested
 
@@ -76,3 +78,5 @@ jobs where one job is enough.
   and running 1.0.0-beta.1 (panel 40 MB, agent 29 MB). This machine has no
   KVM and no systemd: real-server tests run in CI unless a slow emulated VM
   proves usable.
+- **Wed 9.** Owner: use all free CI minutes for testing (keep the final
+  run's 70 minutes in reserve).
