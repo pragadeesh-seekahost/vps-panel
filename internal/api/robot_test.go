@@ -234,7 +234,10 @@ var robotActions = []struct {
 		if err := json.Unmarshal(body, &reset); err != nil {
 			r.t.Fatal(err)
 		}
-		c := r.e.signIn(u.Email, reset.Password)
+		c := &client{e: r.e, ip: fmt.Sprintf("198.51.100.%d", u.ID)}
+		if rec := c.do("POST", "/api/v1/auth/login", map[string]string{"email": u.Email, "password": reset.Password}); rec.Code != http.StatusOK {
+			r.t.Fatalf("sign in as %s: %d %s", u.Email, rec.Code, rec.Body)
+		}
 		if rec := c.do("POST", "/api/v1/account/password", map[string]string{"current_password": reset.Password, "new_password": "robot-strong-passphrase-7"}); rec.Code != http.StatusNoContent {
 			r.t.Fatalf("change password: %d %s", rec.Code, rec.Body)
 		}

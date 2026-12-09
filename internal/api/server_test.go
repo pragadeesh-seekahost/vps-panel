@@ -143,6 +143,7 @@ type client struct {
 	e      *env
 	cookie *http.Cookie
 	csrf   string
+	ip     string
 }
 
 func (c *client) do(method, path string, body any) *httptest.ResponseRecorder {
@@ -157,6 +158,9 @@ func (c *client) do(method, path string, body any) *httptest.ResponseRecorder {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Origin", "https://panel.test")
+	if c.ip != "" {
+		req.RemoteAddr = c.ip + ":40000"
+	}
 	if c.cookie != nil {
 		req.AddCookie(c.cookie)
 	}
