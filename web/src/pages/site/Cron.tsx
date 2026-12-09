@@ -103,7 +103,7 @@ function Editor({ site, job, onClose }: { site: Site; job?: CronJob; onClose: ()
             spellCheck={false}
           />
           <div className="min-h-5 text-xs" aria-live="polite">
-            {p?.valid === false && <span className="text-bad">{p.error}</span>}
+            {p?.valid === false && <span className="text-bad-ink">{p.error}</span>}
             {p?.valid && (
               <span className="text-ink-muted">
                 <span className="font-medium text-ink">{p.description}</span>

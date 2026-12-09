@@ -137,7 +137,7 @@ export default function TerminalView({ path, label }: { path: string; label: str
         )}
       </div>
       {state.kind === "ended" && (
-        <p role="status" className={`text-sm ${state.tone === "bad" ? "text-bad" : "text-ink-muted"}`}>
+        <p role="status" className={`text-sm ${state.tone === "bad" ? "text-bad-ink" : "text-ink-muted"}`}>
           {state.text}
         </p>
       )}

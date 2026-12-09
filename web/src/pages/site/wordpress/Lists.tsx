@@ -65,7 +65,7 @@ export function FileList({ title, files, tone }: { title: string; files: string[
   if (files.length === 0) return null;
   return (
     <div className="mt-2">
-      <div className={`text-xs font-medium ${tone === "bad" ? "text-bad" : "text-ink-muted"}`}>
+      <div className={`text-xs font-medium ${tone === "bad" ? "text-bad-ink" : "text-ink-muted"}`}>
         {title} ({files.length})
       </div>
       <ul className="mt-1 max-h-40 overflow-auto font-mono text-xs text-ink-muted">

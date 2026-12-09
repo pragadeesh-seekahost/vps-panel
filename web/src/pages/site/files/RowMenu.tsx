@@ -98,7 +98,7 @@ export function MenuItem({
         e.stopPropagation();
         onClick();
       }}
-      className={`flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm ${danger ? "text-bad hover:bg-bad/10" : "text-ink-muted hover:bg-surface hover:text-ink"}`}
+      className={`flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm ${danger ? "text-bad-ink hover:bg-bad/10" : "text-ink-muted hover:bg-surface hover:text-ink"}`}
     >
       {icon}
       {label}

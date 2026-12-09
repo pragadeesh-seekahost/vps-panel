@@ -97,7 +97,7 @@ export function ServiceActions({ s, canManage }: { s: ServiceStatus; canManage: 
             </Button>
           ))}
         </div>
-        {m.isError && <span className="text-xs text-bad">{errorMessage(m.error)}</span>}
+        {m.isError && <span className="text-xs text-bad-ink">{errorMessage(m.error)}</span>}
       </div>
     );
   }

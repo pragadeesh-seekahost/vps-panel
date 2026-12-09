@@ -57,7 +57,7 @@ function Summary({ info }: { info: UpdateInfo }) {
             <div className="text-sm">
               <span className="font-medium">Version {st.latest} is ready to install.</span>{" "}
               {st.forced ? (
-                <span className="text-warn">Required: {st.reason}.</span>
+                <span className="text-warn-ink">Required: {st.reason}.</span>
               ) : (
                 <span className="text-ink-muted">
                   The panel restarts for a few seconds; if anything goes wrong it rolls back by itself.

@@ -121,7 +121,7 @@ function RuleRow({ rule }: { rule: AlertRule }) {
           <Checkbox label="On" checked={rule.enabled} onChange={(v) => save.mutate(v)} />
         </div>
       </div>
-      {save.isError && <div className="mt-2 text-xs text-bad">{errorMessage(save.error)}</div>}
+      {save.isError && <div className="mt-2 text-xs text-bad-ink">{errorMessage(save.error)}</div>}
     </li>
   );
 }
@@ -340,10 +340,10 @@ function ChannelRow({ ch }: { ch: AlertChannel }) {
           </Button>
         </div>
       </div>
-      {test.isSuccess && <div className="mt-2 text-xs text-good">Test sent. Check that it arrived.</div>}
-      {test.isError && <div className="mt-2 text-xs text-bad">{errorMessage(test.error)}</div>}
+      {test.isSuccess && <div className="mt-2 text-xs text-good-ink">Test sent. Check that it arrived.</div>}
+      {test.isError && <div className="mt-2 text-xs text-bad-ink">{errorMessage(test.error)}</div>}
       {!test.isError && ch.last_error && (
-        <div className="mt-2 text-xs text-bad">Last delivery failed: {ch.last_error}</div>
+        <div className="mt-2 text-xs text-bad-ink">Last delivery failed: {ch.last_error}</div>
       )}
     </li>
   );

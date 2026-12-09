@@ -61,7 +61,7 @@ type Tone = "good" | "warn" | "bad" | "neutral";
 const toneIcon: Record<Tone, string> = {
   good: "bg-good/[0.12] text-good-ink",
   warn: "bg-warn/[0.13] text-warn-ink",
-  bad: "bg-bad/[0.10] text-bad",
+  bad: "bg-bad/[0.10] text-bad-ink",
   neutral: "bg-surface-sunken text-ink-faint",
 };
 const toneChip: Record<Tone, string> = {

@@ -20,8 +20,8 @@ const SINCE = [
 ];
 
 function levelTone(p: number) {
-  if (p <= 3) return "text-bad";
-  if (p === 4) return "text-warn";
+  if (p <= 3) return "text-bad-ink";
+  if (p === 4) return "text-warn-ink";
   return "text-ink-muted";
 }
 

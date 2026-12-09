@@ -124,7 +124,7 @@ export function Destinations() {
                       {d.plans} plan{d.plans === 1 ? "" : "s"}
                     </span>
                   </div>
-                  {d.last_check_error && <p className="text-xs text-bad">{d.last_check_error}</p>}
+                  {d.last_check_error && <p className="text-xs text-bad-ink">{d.last_check_error}</p>}
                   <div className="flex flex-wrap gap-2 border-t border-line pt-3">
                     <Button
                       size="sm"

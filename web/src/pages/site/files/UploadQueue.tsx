@@ -44,17 +44,17 @@ export function UploadQueue({
                 {i.state === "uploading" && `${Math.round(i.progress * 100)}%`}
                 {i.state === "queued" && "Waiting"}
                 {i.state === "error" && (
-                  <button type="button" className="text-bad hover:underline" onClick={() => onRetry(i)}>
+                  <button type="button" className="text-bad-ink hover:underline" onClick={() => onRetry(i)}>
                     Retry
                   </button>
                 )}
                 {i.state === "blocked" && (
-                  <span className="inline-flex items-center gap-1 font-medium text-bad">
+                  <span className="inline-flex items-center gap-1 font-medium text-bad-ink">
                     <ShieldAlert size={13} aria-hidden /> Blocked: malware
                   </span>
                 )}
                 {i.state === "exists" && (
-                  <button type="button" className="text-warn hover:underline" onClick={() => onReplace(i)}>
+                  <button type="button" className="text-warn-ink hover:underline" onClick={() => onReplace(i)}>
                     Exists · Replace
                   </button>
                 )}
@@ -69,7 +69,7 @@ export function UploadQueue({
               </div>
             )}
             {i.error && (i.state === "error" || i.state === "blocked") && (
-              <div className="text-xs text-bad">{i.error}</div>
+              <div className="text-xs text-bad-ink">{i.error}</div>
             )}
           </li>
         ))}

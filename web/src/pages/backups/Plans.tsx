@@ -257,7 +257,7 @@ export function Plans() {
                     <td className="whitespace-nowrap px-5 py-3 text-ink-muted">{formatDateTime(r.started_at)}</td>
                     <td className="px-5 py-3">
                       {runBadge(r)}
-                      {r.error && <div className="mt-1 max-w-xs text-xs text-bad">{r.error}</div>}
+                      {r.error && <div className="mt-1 max-w-xs text-xs text-bad-ink">{r.error}</div>}
                     </td>
                     <td className="px-5 py-3 tabular-nums text-ink-muted">
                       {r.state === "running" ? "…" : formatBytes(r.added)}

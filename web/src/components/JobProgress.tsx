@@ -50,7 +50,7 @@ export default function JobProgress({
               {failed && <XCircle size={16} className="text-bad" aria-label="failed" />}
               {active && <Loader2 size={16} className="animate-spin text-accent-strong" aria-label="in progress" />}
               {!done && !failed && !active && <Circle size={16} className="text-ink-faint" aria-label="waiting" />}
-              <span className={done || active ? "text-ink" : failed ? "text-bad" : "text-ink-muted"}>{name}</span>
+              <span className={done || active ? "text-ink" : failed ? "text-bad-ink" : "text-ink-muted"}>{name}</span>
             </li>
           );
         })}

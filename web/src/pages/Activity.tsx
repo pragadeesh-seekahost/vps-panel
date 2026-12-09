@@ -49,7 +49,7 @@ export default function Activity() {
               <tr key={e.id} className="border-t border-line">
                 <td className="whitespace-nowrap px-4 py-3 text-ink-muted">{formatDateTime(e.time)}</td>
                 <td className="px-4 py-3">
-                  <span className={e.result === "failed" ? "text-bad" : ""}>{describe(e)}</span>
+                  <span className={e.result === "failed" ? "text-bad-ink" : ""}>{describe(e)}</span>
                   {e.result === "failed" && e.details?.reason && (
                     <span className="ml-2 text-xs text-ink-faint">({e.details.reason.replace(/_/g, " ")})</span>
                   )}

@@ -20,7 +20,7 @@ export function Field({
         className="block h-11 w-full rounded-control border border-line bg-white px-3.5 text-sm text-ink placeholder:text-ink-faint transition-colors hover:border-line-strong focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15 aria-[invalid=true]:border-bad"
       />
       {(hint || error) && (
-        <p id={`${id}-desc`} className={`text-xs ${error ? "text-bad" : "text-ink-faint"}`}>
+        <p id={`${id}-desc`} className={`text-xs ${error ? "text-bad-ink" : "text-ink-faint"}`}>
           {error || hint}
         </p>
       )}
