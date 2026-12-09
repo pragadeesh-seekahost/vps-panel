@@ -1,0 +1,78 @@
+# Complete testing before 1.0: plan and log
+
+Owner away 9–14 December 2026. Work runs in blocks that start on their own,
+one every 5 hours from Wednesday 9 December 19:00 IST, until the final
+report on Monday 14 December. Each block reads this file first and updates
+the log at the end.
+
+## Goal
+
+Every feature tested from every angle, every bug fixed properly, and a
+build `1.0.0-beta.2` from a full-CI-green commit, with a report the owner can
+show to product managers.
+
+## Decisions while the owner is away
+
+I act as the product owner, with these rules:
+
+1. Behaviour and screens stay as they are. A bug is fixed; a feature is not
+   redesigned.
+2. Every bug gets a test that fails first, then the smallest clean fix that
+   removes the cause (no special cases, no patches), then all checks.
+3. When the right behaviour is unclear, pick the safer choice for the
+   customer's data and security, write down why in the log, and list it in
+   the report under "decisions made".
+4. A change that needs the owner (pricing, licence, signing keys, removing a
+   feature, a new feature) is written down, not done.
+5. Never: touch the owner's VPS, use passwords shared earlier, open a pull
+   request, publish a release, skip or weaken a test, or suggest
+   do-release-upgrade.
+
+## Budget
+
+GitHub Actions: about 670 free minutes left in December (1,330 of 2,000 used
+by 9 December). This work may use at most 450; the rest stays for December.
+A full run costs about 70 minutes. Cancel automatic push runs; run single
+jobs where one job is enough.
+
+## What is tested
+
+| # | Area | Method | Done when |
+|---|---|---|---|
+| T1 | Inventory | List every API route, agent operation, page, button and command; coverage per package | `docs/testing/inventory.md` exists; untested code listed |
+| T2 | Permissions | Every route × owner, admin, site manager, viewer, signed out, bad CSRF, another site's id | Table test over all routes passes |
+| T3 | Inputs | Go fuzzing of every validator and parser (domains, paths, cron, SSH keys, firewall, Fail2ban, stats log, archives, configs); 10+ minutes each | No crash or wrong acceptance |
+| T4 | Screens | Playwright: every page, desktop and phone; empty, long, Unicode and hostile input in every form; no console errors | Script and screenshots pass |
+| T5 | Settings | All-pairs over PHP settings, backup plans, cron, firewall rules, alert rules; full matrix where small | All combinations pass |
+| T6 | Robot user | Random sequences of actions (create, change, back up, restore, delete, roles) with invariant checks after each step, thousands of runs | No invariant broken |
+| T7 | Failures | Kill panel or agent at every step of every job kind; full disk; agent down; failed or tampered download; two actions at once; race detector under stress | Every job ends cleanly and can be retried |
+| T8 | Real servers | Ubuntu 22.04 and 24.04 × PHP 8.1–8.4 × site type × SSL state, plus the flows the inventory shows untested | CI green |
+| T9 | Security | Stored script injection in every text field, path and link escapes, CSRF, rate limits, govulncheck, npm audit | Nothing found open |
+| T10 | Load | 50 sites, huge folders, a million-line access log, a year of metrics, memory peaks | Numbers in `docs/resources.md` |
+| T11 | Upgrade | 1.0.0-beta.1 with every site type → new build; rollback; forced upgrade | CI green |
+
+## Schedule
+
+| Day | Blocks | Work |
+|---|---|---|
+| Wed 9 | 1 | T1 inventory; start T2 |
+| Thu 10 | 2–6 | T2 permissions; T3 fuzzing; T4 screens; T5 settings |
+| Fri 11 | 7–11 | T6 robot user; T7 failures; fixes; full CI #1 |
+| Sat 12 | 12–16 | T8 real-server matrix; T9 security; T10 load; T11 upgrade; fixes; full CI #2 |
+| Sun 13 | 17–21 | Fix everything open; rerun T2–T11; full CI #3 |
+| Mon 14 | 22 | Report, build 1.0.0-beta.2 from the green commit, upgrade steps |
+
+## How each block runs
+
+1. Schedule the next block (5 hours after this one started), first thing.
+2. Read this file and the log below; continue the first open item.
+3. Work at most about 4 hours.
+4. Before stopping: all checks pass, commit and push, cancel the automatic
+   push run, add a log entry (what was done, bugs found and fixed, next step).
+
+## Log
+
+- **Wed 9, before block 1.** Plan approved by the owner. VPS reinstalled
+  and running 1.0.0-beta.1 (panel 40 MB, agent 29 MB). This machine has no
+  KVM and no systemd: real-server tests run in CI unless a slow emulated VM
+  proves usable.
