@@ -111,12 +111,14 @@ func (r *robot) host() string {
 }
 
 func (r *robot) someSites() []int64 {
-	ids := append(r.siteIDs(), 999)
 	var out []int64
-	for _, id := range ids {
+	for _, id := range r.siteIDs() {
 		if r.rnd.IntN(2) == 0 {
 			out = append(out, id)
 		}
+	}
+	if r.rnd.IntN(6) == 0 {
+		out = append(out, 999)
 	}
 	return out
 }
@@ -163,6 +165,7 @@ var robotActions = []struct {
 	weight int
 	run    func(*robot)
 }{
+	{5, memberActs},
 	{4, func(r *robot) {
 		r.call(r.owner, "add site", "POST", "/api/v1/sites", map[string]any{"domain": r.host(), "kind": []string{"static", "php"}[r.rnd.IntN(2)], "php": "8.3",
 			"www": []string{"apex", "www", "off"}[r.rnd.IntN(3)], "aliases": r.aliases()})
@@ -209,7 +212,7 @@ var robotActions = []struct {
 			}
 		}
 	}},
-	{2, func(r *robot) {
+	{5, func(r *robot) {
 		u, ok := r.anyUser()
 		if !ok {
 			return
@@ -260,6 +263,33 @@ var robotActions = []struct {
 			r.call(r.owner, "delete destination", "DELETE", fmt.Sprintf("/api/v1/backups/destinations/%d", dests[r.rnd.IntN(len(dests))].ID), nil)
 		}
 	}},
+}
+
+// A signed-in member adds a cron job to any site: allowed exactly when their role and sites permit it.
+func memberActs(r *robot) {
+	var who []userView
+	for _, u := range r.users() {
+		if _, ok := r.members[u.Email]; ok {
+			who = append(who, u)
+		}
+	}
+	site, ok := r.anySite()
+	if len(who) == 0 || !ok {
+		return
+	}
+	u := who[r.rnd.IntN(len(who))]
+	mine := u.Role == "admin" || slices.Contains(u.SiteIDs, site.ID)
+	want := http.StatusNotFound
+	switch {
+	case mine && u.Role == "viewer":
+		want = http.StatusForbidden
+	case mine:
+		want = http.StatusCreated
+	}
+	code, body := r.call(r.members[u.Email], "member adds cron job", "POST", fmt.Sprintf("/api/v1/sites/%d/cron", site.ID), map[string]any{"schedule": "0 * * * *", "command": "php member.php"})
+	if code != want {
+		r.t.Fatalf("%s (%s) adding a cron job to site %d: %d, want %d: %s", u.Email, u.Role, site.ID, code, want, body)
+	}
 }
 
 func (r *robot) pick() func(*robot) {

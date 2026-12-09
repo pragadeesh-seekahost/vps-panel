@@ -110,3 +110,48 @@ one job is enough.
   - CI minutes used this block: 0 (about 670 left).
   - Next: run the crawl in the CI integration job (real root, real
     services), then T5 settings combinations.
+- **Wed 9, between blocks 1 and 2.** T4 finished, T5 mostly done, T6
+  started.
+  - T4: the crawl now runs in CI on both Ubuntu versions; a forms test
+    (test/browser/forms.mjs) fills every form with empty, long, Unicode,
+    markup and path values, all fields together and one at a time, on full
+    runs on 24.04. Fixed: dialogs opened inside a card were clipped by the
+    card (the checkbox in them could not be clicked).
+  - T5, with the real tools: every Nginx site setting combination is checked
+    by `nginx -t` (kind × www × HTTPS × no-index × aliases × redirects × PHP
+    × IPv6), 108 PHP-FPM pool combinations by `php-fpm -t` on every installed
+    PHP, about 6,700 cron schedules by the real cron, every firewall rule
+    shape by the real ufw (add, read back, delete). Backup schedules: 192
+    plans run through all of 2026 in 7 time zones with clock changes.
+    Bugs fixed:
+    - A backup planned in an hour the clocks skip showed one time and ran at
+      another (or not at all in some zones). Now it runs when the clocks
+      jump, and the screen shows that time.
+    - WordPress "Update all" failed when one theme or plugin was newer than
+      wordpress.org knows ("version higher than expected"). Now only what
+      has an update is updated.
+    - WordPress plugin list and updates failed after the first one-click
+      sign-in link: the panel's own sign-in helper is a must-use plugin,
+      which WP-CLI reports differently (found by the real-server CI run).
+    - The WordPress site link on the panel came straight from the site's
+      settings; now only an http(s) address is shown.
+  - T6: a robot user (internal/api/robot_test.go) does random sequences of
+    site, alias, cron, redirect, user, role, password, two-step sign-in and
+    backup actions, checking after every step: no server error, activity log
+    chain intact, no address served by two sites, every listed site opens,
+    every member sees exactly their sites and is signed out after a role
+    change or removal, no plan or account names a deleted site, no job left
+    running, no broken database links. 8 runs in every CI run; long runs
+    locally. Bug found and fixed:
+    - A deleted site stayed in backup plans. The plan could not be saved
+      again, and a new site that got the same number was backed up by a
+      plan nobody chose for it. Plan sites now live in their own table
+      (database step 2) and a deleted site leaves every plan.
+  - Decisions made: the forms test runs only on full runs on 24.04 (about
+    20 minutes). A backup in a skipped hour runs at the clock jump. The
+    Ubuntu mirror failure in one CI run was outside our code (a retry
+    passed). Redirect targets with non-ASCII letters must be percent-encoded
+    (as browsers send them). On upgrade, a plan keeps only sites that still
+    exist.
+  - CI minutes used: about 100 (about 570 left before the full run of
+    2507d63).
