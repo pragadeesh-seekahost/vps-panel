@@ -189,7 +189,10 @@ func (svc *Service) InstallAppDeps(ctx context.Context, site Site, actorID int64
 		}},
 		{Name: "Restart the app", Run: func(ctx context.Context, p *jobs.Progress) error {
 			var st agentproto.AppStatus
-			if err := svc.agent.Call(ctx, agentproto.OpAppStatus, agentproto.AppParams{Slug: site.Slug}, &st); err == nil && st.Exists && !st.Enabled {
+			if err := svc.agent.Call(ctx, agentproto.OpAppStatus, agentproto.AppParams{Slug: site.Slug}, &st); err != nil {
+				return err
+			}
+			if st.Exists && !st.Enabled {
 				p.Logf("The app is stopped; start it when you are ready.")
 				return nil
 			}

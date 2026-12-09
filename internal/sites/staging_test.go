@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 )
@@ -355,5 +356,26 @@ func TestDeleteStagingDuringPush(t *testing.T) {
 	r.Wait()
 	if !errors.Is(err, jobs.ErrBusy) {
 		t.Fatalf("deleting the staging copy during a push: %v", err)
+	}
+}
+
+// A screen can send a staging action for a site that another request has just deleted.
+func TestStagingOfADeletedSite(t *testing.T) {
+	ctx := context.Background()
+	svc, _, r, stg := stagingSite(t)
+	live, _ := svc.Get(ctx, stg.StagingOf)
+	if _, err := svc.Delete(ctx, stg.ID, stg.Domain, 1); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if _, err := svc.PushStaging(ctx, stg, PushRequest{Files: true}, 1, noSafetyBackup); !errors.Is(err, fault.ErrNotFound) {
+		t.Fatalf("push from a deleted staging copy: %v", err)
+	}
+	if _, err := svc.Delete(ctx, live.ID, live.Domain, 1); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if _, _, err := svc.CreateStaging(ctx, live, StagingRequest{}, 1); !errors.Is(err, fault.ErrNotFound) {
+		t.Fatalf("staging copy of a deleted site: %v", err)
 	}
 }

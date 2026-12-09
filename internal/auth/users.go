@@ -191,6 +191,18 @@ func (s *Service) CreateUser(ctx context.Context, actor Session, email, role str
 	return u, password, nil
 }
 
+// updateUser sets columns of a user that another request may have deleted since it was read.
+func updateUser(ctx context.Context, tx *sql.Tx, id int64, set string, args ...any) error {
+	res, err := tx.ExecContext(ctx, `UPDATE users SET `+set+` WHERE id = ?`, append(args, id)...)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Service) managedUser(ctx context.Context, actor Session, id int64) (userRow, error) {
 	if id == actor.User.ID {
 		return userRow{}, ErrCannotManage
@@ -220,7 +232,7 @@ func (s *Service) UpdateUser(ctx context.Context, actor Session, id int64, role 
 		return ErrCannotManage
 	}
 	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET role = ?, updated_at = ? WHERE id = ?`, role, s.now().Unix(), id); err != nil {
+		if err := updateUser(ctx, tx, id, `role = ?, updated_at = ?`, role, s.now().Unix()); err != nil {
 			return err
 		}
 		if err := setScopes(ctx, tx, id, role, siteIDs); err != nil {
@@ -244,8 +256,12 @@ func (s *Service) DeleteUser(ctx context.Context, actor Session, id int64, m Met
 	if err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id); err != nil {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
+	if err != nil {
 		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
 	}
 	s.record(ctx, actor, m, "user.delete", u.Email, map[string]string{"role": u.Role})
 	return nil
@@ -262,8 +278,7 @@ func (s *Service) ResetUserPassword(ctx context.Context, actor Session, id int64
 		return "", err
 	}
 	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = 1, failed_logins = 0, locked_until = 0, updated_at = ? WHERE id = ?`,
-			h, s.now().Unix(), id); err != nil {
+		if err := updateUser(ctx, tx, id, `password_hash = ?, must_change_password = 1, failed_logins = 0, locked_until = 0, updated_at = ?`, h, s.now().Unix()); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id)

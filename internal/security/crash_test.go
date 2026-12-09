@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentclient"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs/jobstest"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
@@ -71,6 +72,50 @@ func securityKilledAt(t *testing.T, name string, start securityJob, at int) bool
 		var running int
 		if err := svc.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM malware_scans WHERE state = 'running'`).Scan(&running); err != nil || running != 0 {
 			t.Fatalf("%d scans left running (%v)", running, err)
+		}
+	})
+	return reached
+}
+
+// The agent can stop at any call a security job makes; the job and its scan fail and the job
+// works once the agent is back.
+func TestAgentLostAnywhereInASecurityJob(t *testing.T) {
+	for name, start := range securityJobs {
+		for at := 1; securityAgentLostAt(t, name, start, at); at++ {
+		}
+	}
+}
+
+func securityAgentLostAt(t *testing.T, name string, start securityJob, at int) bool {
+	reached := true
+	t.Run(name+"/call "+strconv.Itoa(at), func(t *testing.T) {
+		ctx := jobstest.ByTest(context.Background())
+		svc, ag, r, siteID := newTestService(t)
+		d := &jobstest.Dying{Caller: ag, At: at, Err: agentclient.ErrUnavailable}
+		svc.agent = d
+		job, err := start(ctx, svc, siteID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Wait()
+		if reached = d.Died(); !reached {
+			return
+		}
+		if j, _ := r.Get(ctx, job.ID); j.State != jobs.StateFailed {
+			t.Fatalf("the job is %s\n%s", j.State, j.Log)
+		}
+		var running int
+		if err := svc.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM malware_scans WHERE state = 'running'`).Scan(&running); err != nil || running != 0 {
+			t.Fatalf("%d scans left running (%v)", running, err)
+		}
+		svc.agent = ag
+		job, err = start(ctx, svc, siteID)
+		if err != nil {
+			t.Fatalf("the job cannot run again: %v", err)
+		}
+		r.Wait()
+		if j, _ := r.Get(ctx, job.ID); j.State != jobs.StateSucceeded {
+			t.Fatalf("running it again: %s %s\n%s", j.State, j.Error, j.Log)
 		}
 	})
 	return reached

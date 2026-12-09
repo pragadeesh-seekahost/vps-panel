@@ -63,6 +63,7 @@ type backupsView struct {
 		ID int64 `json:"id"`
 	} `json:"destinations"`
 	Plans []struct {
+		ID      int64   `json:"id"`
 		Name    string  `json:"name"`
 		SiteIDs []int64 `json:"site_ids"`
 	} `json:"plans"`

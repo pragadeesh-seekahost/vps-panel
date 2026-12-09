@@ -103,6 +103,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "weak_password", err.Error())
 	case errors.As(err, &wp):
 		writeError(w, http.StatusUnprocessableEntity, "wordpress", err.Error())
+	case store.IsMissingParent(err):
+		writeError(w, http.StatusNotFound, "not_found", "Something this change refers to was deleted a moment ago, perhaps by another person. Reload the page and try again.")
 	case store.IsDiskFull(err):
 		s.log.Error("disk full", "err", err)
 		writeError(w, http.StatusInsufficientStorage, "disk_full", "The server's disk is full. Free some space, for example by deleting old backups or logs, then try again.")

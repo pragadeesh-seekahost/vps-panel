@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentclient"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs/jobstest"
@@ -290,6 +291,64 @@ func panelKilledAt(t *testing.T, c crashCase, at int) bool {
 		}
 		if running, _ := r2.RunningNow(ctx); len(running) != 0 {
 			t.Errorf("jobs still running: %+v", running)
+		}
+	})
+	return ok
+}
+
+// The agent can stop at any call a change makes; the job fails with nothing left half-done in the
+// panel, and the change works once the agent is back.
+func TestAgentLostAnywhereInAChange(t *testing.T) {
+	for _, c := range crashCases {
+		for at := 1; ; at++ {
+			if !agentLostAt(t, c, at) {
+				break
+			}
+		}
+	}
+}
+
+// Fails the at-th agent call of the change; false when the change makes fewer calls.
+func agentLostAt(t *testing.T, c crashCase, at int) bool {
+	ok := true
+	t.Run(c.name+"/call "+strconv.Itoa(at), func(t *testing.T) {
+		ctx := jobstest.ByTest(context.Background())
+		svc, inner, r, site := c.setup(t)
+		d := &jobstest.Dying{Caller: inner, At: at, Err: agentclient.ErrUnavailable}
+		svc.agent = d
+		if err := c.act(ctx, svc, site); err != nil {
+			t.Fatal(err)
+		}
+		r.Wait()
+		if !d.Died() {
+			ok = false
+			return
+		}
+		if running, _ := r.RunningNow(ctx); len(running) != 0 {
+			t.Fatalf("jobs still running: %+v", running)
+		}
+		if last, _ := r.List(ctx, 1); len(last) != 1 || last[0].State != jobs.StateFailed {
+			t.Fatalf("the job did not fail: %+v", last)
+		}
+		svc.agent = inner
+		if c.again != nil {
+			job, err := c.again(ctx, svc, site)
+			if err != nil {
+				t.Fatalf("the change cannot be done again: %v", err)
+			}
+			r.Wait()
+			if j, _ := r.Get(ctx, job.ID); j.State != jobs.StateSucceeded {
+				t.Fatalf("doing the change again: %s %s\n%s", j.State, j.Error, j.Log)
+			}
+		}
+		list, err := svc.List(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range list {
+			if s.State == StateCreating || s.State == StateDeleting {
+				t.Errorf("%s is left %s", s.Domain, s.State)
+			}
 		}
 	})
 	return ok

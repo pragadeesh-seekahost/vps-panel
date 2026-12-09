@@ -152,7 +152,12 @@ func (ra *repairAll) server(ctx context.Context, p *jobs.Progress) error {
 		}
 	}
 	var pma agentproto.PMAStatus
-	if err := ra.svc.agent.Call(ctx, agentproto.OpPMAStatus, struct{}{}, &pma); err != nil || !pma.Installed {
+	if err := ra.svc.agent.Call(ctx, agentproto.OpPMAStatus, struct{}{}, &pma); err != nil {
+		p.Logf("phpMyAdmin: FAILED: %v", err)
+		ra.failed = append(ra.failed, "phpMyAdmin")
+		return nil
+	}
+	if !pma.Installed {
 		return nil
 	}
 	var out agentproto.CommandOutput

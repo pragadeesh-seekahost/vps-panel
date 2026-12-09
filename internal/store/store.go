@@ -59,6 +59,12 @@ func IsDiskFull(err error) bool {
 	return errors.Is(err, syscall.ENOSPC) || errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_FULL
 }
 
+// IsMissingParent tells whether a write failed because a row it refers to is gone.
+func IsMissingParent(err error) bool {
+	var se *sqlite.Error
+	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY
+}
+
 var ErrTestRelease = errors.New("this database comes from a 0.9 test release: reinstall the server")
 
 func testRelease(ctx context.Context, q interface {

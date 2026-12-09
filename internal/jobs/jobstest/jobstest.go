@@ -19,10 +19,12 @@ func ByTest(ctx context.Context) context.Context {
 }
 
 // Dying passes calls to the server until the At-th call a job makes: there the job's goroutine
-// stops, as when the panel process is killed, and the job stays "running".
+// stops, as when the panel process is killed, and the job stays "running". With Err set, that call
+// returns Err instead, as when the agent stops in the middle of a job.
 type Dying struct {
 	Caller
 	At   int
+	Err  error
 	mu   sync.Mutex
 	n    int
 	died bool
@@ -35,6 +37,9 @@ func (d *Dying) Call(ctx context.Context, op string, params, result any) error {
 		die := d.n == d.At && !d.died
 		d.died = d.died || die
 		d.mu.Unlock()
+		if die && d.Err != nil {
+			return d.Err
+		}
 		if die {
 			runtime.Goexit()
 		}

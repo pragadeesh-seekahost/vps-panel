@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -32,6 +33,8 @@ import (
 )
 
 type fakeAgent struct {
+	mu       sync.Mutex
+	delay    time.Duration
 	err      error
 	services []agentproto.ServiceStatus
 	actions  []string
@@ -39,6 +42,9 @@ type fakeAgent struct {
 }
 
 func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error {
+	time.Sleep(f.delay)
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return f.err
 	}
@@ -71,6 +77,8 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 }
 
 func (f *fakeAgent) Upload(_ context.Context, op string, _ any, r io.Reader, _ any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return f.err
 	}
@@ -80,6 +88,8 @@ func (f *fakeAgent) Upload(_ context.Context, op string, _ any, r io.Reader, _ a
 }
 
 func (f *fakeAgent) Download(_ context.Context, op string, _ any, _ io.Writer, _ any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return f.err
 	}
@@ -107,7 +117,12 @@ type env struct {
 
 func newEnv(t *testing.T, agent *fakeAgent) *env {
 	t.Helper()
-	dir := t.TempDir()
+	return newEnvIn(t, agent, t.TempDir())
+}
+
+// newEnvIn starts the panel on the files in dir; a state.db already there is kept.
+func newEnvIn(t *testing.T, agent *fakeAgent, dir string) *env {
+	t.Helper()
 	db, err := store.Open(context.Background(), filepath.Join(dir, "state.db"))
 	if err != nil {
 		t.Fatal(err)

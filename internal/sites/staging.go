@@ -156,6 +156,10 @@ func otherScheme(u string) string {
 func (svc *Service) CreateStaging(ctx context.Context, live Site, req StagingRequest, actorID int64) (Site, jobs.Job, error) {
 	svc.changeMu.Lock()
 	defer svc.changeMu.Unlock()
+	live, err := svc.Get(ctx, live.ID)
+	if err != nil {
+		return Site{}, jobs.Job{}, err
+	}
 	if err := svc.checkStageable(ctx, live); err != nil {
 		return Site{}, jobs.Job{}, err
 	}
@@ -347,6 +351,10 @@ type stagingPush struct {
 }
 
 func (svc *Service) newPush(ctx context.Context, stg Site, req PushRequest) (*stagingPush, error) {
+	stg, err := svc.Get(ctx, stg.ID)
+	if err != nil {
+		return nil, err
+	}
 	if stg.StagingOf == 0 {
 		return nil, fault.Invalid("this site is not a staging copy")
 	}

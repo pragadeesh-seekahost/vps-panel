@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 )
@@ -97,5 +98,15 @@ func TestUserManagement(t *testing.T) {
 	}
 	if _, err := f.svc.Authenticate(ctx, ares.SessionToken); err == nil {
 		t.Fatal("deleted account still signed in")
+	}
+}
+
+// Another request can delete a user between reading it and changing it.
+func TestChangingADeletedUser(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	err := f.db.Tx(ctx, func(tx *sql.Tx) error { return updateUser(ctx, tx, 42, `role = ?`, RoleViewer) })
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("changing a deleted user: %v", err)
 	}
 }

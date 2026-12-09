@@ -173,3 +173,41 @@ one job is enough.
     combinations in batches of 200.
   - CI minutes: about 135 more (three full runs and cancelled push runs);
     about 435 left before the full run of b61b0b9.
+- **Wed 9, block 2.** Done: T7 failures.
+  - The panel is stopped at every agent call of every sites, backup and
+    security job (create, change, redirects, repair, web stack, WordPress
+    install, update and removal, staging copy and push, app dependencies,
+    delete; site backup, plan run, restore, destination check; scans,
+    Fail2ban, updates). After the restart the job reads "interrupted", the
+    sites are working, and the same action works again.
+  - The agent stops at every call of the same jobs: the job fails with a
+    reason, nothing is left "creating" or "deleting", and the action works
+    once the agent is back. Every route was called with the agent down: 36
+    say "agent not responding", none gives a server error.
+  - Tampered downloads: Node.js, restic, phpMyAdmin and WP-CLI are refused
+    when the checksum does not match, and nothing is written.
+  - Two actions at once: 16 actions (site add, change, delete, redirects,
+    cron, repair, repair all, staging, disk usage, backup, plan run, plan
+    and destination delete, scan, user change and delete) in every pair,
+    one after the other while the first job runs and both at the same
+    moment, each followed by the robot's checks. Passed 100 times and 20
+    times with the race detector.
+  - Bugs found and fixed:
+    - A full disk showed "Something went wrong"; it now says the disk is
+      full and what to delete.
+    - "Repair every site" said everything matched when the agent stopped
+      while checking phpMyAdmin; it now reports phpMyAdmin as not repaired.
+    - "Install dependencies" restarted an app the owner had stopped if the
+      agent stopped while checking it; it now stops with the error.
+    - A staging copy could be created of a site being deleted (server
+      error), and a push was accepted from a staging copy already deleted.
+    - Changing or resetting the password of a user another admin had just
+      deleted gave a server error or handed out a password for nobody;
+      deleting twice recorded two deletions. Now "not found".
+    - Running a backup plan as it was deleted gave a server error. Any
+      change that refers to something deleted a moment before now says so
+      and asks to reload.
+  - Decisions made: a cut-off WordPress install keeps its database; the
+    retry with "replace existing files" uses it. If only the removal of
+    old backups fails, the backup still counts as done (the next run
+    removes them) and the log says so. A full disk answers 507.

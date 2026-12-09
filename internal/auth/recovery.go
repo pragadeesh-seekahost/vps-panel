@@ -23,7 +23,7 @@ func (s *Service) ResetPassword(ctx context.Context, email string) (string, erro
 		return "", err
 	}
 	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, failed_logins = 0, locked_until = 0, updated_at = ? WHERE id = ?`, h, s.now().Unix(), u.ID); err != nil {
+		if err := updateUser(ctx, tx, u.ID, `password_hash = ?, failed_logins = 0, locked_until = 0, updated_at = ?`, h, s.now().Unix()); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, u.ID)
@@ -45,7 +45,7 @@ func (s *Service) DisableTOTP(ctx context.Context, email string) error {
 		return err
 	}
 	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET totp_enabled = 0, totp_secret_enc = NULL, totp_last_step = 0, failed_logins = 0, locked_until = 0, updated_at = ? WHERE id = ?`, s.now().Unix(), u.ID); err != nil {
+		if err := updateUser(ctx, tx, u.ID, `totp_enabled = 0, totp_secret_enc = NULL, totp_last_step = 0, failed_logins = 0, locked_until = 0, updated_at = ?`, s.now().Unix()); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM recovery_codes WHERE user_id = ?`, u.ID); err != nil {

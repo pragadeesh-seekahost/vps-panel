@@ -3,8 +3,10 @@ package backup
 import (
 	"context"
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentclient"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs/jobstest"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
@@ -101,6 +103,63 @@ func backupKilledAt(t *testing.T, name string, start backupJob, at int) bool {
 			if s.State != sites.StateActive {
 				t.Errorf("%s is %s after the restart", s.Domain, s.State)
 			}
+		}
+	})
+	return reached
+}
+
+// The agent can stop at any call a backup job makes; the job and its run fail and the job works
+// once the agent is back.
+func TestAgentLostAnywhereInABackupJob(t *testing.T) {
+	for name, start := range backupJobs {
+		for at := 1; backupAgentLostAt(t, name, start, at); at++ {
+		}
+	}
+}
+
+func backupAgentLostAt(t *testing.T, name string, start backupJob, at int) bool {
+	reached := true
+	t.Run(name+"/call "+strconv.Itoa(at), func(t *testing.T) {
+		ctx := jobstest.ByTest(context.Background())
+		svc, ag, r, list := newTest(t)
+		dest, err := svc.CreateDestination(ctx, DestinationInput{Name: "This server", Kind: "local", Path: "/var/backups/skpanel"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var shop sites.Site
+		for _, s := range list {
+			if s.Slug == "shopexample" {
+				shop = s
+			}
+		}
+		d := &jobstest.Dying{Caller: ag, At: at, Err: agentclient.ErrUnavailable}
+		svc.agent = d
+		job, err := start(ctx, svc, shop, dest.Destination.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Wait()
+		if reached = d.Died(); !reached {
+			return
+		}
+		// The snapshot is saved before old ones are removed; the next run removes them.
+		j, _ := r.Get(ctx, job.ID)
+		retentionMissed := j.State == jobs.StateSucceeded && strings.Contains(j.Log, "Retention could not be applied")
+		if j.State != jobs.StateFailed && !retentionMissed {
+			t.Fatalf("the job is %s\n%s", j.State, j.Log)
+		}
+		var running int
+		if err := svc.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM backup_runs WHERE state = 'running'`).Scan(&running); err != nil || running != 0 {
+			t.Fatalf("%d backup runs left running (%v)", running, err)
+		}
+		svc.agent = ag
+		job, err = start(ctx, svc, shop, dest.Destination.ID)
+		if err != nil {
+			t.Fatalf("the job cannot run again: %v", err)
+		}
+		r.Wait()
+		if j, _ := r.Get(ctx, job.ID); j.State != jobs.StateSucceeded {
+			t.Fatalf("running it again: %s %s\n%s", j.State, j.Error, j.Log)
 		}
 	})
 	return reached

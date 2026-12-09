@@ -30,3 +30,15 @@ func TestFullDiskIsNamed(t *testing.T) {
 		t.Fatalf("%v: %d %s", full, rec.Code, rec.Body)
 	}
 }
+
+// A change that refers to something another request deleted a moment before is "not found", not a
+// server error.
+func TestDeletedMeanwhileIsNotFound(t *testing.T) {
+	e := newEnv(t, &fakeAgent{})
+	_, gone := e.db.ExecContext(context.Background(), `INSERT INTO backup_runs (plan_id, destination_name, title, origin, state, started_at) VALUES (42, 'Disk', 'Back up: Gone', 'manual', 'running', 0)`)
+	rec := httptest.NewRecorder()
+	e.server.fail(rec, gone)
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "deleted a moment ago") {
+		t.Fatalf("%v: %d %s", gone, rec.Code, rec.Body)
+	}
+}
