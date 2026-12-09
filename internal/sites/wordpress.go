@@ -147,13 +147,25 @@ func (svc *Service) app(ctx context.Context, siteID int64) (*App, error) {
 }
 
 type WPItem struct {
-	Name          string `json:"name"`
-	Title         string `json:"title"`
-	Status        string `json:"status"`
-	Version       string `json:"version"`
-	Update        string `json:"update"`
-	UpdateVersion string `json:"update_version"`
-	AutoUpdate    string `json:"auto_update,omitempty"`
+	Name          string   `json:"name"`
+	Title         string   `json:"title"`
+	Status        string   `json:"status"`
+	Version       string   `json:"version"`
+	Update        WPUpdate `json:"update"`
+	UpdateVersion string   `json:"update_version"`
+	AutoUpdate    string   `json:"auto_update,omitempty"`
+}
+
+// "available", "none" or "version higher than expected"; WP-CLI gives false for must-use plugins and drop-ins.
+type WPUpdate string
+
+func (u *WPUpdate) UnmarshalJSON(b []byte) error {
+	var offered bool
+	if json.Unmarshal(b, &offered) == nil {
+		*u = map[bool]WPUpdate{true: "available", false: "none"}[offered]
+		return nil
+	}
+	return json.Unmarshal(b, (*string)(u))
 }
 
 type WPStatus struct {

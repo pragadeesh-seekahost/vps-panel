@@ -23,6 +23,7 @@ type wpAgent struct {
 	files     map[string]string
 	installed bool
 	themes    string
+	plugins   string
 }
 
 func (a *wpAgent) Call(ctx context.Context, op string, params, result any) error {
@@ -55,6 +56,8 @@ func (a *wpAgent) Call(ctx context.Context, op string, params, result any) error
 			res.Output = "http://a.com\n"
 		case cmd == "theme list":
 			res.Output = a.themes
+		case cmd == "plugin list":
+			res.Output = a.plugins
 		case cmd == "theme update" && slices.ContainsFunc(p.Args, func(a string) bool { return a == "--all" || a == "twentytwentyfive" }):
 			res.ExitCode, res.Errors = 1, "Warning: twentytwentyfive: version higher than expected.\nError: No themes updated."
 		}
@@ -321,6 +324,34 @@ func TestUpdateWordPressUpdatesOnlyWhatIsOffered(t *testing.T) {
 	ag.themes = `[{"name":"twentytwentyfive","update":"version higher than expected"}]`
 	if job, updates := update("*"); job.State != jobs.StateSucceeded || len(updates) != 0 || !strings.Contains(job.Log, "up to date") {
 		t.Fatalf("nothing to update: %s %s, ran %q\n%s", job.State, job.Error, updates, job.Log)
+	}
+}
+
+// WP-CLI lists must-use plugins, like the panel's own sign-in helper, with "update": false.
+func TestMustUsePluginsDoNotBreakWordPress(t *testing.T) {
+	svc, ag, r, site := newWPService(t)
+	ctx := context.Background()
+	ag.installed, ag.themes = true, "[]"
+	ag.plugins = `[{"name":"skpanel-login","status":"must-use","update":false},{"name":"akismet","status":"active","update":"available"}]`
+	st, err := svc.WordPress(ctx, site)
+	if err != nil || len(st.Plugins) != 2 || st.Plugins[0].Update != "none" || st.Plugins[1].Update != "available" || st.ListError != "" {
+		t.Fatalf("status: %+v %v", st, err)
+	}
+	ag.wp = nil
+	job, err := svc.UpdateWordPress(ctx, site, WPUpdateRequest{Plugins: []string{"*"}}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	job, _ = svc.jobs.Get(ctx, job.ID)
+	var updates []string
+	for _, c := range ag.wp {
+		if c.Args[1] == "update" {
+			updates = append(updates, strings.Join(c.Args, " "))
+		}
+	}
+	if job.State != jobs.StateSucceeded || !slices.Equal(updates, []string{"plugin update akismet"}) {
+		t.Fatalf("update: %s %s, ran %q", job.State, job.Error, updates)
 	}
 }
 
