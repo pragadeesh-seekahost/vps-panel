@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,9 +17,10 @@ func TestOpenMigratesIdempotently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	files, _ := fs.ReadDir(migrations, "migrations")
 	var v int
-	if err := db.QueryRow(`SELECT MAX(version) FROM schema_versions`).Scan(&v); err != nil || v != 1 {
-		t.Fatalf("schema version %d, err %v", v, err)
+	if err := db.QueryRow(`SELECT MAX(version) FROM schema_versions`).Scan(&v); err != nil || v != len(files) {
+		t.Fatalf("schema version %d of %d, err %v", v, len(files), err)
 	}
 	db.Close()
 
@@ -119,5 +121,42 @@ func TestTestReleaseDatabaseIsRefused(t *testing.T) {
 	var n int
 	if err := old.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name = 'schema_versions'`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("the refused database was changed: %d %v", n, err)
+	}
+}
+
+// 1.0.0-beta.1 kept a plan's sites as a list that could still name deleted sites.
+func TestPlanSitesMoveToTheirOwnTable(t *testing.T) {
+	ctx := context.Background()
+	file := filepath.Join(t.TempDir(), "state.db")
+	old, err := sql.Open("sqlite", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema, _ := migrations.ReadFile("migrations/0001_schema.sql")
+	if _, err := old.Exec(string(schema) + `;
+		CREATE TABLE schema_versions (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+		INSERT INTO schema_versions VALUES (1, 0);
+		INSERT INTO sites (id, domain, slug, system_user, kind, php_version, state, created_at) VALUES
+			(1, 'a.example', 'aexample', 's_aexample', 'php', '8.3', 'active', 1), (3, 'c.example', 'cexample', 's_cexample', 'php', '8.3', 'active', 1);
+		INSERT INTO backup_destinations (id, name, kind, summary, config_enc, created_at) VALUES (1, 'Here', 'local', '/b', x'00', 1);
+		INSERT INTO backup_plans (id, name, destination_id, all_sites, site_ids, frequency, hour, created_at) VALUES
+			(1, 'Some', 1, 0, '[3,2,1,3]', 'daily', 3, 1), (2, 'All', 1, 1, '[]', 'daily', 3, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	db, err := Open(ctx, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var got string
+	if err := db.QueryRow(`SELECT group_concat(plan_id || ':' || site_id, ' ') FROM (SELECT * FROM backup_plan_sites ORDER BY plan_id, site_id)`).Scan(&got); err != nil || got != "1:1 1:3" {
+		t.Fatalf("plan sites %q, err %v", got, err)
+	}
+	if _, err := db.Exec(`DELETE FROM sites WHERE id = 3`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT group_concat(site_id) FROM backup_plan_sites`).Scan(&got); err != nil || got != "1" {
+		t.Fatalf("after deleting a site: %q, err %v", got, err)
 	}
 }

@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,15 +84,21 @@ func (svc *Service) CreatePlan(ctx context.Context, p Plan) (Plan, error) {
 	if err := svc.validatePlan(ctx, &p); err != nil {
 		return p, err
 	}
-	ids, _ := json.Marshal(p.SiteIDs)
-	r, err := svc.db.ExecContext(ctx, `INSERT INTO backup_plans (name, destination_id, all_sites, site_ids, include_system, frequency, weekday, hour, keep_daily, keep_weekly, keep_monthly, enabled, last_run_day, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.Name, p.DestinationID, p.AllSites, string(ids), p.IncludeSystem, p.Frequency, p.Weekday, p.Hour,
-		p.KeepDaily, p.KeepWeekly, p.KeepMonthly, p.Enabled, svc.skipToday(p), svc.now().Unix())
+	var id int64
+	err := svc.db.Tx(ctx, func(tx *sql.Tx) error {
+		r, err := tx.ExecContext(ctx, `INSERT INTO backup_plans (name, destination_id, all_sites, include_system, frequency, weekday, hour, keep_daily, keep_weekly, keep_monthly, enabled, last_run_day, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.Name, p.DestinationID, p.AllSites, p.IncludeSystem, p.Frequency, p.Weekday, p.Hour,
+			p.KeepDaily, p.KeepWeekly, p.KeepMonthly, p.Enabled, svc.skipToday(p), svc.now().Unix())
+		if err != nil {
+			return err
+		}
+		id, _ = r.LastInsertId()
+		return setPlanSites(ctx, tx, id, p.SiteIDs)
+	})
 	if err != nil {
 		return p, err
 	}
-	id, _ := r.LastInsertId()
 	return svc.Plan(ctx, id)
 }
 
@@ -102,16 +109,33 @@ func (svc *Service) UpdatePlan(ctx context.Context, id int64, p Plan) (Plan, err
 	if err := svc.validatePlan(ctx, &p); err != nil {
 		return p, err
 	}
-	ids, _ := json.Marshal(p.SiteIDs)
-	_, err := svc.db.ExecContext(ctx, `UPDATE backup_plans SET name = ?, destination_id = ?, all_sites = ?, site_ids = ?, include_system = ?, frequency = ?, weekday = ?, hour = ?,
-		keep_daily = ?, keep_weekly = ?, keep_monthly = ?, enabled = ?,
-		last_run_day = CASE WHEN ? != '' THEN ? ELSE last_run_day END WHERE id = ?`,
-		p.Name, p.DestinationID, p.AllSites, string(ids), p.IncludeSystem, p.Frequency, p.Weekday, p.Hour,
-		p.KeepDaily, p.KeepWeekly, p.KeepMonthly, p.Enabled, svc.skipToday(p), svc.skipToday(p), id)
+	err := svc.db.Tx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE backup_plans SET name = ?, destination_id = ?, all_sites = ?, include_system = ?, frequency = ?, weekday = ?, hour = ?,
+			keep_daily = ?, keep_weekly = ?, keep_monthly = ?, enabled = ?,
+			last_run_day = CASE WHEN ? != '' THEN ? ELSE last_run_day END WHERE id = ?`,
+			p.Name, p.DestinationID, p.AllSites, p.IncludeSystem, p.Frequency, p.Weekday, p.Hour,
+			p.KeepDaily, p.KeepWeekly, p.KeepMonthly, p.Enabled, svc.skipToday(p), svc.skipToday(p), id)
+		if err != nil {
+			return err
+		}
+		return setPlanSites(ctx, tx, id, p.SiteIDs)
+	})
 	if err != nil {
 		return p, err
 	}
 	return svc.Plan(ctx, id)
+}
+
+func setPlanSites(ctx context.Context, tx *sql.Tx, planID int64, siteIDs []int64) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM backup_plan_sites WHERE plan_id = ?`, planID); err != nil {
+		return err
+	}
+	for _, id := range siteIDs {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO backup_plan_sites (plan_id, site_id) VALUES (?, ?)`, planID, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (svc *Service) skipToday(p Plan) string {
@@ -134,7 +158,8 @@ func (svc *Service) DeletePlan(ctx context.Context, id int64) error {
 }
 
 func (svc *Service) Plans(ctx context.Context) ([]Plan, error) {
-	rows, err := svc.db.QueryContext(ctx, `SELECT p.id, p.name, p.destination_id, d.name, p.all_sites, p.site_ids, p.include_system, p.frequency, p.weekday, p.hour,
+	rows, err := svc.db.QueryContext(ctx, `SELECT p.id, p.name, p.destination_id, d.name, p.all_sites,
+		(SELECT json_group_array(site_id) FROM (SELECT site_id FROM backup_plan_sites WHERE plan_id = p.id ORDER BY site_id)), p.include_system, p.frequency, p.weekday, p.hour,
 		p.keep_daily, p.keep_weekly, p.keep_monthly, p.enabled, p.last_run_day
 		FROM backup_plans p JOIN backup_destinations d ON d.id = p.destination_id ORDER BY p.name`)
 	if err != nil {
@@ -155,7 +180,7 @@ func (svc *Service) Plans(ctx context.Context) ([]Plan, error) {
 		p.SiteIDs = []int64{}
 		if err := json.Unmarshal([]byte(ids), &p.SiteIDs); err != nil {
 			rows.Close()
-			return nil, fmt.Errorf("the website list of backup plan %q is damaged: %w", p.Name, err)
+			return nil, fmt.Errorf("reading the websites of backup plan %q: %w", p.Name, err)
 		}
 		out = append(out, p)
 		lastDays = append(lastDays, lastDay)

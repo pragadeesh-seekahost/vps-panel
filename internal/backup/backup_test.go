@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -454,5 +455,32 @@ func TestSiteSizes(t *testing.T) {
 	}
 	if len(sizes) != 2 {
 		t.Errorf("snapshots without a site were counted: %+v", sizes)
+	}
+}
+
+// A deleted site leaves every plan, so a new site that later gets its number is never backed up by mistake.
+func TestDeletedSiteLeavesPlans(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, list := newTest(t)
+	dest, err := svc.CreateDestination(ctx, DestinationInput{Name: "This server", Kind: "local", Path: "/var/backups/skpanel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := svc.CreatePlan(ctx, Plan{Name: "Both", DestinationID: dest.Destination.ID, SiteIDs: []int64{list[0].ID, list[1].ID}, Frequency: "daily", KeepDaily: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.db.ExecContext(ctx, `DELETE FROM sites WHERE id = ?`, list[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.db.ExecContext(ctx, `INSERT INTO sites (id, domain, slug, system_user, kind, php_version, state, created_at) VALUES (?, 'new.example', 'newexample', 's_newexample', 'php', '8.3', 'active', 2)`, list[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Plan(ctx, p.ID)
+	if err != nil || !slices.Equal(got.SiteIDs, []int64{list[0].ID}) {
+		t.Fatalf("plan after the site was deleted: %v %v", got.SiteIDs, err)
+	}
+	if _, err := svc.UpdatePlan(ctx, p.ID, got); err != nil {
+		t.Fatalf("the plan cannot be saved again: %v", err)
 	}
 }
