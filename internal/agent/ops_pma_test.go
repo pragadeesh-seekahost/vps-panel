@@ -160,7 +160,7 @@ func TestPMAInstall(t *testing.T) {
 		t.Errorf("pool not checked and loaded: %v", sys.cmds)
 	}
 	st := p.Status()
-	if !st.Installed || st.Version != PMAVersion || st.PHP != "8.3" || st.Problem != "" || st.Socket != testOS.PHP.Socket(pmaPoolName) || st.Root != pmaApp {
+	if !st.Installed || st.Version != PMAVersion || st.PHP != "8.3" || st.Problem != "" || st.Socket != testOS.PHP.Socket("8.3", pmaPoolName) || st.Root != pmaApp {
 		t.Fatalf("status %+v", st)
 	}
 

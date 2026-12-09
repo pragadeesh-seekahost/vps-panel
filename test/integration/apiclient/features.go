@@ -132,6 +132,12 @@ func phpMyAdmin(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
 	setupPhpMyAdmin(c)
+	pmaSignIn(c, s)
+	fmt.Println("ok: phpMyAdmin set up from the pinned release; one-click sign-in shows the site's tables; sign-out ends it")
+	return nil
+}
+
+func pmaSignIn(c *client, s site) {
 	db := wordPressDatabase(c, s)
 	var opened struct {
 		URL string `json:"url"`
@@ -159,8 +165,6 @@ func phpMyAdmin(c *client, domain string) error {
 	expect(code == 200 && strings.Contains(body, "Signed out"), "logout: %d", code)
 	code, path, _ := get(opened.URL)
 	expect(code == 200 && path == "/pma/skpanel-ended", "after logout: %d %s", code, path)
-	fmt.Println("ok: phpMyAdmin set up from the pinned release; one-click sign-in shows the site's tables; sign-out ends it")
-	return nil
 }
 
 func setupPhpMyAdmin(c *client) {

@@ -72,7 +72,7 @@ type PHP struct {
 
 func (p PHP) PoolDir(v string) string        { return p.confRoot + "/" + v + "/fpm/pool.d" }
 func (p PHP) PoolFile(v, name string) string { return p.PoolDir(v) + "/" + name + ".conf" }
-func (p PHP) Socket(name string) string      { return p.SocketDir + "/" + name + ".sock" }
+func (p PHP) Socket(v, name string) string   { return p.SocketDir + "/" + name + "-php" + v + ".sock" }
 func (p PHP) FPMUnit(v string) string        { return fmt.Sprintf(p.unit, v) }
 func (p PHP) FPMBinary(v string) string      { return fmt.Sprintf(p.binary, v) }
 func (p PHP) CLI(v string) string            { return fmt.Sprintf(p.cli, v) }

@@ -261,7 +261,7 @@ func (a *siteApply) reloadPHP(ctx context.Context) error {
 		}
 		return err
 	}
-	a.w.waitFor(ctx, a.w.OS.PHP.Socket(stack.PoolName(a.s.Slug)), a.w.socketWait)
+	a.w.waitFor(ctx, a.w.OS.PHP.Socket(a.s.PHP, stack.PoolName(a.s.Slug)), a.w.socketWait)
 	return nil
 }
 

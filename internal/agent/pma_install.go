@@ -311,7 +311,7 @@ func (p *PMAOps) applyPool(ctx context.Context, php string) error {
 	w.cfgMu.Lock()
 	defer w.cfgMu.Unlock()
 	txn := &fileTxn{root: w.Root}
-	changed, err := txn.Write(p.poolFile(php), pmaPool(p.PanelUser, p.socket()), 0o644)
+	changed, err := txn.Write(p.poolFile(php), pmaPool(p.PanelUser, p.socket(php)), 0o644)
 	if err != nil {
 		return err
 	}
@@ -319,12 +319,12 @@ func (p *PMAOps) applyPool(ctx context.Context, php string) error {
 		_ = txn.Rollback()
 		return &agentproto.Error{Code: agentproto.CodeInternal, Message: "PHP-FPM rejected phpMyAdmin's pool: " + tail(o, 1500, err)}
 	}
-	if _, err := os.Stat(w.path(p.socket())); changed || err != nil {
+	if _, err := os.Stat(w.path(p.socket(php))); changed || err != nil {
 		if err := w.reload(ctx, w.OS.PHP.FPMUnit(php)); err != nil {
 			_ = txn.Rollback()
 			return err
 		}
-		w.waitFor(ctx, p.socket(), w.socketWait)
+		w.waitFor(ctx, p.socket(php), w.socketWait)
 	}
 	for _, v := range stack.PHPVersions {
 		if v == php {

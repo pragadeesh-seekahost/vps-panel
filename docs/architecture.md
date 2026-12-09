@@ -165,7 +165,7 @@ Firing and resolving are recorded in `alert_events`, and every enabled channel i
 |---|---|---|
 | Home | `/home/s_s` | `root:s_s 0750`: the user cannot swap its subdirectories for symlinks |
 | Document root | `/home/s_s/public` | `s_s 0750`; `www-data` is in group `s_s` to read static files |
-| PHP | pool `skp-s` on `/run/php/skp-s.sock` | runs as `s_s`; `open_basedir` = home; program-running functions disabled |
+| PHP | pool `skp-s` on `/run/php/skp-s-php<version>.sock` | runs as `s_s`; `open_basedir` = home; program-running functions disabled |
 | Nginx vhost | `/etc/nginx/skpanel/sites/s.conf` | root; `disable_symlinks if_not_owner` |
 | Logs | `/var/log/nginx/skp-s.*`, `/home/s_s/logs/php-error.log` | root / site user |
 | Certificate | `/etc/ssl/skpanel/s/` | root, key `0600` |

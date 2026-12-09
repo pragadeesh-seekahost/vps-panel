@@ -39,7 +39,7 @@ func pmaURL() string {
 const pmaPoolName = "skpanel-pma"
 
 func (p *PMAOps) poolFile(php string) string { return p.Stack.OS.PHP.PoolFile(php, pmaPoolName) }
-func (p *PMAOps) socket() string             { return p.Stack.OS.PHP.Socket(pmaPoolName) }
+func (p *PMAOps) socket(php string) string   { return p.Stack.OS.PHP.Socket(php, pmaPoolName) }
 
 var pmaUserRe = regexp.MustCompile(`^skppma_([0-9]{10})_[0-9a-f]{8}$`)
 
@@ -101,7 +101,7 @@ func (p *PMAOps) Status() agentproto.PMAStatus {
 	case !p.DB.installed():
 		st.Problem = "MariaDB is not installed"
 	default:
-		st.Socket, st.Root = p.socket(), pmaApp
+		st.Socket, st.Root = p.socket(st.PHP), pmaApp
 	}
 	return st
 }

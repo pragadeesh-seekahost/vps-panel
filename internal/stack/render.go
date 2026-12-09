@@ -317,7 +317,7 @@ func RenderVhost(s agentproto.SiteSpec, h Host) ([]byte, error) {
 		Redirect:  RedirectHost(s),
 		Names:     strings.Join(slices.Concat([]string{CanonicalHost(s)}, s.Aliases), " "),
 		DocRoot:   DocRoot(s.Slug),
-		Socket:    h.OS.PHP.Socket(PoolName(s.Slug)),
+		Socket:    h.OS.PHP.Socket(s.PHP, PoolName(s.Slug)),
 		Cert:      CertFile(s.Slug),
 		Key:       KeyFile(s.Slug),
 		ACME:      ACMESnippet,
@@ -407,7 +407,7 @@ func RenderPool(s agentproto.SiteSpec, h Host, memBytes uint64) ([]byte, error) 
 	var b bytes.Buffer
 	err := poolTmpl.Execute(&b, poolData{
 		Name: PoolName(s.Slug), User: SystemUser(s.Slug), Home: HomeDir(s.Slug),
-		Socket: h.OS.PHP.Socket(PoolName(s.Slug)), MaxChildren: MaxChildren(memBytes),
+		Socket: h.OS.PHP.Socket(s.PHP, PoolName(s.Slug)), MaxChildren: MaxChildren(memBytes),
 		WebUser: h.OS.Web.User, WebGroup: h.OS.Web.Group, SharedPHP: h.OS.PHP.SharedDir,
 		Disabled: strings.Join(DisabledFunctions, ","),
 		PHP:      php, Terminate: max(60, php.MaxExecution+30),

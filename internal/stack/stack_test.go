@@ -4,6 +4,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -123,6 +124,33 @@ func TestRenderPool(t *testing.T) {
 		t.Fatal(err)
 	}
 	golden(t, "pool.conf", out)
+}
+
+// While a site moves to another PHP version both pools run for a moment. Each version's
+// pool needs its own socket: a reload of the old version deletes the socket it listened on.
+func TestEachPHPVersionHasItsOwnSocket(t *testing.T) {
+	listen := regexp.MustCompile(`(?m)^listen = (\S+)$`)
+	pass := regexp.MustCompile(`fastcgi_pass unix:(\S+);`)
+	seen := map[string]string{}
+	for _, v := range PHPVersions {
+		s := agentproto.SiteSpec{Slug: "shop", Domain: "shop.example", Kind: "php", PHP: v, WWW: "apex"}
+		pool, err := RenderPool(s, Host{OS: ubuntu(t)}, 4<<30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		vhost, err := RenderVhost(s, Host{OS: ubuntu(t)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sock := listen.FindSubmatch(pool)[1]
+		if got := pass.FindSubmatch(vhost)[1]; string(got) != string(sock) {
+			t.Errorf("PHP %s: Nginx passes to %s, the pool listens on %s", v, got, sock)
+		}
+		if other, ok := seen[string(sock)]; ok {
+			t.Errorf("PHP %s and %s both listen on %s", other, v, sock)
+		}
+		seen[string(sock)] = v
+	}
 }
 
 func TestMaxChildren(t *testing.T) {
@@ -261,12 +289,12 @@ func TestRenderEveryProfile(t *testing.T) {
 		t.Run(p.Key, func(t *testing.T) {
 			h := Host{OS: p, IPv6: true}
 			v, err := RenderVhost(php, h)
-			if err != nil || !strings.Contains(string(v), "unix:"+p.PHP.Socket(PoolName("shop"))) {
+			if err != nil || !strings.Contains(string(v), "unix:"+p.PHP.Socket(php.PHP, PoolName("shop"))) {
 				t.Fatalf("vhost: %v\n%s", err, v)
 			}
 			pool, err := RenderPool(php, h, 4<<30)
 			if err != nil || !strings.Contains(string(pool), "listen.owner = "+p.Web.User) ||
-				!strings.Contains(string(pool), "listen = "+p.PHP.Socket(PoolName("shop"))) ||
+				!strings.Contains(string(pool), "listen = "+p.PHP.Socket(php.PHP, PoolName("shop"))) ||
 				!strings.Contains(string(pool), ":"+p.PHP.SharedDir+"/") {
 				t.Fatalf("pool: %v\n%s", err, pool)
 			}

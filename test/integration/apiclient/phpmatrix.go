@@ -37,6 +37,9 @@ func phpMatrix(c *client, base string) error {
 	st := installWordPress(c, fmt.Sprintf("/api/v1/sites/%d/wordpress", newest.ID))
 	expectPage("https://"+newest.Domain+"/", "CI shop")
 	fmt.Printf("ok: WordPress %s on PHP 8.4\n", st.Version)
+	runJob(c, "POST", "/api/v1/phpmyadmin/install", nil)
+	pmaSignIn(c, newest)
+	fmt.Println("ok: phpMyAdmin set up again moves to PHP 8.4 and still signs in")
 
 	oldest := findSite(c, phpDomain("8.1", base))
 	for _, v := range []string{"8.4", "8.1"} {

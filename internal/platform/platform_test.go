@@ -106,7 +106,7 @@ func TestProfileContract(t *testing.T) {
 						t.Errorf("PHP %s path %q", v, path)
 					}
 				}
-				if s := p.PHP.Socket("skp-a"); !strings.HasPrefix(s, "/") || !strings.HasSuffix(s, "/skp-a.sock") {
+				if s := p.PHP.Socket(v, "skp-a"); !strings.HasPrefix(s, "/") || !strings.HasSuffix(s, "/skp-a-php"+v+".sock") {
 					t.Errorf("socket %q", s)
 				}
 				if p.PHP.FPMUnit(v) == "" || len(p.PHP.Packages(v)) < 5 || p.PHP.Packages(v)[0] != p.PHP.FPMPackage(v) {
@@ -137,7 +137,7 @@ func TestProfileContract(t *testing.T) {
 func TestUbuntuPHPLayout(t *testing.T) {
 	p, _ := ByKey("ubuntu-24.04")
 	if p.PHP.PoolFile("8.2", "skp-shop") != "/etc/php/8.2/fpm/pool.d/skp-shop.conf" ||
-		p.PHP.Socket("skp-shop") != "/run/php/skp-shop.sock" ||
+		p.PHP.Socket("8.2", "skp-shop") != "/run/php/skp-shop-php8.2.sock" ||
 		p.PHP.FPMUnit("8.2") != "php8.2-fpm" || p.PHP.FPMBinary("8.2") != "/usr/sbin/php-fpm8.2" ||
 		p.PHP.CLI("8.2") != "/usr/bin/php8.2" || p.PHP.FPMPackage("8.2") != "php8.2-fpm" ||
 		!slices.Contains(p.PHP.Packages("8.2"), "php8.2-mysql") || !p.PHP.IsNative("8.3") || p.PHP.IsNative("8.2") {
