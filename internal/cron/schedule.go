@@ -45,7 +45,7 @@ func Parse(s string) (Schedule, error) {
 	}
 	expanded := text
 	if v, ok := shortcuts[strings.ToLower(text)]; ok {
-		expanded = v
+		text, expanded = strings.ToLower(text), v
 	}
 	parts := strings.Fields(expanded)
 	if len(parts) != 5 {
@@ -83,7 +83,7 @@ func parseField(s string, f field) (uint64, error) {
 		rangePart, stepPart, hasStep := strings.Cut(item, "/")
 		step := 1
 		if hasStep {
-			n, err := strconv.Atoi(stepPart)
+			n, err := number(stepPart)
 			if err != nil || n < 1 || n > f.max {
 				return 0, Error(fmt.Sprintf("%q is not a valid step for the %s", stepPart, f.name))
 			}
@@ -104,15 +104,14 @@ func parseField(s string, f field) (uint64, error) {
 			if lo > hi {
 				return 0, Error(fmt.Sprintf("the range %s in the %s goes backwards", rangePart, f.name))
 			}
+		case hasStep:
+			return 0, Error(fmt.Sprintf("%q: a step goes after * or a range, such as */10 or 0-30/10", item))
 		default:
 			v, err := f.value(rangePart)
 			if err != nil {
 				return 0, err
 			}
-			lo = v
-			if !hasStep {
-				hi = v
-			}
+			lo, hi = v, v
 		}
 		for v := lo; v <= hi; v += step {
 			set |= 1 << uint(v)
@@ -125,11 +124,19 @@ func (f field) value(s string) (int, error) {
 	if v, ok := f.names[strings.ToLower(s)]; ok {
 		return v, nil
 	}
-	v, err := strconv.Atoi(s)
+	v, err := number(s)
 	if err != nil || v < f.min || v > f.max {
 		return 0, Error(fmt.Sprintf("%q is not a valid %s (%d-%d)", s, f.name, f.min, f.max))
 	}
 	return v, nil
+}
+
+// Cron reads plain digits only: no sign, no spaces.
+func number(s string) (int, error) {
+	if s == "" || strings.Trim(s, "0123456789") != "" {
+		return 0, strconv.ErrSyntax
+	}
+	return strconv.Atoi(s)
 }
 
 func (s Schedule) String() string { return s.text }

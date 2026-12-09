@@ -84,6 +84,7 @@ func TestValidRuleSpec(t *testing.T) {
 		{Action: "allow", Port: "80", Proto: "tcp", From: "evil; rm -rf /"},
 		{Action: "allow", Port: "80", Proto: "tcp", From: "any", Comment: "it's"},
 		{Action: "limit", Proto: "any", From: "203.0.113.1"},
+		{Action: "deny", Proto: "any", From: "fe80::1%eth0"},
 	}
 	for _, r := range bad {
 		if validRuleSpec(r) == nil {
@@ -168,18 +169,29 @@ func (f *fakeUFW) run(_ context.Context, name string, args ...string) ([]byte, e
 		}
 		f.setRules(keep)
 	default:
+		prepend := args[0] == "prepend"
+		if prepend {
+			args = args[1:]
+		}
 		spec := map[string]string{"action": args[0]}
 		for i := 1; i+1 < len(args); i += 2 {
 			spec[args[i]] = args[i+1]
 		}
 		rule := spec["action"] + " " + spec["port"] + "/" + spec["proto"]
 		if spec["from"] != "any" {
-			rule = spec["action"] + " from " + spec["from"] + " to any port " + spec["port"] + " proto " + spec["proto"]
+			rule = spec["action"] + " from " + spec["from"]
+			if spec["port"] != "" {
+				rule += " to any port " + spec["port"] + " proto " + spec["proto"]
+			}
 		}
 		if c := spec["comment"]; c != "" {
 			rule += " comment '" + c + "'"
 		}
-		f.setRules(append(f.rules(), rule))
+		if prepend {
+			f.setRules(append([]string{rule}, f.rules()...))
+		} else {
+			f.setRules(append(f.rules(), rule))
+		}
 	}
 	return nil, nil
 }
@@ -292,6 +304,40 @@ func TestFirewallDeleteProtectedRule(t *testing.T) {
 	res, err = sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "delete", RuleID: "allow 8080/tcp"})
 	if err != nil || res.Pending != nil || slices.Contains(f.rules(), "allow 8080/tcp") {
 		t.Fatalf("plain delete: %+v %v %v", res, err, f.rules())
+	}
+}
+
+// ufw uses the first rule that matches, so a block placed after "allow 22/tcp" would never block SSH.
+func TestFirewallBlockComesFirstAndUndoesItself(t *testing.T) {
+	ctx := context.Background()
+	sec, f := newFirewallTest(t)
+	block := agentproto.FirewallChangeParams{Action: "add", Rule: &agentproto.FirewallRuleSpec{Action: "deny", Proto: "any", From: "203.0.113.7"}}
+	res, err := sec.FirewallChange(ctx, block)
+	if err != nil || res.Pending != nil || f.rules()[0] != "deny from 203.0.113.7" {
+		t.Fatalf("block while off: %+v %v %v", res, err, f.rules())
+	}
+	_, _ = sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "delete", RuleID: "deny from 203.0.113.7"})
+	res, _ = sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "enable"})
+	_ = sec.FirewallConfirm(res.Pending.ID)
+
+	res, err = sec.FirewallChange(ctx, block)
+	if err != nil || res.Pending == nil || f.rules()[0] != "deny from 203.0.113.7" || len(f.rules()) != 3 {
+		t.Fatalf("block: %+v %v %v", res, err, f.rules())
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for len(f.rules()) != 2 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if len(f.rules()) != 2 || !f.active() {
+		t.Fatalf("unconfirmed block not undone: %v active=%v", f.rules(), f.active())
+	}
+	res, err = sec.FirewallChange(ctx, block)
+	if err != nil || sec.FirewallConfirm(res.Pending.ID) != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if f.rules()[0] != "deny from 203.0.113.7" {
+		t.Fatalf("confirmed block undone: %v", f.rules())
 	}
 }
 

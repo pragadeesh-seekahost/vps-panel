@@ -92,6 +92,12 @@ type SiteCopyResult struct {
 	Bytes int64 `json:"bytes"`
 }
 
+const (
+	MaxCronJobs = 100
+	// Leaves room for the log wrapper within cron's 998-character command field.
+	MaxCronCommand = 850
+)
+
 type CronJob struct {
 	ID       int64  `json:"id"`
 	Schedule string `json:"schedule"`

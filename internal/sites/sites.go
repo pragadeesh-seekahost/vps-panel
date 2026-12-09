@@ -136,7 +136,7 @@ func NormalizeDomain(in string) (string, error) {
 	}
 	d = strings.TrimSuffix(d, ".")
 	ascii, err := idna.Lookup.ToASCII(d)
-	if err != nil {
+	if again, aerr := idna.Lookup.ToASCII(ascii); err != nil || aerr != nil || again != ascii {
 		return "", fault.Invalid(fmt.Sprintf("%q is not a valid domain name", in))
 	}
 	ascii = strings.ToLower(ascii)

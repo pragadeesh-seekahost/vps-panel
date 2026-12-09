@@ -136,7 +136,7 @@ function Editor({ site, job, onClose }: { site: Site; job?: CronJob; onClose: ()
             className="block h-11 w-full rounded-control border border-line bg-surface-sunken px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
             value={form.command}
             placeholder="php wp-cron.php"
-            maxLength={2000}
+            maxLength={850}
             spellCheck={false}
             onChange={(e) => set("command", e.target.value)}
           />

@@ -3,6 +3,7 @@ package sites
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"time"
 
@@ -10,8 +11,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/cron"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
-
-const MaxCronJobs = 100
 
 type CronJob struct {
 	ID          int64      `json:"id"`
@@ -45,8 +44,8 @@ func (r *CronRequest) normalize() (cron.Schedule, error) {
 	switch {
 	case r.Command == "":
 		return sc, fault.Invalid("enter the command to run")
-	case len(r.Command) > 2000:
-		return sc, fault.Invalid("commands are limited to 2000 characters")
+	case len(r.Command) > agentproto.MaxCronCommand:
+		return sc, fault.Invalid(fmt.Sprintf("commands are limited to %d characters", agentproto.MaxCronCommand))
 	case strings.ContainsAny(r.Command, "\n\r\x00"):
 		return sc, fault.Invalid("a command must be on one line")
 	}
@@ -111,8 +110,8 @@ func (svc *Service) AddCronJob(ctx context.Context, site Site, req CronRequest) 
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM cron_jobs WHERE site_id = ?`, site.ID).Scan(&n); err != nil {
 			return err
 		}
-		if n >= MaxCronJobs {
-			return fault.Invalid("a site can have at most 100 cron jobs")
+		if n >= agentproto.MaxCronJobs {
+			return fault.Invalid(fmt.Sprintf("a site can have at most %d cron jobs", agentproto.MaxCronJobs))
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO cron_jobs (site_id, label, schedule, command, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 			site.ID, req.Label, req.Schedule, req.Command, req.Enabled, svc.now().Unix())

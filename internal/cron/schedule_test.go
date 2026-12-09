@@ -13,8 +13,37 @@ func TestParseValid(t *testing.T) {
 	}
 }
 
+func TestShortcutsAreWrittenAsCronReadsThem(t *testing.T) {
+	if sc, err := Parse(" @HOURLY "); err != nil || sc.String() != "@hourly" {
+		t.Fatalf("%q %v", sc.String(), err)
+	}
+}
+
+func FuzzSchedule(f *testing.F) {
+	for _, s := range []string{"*/5 * * * *", "0 0 29 2 *", "0 0 31 4 *", "@weekly", "0 12 13 * fri", "59 23 31 12 7"} {
+		f.Add(s, int64(1_790_000_000))
+	}
+	f.Fuzz(func(t *testing.T, s string, unix int64) {
+		sc, err := Parse(s)
+		if err != nil {
+			return
+		}
+		if again, err := Parse(sc.String()); err != nil || again != sc {
+			t.Fatalf("%q reads back as %+v (%v)", sc.String(), again, err)
+		}
+		from := time.Unix(unix%4_000_000_000, 0).UTC()
+		next := sc.Next(from)
+		if next.IsZero() {
+			return
+		}
+		if !next.After(from) || next.Second() != 0 || sc.Next(next.Add(-time.Minute)) != next {
+			t.Fatalf("%q after %v: %v", s, from, next)
+		}
+	})
+}
+
 func TestParseInvalid(t *testing.T) {
-	for _, s := range []string{"", "* * * *", "* * * * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "* * * 13 *", "* * * * 8", "*/0 * * * *", "5-1 * * * *", "@reboot", "a b c d e", "* * * * * rm -rf /"} {
+	for _, s := range []string{"", "* * * *", "* * * * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "* * * 13 *", "* * * * 8", "*/0 * * * *", "5-1 * * * *", "@reboot", "a b c d e", "* * * * * rm -rf /", "5/10 * * * *", "+5 * * * *", "*/+2 * * * *"} {
 		if _, err := Parse(s); err == nil {
 			t.Errorf("%q accepted", s)
 		}

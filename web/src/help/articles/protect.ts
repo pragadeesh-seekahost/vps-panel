@@ -252,7 +252,7 @@ export const protect: Article[] = [
         p: "A change that could cut off your connection must be confirmed within 60 seconds. If it cut you off, you cannot confirm it, so it is undone automatically.",
       },
       {
-        tip: "To block one attacker's address, add a **Block** rule for that address. Fail2ban does this automatically for password guessers.",
+        tip: "To block one attacker's address, add a **Block** rule for that address. Blocks come before every allow, so they always win; confirm the change within the time shown or it undoes itself. Fail2ban blocks password guessers automatically.",
       },
     ],
     related: ["fail2ban", "panel-unreachable"],

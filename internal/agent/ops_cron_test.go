@@ -10,11 +10,10 @@ import (
 	"testing"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
-	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
 func TestRenderCrontab(t *testing.T) {
-	got := RenderCrontab("shop", []agentproto.CronJob{
+	got := RenderCrontab([]agentproto.CronJob{
 		{ID: 7, Schedule: "*/5  * * * *", Command: "php wp-cron.php"},
 		{ID: 9, Schedule: "@daily", Command: `date +%Y-%m-%d >> stamp.txt`},
 	})
@@ -22,12 +21,93 @@ func TestRenderCrontab(t *testing.T) {
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin
 MAILTO=""
-*/5 * * * * cd /home/s_shop/public && ( eval 'php wp-cron.php' ) > /home/s_shop/logs/cron-7.log 2>&1; echo "[exit $? at $(date '+\%F \%T')]" >> /home/s_shop/logs/cron-7.log
-@daily cd /home/s_shop/public && ( eval 'date +\%Y-\%m-\%d >> stamp.txt' ) > /home/s_shop/logs/cron-9.log 2>&1; echo "[exit $? at $(date '+\%F \%T')]" >> /home/s_shop/logs/cron-9.log
+*/5 * * * * ( cd public && eval 'php wp-cron.php' ) > logs/cron-7.log 2>&1; echo "[exit $? at $(date '+\%F \%T')]" >> logs/cron-7.log
+@daily ( cd public && eval 'date +'\%'Y-'\%'m-'\%'d >> stamp.txt' ) > logs/cron-9.log 2>&1; echo "[exit $? at $(date '+\%F \%T')]" >> logs/cron-9.log
 `
 	if got != want {
 		t.Errorf("crontab:\n%s\nwant:\n%s", got, want)
 	}
+}
+
+// cronCommand reads a crontab command field the way cron(8) does before
+// handing it to the shell: "\%" is a "%", any other "%" ends the command,
+// and a backslash escapes the character after it.
+func cronCommand(field string) (string, bool) {
+	var b strings.Builder
+	escaped := false
+	for i := 0; i < len(field); i++ {
+		c := field[i]
+		switch {
+		case escaped && c == '%':
+			s := b.String()
+			b.Reset()
+			b.WriteString(s[:len(s)-1])
+			b.WriteByte('%')
+			escaped = false
+			continue
+		case escaped:
+			escaped = false
+		case c == '%':
+			return b.String(), false
+		case c == '\\':
+			escaped = true
+		}
+		b.WriteByte(c)
+	}
+	return b.String(), true
+}
+
+// shellWord reads one shell word made of '...' parts, backslash escapes and plain characters.
+func shellWord(w string) (string, bool) {
+	var b strings.Builder
+	for i := 0; i < len(w); i++ {
+		switch w[i] {
+		case '\'':
+			j := strings.IndexByte(w[i+1:], '\'')
+			if j < 0 {
+				return "", false
+			}
+			b.WriteString(w[i+1 : i+1+j])
+			i += j + 1
+		case '\\':
+			if i+1 == len(w) {
+				return "", false
+			}
+			i++
+			b.WriteByte(w[i])
+		case ' ', '\t', '"', '$', '`', ';', '&', '|', '(', ')', '<', '>':
+			return "", false
+		default:
+			b.WriteByte(w[i])
+		}
+	}
+	return b.String(), true
+}
+
+func FuzzCronLine(f *testing.F) {
+	for _, c := range []string{"php wp-cron.php", `date +\%d`, "echo 100% done", `echo it's \\%`, `a\`, "%%'%\\'", "echo é"} {
+		f.Add(c, int64(7))
+	}
+	f.Fuzz(func(t *testing.T, command string, id int64) {
+		j := agentproto.CronJob{ID: id, Schedule: "@daily", Command: command}
+		if (cronSetParams{Slug: "shop", Jobs: []agentproto.CronJob{j}}).Validate() != nil {
+			return
+		}
+		line := cronLine(j)
+		cmd, whole := cronCommand(line)
+		if !whole || len(line) > maxCronLine {
+			t.Fatalf("cron cuts %q at %q", line, cmd)
+		}
+		log := fmt.Sprintf("logs/cron-%d.log", id)
+		head, tail := "( cd public && eval ", " ) > "+log+" 2>&1; echo \"[exit $? at $(date '+%F %T')]\" >> "+log
+		word, ok := strings.CutPrefix(cmd, head)
+		if word, ok = strings.CutSuffix(word, tail); !ok {
+			t.Fatalf("line %q", cmd)
+		}
+		if got, ok := shellWord(word); !ok || got != command {
+			t.Fatalf("command %q reaches the shell as %q (%q)", command, got, word)
+		}
+	})
 }
 
 func TestCronParams(t *testing.T) {
@@ -41,6 +121,7 @@ func TestCronParams(t *testing.T) {
 		"no id":        {Slug: "shop", Jobs: []agentproto.CronJob{{Schedule: "* * * * *", Command: "true"}}},
 		"empty":        {Slug: "shop", Jobs: []agentproto.CronJob{{ID: 1, Schedule: "* * * * *", Command: "  "}}},
 		"bad slug":     {Slug: "../x"},
+		"too long":     {Slug: "shop", Jobs: []agentproto.CronJob{{ID: 1, Schedule: "* * * * *", Command: "echo " + strings.Repeat("%", 300)}}},
 	} {
 		if p.Validate() == nil {
 			t.Errorf("%s accepted", name)
@@ -61,7 +142,7 @@ func TestCronReal(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := exec.Command("crontab", "-u", user, "-l").CombinedOutput()
-	if err != nil || !strings.Contains(string(out), `echo 100\% done`) {
+	if err != nil || !strings.Contains(string(out), `echo 100'\%' done`) {
 		t.Fatalf("crontab -l: %s %v", out, err)
 	}
 
@@ -105,6 +186,8 @@ func TestCrontabLinesRun(t *testing.T) {
 		{"echo hi # a note", "hi\n"},
 		{"echo started; sleep 0 &", "started\n"},
 		{`echo "it's 50%"`, "it's 50%\n"},
+		{`echo "$(date +\%Y)" | tr -d 0-9`, "\n"},
+		{`echo 'a\'%b`, "a\\%b\n"},
 		{"exit 3", ""},
 	}
 	for i, c := range cases {
@@ -114,12 +197,10 @@ func TestCrontabLinesRun(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		tab := RenderCrontab("shop", []agentproto.CronJob{{ID: int64(i + 1), Schedule: "@daily", Command: c.cmd}})
-		lines := strings.Split(strings.TrimSpace(tab), "\n")
-		line := strings.TrimPrefix(lines[len(lines)-1], "@daily ")
-		line = strings.ReplaceAll(line, `\%`, "%")
-		line = strings.ReplaceAll(line, stack.HomeDir("shop"), home)
-		if out, err := exec.Command("/bin/bash", "-c", line).CombinedOutput(); err != nil {
+		line, _ := cronCommand(cronLine(agentproto.CronJob{ID: int64(i + 1), Command: c.cmd}))
+		run := exec.Command("/bin/bash", "-c", line)
+		run.Dir = home
+		if out, err := run.CombinedOutput(); err != nil {
 			t.Fatalf("%q: %v %s", c.cmd, err, out)
 		}
 		log, err := os.ReadFile(filepath.Join(home, "logs", fmt.Sprintf("cron-%d.log", i+1)))

@@ -236,7 +236,7 @@ func validRuleSpec(r agentproto.FirewallRuleSpec) error {
 	}
 	if r.From != "any" {
 		if _, err := netip.ParsePrefix(r.From); err != nil {
-			if _, err := netip.ParseAddr(r.From); err != nil {
+			if a, err := netip.ParseAddr(r.From); err != nil || a.Zone() != "" {
 				return errors.New("the source must be any, an IP address or a network such as 203.0.113.0/24")
 			}
 		}

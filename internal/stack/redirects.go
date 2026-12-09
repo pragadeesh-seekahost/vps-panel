@@ -22,7 +22,10 @@ const (
 // No $: Nginx would expand it.
 var redirectToRe = regexp.MustCompile(`^[A-Za-z0-9\-._~:/?#\[\]@!&'()*+,;=%]+$`)
 
-var pctRe = regexp.MustCompile(`%(?:[0-9A-Fa-f]{2})?`)
+var (
+	pctRe    = regexp.MustCompile(`%(?:[0-9A-Fa-f]{2})?`)
+	escapeRe = regexp.MustCompile(`%[0-9A-Fa-f]{2}`)
+)
 
 func NormalizeRedirect(r agentproto.Redirect) agentproto.Redirect {
 	r.From = strings.TrimSpace(r.From)
@@ -84,10 +87,15 @@ func validRedirectFrom(f string, noIndex bool) error {
 		return fault.Invalid("the path to redirect is too long")
 	case !utf8.ValidString(f):
 		return fault.Invalid("the path to redirect is not valid text")
+	case f != strings.TrimSpace(f):
+		return fault.Invalid(fmt.Sprintf("%q: the path to redirect cannot end with a space", f))
 	case strings.ContainsAny(f, "?#"):
 		return fault.Invalid(fmt.Sprintf("%s: only the path can be redirected, not the part after ? or #", f))
 	case strings.ContainsAny(f, `"\$`):
 		return fault.Invalid(fmt.Sprintf("%s: the path to redirect cannot contain \", \\ or $", f))
+	case escapeRe.MatchString(f):
+		// The page sends every redirect back on each save, so a stored path must not decode again.
+		return fault.Invalid(fmt.Sprintf("%s: write the path as the browser shows it, without %%25", f))
 	case strings.Contains(f, "//") || strings.Contains(f+"/", "/./") || strings.Contains(f+"/", "/../"):
 		return fault.Invalid(fmt.Sprintf("%s: the path cannot contain //, /./ or /../", f))
 	case strings.HasPrefix(f, "/.well-known/"):

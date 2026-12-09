@@ -15,12 +15,11 @@ import (
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/cron"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
 const (
-	maxCronJobs     = 100
-	maxCronCommand  = 2000
 	cronRunTimeout  = 5 * time.Minute
 	cronOutputLimit = 64 << 10
 )
@@ -29,8 +28,8 @@ func validCronCommand(c string) error {
 	if strings.TrimSpace(c) == "" {
 		return errors.New("enter a command")
 	}
-	if len(c) > maxCronCommand {
-		return fmt.Errorf("commands are limited to %d characters", maxCronCommand)
+	if len(c) > agentproto.MaxCronCommand {
+		return fmt.Errorf("commands are limited to %d characters", agentproto.MaxCronCommand)
 	}
 	if strings.ContainsAny(c, "\n\r\x00") {
 		return errors.New("a command must be on one line")
@@ -44,8 +43,8 @@ func (p cronSetParams) Validate() error {
 	if err := stack.ValidSlug(p.Slug); err != nil {
 		return err
 	}
-	if len(p.Jobs) > maxCronJobs {
-		return fmt.Errorf("at most %d cron jobs per site", maxCronJobs)
+	if len(p.Jobs) > agentproto.MaxCronJobs {
+		return fmt.Errorf("at most %d cron jobs per site", agentproto.MaxCronJobs)
 	}
 	for _, j := range p.Jobs {
 		if j.ID <= 0 {
@@ -56,6 +55,9 @@ func (p cronSetParams) Validate() error {
 		}
 		if err := validCronCommand(j.Command); err != nil {
 			return err
+		}
+		if over := len(cronLine(j)) - maxCronLine; over > 0 {
+			return fault.Invalid(fmt.Sprintf("cron cannot run a command this long: shorten it by %d characters, or put it in a script and run that", over))
 		}
 	}
 	return nil
@@ -86,19 +88,25 @@ func cronLogPath(slug string, id int64) string {
 	return fmt.Sprintf("%s/logs/cron-%d.log", stack.HomeDir(slug), id)
 }
 
-// eval in a subshell makes a trailing comment, "&" or "exit" behave as in "Run now";
-// cron turns "%" into a newline.
-func RenderCrontab(slug string, jobs []agentproto.CronJob) string {
+// Cron starts jobs in the site's home and refuses a command field longer than this.
+const maxCronLine = 998
+
+// eval in a subshell makes a trailing comment, "&" or "exit" behave as in "Run now".
+// Cron turns an unescaped "%" into a newline, and a backslash typed before "%"
+// would undo the escape, so each "%" is escaped outside the single quotes.
+func cronLine(j agentproto.CronJob) string {
+	quoted := strings.NewReplacer("'", `'\''`, "%", `'\%'`).Replace(j.Command)
+	log := fmt.Sprintf("logs/cron-%d.log", j.ID)
+	return fmt.Sprintf("( cd public && eval '%s' ) > %s 2>&1; echo \"[exit $? at $(date '+\\%%F \\%%T')]\" >> %s", quoted, log, log)
+}
+
+func RenderCrontab(jobs []agentproto.CronJob) string {
 	var b strings.Builder
 	b.WriteString("# Managed by skpanel: edit cron jobs in the panel. Changes here are overwritten.\n")
 	b.WriteString("SHELL=/bin/bash\nPATH=/usr/local/bin:/usr/bin:/bin\nMAILTO=\"\"\n")
 	for _, j := range jobs {
 		sc, _ := cron.Parse(j.Schedule)
-		log := cronLogPath(slug, j.ID)
-		cmd := "'" + strings.ReplaceAll(j.Command, "'", `'\''`) + "'"
-		cmd = strings.ReplaceAll(cmd, "%", `\%`)
-		fmt.Fprintf(&b, "%s cd %s && ( eval %s ) > %s 2>&1; echo \"[exit $? at $(date '+\\%%F \\%%T')]\" >> %s\n",
-			sc.String(), stack.DocRoot(slug), cmd, log, log)
+		fmt.Fprintf(&b, "%s %s\n", sc.String(), cronLine(j))
 	}
 	return b.String()
 }
@@ -129,7 +137,7 @@ func (w *WebStack) SetCron(ctx context.Context, p agentproto.CronSetParams) erro
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(RenderCrontab(p.Slug, p.Jobs)); err != nil {
+	if _, err := tmp.WriteString(RenderCrontab(p.Jobs)); err != nil {
 		tmp.Close()
 		return err
 	}

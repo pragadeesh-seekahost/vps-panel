@@ -99,7 +99,7 @@ function AddRule({ onAdded, locked }: { onAdded: () => void; locked: boolean }) 
   return (
     <Card
       title="Add a rule"
-      info="Rules apply to incoming connections. Allow what should be reachable; everything else stays closed."
+      info="Rules apply to incoming connections. Allow what should be reachable; everything else stays closed. A block goes before every allow, so it always wins; while the firewall is on, you confirm it like turning the firewall on."
     >
       {locked && (
         <p className="mb-4 text-sm text-ink-muted">

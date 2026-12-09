@@ -54,6 +54,7 @@ func TestValidRedirect(t *testing.T) {
 		"user info":         {From: "/old", To: "https://user:pw@example.com/", Code: 301},
 		"to itself":         {From: "/old", To: "/old/", Code: 301},
 		"to itself, query":  {From: "/old/", To: "/old?x=1", Code: 301},
+		"decodes twice":     {From: "/%41", To: "/new", Code: 301},
 		"code":              {From: "/old", To: "/new", Code: 307},
 		"empty target":      {From: "/old", To: "", Code: 301},
 	}

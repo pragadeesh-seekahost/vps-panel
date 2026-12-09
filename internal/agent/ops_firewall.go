@@ -183,9 +183,7 @@ func (s *SecurityOps) FirewallChange(ctx context.Context, p agentproto.FirewallC
 		}
 		s.dropPending("")
 	case "add":
-		if out, err := s.Stack.run(ctx, "ufw", ufwArgs(*p.Rule)...); err != nil {
-			return agentproto.FirewallChangeResult{}, cmdError("adding the rule", out, err)
-		}
+		return s.fwAdd(ctx, st, *p.Rule)
 	case "delete":
 		return s.fwDelete(ctx, st, p)
 	}
@@ -212,6 +210,36 @@ func (s *SecurityOps) fwEnable(ctx context.Context, st agentproto.FirewallStatus
 	}
 	if res.Pending, err = s.armRevert(snap, false, "Firewall turned on"); err != nil {
 		return res, undo(err)
+	}
+	return res, nil
+}
+
+// ufw uses the first rule that matches, so a block goes first to win over the allows;
+// it can also block the way in, so on a running firewall it undoes itself unless confirmed.
+func (s *SecurityOps) fwAdd(ctx context.Context, st agentproto.FirewallStatus, r agentproto.FirewallRuleSpec) (agentproto.FirewallChangeResult, error) {
+	var res agentproto.FirewallChangeResult
+	args := ufwArgs(r)
+	if r.Action != "deny" {
+		if out, err := s.Stack.run(ctx, "ufw", args...); err != nil {
+			return res, cmdError("adding the rule", out, err)
+		}
+		return res, nil
+	}
+	var snap string
+	var err error
+	if st.Active {
+		if snap, err = s.snapshotUFW(); err != nil {
+			return res, err
+		}
+	}
+	if out, err := s.Stack.run(ctx, "ufw", append([]string{"prepend"}, args...)...); err != nil {
+		return res, cmdError("adding the rule", out, err)
+	}
+	if !st.Active {
+		return res, nil
+	}
+	if res.Pending, err = s.armRevert(snap, true, "Blocked "+strings.Join(args[1:], " ")); err != nil {
+		return res, withUndo(err, s.restoreUFW(context.WithoutCancel(ctx), snap, true))
 	}
 	return res, nil
 }

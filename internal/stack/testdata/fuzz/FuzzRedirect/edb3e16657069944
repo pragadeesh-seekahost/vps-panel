@@ -1,0 +1,5 @@
+go test fuzz v1
+string("/%C2%A0")
+string("/")
+int(302)
+bool(false)
