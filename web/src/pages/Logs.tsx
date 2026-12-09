@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Pause, Play, Search } from "lucide-react";
 import { api, errorMessage, LogEntry } from "../api";
-import { Alert, Button, Card } from "../components/ui";
+import { Alert, Button, Card, TableScroll } from "../components/ui";
 
 const PRIORITIES = [
   { value: 3, label: "Errors" },
@@ -147,7 +147,10 @@ export default function Logs() {
         {q.isLoading && <p className="text-sm text-ink-muted">Loading logs…</p>}
         {q.data && entries.length === 0 && <p className="text-sm text-ink-muted">No log lines match these filters.</p>}
         {entries.length > 0 && (
-          <div className="max-h-[65vh] overflow-auto rounded-control border border-line bg-surface-sunken font-mono text-xs leading-relaxed">
+          <TableScroll
+            label="Log lines"
+            className="max-h-[65vh] overflow-y-auto rounded-control border border-line bg-surface-sunken font-mono text-xs leading-relaxed"
+          >
             <table className="w-full">
               <tbody>
                 {entries.map((e, i) => (
@@ -173,7 +176,7 @@ export default function Logs() {
               </tbody>
             </table>
             <div ref={bottom} />
-          </div>
+          </TableScroll>
         )}
         <p className="mt-3 text-xs text-ink-faint">
           Showing the newest {entries.length} lines. Logs come from the server's system journal; only owners and admins

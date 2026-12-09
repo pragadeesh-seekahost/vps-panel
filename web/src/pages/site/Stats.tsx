@@ -57,7 +57,7 @@ function Bars({ points, metric, range }: { points: StatsPoint[]; metric: Metric;
         width={w}
         height={h}
         viewBox={`0 0 ${w} ${h}`}
-        role="img"
+        role="group"
         aria-label={`${metricLabel[metric]}, ${points.length} bars, highest ${nf.format(Math.max(0, ...values))}`}
         className="block"
       >
@@ -85,6 +85,7 @@ function Bars({ points, metric, range }: { points: StatsPoint[]; metric: Metric;
                 tabIndex={0}
                 onFocus={() => setHover(i)}
                 onBlur={() => setHover(null)}
+                role="img"
                 aria-label={`${pointLabel(p, range, true)}: ${nf.format(v)} ${metricLabel[metric].toLowerCase()}`}
               />
               {bh > 0 && (
