@@ -1,5 +1,5 @@
 import { api, type FileEntry, type Site } from "../../../api";
-import { EmptyState } from "../../../components/ui";
+import { EmptyState, TableScroll } from "../../../components/ui";
 import { formatBytes } from "../../../format";
 import { Copy, Download, Folder, FolderInput, Lock, PackageOpen, Pencil, Trash2 } from "lucide-react";
 import type { Dialog } from "./FileDialogs";
@@ -39,7 +39,7 @@ export function FileTable({
     setSelected(s);
   };
   return (
-    <div className="overflow-x-auto px-2 pb-3 pt-2">
+    <TableScroll label="Files" className="px-2 pb-3 pt-2">
       <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="text-left text-xs text-ink-muted">
@@ -203,6 +203,6 @@ export function FileTable({
         </EmptyState>
       )}
       {loading && <p className="px-3 py-6 text-sm text-ink-muted">Loading…</p>}
-    </div>
+    </TableScroll>
   );
 }

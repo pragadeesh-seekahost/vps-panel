@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArchiveRestore } from "lucide-react";
 import { api, BackupSnapshot, errorMessage, Job } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Badge, Button, Card, EmptyState, Select } from "../../components/ui";
+import { Alert, Badge, Button, Card, EmptyState, Select, TableScroll } from "../../components/ui";
 import { formatBytes, formatDateTime, timeAgo } from "../../format";
 import { navigate } from "../../router";
 import RestoreDialog from "./RestoreDialog";
@@ -75,7 +75,7 @@ export function Snapshots() {
           <p className="px-5 pb-5 text-sm text-ink-muted">No backups here yet.</p>
         )}
         {snaps.data && snaps.data.snapshots.length > 0 && (
-          <div className="overflow-x-auto">
+          <TableScroll label="Backups">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
                 <tr>
@@ -118,7 +118,7 @@ export function Snapshots() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </Card>
       {restoreFrom?.site_id && (

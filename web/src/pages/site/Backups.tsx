@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ArchiveRestore, History, ShieldCheck } from "lucide-react";
 import { api, BackupSnapshot, errorMessage, Job, Site } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Badge, Button, Card, EmptyState, Select } from "../../components/ui";
+import { Alert, Badge, Button, Card, EmptyState, Select, TableScroll } from "../../components/ui";
 import { formatBytes, formatDateTime, timeAgo } from "../../format";
 import { navigate } from "../../router";
 import { useCanEdit, useIsAdmin } from "../../session";
@@ -121,7 +121,7 @@ export default function SiteBackups({ site }: { site: Site }) {
           </div>
         )}
         {snaps.data && snaps.data.snapshots.length > 0 && (
-          <div className="overflow-x-auto">
+          <TableScroll label="Backups">
             <table className="w-full min-w-[560px] text-left text-sm">
               <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
                 <tr>
@@ -158,7 +158,7 @@ export default function SiteBackups({ site }: { site: Site }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </Card>
 

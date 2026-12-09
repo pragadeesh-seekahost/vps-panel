@@ -128,6 +128,7 @@ type options struct {
 	keyPath     string
 	ip          string
 	sftpUser    string
+	out         string
 }
 
 func main() {
@@ -150,6 +151,7 @@ func main() {
 	fs.StringVar(&o.keyPath, "key", "/tmp/skpanel-it-key", "where to write the SSH private key")
 	fs.StringVar(&o.ip, "ip", "", "IP address (fail2ban-unban)")
 	fs.StringVar(&o.sftpUser, "sftp-user", "skpbackup", "SFTP account for remote backups")
+	fs.StringVar(&o.out, "out", "", "where to write the browser test's sessions")
 	fs.Parse(os.Args[2:])
 
 	c := &client{st: &state{Base: *base}, path: *stateFile, http: &http.Client{
@@ -219,6 +221,7 @@ func commands(c *client, o options) map[string]func() error {
 		"crash":               func() error { return crash(c, o.domain) },
 		"remote-backups":      func() error { return remoteBackups(c, o.domain, o.sftpUser) },
 		"policy":              func() error { return policy(c, o.autoUpd) },
+		"browser-accounts":    func() error { return browserAccounts(c, o.domain, o.out) },
 	}
 }
 

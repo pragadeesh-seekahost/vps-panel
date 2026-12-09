@@ -1,0 +1,10 @@
+{
+  "name": "skpanel-browser-test",
+  "private": true,
+  "type": "module",
+  "description": "Opens every page of a running panel as every role; run by test/integration/run.sh",
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "playwright": "1.63.0"
+  }
+}

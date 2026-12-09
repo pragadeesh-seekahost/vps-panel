@@ -1,34 +1,13 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api, AuditEntry, errorMessage } from "../api";
-import { Alert, Badge, Button, Card } from "../components/ui";
+import { Alert, Badge, Button, Card, TableScroll } from "../components/ui";
 import { formatDateTime } from "../format";
-
-const actionLabels: Record<string, string> = {
-  "panel.claim": "Claimed the server",
-  "panel.claim_code": "Entered a claim code",
-  "auth.login": "Signed in",
-  "auth.logout": "Signed out",
-  "auth.session_revoke": "Signed out a device",
-  "auth.password_change": "Changed password",
-  "auth.password_reset": "Reset password from the server",
-  "auth.totp_enable": "Turned on two-step login",
-  "auth.totp_disable": "Turned off two-step login from the server",
-  "auth.recovery_codes_regenerate": "Created new recovery codes",
-  "update.check": "Checked for updates",
-  "update.policy": "Changed update settings",
-  "update.apply": "Started an update",
-  "alert.rule_update": "Changed an alert rule",
-  "alert.channel_add": "Added a notification channel",
-  "alert.channel_delete": "Deleted a notification channel",
-  "alert.channel_test": "Sent a test notification",
-};
 
 function describe(e: AuditEntry): string {
   if (e.action.startsWith("service.")) return `${e.action.slice(8)[0]!.toUpperCase()}${e.action.slice(9)} ${e.target}`;
-  const base = actionLabels[e.action] ?? e.action;
   if (e.action === "auth.login" && e.result === "failed") return `Failed sign-in${e.target ? ` as ${e.target}` : ""}`;
   if (e.action === "panel.claim_code" && e.result === "failed") return "Wrong claim code entered";
-  return base;
+  return e.label ?? e.action;
 }
 
 export default function Activity() {
@@ -55,7 +34,7 @@ export default function Activity() {
       }
     >
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-      <div className="overflow-x-auto rounded-control border border-line">
+      <TableScroll label="Activity log" className="rounded-control border border-line">
         <table className="w-full text-left text-sm">
           <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
             <tr>
@@ -81,7 +60,7 @@ export default function Activity() {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       {q.hasNextPage && (
         <Button
           variant="secondary"

@@ -167,7 +167,7 @@ function AlertBell() {
       <Bell size={18} aria-hidden />
       {active.length > 0 && (
         <span
-          className={`absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-pill px-1 text-[11px] font-semibold text-white ring-2 ring-white ${critical ? "bg-bad" : "bg-warn"}`}
+          className={`absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-pill px-1 text-[11px] font-semibold text-white ring-2 ring-white ${critical ? "bg-bad-ink" : "bg-warn-ink"}`}
         >
           {active.length}
         </span>

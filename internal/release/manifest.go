@@ -51,30 +51,46 @@ type Version struct {
 }
 
 func ParseVersion(s string) (Version, error) {
-	s = strings.TrimPrefix(s, "v")
-	core, pre, _ := strings.Cut(s, "-")
-	core, _, _ = strings.Cut(core, "+")
+	s, _, _ = strings.Cut(strings.TrimPrefix(s, "v"), "+")
+	core, pre, hasPre := strings.Cut(s, "-")
 	parts := strings.Split(core, ".")
 	if len(parts) != 3 {
 		return Version{}, fmt.Errorf("version %q: want MAJOR.MINOR.PATCH", s)
 	}
 	var v Version
-	for i, p := range parts {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 0 || (len(p) > 1 && p[0] == '0') {
-			return Version{}, fmt.Errorf("version %q: bad number %q", s, p)
+	for i, n := range []*int{&v.Major, &v.Minor, &v.Patch} {
+		var ok bool
+		if *n, ok = numericID(parts[i]); !ok {
+			return Version{}, fmt.Errorf("version %q: bad number %q", s, parts[i])
 		}
-		switch i {
-		case 0:
-			v.Major = n
-		case 1:
-			v.Minor = n
-		case 2:
-			v.Patch = n
+	}
+	if hasPre {
+		for id := range strings.SplitSeq(pre, ".") {
+			if !validPreID(id) {
+				return Version{}, fmt.Errorf("version %q: bad pre-release %q", s, pre)
+			}
 		}
 	}
 	v.Pre = pre
 	return v, nil
+}
+
+// A word of letters, digits and "-", or a number.
+func validPreID(id string) bool {
+	if _, ok := numericID(id); ok {
+		return true
+	}
+	const digits = "0123456789"
+	return strings.Trim(id, digits) != "" && strings.Trim(id, digits+"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-") == ""
+}
+
+// Semantic versioning numbers: digits only, no leading zero.
+func numericID(s string) (int, bool) {
+	if s == "" || strings.Trim(s, "0123456789") != "" || len(s) > 1 && s[0] == '0' {
+		return 0, false
+	}
+	n, err := strconv.Atoi(s)
+	return n, err == nil
 }
 
 func (v Version) String() string {
@@ -101,16 +117,16 @@ func (v Version) Compare(o Version) int {
 	}
 	a, b := strings.Split(v.Pre, "."), strings.Split(o.Pre, ".")
 	for i := 0; i < len(a) && i < len(b); i++ {
-		an, aerr := strconv.Atoi(a[i])
-		bn, berr := strconv.Atoi(b[i])
+		an, anum := numericID(a[i])
+		bn, bnum := numericID(b[i])
 		switch {
-		case aerr == nil && berr == nil:
+		case anum && bnum:
 			if an != bn {
 				return sign(an - bn)
 			}
-		case aerr == nil:
+		case anum:
 			return -1
-		case berr == nil:
+		case bnum:
 			return 1
 		default:
 			if c := strings.Compare(a[i], b[i]); c != 0 {

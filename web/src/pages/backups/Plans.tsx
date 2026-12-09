@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ArchiveRestore, CalendarClock, Pause, Pencil, Play, Plus, Server, Trash2 } from "lucide-react";
 import { api, BackupPlan, errorMessage, Job } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Button, Card, EmptyState, IconButton, Modal } from "../../components/ui";
+import { Alert, Button, Card, EmptyState, IconButton, Modal, TableScroll } from "../../components/ui";
 import { formatBytes, formatDateTime, timeAgo, timeUntil } from "../../format";
 import { navigate } from "../../router";
 import { hourLabel, lastRunDot, lastRunText, runBadge, useBackups, weekdays } from "./common";
@@ -232,7 +232,7 @@ export function Plans() {
         {runs.length === 0 ? (
           <p className="px-5 pb-5 text-sm text-ink-muted">Nothing has been backed up yet.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <TableScroll label="Recent backup runs">
             <table className="w-full min-w-[680px] text-left text-sm">
               <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
                 <tr>
@@ -273,7 +273,7 @@ export function Plans() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </Card>
 

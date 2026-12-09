@@ -5,7 +5,7 @@ type Variant = "primary" | "secondary" | "danger" | "ghost";
 const buttonStyles: Record<Variant, string> = {
   primary: "bg-ink text-white hover:bg-ink/85 shadow-glow",
   secondary: "bg-white text-ink border border-line hover:border-line-strong",
-  danger: "bg-bad text-white hover:bg-bad/90",
+  danger: "bg-bad-ink text-white hover:bg-bad-ink/90",
   ghost: "text-ink-muted hover:text-ink hover:bg-white/70",
 };
 

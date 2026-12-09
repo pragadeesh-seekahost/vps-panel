@@ -35,14 +35,11 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const path = usePath();
   const isAdmin = me.user.role === "owner" || me.user.role === "admin";
 
-  let title = "Overview";
+  let title = isAdmin ? "Overview" : "Your sites";
   let subtitle: string | undefined;
-  let page = <Overview me={me} />;
+  let page = isAdmin ? <Overview me={me} /> : <Sites />;
   let action: ReactNode;
-  if (!isAdmin && path === "/") {
-    title = "Your sites";
-    page = <Sites />;
-  } else if (path === "/settings/security") {
+  if (path === "/settings/security") {
     title = "Account security";
     subtitle = `Signed in as ${me.user.email}`;
     page = <Security me={me} />;

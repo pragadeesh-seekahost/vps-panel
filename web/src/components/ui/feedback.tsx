@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useId } from "react";
+import { ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Info } from "lucide-react";
 
 const alertTones = {
@@ -19,10 +19,31 @@ export function Alert({ tone = "error", children }: { tone?: keyof typeof alertT
   );
 }
 
+const screenMargin = 16;
+
 export function InfoTip({ children, label = "More information" }: { children: ReactNode; label?: string }) {
   const id = useId();
+  const tip = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  const [shift, setShift] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!open || !tip.current) return;
+    const r = tip.current.getBoundingClientRect();
+    const left = r.left - shift;
+    const fitted = Math.min(Math.max(left, screenMargin), window.innerWidth - screenMargin - r.width);
+    setShift(fitted - left);
+  }, [open, shift]);
+
   return (
-    <span className="group relative inline-flex align-middle">
+    <span
+      className="relative inline-flex align-middle"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={() => setOpen(false)}
+      onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+    >
       <button
         type="button"
         aria-label={label}
@@ -33,8 +54,11 @@ export function InfoTip({ children, label = "More information" }: { children: Re
       </button>
       <span
         id={id}
+        ref={tip}
         role="tooltip"
-        className="pointer-events-none invisible absolute left-1/2 top-full z-40 mt-2 w-max max-w-[300px] -translate-x-1/2 rounded-tile bg-ink px-3.5 py-2.5 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-white opacity-0 shadow-pop transition-opacity duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
+        hidden={!open}
+        style={{ marginLeft: shift }}
+        className="pointer-events-none absolute left-1/2 top-full z-40 mt-2 w-max max-w-[min(300px,calc(100vw-32px))] -translate-x-1/2 rounded-tile bg-ink px-3.5 py-2.5 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-white shadow-pop"
       >
         {children}
       </span>

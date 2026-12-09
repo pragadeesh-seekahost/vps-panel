@@ -42,6 +42,7 @@ export interface AuditEntry {
   target: string;
   details?: Record<string, string>;
   result: "ok" | "failed";
+  label?: string;
 }
 
 export interface AuditVerify {

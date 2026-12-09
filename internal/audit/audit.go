@@ -45,6 +45,7 @@ type Entry struct {
 	Target    string            `json:"target"`
 	Details   map[string]string `json:"details,omitempty"`
 	Result    string            `json:"result"`
+	Label     string            `json:"label,omitempty"`
 	PrevHash  string            `json:"prev_hash"`
 	Hash      string            `json:"hash"`
 }
@@ -168,6 +169,7 @@ func (l *Log) List(ctx context.Context, beforeID int64, limit int) ([]Entry, err
 		if err != nil {
 			return nil, err
 		}
+		e.Label = Label(e.Action)
 		out = append(out, e)
 	}
 	return out, rows.Err()

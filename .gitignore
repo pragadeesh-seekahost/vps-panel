@@ -6,3 +6,4 @@
 /release-*/
 /skpanel_*.tar.gz
 /skpanel
+/test/browser/node_modules/

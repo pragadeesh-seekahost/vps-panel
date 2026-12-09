@@ -101,7 +101,10 @@ func FuzzCronLine(f *testing.F) {
 		log := fmt.Sprintf("logs/cron-%d.log", id)
 		head, tail := "( cd public && eval ", " ) > "+log+" 2>&1; echo \"[exit $? at $(date '+%F %T')]\" >> "+log
 		word, ok := strings.CutPrefix(cmd, head)
-		if word, ok = strings.CutSuffix(word, tail); !ok {
+		if ok {
+			word, ok = strings.CutSuffix(word, tail)
+		}
+		if !ok {
 			t.Fatalf("line %q", cmd)
 		}
 		if got, ok := shellWord(word); !ok || got != command {

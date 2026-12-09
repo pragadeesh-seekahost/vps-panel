@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { Flame, Plus, Trash2 } from "lucide-react";
 import { api, errorMessage, FirewallChange, FirewallRule, FirewallRuleSpec } from "../../api";
-import { Alert, Badge, Button, Card, Field, Modal, Select } from "../../components/ui";
+import { Alert, Badge, Button, Card, Field, Modal, Select, TableScroll } from "../../components/ui";
 import { PendingChange, ToolInstall } from "./common";
 
 const actionTone: Partial<Record<FirewallRule["action"], "good" | "accent" | "bad">> = {
@@ -292,7 +292,7 @@ export default function Firewall() {
             No rules yet. Turning the firewall on adds the ones you need to keep access.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <TableScroll label="Firewall rules">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
                 <tr>
@@ -348,7 +348,7 @@ export default function Firewall() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </Card>
 
