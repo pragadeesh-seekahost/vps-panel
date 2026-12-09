@@ -66,7 +66,25 @@ func TestVhostsReal(t *testing.T) {
 	if h.IPv6 {
 		ipv6 = append(ipv6, true)
 	}
-	n := 0
+	// Nginx opens every site's logs at once; a batch stays under the usual limit of 1,024 open files.
+	n, batch := 0, 0
+	check := func() {
+		t.Helper()
+		if batch == 0 {
+			return
+		}
+		out, err := exec.Command("nginx", "-t", "-q", "-p", dir, "-c", filepath.Join(dir, "nginx.conf")).CombinedOutput()
+		if err != nil {
+			t.Fatalf("Nginx refuses one of the %d sites up to v%d: %s", batch, n, out)
+		}
+		confs, _ := filepath.Glob(filepath.Join(dir, "sites", "*.conf"))
+		for _, c := range confs {
+			if err := os.Remove(c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		batch = 0
+	}
 	for _, kind := range []string{"php", "static", "node", "python"} {
 		for _, www := range []string{"apex", "www", "off"} {
 			for _, tls := range [][2]bool{{false, false}, {true, false}, {true, true}} {
@@ -99,6 +117,9 @@ func TestVhostsReal(t *testing.T) {
 									write(fmt.Sprintf("sites/%s.conf", s.Slug), string(conf))
 									write(fmt.Sprintf("certs/%s/fullchain.pem", s.Slug), cert)
 									write(fmt.Sprintf("certs/%s/privkey.pem", s.Slug), key)
+									if batch++; batch == 200 {
+										check()
+									}
 								}
 							}
 						}
@@ -107,10 +128,7 @@ func TestVhostsReal(t *testing.T) {
 			}
 		}
 	}
-	out, err := exec.Command("nginx", "-t", "-q", "-p", dir, "-c", filepath.Join(dir, "nginx.conf")).CombinedOutput()
-	if err != nil {
-		t.Fatalf("Nginx refuses one of %d sites: %s", n, out)
-	}
+	check()
 	t.Logf("Nginx accepts all %d combinations", n)
 }
 

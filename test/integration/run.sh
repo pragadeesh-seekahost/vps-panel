@@ -70,6 +70,8 @@ mkdir -p "$WORK/bad" && tar -C "$WORK/bad" -xzf "$TBAD"
 # shellcheck disable=SC2016 # $1 belongs to the generated script
 printf '#!/bin/sh\nif [ "$1" = version ]; then echo "skpanel %s (commit ci, built now)"; exit 0; fi\necho "simulated crash" >&2\nexit 1\n' "$VBAD" >"$WORK/bad/skpanel_${VBAD}_linux_amd64/skpanel"
 tar -C "$WORK/bad" -czf "$TBAD" "skpanel_${VBAD}_linux_amd64"
+# A real update server always offers the installed release.
+publish $V1 "$T1"
 
 log "installing $V1 from its tarball"
 mkdir -p "$WORK/install" && tar -C "$WORK/install" -xzf "$T1"
