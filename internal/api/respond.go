@@ -15,6 +15,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
 type errorBody struct {
@@ -102,6 +103,9 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "weak_password", err.Error())
 	case errors.As(err, &wp):
 		writeError(w, http.StatusUnprocessableEntity, "wordpress", err.Error())
+	case store.IsDiskFull(err):
+		s.log.Error("disk full", "err", err)
+		writeError(w, http.StatusInsufficientStorage, "disk_full", "The server's disk is full. Free some space, for example by deleting old backups or logs, then try again.")
 	default:
 		for _, e := range authErrors {
 			if errors.Is(err, e.err) {

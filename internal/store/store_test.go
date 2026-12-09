@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -158,5 +159,14 @@ func TestPlanSitesMoveToTheirOwnTable(t *testing.T) {
 	}
 	if err := db.QueryRow(`SELECT group_concat(site_id) FROM backup_plan_sites`).Scan(&got); err != nil || got != "1" {
 		t.Fatalf("after deleting a site: %q, err %v", got, err)
+	}
+}
+
+func TestIsDiskFull(t *testing.T) {
+	if !IsDiskFull(&os.PathError{Op: "write", Path: "/var/lib/skpanel/x", Err: syscall.ENOSPC}) {
+		t.Error("a file write on a full disk")
+	}
+	if IsDiskFull(errors.New("database is locked")) || IsDiskFull(nil) {
+		t.Error("other errors")
 	}
 }

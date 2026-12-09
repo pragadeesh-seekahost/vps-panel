@@ -278,3 +278,15 @@ func TestPruneAfterCrashedBackup(t *testing.T) {
 		t.Fatalf("check after a crashed backup: %v", err)
 	}
 }
+
+func TestResticChecksum(t *testing.T) {
+	w, _ := newTestStack(t)
+	w.Fetch = func(context.Context, string) ([]byte, error) { return []byte("not the real restic"), nil }
+	b := &BackupOps{Stack: w}
+	if _, err := b.ensureRestic(context.Background()); err == nil || !strings.Contains(err.Error(), "checksum") {
+		t.Fatalf("tampered restic accepted: %v", err)
+	}
+	if _, err := os.Stat(w.path(resticPath())); err == nil {
+		t.Fatal("tampered restic written to disk")
+	}
+}

@@ -14,10 +14,12 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 //go:embed migrations/*.sql
@@ -49,6 +51,12 @@ func Open(ctx context.Context, file string) (*DB, error) {
 		return nil, fmt.Errorf("migrate %s: %w", file, err)
 	}
 	return db, nil
+}
+
+// IsDiskFull tells whether err comes from a full disk, in the database or in a file.
+func IsDiskFull(err error) bool {
+	var se *sqlite.Error
+	return errors.Is(err, syscall.ENOSPC) || errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_FULL
 }
 
 var ErrTestRelease = errors.New("this database comes from a 0.9 test release: reinstall the server")
