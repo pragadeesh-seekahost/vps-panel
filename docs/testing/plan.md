@@ -80,3 +80,33 @@ one job is enough.
   proves usable.
 - **Wed 9.** Owner: use all free CI minutes for testing (keep the final
   run's 70 minutes in reserve).
+- **Wed 9, block 1.** Done: T1 inventory, T2 permissions, T3 fuzzing;
+  T4 screens mostly done.
+  - T2: every route tried as owner, admin, site manager, viewer and signed
+    out; no permission bugs.
+  - T3: fuzz tests for domains, redirects, site configs, cron lines and
+    schedules, firewall rules, all 48 agent requests, archive extraction,
+    SSH keys, versions and visitor-log lines. Bugs found and fixed:
+    - Cron jobs with `\%` were cut by cron and never ran; commands over
+      998 characters broke the whole crontab; `5/10`, `+5` and `@DAILY`
+      were accepted but refused by cron.
+    - Firewall block rules were added after the allow rules, so they never
+      blocked anything. IPv6 addresses with a zone were accepted.
+    - Redirect paths with `%41` or a trailing space changed on the next save.
+    - Some odd international domains could not be typed back in.
+    - Version numbers accepted invalid forms (leading zeros, empty parts).
+  - T4: a browser crawl (test/browser) opens every page for each role on
+    desktop and phone. Fixed: non-admins got the server overview with a
+    "no permission" error; ~70 activity entries showed raw names; tooltips
+    made phone pages scroll sideways; wide tables not reachable by
+    keyboard; red buttons' text too faint. Only dev-machine messages remain
+    (no root, no MariaDB here).
+  - Decisions made: a block rule goes before all allow rules and, while the
+    firewall is on, must be confirmed like turning the firewall on (undo
+    after 60 s otherwise). Cron commands are limited to 850 characters, with
+    an exact check and a clear message. Redirect paths containing `%XX`
+    after decoding or ending in a space are refused (only the owner's test
+    VPS could have such a redirect). Danger buttons use the darker red.
+  - CI minutes used this block: 0 (about 670 left).
+  - Next: run the crawl in the CI integration job (real root, real
+    services), then T5 settings combinations.
