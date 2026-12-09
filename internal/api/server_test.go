@@ -45,6 +45,8 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 	switch op {
 	case agentproto.OpServiceList:
 		*(result.(*agentproto.ServiceListResult)) = agentproto.ServiceListResult{Services: f.services}
+	case agentproto.OpStackStatus:
+		*(result.(*agentproto.StackStatus)) = agentproto.StackStatus{Nginx: agentproto.Package{Installed: true}, PHP: []agentproto.PHPStatus{{Version: "8.3", Installed: true}}}
 	case agentproto.OpUpdateStatus, agentproto.OpUpdateCheck, agentproto.OpUpdateApply, agentproto.OpUpdateSetPolicy:
 		f.actions = append(f.actions, op)
 		*(result.(*agentproto.UpdateInfo)) = agentproto.UpdateInfo{Version: "1.0.0", Status: []byte(`{"state":"idle"}`), Policy: []byte(`{"auto":true}`)}
@@ -100,6 +102,7 @@ type env struct {
 	agent   *fakeAgent
 	metrics *metrics.Service
 	server  *Server
+	jobs    *jobs.Runner
 }
 
 func newEnv(t *testing.T, agent *fakeAgent) *env {
@@ -133,7 +136,7 @@ func newEnv(t *testing.T, agent *fakeAgent) *env {
 		Stats:    stats.New(stats.Config{DB: db, Agent: agent, Log: log, Sites: sitesSvc.Serving}),
 		Usage:    usage.New(usage.Config{DB: db, Agent: agent, Jobs: runner, Alerts: engine, Log: log, Sites: sitesSvc.Serving, Backups: backups.SiteSizes})})
 	s.procRoot = "../sysinfo/testdata/root"
-	return &env{db: db, t: t, h: s.Handler(), svc: svc, audit: al, agent: agent, metrics: msvc, server: s}
+	return &env{db: db, t: t, h: s.Handler(), svc: svc, audit: al, agent: agent, metrics: msvc, server: s, jobs: runner}
 }
 
 type client struct {
