@@ -136,6 +136,15 @@ php-ok-*) ;;
 *) fail "PHP through the alias after the upgrade" ;;
 esac
 "$WORK/apiclient" check --state "$STATE" --want-version "$NEW_VERSION"
+for _ in $(seq 1 120); do
+	grep -q "unix:/run/php/skp-$SLUG-php" "/etc/nginx/skpanel/sites/$SLUG.conf" 2>/dev/null && break
+	sleep 1
+done
+grep -q "unix:/run/php/skp-$SLUG-php" "/etc/nginx/skpanel/sites/$SLUG.conf" || fail "the repair after the upgrade did not rewrite the site's configuration"
+case "$(curl -fsS "http://alias.$SITE/check.php")" in
+php-ok-*) ;;
+*) fail "PHP after the repair that follows the upgrade" ;;
+esac
 "$WORK/apiclient" upgrade-check --state "$STATE" --domain "$SITE"
 /opt/skpanel/current/skpanel doctor || fail "doctor reports failures after the upgrade"
 

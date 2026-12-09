@@ -159,8 +159,8 @@ jobs:
 
   # Installs an earlier build, adds a website with a database, cron job and
   # site user, then upgrades with install.sh as customers do. From 0.9.32
-  # the upgrade must be refused and leave 0.9.32 running; from this commit
-  # (built as 1.0.0-beta.0) it must keep everything.
+  # the upgrade must be refused and leave 0.9.32 running; from 1.0.0-beta.1
+  # (the release on test servers) it must keep everything.
   upgrade:
     needs: [web, changes]
     if: needs.changes.outputs.server == 'true'
@@ -169,8 +169,8 @@ jobs:
       matrix:
         include:
           - os: ubuntu-22.04
-            from: 1.0.0-beta.0
-            commit: HEAD
+            from: 1.0.0-beta.1
+            commit: 0491b2302bc126206f756df36fd5571f3fc862dc
           - os: ubuntu-24.04
             from: 0.9.32
             commit: 24f607b18af336e8bacfeb878f45f4128718fe58
