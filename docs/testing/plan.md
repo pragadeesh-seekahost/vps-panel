@@ -214,3 +214,38 @@ one job is enough.
   - The full CI run of b61b0b9 passed every job. CI minutes: about 60
     more (that run and cancelled push runs); about 375 left.
   - Next: T8 real-server matrix.
+- **Thu 10, block 3.** Done: T8 real servers, T9 security, T10 load,
+  T11 upgrade and rollback.
+  - T8: on Ubuntu 22.04 and 24.04 the panel installs PHP 8.1, 8.2, 8.3 and
+    8.4, serves a site on each over HTTP and HTTPS, installs WordPress on
+    8.4, moves a site between versions and back, and moves phpMyAdmin to
+    the newest PHP. A new step calls the routes no other step called
+    (folder ZIP, cron preview, malware schedule, recent files, log
+    sources, alert channels with a real webhook, support bundle, every
+    one-click security fix, two-step reset).
+  - T9: the browser crawl runs with hostile text in file names, web
+    server logs, the system log, a failed login and a plugin name; the
+    strict page policy blocks any script. ZIP and compress never follow a
+    link out of the home folder. CI now fails on serious npm advisories
+    (none today); govulncheck runs in CI.
+  - T10: visitor stats for a month of a busy site (a million log lines)
+    take 7 s and 27 MB; a folder of 100,000 files opens in 0.1 s and is
+    deleted in 1 s. Numbers are in `docs/resources.md`.
+  - Bugs found and fixed:
+    - Changing a site's PHP version left the site down ("502 Bad
+      Gateway"): both versions used the same socket and the old version
+      deleted it. Each version now has its own. phpMyAdmin had the same
+      fault when it moved to a newer PHP. Existing sites are fixed by the
+      repair that runs after the update.
+    - `skpanel update rollback` after a failed update switched to the
+      failed release and left the panel down. It now goes to the older
+      release, and stays on the current one if the older one is not
+      healthy.
+    - Visitor stats spent 82% of their time on the bot check; now 8 times
+      faster with the same results.
+  - Decisions made: an update cut off by a power cut in the half minute
+    between switching and the health check is not rolled back by itself
+    (it needs a power cut and a broken release at the same moment; every
+    release passes CI first). Database changes in later releases must only
+    add, so a manual rollback keeps working. Load tests run on demand
+    (`SKPANEL_LOAD_TEST=1`), not in every CI run.
