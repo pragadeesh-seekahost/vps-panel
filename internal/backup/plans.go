@@ -196,16 +196,27 @@ func (svc *Service) Plan(ctx context.Context, id int64) (Plan, error) {
 	return Plan{}, fault.ErrNotFound
 }
 
+// The plan's hour on t's day; when the clocks skip that hour, the moment they jump.
 func scheduledAt(p Plan, t time.Time) time.Time {
 	if p.Frequency == "weekly" && int(t.Weekday()) != p.Weekday {
 		return time.Time{}
 	}
-	return time.Date(t.Year(), t.Month(), t.Day(), p.Hour, 0, 0, 0, t.Location())
+	at := time.Date(t.Year(), t.Month(), t.Day(), p.Hour, 0, 0, 0, t.Location())
+	if at.Hour() == p.Hour {
+		return at
+	}
+	start, end := at.ZoneBounds()
+	wall := time.Date(at.Year(), at.Month(), at.Day(), at.Hour(), 0, 0, 0, time.UTC)
+	if wall.Before(time.Date(t.Year(), t.Month(), t.Day(), p.Hour, 0, 0, 0, time.UTC)) {
+		return end
+	}
+	return start
 }
 
 func nextRun(p Plan, lastDay string, now time.Time) time.Time {
 	for d := 0; d <= 7; d++ {
-		day := now.AddDate(0, 0, d)
+		// Midday, because some zones skip midnight when the clocks change.
+		day := time.Date(now.Year(), now.Month(), now.Day()+d, 12, 0, 0, 0, now.Location())
 		at := scheduledAt(p, day)
 		if at.IsZero() || day.Format(time.DateOnly) == lastDay {
 			continue

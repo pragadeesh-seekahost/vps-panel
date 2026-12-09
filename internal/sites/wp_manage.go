@@ -29,23 +29,20 @@ type WPUpdateRequest struct {
 }
 
 func (svc *Service) UpdateWordPress(ctx context.Context, site Site, req WPUpdateRequest, actorID int64) (jobs.Job, error) {
-	plugins, err := updateTargets(req.Plugins)
-	if err != nil {
-		return jobs.Job{}, err
-	}
-	themes, err := updateTargets(req.Themes)
-	if err != nil {
-		return jobs.Job{}, err
+	for _, n := range slices.Concat(req.Plugins, req.Themes) {
+		if n != "*" && !wpSlugRe.MatchString(n) {
+			return jobs.Job{}, fault.Invalid("invalid plugin or theme name")
+		}
 	}
 	var steps []jobs.Step
 	if req.Core {
 		steps = append(steps, svc.wpStep(site, "Update WordPress", []string{"core", "update"}, []string{"core", "update-db"}))
 	}
-	if len(plugins) > 0 {
-		steps = append(steps, svc.wpStep(site, "Update plugins", append([]string{"plugin", "update"}, plugins...)))
+	if len(req.Plugins) > 0 {
+		steps = append(steps, svc.wpUpdateStep(site, "plugin", req.Plugins))
 	}
-	if len(themes) > 0 {
-		steps = append(steps, svc.wpStep(site, "Update themes", append([]string{"theme", "update"}, themes...)))
+	if len(req.Themes) > 0 {
+		steps = append(steps, svc.wpUpdateStep(site, "theme", req.Themes))
 	}
 	if len(steps) == 0 {
 		return jobs.Job{}, fault.Invalid("choose something to update")
@@ -63,16 +60,32 @@ func (svc *Service) UpdateWordPress(ctx context.Context, site Site, req WPUpdate
 	return svc.jobs.Submit(ctx, "wordpress.update", site.target(), "Update WordPress on "+site.Display, actorID, steps, nil)
 }
 
-func updateTargets(names []string) ([]string, error) {
-	if slices.Contains(names, "*") {
-		return []string{"--all"}, nil
-	}
-	for _, n := range names {
-		if !wpSlugRe.MatchString(n) {
-			return nil, fault.Invalid("invalid plugin or theme name")
+// Updates the chosen plugins or themes ("*" for all) that WordPress.org offers a newer version of.
+// WP-CLI refuses a whole batch when one installed version is already newer than the offer.
+func (svc *Service) wpUpdateStep(site Site, kind string, names []string) jobs.Step {
+	return jobs.Step{Name: "Update " + kind + "s", Run: func(ctx context.Context, p *jobs.Progress) error {
+		raw, err := svc.wp(ctx, site, "", 120, kind, "list", "--format=json", "--fields=name,update")
+		var items []WPItem
+		if err == nil {
+			err = json.Unmarshal([]byte(raw), &items)
 		}
-	}
-	return names, nil
+		if err != nil {
+			return fmt.Errorf("reading the %s list: %w", kind, err)
+		}
+		args := []string{kind, "update"}
+		for _, it := range items {
+			if it.Update == "available" && (slices.Contains(names, "*") || slices.Contains(names, it.Name)) {
+				args = append(args, it.Name)
+			}
+		}
+		if len(args) == 2 {
+			p.Logf("Every chosen %s is up to date", kind)
+			return nil
+		}
+		out, err := svc.wp(ctx, site, "", 900, args...)
+		p.Logf("%s", strings.TrimSpace(out))
+		return err
+	}}
 }
 
 func (svc *Service) wpStep(site Site, name string, commands ...[]string) jobs.Step {
@@ -135,8 +148,8 @@ func (svc *Service) LoginLink(ctx context.Context, site Site) (string, error) {
 		return "", err
 	}
 	home := siteURL(site)
-	if out, err := svc.wp(ctx, site, "", 60, "option", "get", "home"); err == nil && strings.HasPrefix(strings.TrimSpace(out), "http") {
-		home = strings.TrimRight(strings.TrimSpace(out), "/")
+	if out, err := svc.wp(ctx, site, "", 60, "option", "get", "home"); err == nil && wpHome(out) != "" {
+		home = wpHome(out)
 	}
 	return home + "/?skpanel_login=" + token, nil
 }

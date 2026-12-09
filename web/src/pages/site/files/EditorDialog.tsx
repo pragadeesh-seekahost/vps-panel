@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { FileCode, Save, X } from "lucide-react";
@@ -56,7 +57,7 @@ export function EditorDialog({
     onClose();
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex flex-col bg-ink/40 p-2 backdrop-blur-sm sm:p-6"
       role="dialog"
@@ -112,6 +113,7 @@ export function EditorDialog({
           {!q.data && !q.isError && <p className="p-4 text-sm text-ink-muted">Opening…</p>}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

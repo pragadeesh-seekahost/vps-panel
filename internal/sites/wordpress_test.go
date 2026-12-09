@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,7 @@ type wpAgent struct {
 	users     []string
 	files     map[string]string
 	installed bool
+	themes    string
 }
 
 func (a *wpAgent) Call(ctx context.Context, op string, params, result any) error {
@@ -51,6 +53,10 @@ func (a *wpAgent) Call(ctx context.Context, op string, params, result any) error
 			res.Output = "1\n"
 		case cmd == "option get":
 			res.Output = "http://a.com\n"
+		case cmd == "theme list":
+			res.Output = a.themes
+		case cmd == "theme update" && slices.ContainsFunc(p.Args, func(a string) bool { return a == "--all" || a == "twentytwentyfive" }):
+			res.ExitCode, res.Errors = 1, "Warning: twentytwentyfive: version higher than expected.\nError: No themes updated."
 		}
 		set(res)
 		return nil
@@ -283,6 +289,56 @@ func TestUpdateWordPressValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Wait()
+}
+
+// WordPress.org sometimes offers an older version than the one installed; WP-CLI then refuses the whole batch.
+func TestUpdateWordPressUpdatesOnlyWhatIsOffered(t *testing.T) {
+	svc, ag, r, site := newWPService(t)
+	ctx := context.Background()
+	update := func(themes ...string) (jobs.Job, []string) {
+		ag.wp = nil
+		job, err := svc.UpdateWordPress(ctx, site, WPUpdateRequest{Themes: themes}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Wait()
+		job, _ = svc.jobs.Get(ctx, job.ID)
+		var updates []string
+		for _, c := range ag.wp {
+			if c.Args[1] == "update" {
+				updates = append(updates, strings.Join(c.Args, " "))
+			}
+		}
+		return job, updates
+	}
+	ag.themes = `[{"name":"twentytwentyfive","update":"version higher than expected"},{"name":"astra","update":"available"},{"name":"neve","update":"none"}]`
+	for _, themes := range [][]string{{"*"}, {"astra", "twentytwentyfive", "neve"}} {
+		job, updates := update(themes...)
+		if job.State != jobs.StateSucceeded || len(updates) != 1 || updates[0] != "theme update astra" {
+			t.Fatalf("%v: %s %s, ran %q", themes, job.State, job.Error, updates)
+		}
+	}
+	ag.themes = `[{"name":"twentytwentyfive","update":"version higher than expected"}]`
+	if job, updates := update("*"); job.State != jobs.StateSucceeded || len(updates) != 0 || !strings.Contains(job.Log, "up to date") {
+		t.Fatalf("nothing to update: %s %s, ran %q\n%s", job.State, job.Error, updates, job.Log)
+	}
+}
+
+func TestWPHomeIsAWebAddress(t *testing.T) {
+	for option, want := range map[string]string{
+		"https://shop.example.com/\n":       "https://shop.example.com",
+		"http://a.com/blog":                 "http://a.com/blog",
+		"javascript:alert(document.cookie)": "",
+		"JavaScript://a.com/%0Aalert(1)":    "",
+		"httpx://a.com":                     "",
+		"http:/a.com":                       "",
+		"//a.com":                           "",
+		"":                                  "",
+	} {
+		if got := wpHome(option); got != want {
+			t.Errorf("wpHome(%q) = %q, want %q", option, got, want)
+		}
+	}
 }
 
 func TestParseChecksums(t *testing.T) {

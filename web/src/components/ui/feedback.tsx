@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Info } from "lucide-react";
 
 const alertTones = {
@@ -118,7 +119,8 @@ export function Modal({
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [onClose]);
-  return (
+  // On the page itself: a card's blur would otherwise trap the fixed overlay inside the card.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-ink/25 p-4 backdrop-blur-sm sm:items-center"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
@@ -135,6 +137,7 @@ export function Modal({
         {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
         <div className="mt-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -144,6 +144,49 @@ func TestSchedule(t *testing.T) {
 	}
 }
 
+// A year of ticks in zones with clock changes: every plan runs once on each of its days, never before
+// its hour, and the next run shown on the screen is when it really starts.
+func TestScheduleThroughAYear(t *testing.T) {
+	const tick = 15 * time.Minute
+	var plans []Plan
+	for hour := range 24 {
+		plans = append(plans, Plan{Enabled: true, Frequency: "daily", Hour: hour})
+		for day := range 7 {
+			plans = append(plans, Plan{Enabled: true, Frequency: "weekly", Weekday: day, Hour: hour})
+		}
+	}
+	for _, zone := range []string{"UTC", "Europe/London", "America/New_York", "Asia/Kolkata", "Australia/Lord_Howe", "America/Santiago", "Asia/Beirut"} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start, end := time.Date(2026, 1, 1, 0, 0, 0, 0, loc), time.Date(2027, 1, 1, 0, 0, 0, 0, loc)
+		for _, p := range plans {
+			lastDay, runs := "", map[string]bool{}
+			promised := nextRun(p, lastDay, start)
+			for now := start; now.Before(end); now = now.Add(tick) {
+				if !due(p, lastDay, now) {
+					continue
+				}
+				day := now.Format(time.DateOnly)
+				if runs[day] || now.Before(scheduledAt(p, now)) {
+					t.Fatalf("%s %+v ran twice or early at %v", zone, p, now)
+				}
+				if now.Before(promised) || now.Sub(promised) >= tick {
+					t.Fatalf("%s %+v: promised %v, ran %v", zone, p, promised, now)
+				}
+				runs[day], lastDay = true, day
+				promised = nextRun(p, lastDay, now)
+			}
+			for d := start; d.Before(end); d = d.AddDate(0, 0, 1) {
+				if want := p.Frequency == "daily" || int(d.Weekday()) == p.Weekday; want != runs[d.Format(time.DateOnly)] {
+					t.Fatalf("%s %+v: ran on %s = %v", zone, p, d.Format(time.DateOnly), !want)
+				}
+			}
+		}
+	}
+}
+
 func TestDestinationsAndPlans(t *testing.T) {
 	ctx := context.Background()
 	svc, ag, _, list := newTest(t)

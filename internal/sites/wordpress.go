@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -102,6 +103,15 @@ func (r ChecksumReport) summary() string {
 		return fmt.Sprintf("Every official WordPress file matches; %d file(s) are not on WordPress.org's list", len(r.Extra))
 	}
 	return "Every WordPress file matches the official checksums"
+}
+
+// WordPress settings are site content: its address is used only when it is a web address.
+func wpHome(option string) string {
+	home := strings.TrimRight(strings.TrimSpace(option), "/")
+	if u, err := url.Parse(home); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	return home
 }
 
 func siteURL(site Site) string {
@@ -239,7 +249,11 @@ func (svc *Service) readWordPress(ctx context.Context, site Site, st *WPStatus) 
 		}
 	}
 	wg.Go(func() { text(&st.Version, "core", "version") })
-	wg.Go(func() { text(&st.URL, "option", "get", "home") })
+	wg.Go(func() {
+		var home string
+		text(&home, "option", "get", "home")
+		st.URL = wpHome(home)
+	})
 	wg.Go(func() { st.CoreUpdate = svc.coreUpdate(ctx, site) })
 	wg.Go(func() {
 		list("plugins", &st.Plugins, "plugin", "list", "--format=json", "--fields=name,title,status,version,update,update_version,auto_update")

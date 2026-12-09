@@ -320,11 +320,15 @@ id skpbackup >/dev/null 2>&1 || useradd --create-home --shell /bin/bash skpbacku
 log "every screen in a browser: each role, desktop and phone"
 "$WORK/apiclient" browser-accounts --state "$STATE" --domain "$SITE" --out "$WORK/browser.json"
 node test/browser/crawl.mjs "$WORK/browser.json" "${SCREENS_DIR:-$WORK/screens}"
+if [ "${FORMS_TEST:-}" = true ]; then
+	log "every form with empty, very long, Unicode and hostile values"
+	node test/browser/forms.mjs "$WORK/browser.json" "${SCREENS_DIR:-$WORK/screens}/forms"
+fi
 
-log "agent against real cron, sshd and MariaDB, on a throwaway site"
+log "real cron, sshd, MariaDB, Nginx and PHP-FPM against every combination, on a throwaway site"
 "$WORK/apiclient" site-create --state "$STATE" --domain "real.ci-test.example"
-SKPANEL_TEST_SITE=realcitestexample SKPANEL_TEST_SSHD=1 SKPANEL_TEST_MARIADB=1 \
-	"$GO" test -count=1 -v -run '^Test(Cron|SSH|DB|Schedule)Real$' ./internal/agent ./internal/cron
+SKPANEL_TEST_SITE=realcitestexample SKPANEL_TEST_SSHD=1 SKPANEL_TEST_MARIADB=1 SKPANEL_TEST_NGINX=1 \
+	"$GO" test -count=1 -v -run '^Test(Cron|SSH|DB|Schedule|Vhosts|Pools)Real$' ./internal/agent ./internal/cron ./internal/stack
 "$WORK/apiclient" site-delete --state "$STATE" --domain "real.ci-test.example"
 
 log "crashes and two changes at once: kill -9 the panel and the agent mid-job"

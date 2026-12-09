@@ -1,0 +1,108 @@
+// Shared by the browser tests: the pages to visit and a signed-in page that records what goes wrong.
+import fs from "node:fs";
+import path from "node:path";
+
+const siteTabs = [
+  "overview",
+  "app",
+  "wordpress",
+  "stats",
+  "usage",
+  "files",
+  "databases",
+  "redirects",
+  "cron",
+  "access",
+  "terminal",
+  "backups",
+];
+
+export const brokenText = /\bundefined\b|\bNaN\b|\[object Object\]|Invalid Date/;
+
+export function pages(cfg) {
+  return {
+    server: [
+      "/",
+      "/monitoring",
+      "/activity",
+      "/logs",
+      "/alerts",
+      "/users",
+      "/terminal",
+      "/updates",
+      ...["overview", "firewall", "fail2ban", "ssh", "malware"].map((t) => `/security/${t}`),
+      ...["plans", "snapshots", "destinations"].map((t) => `/backups/${t}`),
+    ],
+    everyone: [
+      "/sites",
+      "/help",
+      "/settings/security",
+      "/no-such-page",
+      ...siteTabs.map((t) => `/sites/${cfg.site}/${t}`),
+    ],
+    otherSites: cfg.sites.filter((s) => s.id !== cfg.site).map((s) => `/sites/${s.id}/overview`),
+  };
+}
+
+export async function openAs(browser, cfg, role, viewport) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport });
+  await ctx.addCookies([
+    {
+      name: "__Host-skp_session",
+      value: cfg.sessions[role].cookie,
+      url: cfg.base + "/",
+      secure: true,
+      httpOnly: true,
+      sameSite: "Strict",
+    },
+  ]);
+  const page = await ctx.newPage();
+  const found = [];
+  page.on("pageerror", (e) => found.push(`script error: ${e.message}`));
+  page.on(
+    "console",
+    (m) =>
+      m.type() === "error" && !m.text().startsWith("Failed to load resource") && found.push(`console: ${m.text()}`),
+  );
+  page.on("dialog", (d) => {
+    found.push(`browser dialog opened: ${d.message()}`);
+    void d.dismiss();
+  });
+  // A wrong password (401 "invalid") and a request to confirm the password (403) are normal answers.
+  page.on("response", async (r) => {
+    const u = new URL(r.url());
+    if (!u.pathname.startsWith("/api/") || (r.status() < 500 && r.status() !== 401 && r.status() !== 403)) return;
+    const code = r.status() < 500 ? (await r.json().catch(() => ({}))).error?.code : "";
+    if (code === "invalid" || code === "confirm_required") return;
+    found.push(`${r.request().method()} ${u.pathname} answered ${r.status()}${code ? ` (${code})` : ""}`);
+  });
+  return { ctx, page, found };
+}
+
+export async function visit(cfg, page, path) {
+  await page.goto(cfg.base + path, { waitUntil: "load" });
+  await page.waitForTimeout(1500);
+}
+
+// What a person would see as broken on the page now.
+export async function seenProblems(page) {
+  const seen = await page.evaluate(() => ({
+    text: document.body.innerText,
+    alerts: [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent.trim()),
+    overflow: document.documentElement.scrollWidth - window.innerWidth,
+  }));
+  const found = seen.alerts.map((a) => `error shown: ${a}`);
+  if (seen.overflow > 1) found.push(`scrolls sideways by ${seen.overflow}px`);
+  const bad = seen.text.match(brokenText);
+  if (bad) found.push(`broken text: ...${seen.text.slice(Math.max(0, bad.index - 40), bad.index + 40)}...`);
+  return found;
+}
+
+export function report(outDir, problems, done) {
+  fs.writeFileSync(path.join(outDir, "problems.txt"), problems.join("\n") + "\n");
+  if (problems.length) {
+    console.error(`\n${problems.length} problems:\n${problems.join("\n")}`);
+    process.exit(1);
+  }
+  console.log(done);
+}
