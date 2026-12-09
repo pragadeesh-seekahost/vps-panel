@@ -20,9 +20,11 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/alerts"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/audit"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/auth"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/backup"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stats"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
@@ -63,6 +65,23 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 		f.actions = append(f.actions, p.Action+" "+p.Unit)
 		*(result.(*agentproto.ServiceStatus)) = agentproto.ServiceStatus{Unit: p.Unit, ActiveState: "active"}
 	}
+	return nil
+}
+
+func (f *fakeAgent) Upload(_ context.Context, op string, _ any, r io.Reader, _ any) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.actions = append(f.actions, op)
+	_, err := io.Copy(io.Discard, r)
+	return err
+}
+
+func (f *fakeAgent) Download(_ context.Context, op string, _ any, _ io.Writer, _ any) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.actions = append(f.actions, op)
 	return nil
 }
 
@@ -107,9 +126,12 @@ func newEnv(t *testing.T, agent *fakeAgent) *env {
 	engine := alerts.NewEngine(alerts.Config{DB: db, Box: box, Log: log, Server: "test", Latest: msvc.Latest, Sender: &recordingSender{}})
 	runner := jobs.NewRunner(db, log)
 	sitesSvc := sites.New(sites.Config{DB: db, Agent: agent, Jobs: runner, Log: log})
+	backups := backup.New(backup.Config{DB: db, Box: box, Agent: agent, Jobs: runner, Sites: sitesSvc, Alerts: engine, Log: log, DataDir: dir})
 	s := New(Deps{Log: log, Agent: agent, UI: testUI, Auth: svc, Audit: al, Metrics: msvc, AuthLogPath: filepath.Join(dir, "auth.log"), Alerts: engine, Sites: sitesSvc, Jobs: runner,
-		Stats: stats.New(stats.Config{DB: db, Agent: agent, Log: log}),
-		Usage: usage.New(usage.Config{DB: db, Agent: agent, Jobs: runner, Log: log})})
+		Security: security.New(security.Config{DB: db, Agent: agent, Jobs: runner, Sites: sitesSvc, Alerts: engine, Log: log}),
+		Backups:  backups,
+		Stats:    stats.New(stats.Config{DB: db, Agent: agent, Log: log, Sites: sitesSvc.Serving}),
+		Usage:    usage.New(usage.Config{DB: db, Agent: agent, Jobs: runner, Alerts: engine, Log: log, Sites: sitesSvc.Serving, Backups: backups.SiteSizes})})
 	s.procRoot = "../sysinfo/testdata/root"
 	return &env{db: db, t: t, h: s.Handler(), svc: svc, audit: al, agent: agent, metrics: msvc, server: s}
 }
