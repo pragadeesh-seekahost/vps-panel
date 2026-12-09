@@ -90,11 +90,16 @@ jobs:
       - name: Lint
         run: make lint
       # restic for the backup tests that run the real program (round trip,
-      # prune after a crashed backup); without it they skip.
-      - name: Install restic
-        run: sudo apt-get install -y --no-install-recommends restic
+      # prune after a crashed backup); without it they skip. ufw for the
+      # firewall rule round trip, run as root on this throwaway runner.
+      - name: Install restic and ufw
+        run: sudo apt-get install -y --no-install-recommends restic ufw
       - name: Test
         run: make test
+      - name: Firewall rules against the real ufw
+        run: |
+          sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
+            SKPANEL_TEST_UFW=1 go test -count=1 -v -run '^TestUFWReal$' ./internal/agent
       - name: Vulnerability scan
         run: make vuln
       - name: Build linux/amd64 and linux/arm64
@@ -123,12 +128,28 @@ jobs:
         with:
           name: web-dist
           path: web/dist/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: test/browser/package-lock.json
+      - name: Install the browser for the screen test
+        working-directory: test/browser
+        run: npm ci && npx playwright install --with-deps chromium
       - name: Warm the Go build cache as the runner user
         run: go build ./cmd/... ./test/...
       - name: Real-server integration test
         run: |
           sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
-            test/integration/run.sh
+            SCREENS_DIR=/tmp/screens test/integration/run.sh
+      - name: Keep the screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ matrix.os }}
+          path: /tmp/screens/
+          retention-days: 3
+          if-no-files-found: ignore
 
   # Installs an earlier build, adds a website with a database, cron job and
   # site user, then upgrades with install.sh as customers do. From 0.9.32

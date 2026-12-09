@@ -317,6 +317,16 @@ update-ca-certificates >/dev/null
 id skpbackup >/dev/null 2>&1 || useradd --create-home --shell /bin/bash skpbackup
 "$WORK/apiclient" remote-backups --state "$STATE" --domain "$SITE" --sftp-user skpbackup
 
+log "every screen in a browser: each role, desktop and phone"
+"$WORK/apiclient" browser-accounts --state "$STATE" --domain "$SITE" --out "$WORK/browser.json"
+node test/browser/crawl.mjs "$WORK/browser.json" "${SCREENS_DIR:-$WORK/screens}"
+
+log "agent against real cron, sshd and MariaDB, on a throwaway site"
+"$WORK/apiclient" site-create --state "$STATE" --domain "real.ci-test.example"
+SKPANEL_TEST_SITE=realcitestexample SKPANEL_TEST_SSHD=1 SKPANEL_TEST_MARIADB=1 \
+	"$GO" test -count=1 -v -run '^Test(Cron|SSH|DB|Schedule)Real$' ./internal/agent ./internal/cron
+"$WORK/apiclient" site-delete --state "$STATE" --domain "real.ci-test.example"
+
 log "crashes and two changes at once: kill -9 the panel and the agent mid-job"
 "$WORK/apiclient" crash --state "$STATE" --domain "$SITE"
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
