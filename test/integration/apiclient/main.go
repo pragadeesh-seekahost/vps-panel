@@ -222,6 +222,8 @@ func commands(c *client, o options) map[string]func() error {
 		"remote-backups":      func() error { return remoteBackups(c, o.domain, o.sftpUser) },
 		"policy":              func() error { return policy(c, o.autoUpd) },
 		"browser-accounts":    func() error { return browserAccounts(c, o.domain, o.out) },
+		"php-matrix":          func() error { return phpMatrix(c, o.domain) },
+		"more-routes":         func() error { return moreRoutes(c, o.domain) },
 	}
 }
 

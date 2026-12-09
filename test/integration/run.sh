@@ -250,6 +250,11 @@ log "your own SSL certificate"
 "$WORK/apiclient" custom-cert --state "$STATE" --domain "$SITE"
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 
+log "every PHP version (Ubuntu's own and from ondrej/php): HTTP, HTTPS, WordPress, moving between versions"
+grep -q "php81.ci-test.example" /etc/hosts || echo "127.0.0.1 php81.ci-test.example php82.ci-test.example php83.ci-test.example php84.ci-test.example" >>/etc/hosts
+"$WORK/apiclient" php-matrix --state "$STATE" --domain ci-test.example
+expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+
 log "phase 6: firewall, Fail2ban, SSH settings, security score"
 "$WORK/apiclient" security --state "$STATE"
 curl -sk -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://127.0.0.1:8443' \
@@ -351,6 +356,9 @@ for pool in /etc/php/*/fpm/pool.d/skp-load*; do
 	[ ! -e "$pool" ] || fail "PHP pool of a deleted site left behind: $pool"
 done
 id s_load00citestexample 2>/dev/null && fail "system user of a deleted site was left behind"
+
+log "the routes no other step calls: folder ZIP, cron preview, alert channels, support bundle, one-click fixes, two-step reset"
+"$WORK/apiclient" more-routes --state "$STATE" --domain "$SITE"
 
 log "signed update $V1 -> $V2"
 publish $V2 "$T2"
