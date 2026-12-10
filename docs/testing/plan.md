@@ -276,6 +276,10 @@ commit with a green full run).
     moves, phpMyAdmin on PHP 8.4, the ZIP fix and the upgrade from
     1.0.0-beta.1. GitHub now refuses to start jobs: the December free
     minutes are used up (see Budget).
+  - Fuzzing: all 11 fuzz targets ran 7 minutes each (5 to 50 million
+    inputs per text check). No crash. The archive-extract target stopped
+    with Go's own "context deadline exceeded" when its time ran out, with
+    no failing input saved; a second 6-minute run passed.
   - Next: local work only (no GitHub runs) until the owner decides on the
     budget: T6/T7 reruns under the race detector, fuzzing for longer,
     reading the code paths the real-server test cannot reach yet.
