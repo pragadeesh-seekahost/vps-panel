@@ -326,3 +326,33 @@ commit with a green full run).
   - Next: local only until the owner decides on the budget. The real-server
     steps written since 29d77c4 (cron preview to two-step reset, WordPress
     removal) wait for the next CI run.
+- **Thu 10, block 5.** No CI (minutes used up).
+  - The real-server steps that have not run yet (alert webhook, support
+    bundle, one-click security fixes, two-step reset) were checked line by
+    line against the routes: paths, answers and status codes match. The
+    WordPress removal runs on the PHP 8.4 site, so the later folder ZIP
+    step (which expects WordPress files on the main site) is not affected.
+  - All unit tests pass as a normal (non-root) user too.
+  - npm audit: no known problem. govulncheck cannot reach its database
+    from this machine (blocked), so it waits for CI.
+  - Go updated from 1.26.11 to 1.26.12 (patch releases only fix bugs and
+    security problems; the release notes could not be read from here).
+    Lint, the race detector suite and both builds pass with it.
+  - Certificate renewal had no test. A test that renews while Let's
+    Encrypt is down found a bug: the certificate library retries a down or
+    busy Let's Encrypt every 10 seconds until the job's 30-minute limit,
+    and the site cannot be changed meanwhile (for a manual "Get
+    certificate" too). It now gives up after 4 retries (about 15 seconds)
+    with Let's Encrypt's own message; renewal tries again 12 hours later.
+    The same test checks that renewal starts only for Let's Encrypt
+    certificates that end within 30 days (not custom ones), and that a
+    failed renewal keeps the site on HTTPS with the reason shown.
+  - Two error messages (certificate error, update error) were cut by
+    bytes and could end in half a letter (international domain names);
+    both now use the shared cut that keeps whole letters.
+  - Decision made: the wait while Let's Encrypt checks a domain is left as
+    it is (it normally takes seconds; the job limit of 30 minutes stops a
+    stuck check).
+  - For the owner (not done, new feature): an alert when a certificate
+    could not be renewed. Today it shows on the site's HTTPS card and in
+    the security score (14 days before it ends).
