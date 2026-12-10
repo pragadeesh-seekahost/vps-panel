@@ -43,7 +43,9 @@ testing started, matching the 1,330 above). The earlier log entries
 under-counted. No more GitHub Actions runs until the owner decides: either a
 small spending budget (a full run is about 80 minutes; Linux minutes cost
 about $0.008 each, so a full run is about $0.65 and $5 covers several), or
-wait for the free minutes to reset on 1 January. Until then: local checks
+wait for the free minutes to reset on 1 January. GitHub confirmed it on
+the next push: "The job was not started because ... your spending limit
+needs to be increased." Until then: local checks
 only, and no 1.0.0-beta.2 build on Monday (the rule is: release only from a
 commit with a green full run).
 
@@ -266,3 +268,14 @@ commit with a green full run).
     release passes CI first). Database changes in later releases must only
     add, so a manual rollback keeps working. Load tests run on demand
     (`SKPANEL_LOAD_TEST=1`), not in every CI run.
+  - CI: five push runs (about 290 minutes). In the last full run (e4dc4ee)
+    every job passed except the two real-server jobs, which stopped at a
+    mistake in the new test step itself (log sources are named `nginx`,
+    not `nginx.service`); fixed in 29d77c4, not yet run. Everything before
+    that step passed on both Ubuntu versions, including the PHP version
+    moves, phpMyAdmin on PHP 8.4, the ZIP fix and the upgrade from
+    1.0.0-beta.1. GitHub now refuses to start jobs: the December free
+    minutes are used up (see Budget).
+  - Next: local work only (no GitHub runs) until the owner decides on the
+    budget: T6/T7 reruns under the race detector, fuzzing for longer,
+    reading the code paths the real-server test cannot reach yet.
