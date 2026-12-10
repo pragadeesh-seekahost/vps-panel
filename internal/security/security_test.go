@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentclient"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
@@ -128,6 +129,8 @@ type fakeAgent struct {
 	upload   agentproto.MalwareCheckResult
 	watch    []agentproto.MalwareWatchEvent
 	acked    int64
+	audit    agentproto.SecurityAudit
+	down     bool
 }
 
 func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error {
@@ -135,11 +138,16 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 	defer f.mu.Unlock()
 	b, _ := json.Marshal(params)
 	f.calls = append(f.calls, op+" "+string(b))
+	if f.down {
+		return agentclient.ErrUnavailable
+	}
 	set := func(v any) {
 		b, _ := json.Marshal(v)
 		_ = json.Unmarshal(b, result)
 	}
 	switch op {
+	case agentproto.OpSecurityAudit:
+		set(f.audit)
 	case agentproto.OpMalwareScan:
 		set(agentproto.MalwareScanResult{Scanned: 100, Findings: f.findings, OfficialSignatures: true})
 	case agentproto.OpMalwareQuarantine:
@@ -270,6 +278,83 @@ func TestSchedule(t *testing.T) {
 	}
 	if s, _ := svc.Schedule(ctx); s.Enabled || s.Hour != 1 {
 		t.Fatalf("saved schedule %+v", s)
+	}
+}
+
+func TestNightlyScanRunsOncePerNight(t *testing.T) {
+	ctx := context.Background()
+	svc, ag, r, _ := newTestService(t)
+	ag.audit.ClamAVInstalled = true
+	if err := svc.SetSchedule(ctx, Schedule{Enabled: true, Hour: 3}); err != nil {
+		t.Fatal(err)
+	}
+	scans := func() int {
+		r.Wait()
+		list, err := r.ListKind(ctx, "malware.scan", 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+	tick := func(at time.Time) {
+		t.Helper()
+		svc.now = func() time.Time { return at }
+		_ = svc.scheduleTick(ctx)
+	}
+	night := time.Date(2026, 12, 10, 3, 0, 0, 0, time.Local)
+
+	tick(night.Add(-time.Minute))
+	if n := scans(); n != 0 {
+		t.Fatalf("scan before the hour: %d", n)
+	}
+	ag.down = true
+	tick(night)
+	ag.down = false
+	if n := scans(); n != 0 {
+		t.Fatalf("scan while the agent is down: %d", n)
+	}
+	tick(night.Add(time.Minute))
+	if n := scans(); n != 1 {
+		t.Fatalf("the scan missed after the agent came back a minute later: %d scans", n)
+	}
+	tick(night.Add(2 * time.Minute))
+	tick(night.Add(59 * time.Minute))
+	if n := scans(); n != 1 {
+		t.Fatalf("scanned again the same night: %d scans", n)
+	}
+	tick(night.Add(24 * time.Hour))
+	if n := scans(); n != 2 {
+		t.Fatalf("no scan the next night: %d scans", n)
+	}
+	if err := svc.SetSchedule(ctx, Schedule{Enabled: false, Hour: 3}); err != nil {
+		t.Fatal(err)
+	}
+	tick(night.Add(48 * time.Hour))
+	ag.audit.ClamAVInstalled = false
+	if err := svc.SetSchedule(ctx, Schedule{Enabled: true, Hour: 3}); err != nil {
+		t.Fatal(err)
+	}
+	tick(night.Add(72 * time.Hour))
+	if n := scans(); n != 2 {
+		t.Fatalf("scanned while switched off or without ClamAV: %d scans", n)
+	}
+	ag.calls = nil
+	tick(night.Add(72*time.Hour + time.Minute))
+	if len(ag.calls) != 0 {
+		t.Fatalf("checked again the same night without ClamAV: %v", ag.calls)
+	}
+	ag.audit.ClamAVInstalled = true
+	if _, err := svc.db.ExecContext(ctx, `DELETE FROM sites`); err != nil {
+		t.Fatal(err)
+	}
+	svc.now = func() time.Time { return night.Add(96 * time.Hour) }
+	if err := svc.scheduleTick(ctx); err != nil {
+		t.Fatalf("a server without websites: %v", err)
+	}
+	ag.calls = nil
+	tick(night.Add(96*time.Hour + time.Minute))
+	if len(ag.calls) != 0 {
+		t.Fatalf("checked again the same night with nothing to scan: %v", ag.calls)
 	}
 }
 
