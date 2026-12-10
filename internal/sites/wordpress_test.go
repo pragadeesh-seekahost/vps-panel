@@ -3,13 +3,16 @@ package sites
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"path"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 )
 
@@ -90,6 +93,11 @@ func (a *wpAgent) Call(ctx context.Context, op string, params, result any) error
 		p := params.(agentproto.FSRequest)
 		rel := func(path string) string { return strings.TrimPrefix(strings.TrimPrefix(path, "public"), "/") }
 		switch p.Op {
+		case "stat":
+			if _, ok := a.files[rel(p.Path)]; !ok {
+				return &agentproto.Error{Code: agentproto.CodeNotFound, Message: "not found"}
+			}
+			set(agentproto.FSResponse{OK: true, Entry: &agentproto.FSEntry{Name: path.Base(p.Path)}})
 		case "list":
 			dir := rel(p.Path)
 			seen := map[string]bool{}
@@ -331,7 +339,7 @@ func TestUpdateWordPressUpdatesOnlyWhatIsOffered(t *testing.T) {
 func TestMustUsePluginsDoNotBreakWordPress(t *testing.T) {
 	svc, ag, r, site := newWPService(t)
 	ctx := context.Background()
-	ag.installed, ag.themes = true, "[]"
+	ag.installed, ag.themes, ag.files["wp-config.php"] = true, "[]", "<?php"
 	ag.plugins = `[{"name":"skpanel-login","status":"must-use","update":false},{"name":"akismet","status":"active","update":"available"}]`
 	st, err := svc.WordPress(ctx, site)
 	if err != nil || len(st.Plugins) != 2 || st.Plugins[0].Update != "none" || st.Plugins[1].Update != "available" || st.ListError != "" {
@@ -413,5 +421,29 @@ func TestParsePluginCheck(t *testing.T) {
 		if (err == nil) != c.ok || len(rows) != c.rows {
 			t.Errorf("%q: %d rows, %v", c.out, len(rows), err)
 		}
+	}
+}
+
+// Removing WordPress empties the public folder, so it is refused on a site without WordPress.
+func TestRemoveWordPressOnlyWhereItIs(t *testing.T) {
+	svc, ag, r, site := newWPService(t)
+	ctx := context.Background()
+	var inv fault.Invalid
+	if _, err := svc.UninstallWordPress(ctx, site, site.Domain, 1); !errors.As(err, &inv) {
+		t.Fatalf("removing WordPress from a site without it: %v", err)
+	}
+	r.Wait()
+	if ag.files["index.html"] != "welcome" {
+		t.Fatalf("the site's own files were touched: %v", ag.files)
+	}
+
+	ag.files["wp-config.php"], ag.installed = "<?php", true
+	job, err := svc.UninstallWordPress(ctx, site, site.Domain, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if j, _ := svc.jobs.Get(ctx, job.ID); j.State != jobs.StateSucceeded || len(ag.files) != 0 {
+		t.Fatalf("removing WordPress installed by hand: %s %s, left %v", j.State, j.Error, ag.files)
 	}
 }

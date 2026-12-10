@@ -40,6 +40,8 @@ func phpMatrix(c *client, base string) error {
 	runJob(c, "POST", "/api/v1/phpmyadmin/install", nil)
 	pmaSignIn(c, newest)
 	fmt.Println("ok: phpMyAdmin set up again moves to PHP 8.4 and still signs in")
+	removeWordPress(c, newest)
+	fmt.Println("ok: WordPress removed: files and database gone, the site still runs PHP, a second removal is refused")
 
 	oldest := findSite(c, phpDomain("8.1", base))
 	for _, v := range []string{"8.4", "8.1"} {

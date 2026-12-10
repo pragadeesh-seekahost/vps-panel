@@ -218,6 +218,17 @@ func (svc *Service) UninstallWordPress(ctx context.Context, site Site, confirm s
 	if err != nil {
 		return jobs.Job{}, err
 	}
+	if app == nil {
+		installed := false
+		if site.Kind == "php" {
+			if installed, err = svc.wordpressInstalled(ctx, site); err != nil {
+				return jobs.Job{}, err
+			}
+		}
+		if !installed {
+			return jobs.Job{}, fault.Invalid("WordPress is not installed on this site")
+		}
+	}
 	steps := []jobs.Step{{Name: "Remove WordPress", Run: func(ctx context.Context, p *jobs.Progress) error {
 		if app != nil {
 			if app.CronJobID != 0 {

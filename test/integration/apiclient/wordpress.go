@@ -109,3 +109,39 @@ func listCron(c *client, siteID int64) (string, error) {
 	}
 	return strings.Join(cmds, "; "), err
 }
+
+// Removing WordPress deletes its files and database but keeps the site, and is refused once WordPress is gone.
+func removeWordPress(c *client, s site) {
+	base := fmt.Sprintf("/api/v1/sites/%d/wordpress", s.ID)
+	db := wordPressDatabase(c, s)
+	code, err := c.do("POST", "/api/v1/auth/confirm", map[string]string{"password": password}, nil)
+	expect(err == nil && code == 200, "confirm password: %d %v", code, err)
+	var e map[string]any
+	code, _ = c.do("POST", base+"/uninstall", map[string]string{"confirm": "not-" + s.Domain}, &e)
+	expect(code == 422, "removal with the wrong domain typed: %d %v", code, e)
+	runJob(c, "POST", base+"/uninstall", map[string]string{"confirm": s.Domain})
+
+	var st wpStatus
+	code, err = c.do("GET", base, nil, &st)
+	expect(err == nil && code == 200 && !st.Installed && !st.Managed, "status after removal: %d %v %+v", code, err, st)
+	var dbs struct {
+		DBs []struct {
+			Name string `json:"name"`
+		} `json:"dbs"`
+	}
+	code, err = c.do("GET", fmt.Sprintf("/api/v1/sites/%d/databases", s.ID), nil, &dbs)
+	expect(err == nil && code == 200, "databases: %d %v", code, err)
+	for _, d := range dbs.DBs {
+		expect(d.Name != db, "the WordPress database %s is still there", db)
+	}
+	var list struct{ Entries []struct{ Name string } }
+	code, err = c.do("GET", fmt.Sprintf("/api/v1/sites/%d/files?path=public", s.ID), nil, &list)
+	expect(err == nil && code == 200, "public folder: %d %v", code, err)
+	for _, f := range list.Entries {
+		expect(f.Name == ".well-known", "left in the public folder after removal: %s", f.Name)
+	}
+	code, _ = c.do("POST", base+"/uninstall", map[string]string{"confirm": s.Domain}, &e)
+	expect(code == 422, "second removal: %d %v", code, e)
+	writeSiteFile(c, s.ID, "public/v.php", "<?php echo 'php=' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;")
+	expectPage("https://"+s.Domain+"/v.php", "php="+s.PHP)
+}
