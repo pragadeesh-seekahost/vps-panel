@@ -309,6 +309,12 @@ commit with a green full run).
     refused on the wrong kind of site. Deleting a site's `public` or
     `logs` folder only affects that site (Nginx logs live in
     /var/log/nginx, PHP pools start in /).
+  - Backups: restore and browse check that the snapshot carries the
+    site's own tag, so one site cannot read or restore another site's
+    backup ("belongs to another site"). Restore only writes inside the
+    site's home.
+  - Fuzzing, 10 minutes per check (all 11): no crash. Between 0.4 million
+    (archive extraction) and 77 million (cron schedules) inputs each.
   - Coverage of the unit tests: 65.8% of all Go statements. Lowest:
     `cmd/skpanel` 3% (start-up wiring, run by the real-server tests) and
     `internal/release` 24% (the publishing side; the checks a server makes
