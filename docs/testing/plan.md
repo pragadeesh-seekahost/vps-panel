@@ -375,3 +375,29 @@ commit with a green full run).
   - Decision made: the nightly scan does not catch up after its hour (a
     panel down for the whole hour skips one night; backups, which matter
     more, do catch up).
+- **Fri 11, block 7.** No CI (minutes used up).
+  - Every outgoing network call has a time limit (email and webhook
+    alerts, downloads, update checks, Let's Encrypt, backups to another
+    server: a dead SSH link is dropped after about 90 seconds). Email
+    addresses are compared without regard to capital letters.
+  - Bug found and fixed: a manual rollback to 1.0.0-beta.1 after this
+    release would have broken backups. Database step 2 (written on
+    Wednesday for "a deleted site leaves every plan") moved a plan's sites
+    into a new table and removed the old column; a rollback keeps the
+    database, and beta.1 then fails with "no such column: p.site_ids", so
+    the Backups page shows an error and scheduled backups stop. This broke
+    the rule set in block 3 (later database steps only add). Step 2 now
+    keeps the column and adds a database rule that removes a deleted site
+    from every plan, so beta.1 also benefits after a rollback, and there is
+    no second copy of the list to get out of step. Checked by running
+    beta.1's own backup code on a database upgraded by this release: before
+    the fix it failed with that error, after it reads the plan with the
+    right sites.
+  - New tests: every table and column of the 1.0 schema must still exist
+    after the later steps (fails on any step that removes or renames one);
+    the CI upgrade test now makes a backup plan on beta.1, upgrades, rolls
+    back with `skpanel update rollback`, and checks beta.1 still lists the
+    plan with its site and the site still serves (runs with the next CI).
+  - Decision made: database steps never remove or rename; something no
+    longer used stays until a release that cannot be rolled back to the
+    one that needed it.
