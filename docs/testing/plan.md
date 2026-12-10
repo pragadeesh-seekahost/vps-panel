@@ -243,6 +243,13 @@ one job is enough.
       healthy.
     - Visitor stats spent 82% of their time on the bot check; now 8 times
       faster with the same results.
+    - Downloading a missing folder as a ZIP gave a server error; it now
+      says the folder was not found.
+  - T11: the upgrade test installed this commit and upgraded it to itself.
+    It now installs the real 1.0.0-beta.1 build (as on the test VPS),
+    upgrades it with install.sh and checks PHP again after the repair that
+    follows the update rewrote the site. The real-server test also runs
+    `skpanel update rollback`.
   - Decisions made: an update cut off by a power cut in the half minute
     between switching and the health check is not rolled back by itself
     (it needs a power cut and a broken release at the same moment; every
