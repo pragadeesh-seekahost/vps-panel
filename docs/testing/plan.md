@@ -356,3 +356,22 @@ commit with a green full run).
   - For the owner (not done, new feature): an alert when a certificate
     could not be renewed. Today it shows on the site's HTTPS card and in
     the security score (14 days before it ends).
+- **Thu 10, block 6.** No CI (minutes used up). Every background task was
+  checked for a test of its own, as certificate renewal had none.
+  - Nightly malware scan: it had no test. The new one found a bug: the
+    night was marked as done before the scan started, so if the agent was
+    not answering at that minute (a restart, an update), that night was
+    skipped. Now the night counts only once the scan has started, a scan
+    is already running, the server has no websites, or ClamAV is not
+    installed (so the security check, which searches every site's files,
+    still runs at most once a night).
+  - Checked and fine: phpMyAdmin sign-in clean-up (the agent side has a
+    test; the panel side only drops expired entries), country database
+    update (tested in the agent; only a real country database is used),
+    the panel's 10-minute clean-up (each part has its own test), backup
+    schedule (a plan due today still runs later that day if the panel was
+    down at its time; a plan that cannot start is recorded as failed and
+    alerts).
+  - Decision made: the nightly scan does not catch up after its hour (a
+    panel down for the whole hour skips one night; backups, which matter
+    more, do catch up).
