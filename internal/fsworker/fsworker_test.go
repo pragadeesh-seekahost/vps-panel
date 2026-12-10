@@ -312,6 +312,14 @@ func TestServeProtocol(t *testing.T) {
 	if !strings.Contains(out.String(), `"code":"not_found"`) {
 		t.Fatalf("missing: %s", out.String())
 	}
+	for _, paths := range [][]string{{"public/missing"}, {"public", "../../etc"}, {"/etc/passwd"}} {
+		out.Reset()
+		req, _ = json.Marshal(Request{Op: "zip", Paths: paths})
+		w.Serve(bytes.NewReader(append(req, '\n')), &out)
+		if !strings.Contains(out.String(), `"code":"not_found"`) && !strings.Contains(out.String(), `"code":"invalid"`) {
+			t.Fatalf("zip of %v answered %.200q", paths, out.String())
+		}
+	}
 }
 
 func TestWalkFallback(t *testing.T) {

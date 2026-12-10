@@ -191,6 +191,16 @@ func (x *extractor) tar(f io.Reader, gzipped bool, archive string) error {
 	}
 }
 
+// Checked before the download starts: once it has, an error can only cut it short.
+func (w *Worker) statAll(paths []string) error {
+	for _, p := range paths {
+		if _, err := w.Stat(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (w *Worker) WriteZip(paths []string, out io.Writer) (int, error) {
 	z := &zipper{w: w, zw: zip.NewWriter(out)}
 	for _, p := range paths {

@@ -360,6 +360,9 @@ func (w *Worker) Serve(in io.Reader, out io.Writer) error {
 		_, err := io.Copy(out, f)
 		return err
 	case "zip":
+		if err = w.statAll(req.Paths); err != nil {
+			break
+		}
 		if err := writeResp(out, Response{OK: true}, nil); err != nil {
 			return err
 		}
