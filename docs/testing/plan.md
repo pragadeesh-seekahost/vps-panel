@@ -292,3 +292,31 @@ commit with a green full run).
   - Next: local work only (no GitHub runs) until the owner decides on the
     budget: T6/T7 reruns under the race detector, fuzzing for longer,
     reading the code paths the real-server test cannot reach yet.
+- **Thu 10, block 4.** No CI (minutes used up). Done: the last two
+  inventory gaps, read against the code.
+  - WordPress removal had never run on a real server. Reading it found a
+    bug: removal empties the site's public folder, and the API accepted
+    it on any site (the screen offers it only where WordPress is), so a
+    direct call could empty a static, Node.js or Python site. It now needs
+    WordPress installed by the panel or found on a PHP site, as the
+    WordPress tab decides (858084e). The real-server test now removes
+    WordPress on the PHP 8.4 site and checks that the files and the
+    database are gone, the site still runs PHP, and a second removal is
+    refused. A removal cut off half way can be started again (databases
+    are dropped with IF EXISTS).
+  - Same check on the other actions only the screen hides: staging push,
+    app start, stop, logs and dependencies, File Manager deletes. All are
+    refused on the wrong kind of site. Deleting a site's `public` or
+    `logs` folder only affects that site (Nginx logs live in
+    /var/log/nginx, PHP pools start in /).
+  - Coverage of the unit tests: 65.8% of all Go statements. Lowest:
+    `cmd/skpanel` 3% (start-up wiring, run by the real-server tests) and
+    `internal/release` 24% (the publishing side; the checks a server makes
+    on an update are in `internal/updater`, 79%). Combined with the
+    real-server tests needs a CI run.
+  - Checks: make lint, go test -race ./..., web typecheck, lint, format
+    and build, shellcheck: all pass.
+  - CI minutes: 0 (GitHub refuses jobs).
+  - Next: local only until the owner decides on the budget. The real-server
+    steps written since 29d77c4 (cron preview to two-step reset, WordPress
+    removal) wait for the next CI run.
