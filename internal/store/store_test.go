@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 )
@@ -126,7 +127,7 @@ func TestTestReleaseDatabaseIsRefused(t *testing.T) {
 }
 
 // 1.0.0-beta.1 kept a plan's sites as a list that could still name deleted sites.
-func TestPlanSitesMoveToTheirOwnTable(t *testing.T) {
+func TestDeletedSiteLeavesPlans(t *testing.T) {
 	ctx := context.Background()
 	file := filepath.Join(t.TempDir(), "state.db")
 	old, err := sql.Open("sqlite", file)
@@ -150,16 +151,74 @@ func TestPlanSitesMoveToTheirOwnTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	var got string
-	if err := db.QueryRow(`SELECT group_concat(plan_id || ':' || site_id, ' ') FROM (SELECT * FROM backup_plan_sites ORDER BY plan_id, site_id)`).Scan(&got); err != nil || got != "1:1 1:3" {
-		t.Fatalf("plan sites %q, err %v", got, err)
+	planSites := func() string {
+		t.Helper()
+		var got string
+		if err := db.QueryRow(`SELECT group_concat(site_ids, ' ') FROM (SELECT site_ids FROM backup_plans ORDER BY id)`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := planSites(); got != "[1,3] []" {
+		t.Fatalf("plan sites after the upgrade: %s", got)
 	}
 	if _, err := db.Exec(`DELETE FROM sites WHERE id = 3`); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow(`SELECT group_concat(site_id) FROM backup_plan_sites`).Scan(&got); err != nil || got != "1" {
-		t.Fatalf("after deleting a site: %q, err %v", got, err)
+	if got := planSites(); got != "[1] []" {
+		t.Fatalf("after deleting a site: %s", got)
 	}
+	if _, err := db.Exec(`DELETE FROM sites WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if got := planSites(); got != "[] []" {
+		t.Fatalf("after deleting the last site: %s", got)
+	}
+}
+
+// A manual rollback keeps the database, so the release before must still find every table and column it knew.
+func TestLaterStepsOnlyAdd(t *testing.T) {
+	ctx := context.Background()
+	first, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "first.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	schema, _ := migrations.ReadFile("migrations/0001_schema.sql")
+	if _, err := first.Exec(string(schema)); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	want, got := columns(t, first), columns(t, db.DB)
+	for table, cols := range want {
+		for _, c := range cols {
+			if !slices.Contains(got[table], c) {
+				t.Errorf("%s.%s is gone after the later steps", table, c)
+			}
+		}
+	}
+}
+
+func columns(t *testing.T, db *sql.DB) map[string][]string {
+	t.Helper()
+	rows, err := db.Query(`SELECT m.name, p.name FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var table, col string
+		if err := rows.Scan(&table, &col); err != nil {
+			t.Fatal(err)
+		}
+		out[table] = append(out[table], col)
+	}
+	return out
 }
 
 func TestIsDiskFull(t *testing.T) {

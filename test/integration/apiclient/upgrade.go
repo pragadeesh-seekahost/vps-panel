@@ -22,3 +22,43 @@ func upgradeCheck(c *client, domain string) error {
 	fmt.Printf("ok: %s, its database and cron jobs survived the upgrade; Node.js sites can be added\n", domain)
 	return nil
 }
+
+// A plan for one site, made before the upgrade: the release before must still read it after a rollback.
+func keepPlan(c *client, domain string) error {
+	s := findSite(c, domain)
+	var created struct {
+		Destination struct {
+			ID int64 `json:"id"`
+		} `json:"destination"`
+	}
+	code, err := c.do("POST", "/api/v1/backups/destinations", map[string]any{"name": "Upgrade", "kind": "local", "path": "/var/backups/skpanel-upgrade"}, &created)
+	expect(err == nil && code == 201, "destination: %d %v", code, err)
+	code, err = c.do("POST", "/api/v1/backups/plans", map[string]any{
+		"name": "Keep", "destination_id": created.Destination.ID, "all_sites": false, "site_ids": []int64{s.ID}, "include_system": false,
+		"frequency": "daily", "weekday": 0, "hour": 3, "keep_daily": 7, "keep_weekly": 0, "keep_monthly": 0, "enabled": false,
+	}, nil)
+	expect(err == nil && code == 201, "plan: %d %v", code, err)
+	fmt.Printf("ok: backup plan for %s\n", domain)
+	return nil
+}
+
+func planKept(c *client, domain string) error {
+	s := findSite(c, domain)
+	var res struct {
+		Plans []struct {
+			Name    string  `json:"name"`
+			SiteIDs []int64 `json:"site_ids"`
+		} `json:"plans"`
+	}
+	code, err := c.do("GET", "/api/v1/backups", nil, &res)
+	expect(err == nil && code == 200, "backups page: %d %v", code, err)
+	for _, p := range res.Plans {
+		if p.Name == "Keep" {
+			expect(len(p.SiteIDs) == 1 && p.SiteIDs[0] == s.ID, "plan Keep backs up %v, want [%d]", p.SiteIDs, s.ID)
+			fmt.Printf("ok: backup plan still backs up %s\n", domain)
+			return nil
+		}
+	}
+	expect(false, "plan Keep is gone: %+v", res.Plans)
+	return nil
+}

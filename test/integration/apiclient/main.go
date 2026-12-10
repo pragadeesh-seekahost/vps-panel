@@ -214,6 +214,8 @@ func commands(c *client, o options) map[string]func() error {
 		"repair":              func() error { return repair(c, o.domain) },
 		"repair-after-update": func() error { return repairAfterUpdate(c, o.wantVersion) },
 		"upgrade-check":       func() error { return upgradeCheck(c, o.domain) },
+		"keep-plan":           func() error { return keepPlan(c, o.domain) },
+		"plan-kept":           func() error { return planKept(c, o.domain) },
 		"terminal":            func() error { return terminals(c, o.domain) },
 		"backups":             func() error { return backups(c, o.domain) },
 		"vm-setup":            func() error { return vmSetup(c, o.domain) },

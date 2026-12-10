@@ -110,6 +110,9 @@ case "$PREV_VERSION" in
 	;;
 esac
 
+"$WORK/apiclient" keep-plan --state "$STATE" --domain "$SITE"
+counts >"$WORK/before.txt"
+
 log "upgrading $PREV_VERSION -> $NEW_VERSION with install.sh"
 "$WORK/install-new/skpanel_${NEW_VERSION}_linux_amd64/install.sh"
 wait_healthy "$NEW_VERSION"
@@ -147,5 +150,17 @@ php-ok-*) ;;
 esac
 "$WORK/apiclient" upgrade-check --state "$STATE" --domain "$SITE"
 /opt/skpanel/current/skpanel doctor || fail "doctor reports failures after the upgrade"
+"$WORK/apiclient" plan-kept --state "$STATE" --domain "$SITE"
+
+log "going back by hand: skpanel update rollback $NEW_VERSION -> $PREV_VERSION keeps the data readable"
+out=$(/opt/skpanel/current/skpanel update rollback) || fail "rollback: $out"
+case "$out" in
+*"$PREV_VERSION"*) ;;
+*) fail "rollback went elsewhere: $out" ;;
+esac
+wait_healthy "$PREV_VERSION"
+[ "$(current)" = "$PREV_VERSION" ] || fail "current is $(current) after the rollback"
+"$WORK/apiclient" plan-kept --state "$STATE" --domain "$SITE"
+[ "$(curl -fsS "http://$SITE/marker.txt")" = upgrade-marker ] || fail "site files after the rollback"
 
 log "upgrade from $PREV_VERSION passed on $(os_name)"

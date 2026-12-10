@@ -19,7 +19,7 @@ One Go binary, `skpanel`, holds every process below. `web/` is the React app, em
 | `internal/backup`, `internal/security`, `internal/stats`, `internal/usage` | Backups, protection and malware scans, visitor stats, disk usage |
 | `internal/metrics`, `internal/alerts` | Monitoring history; alert rules and notifications |
 | `internal/jobs`, `internal/schedule` | Background jobs with logs; the one timer loop for all periodic work |
-| `internal/store` | `state.db`: the schema (`migrations/0001_schema.sql`) and history clean-up |
+| `internal/store` | `state.db`: the schema (`migrations/0001_schema.sql`, later steps only add so the release before can still run on it) and history clean-up |
 | `internal/updater`, `internal/release` | Signed updates with rollback; the repository format |
 | `internal/fsworker` | File operations as the site's own user |
 | `internal/fault`, `internal/format`, `internal/atomicfile`, `internal/secretbox` | Shared errors, sizes and short text, safe file replace, encryption at rest |
