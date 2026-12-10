@@ -285,6 +285,10 @@ commit with a green full run).
     sign-in from the panel also wrote a second activity entry by "cli"
     from "local". Fixed (2b774fe); the entry is now only under the person
     who did it.
+  - Race detector reruns after this block's fixes: the robot user ran 668
+    sessions (about 26,700 random steps) in 90 minutes with no broken
+    promise and no data race (the run stopped at its time limit, not on
+    an error); "two actions at once" passed 20 times in a row.
   - Next: local work only (no GitHub runs) until the owner decides on the
     budget: T6/T7 reruns under the race detector, fuzzing for longer,
     reading the code paths the real-server test cannot reach yet.
