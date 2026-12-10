@@ -37,6 +37,16 @@ the final full run on Monday (about 70 minutes), and add up the minutes used
 in the log after every run. Cancel automatic push runs; run single jobs where
 one job is enough.
 
+**10 December, block 3: the free minutes are used up.** Adding up every job
+in this repository since 1 December gives 1,981 minutes (1,327 before
+testing started, matching the 1,330 above). The earlier log entries
+under-counted. No more GitHub Actions runs until the owner decides: either a
+small spending budget (a full run is about 80 minutes; Linux minutes cost
+about $0.008 each, so a full run is about $0.65 and $5 covers several), or
+wait for the free minutes to reset on 1 January. Until then: local checks
+only, and no 1.0.0-beta.2 build on Monday (the rule is: release only from a
+commit with a green full run).
+
 ## What is tested
 
 | # | Area | Method | Done when |
