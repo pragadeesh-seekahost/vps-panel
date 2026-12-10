@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
@@ -120,10 +121,7 @@ func (svc *Service) extendCertStep(site Site) jobs.Step {
 }
 
 func (svc *Service) setSSL(ctx context.Context, id int64, state, msg string) {
-	if len(msg) > 1000 {
-		msg = msg[:1000]
-	}
-	if _, err := svc.db.ExecContext(ctx, `UPDATE sites SET ssl_state = ?, ssl_error = ? WHERE id = ?`, state, msg, id); err != nil {
+	if _, err := svc.db.ExecContext(ctx, `UPDATE sites SET ssl_state = ?, ssl_error = ? WHERE id = ?`, state, format.Truncate(msg, 1000), id); err != nil {
 		svc.log.Error("site ssl state", "site", id, "err", err)
 	}
 }

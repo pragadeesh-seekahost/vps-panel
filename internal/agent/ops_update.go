@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/updater"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/version"
 )
@@ -88,9 +89,5 @@ func registerUpdateOps(s *Server, u *UpdateOps) {
 
 func lastLine(b []byte) string {
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-	l := strings.TrimPrefix(lines[len(lines)-1], "skpanel: ")
-	if len(l) > 300 {
-		l = l[:300]
-	}
-	return l
+	return format.Truncate(strings.TrimPrefix(lines[len(lines)-1], "skpanel: "), 300)
 }

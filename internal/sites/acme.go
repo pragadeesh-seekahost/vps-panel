@@ -28,6 +28,9 @@ import (
 
 const LetsEncrypt = "https://acme-v02.api.letsencrypt.org/directory"
 
+// The library otherwise retries an unavailable or rate-limited CA until the job times out, holding the site.
+const acmeRetries = 4
+
 type ACMEConfig struct {
 	DirectoryURL   string
 	AccountKeyFile string
@@ -41,15 +44,16 @@ type ACME struct {
 	mu     sync.Mutex
 	client *acme.Client
 
-	lookup func(ctx context.Context, host string) ([]string, error)
-	probe  func(ctx context.Context, url string) (string, error)
+	lookup    func(ctx context.Context, host string) ([]string, error)
+	probe     func(ctx context.Context, url string) (string, error)
+	retryUnit time.Duration
 }
 
 func NewACME(cfg ACMEConfig) *ACME {
 	if cfg.DirectoryURL == "" {
 		cfg.DirectoryURL = LetsEncrypt
 	}
-	return &ACME{cfg: cfg, lookup: net.DefaultResolver.LookupHost, probe: httpProbe}
+	return &ACME{cfg: cfg, lookup: net.DefaultResolver.LookupHost, probe: httpProbe, retryUnit: time.Second}
 }
 
 func httpProbe(ctx context.Context, url string) (string, error) {
@@ -111,12 +115,19 @@ func (a *ACME) acmeClient(ctx context.Context) (*acme.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ACME account key: %w", err)
 	}
-	c := &acme.Client{Key: key, DirectoryURL: a.cfg.DirectoryURL, HTTPClient: a.cfg.HTTPClient, UserAgent: "skpanel"}
+	c := &acme.Client{Key: key, DirectoryURL: a.cfg.DirectoryURL, HTTPClient: a.cfg.HTTPClient, UserAgent: "skpanel", RetryBackoff: a.backoff}
 	if _, err := c.Register(ctx, &acme.Account{}, acme.AcceptTOS); err != nil && !errors.Is(err, acme.ErrAccountAlreadyExists) {
 		return nil, fmt.Errorf("registering with the certificate authority: %w", err)
 	}
 	a.client = c
 	return c, nil
+}
+
+func (a *ACME) backoff(n int, _ *http.Request, _ *http.Response) time.Duration {
+	if n > acmeRetries {
+		return 0
+	}
+	return a.retryUnit << (n - 1)
 }
 
 func (a *ACME) Preflight(ctx context.Context, ag Agent, hosts []string) (ok []string, failed map[string]string) {
