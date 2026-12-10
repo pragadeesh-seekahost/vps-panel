@@ -280,6 +280,11 @@ commit with a green full run).
     inputs per text check). No crash. The archive-extract target stopped
     with Go's own "context deadline exceeded" when its time ran out, with
     no failing input saved; a second 6-minute run passed.
+  - Reading the real-server steps that have not run yet against the
+    routes found one more bug: resetting another person's two-step
+    sign-in from the panel also wrote a second activity entry by "cli"
+    from "local". Fixed (2b774fe); the entry is now only under the person
+    who did it.
   - Next: local work only (no GitHub runs) until the owner decides on the
     budget: T6/T7 reruns under the race detector, fuzzing for longer,
     reading the code paths the real-server test cannot reach yet.
