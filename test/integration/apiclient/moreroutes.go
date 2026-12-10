@@ -53,7 +53,7 @@ func moreRoutes(c *client, domain string) error {
 		} `json:"sources"`
 	}
 	code, err = c.do("GET", "/api/v1/logs/sources", nil, &sources)
-	expect(err == nil && code == 200 && hasSource(sources.Sources, "nginx.service"), "log sources: %d %v %+v", code, err, sources)
+	expect(err == nil && code == 200 && hasSource(sources.Sources, "nginx"), "log sources: %d %v %+v", code, err, sources)
 
 	alertChannel(c)
 	supportBundle(c)
