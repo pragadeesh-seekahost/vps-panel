@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -22,7 +23,7 @@ func moreRoutes(c *client, domain string) error {
 	siteBase := fmt.Sprintf("/api/v1/sites/%d", s.ID)
 
 	folderZip(c, siteBase)
-	cronPreview(c, siteBase)
+	cronPreview(c)
 	var dests struct {
 		Destinations []struct {
 			ID   int64  `json:"id"`
@@ -87,14 +88,14 @@ func folderZip(c *client, siteBase string) {
 	expect(code >= 400 && code < 500, "ZIP of a folder outside the site: %d", code)
 }
 
-func cronPreview(c *client, siteBase string) {
+func cronPreview(c *client) {
 	var p struct {
 		Valid bool     `json:"valid"`
 		Next  []string `json:"next"`
 	}
-	code, err := c.do("GET", siteBase+"/cron/preview?schedule="+url.QueryEscape("*/15 * * * *"), nil, &p)
+	code, err := c.do("GET", "/api/v1/cron/preview?schedule="+url.QueryEscape("*/15 * * * *"), nil, &p)
 	expect(err == nil && code == 200 && p.Valid && len(p.Next) == 3, "cron preview: %d %v %+v", code, err, p)
-	code, err = c.do("GET", siteBase+"/cron/preview?schedule="+url.QueryEscape("61 * * * *"), nil, &p)
+	code, err = c.do("GET", "/api/v1/cron/preview?schedule="+url.QueryEscape("61 * * * *"), nil, &p)
 	expect(err == nil && code == 200 && !p.Valid, "cron preview of a bad schedule: %d %v %+v", code, err, p)
 }
 
@@ -143,6 +144,8 @@ func alertChannel(c *client) {
 
 // The support bundle holds diagnostics but none of the owner's secrets.
 func supportBundle(c *client) {
+	code, err := c.do("POST", "/api/v1/auth/confirm", map[string]string{"password": password}, nil)
+	expect(err == nil && code == 200, "confirm password: %d %v", code, err)
 	code, body, err := c.raw("GET", "/api/v1/support-bundle", nil, "")
 	expect(err == nil && code == 200, "support bundle: %d %v %.200s", code, err, body)
 	gz, err := gzip.NewReader(bytes.NewReader(body))
@@ -169,12 +172,17 @@ func securityFixes(c *client) {
 	var e map[string]any
 	code, _ := c.do("POST", "/api/v1/security/fix/rm-rf", nil, &e)
 	expect(code == 422, "unknown security fix: %d %v", code, e)
+	if keys, _ := os.ReadFile("/root/.ssh/authorized_keys"); !bytes.Contains(keys, []byte("ssh-")) {
+		code, _ = c.do("POST", "/api/v1/security/fix/ssh_root_keys", nil, &e)
+		expect(code == 409, "keys only for root, while root has no key: %d %v", code, e)
+		addRootKey()
+	}
 	for _, fix := range []string{"auto_updates_on", "fail2ban_setup", "ssh_root_keys", "ssh_passwords_off"} {
 		var res map[string]any
 		code, err := c.do("POST", "/api/v1/security/fix/"+fix, nil, &res)
 		expect(err == nil && code == 200, "security fix %s: %d %v %v", fix, code, err, res)
 	}
-	out, _ := exec.Command("sshd", "-T").CombinedOutput()
+	out, _ := exec.Command("/usr/sbin/sshd", "-T").CombinedOutput()
 	sshd := string(out)
 	expect(strings.Contains(sshd, "passwordauthentication no") &&
 		(strings.Contains(sshd, "permitrootlogin without-password") || strings.Contains(sshd, "permitrootlogin prohibit-password")), "sshd after the fixes:\n%s", sshd)
@@ -184,6 +192,21 @@ func securityFixes(c *client) {
 		expect(st != "fail" && st != "warn", "security check %s is %q after its fix", id, st)
 	}
 	fmt.Println("ok: security one-click fixes: automatic updates, Fail2ban, SSH keys only")
+}
+
+func addRootKey() {
+	dir, err := os.MkdirTemp("", "ci-root-key")
+	expect(err == nil, "temp dir: %v", err)
+	defer os.RemoveAll(dir)
+	out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "ci-root", "-f", dir+"/key").CombinedOutput()
+	expect(err == nil, "ssh-keygen: %v %s", err, out)
+	pub, err := os.ReadFile(dir + "/key.pub")
+	expect(err == nil, "public key: %v", err)
+	expect(os.MkdirAll("/root/.ssh", 0o700) == nil, "mkdir /root/.ssh")
+	f, err := os.OpenFile("/root/.ssh/authorized_keys", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	expect(err == nil, "authorized_keys: %v", err)
+	_, err = f.Write(pub)
+	expect(err == nil && f.Close() == nil, "write authorized_keys: %v", err)
 }
 
 // Resetting another person's two-step sign-in signs them out, and they sign in with the password alone.
