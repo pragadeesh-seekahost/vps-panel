@@ -110,3 +110,36 @@ func TestChangingADeletedUser(t *testing.T) {
 		t.Fatalf("changing a deleted user: %v", err)
 	}
 }
+
+// A two-step reset from the panel is logged once, under the person who did it.
+func TestResetTwoStepIsLoggedUnderThePerson(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, done := f.claim(t)
+	admin, _, err := f.svc.CreateUser(ctx, done.Session, "admin@example.com", RoleAdmin, nil, meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.ResetUserTOTP(ctx, done.Session, admin.ID, meta); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := f.db.QueryContext(ctx, `SELECT actor, ip, action FROM audit_log WHERE target = ?`, "admin@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var actor, ip, action string
+		if err := rows.Scan(&actor, &ip, &action); err != nil {
+			t.Fatal(err)
+		}
+		if action != "user.create" {
+			got = append(got, actor+" "+ip+" "+action)
+		}
+	}
+	want := done.Session.User.Email + " " + meta.IP + " user.totp_reset"
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("log entries for the reset: %q, want [%q]", got, want)
+	}
+}

@@ -296,7 +296,7 @@ func (s *Service) ResetUserTOTP(ctx context.Context, actor Session, id int64, m 
 	if err != nil {
 		return err
 	}
-	if err := s.DisableTOTP(ctx, u.Email); err != nil {
+	if err := s.clearTOTP(ctx, u.ID); err != nil {
 		return err
 	}
 	s.record(ctx, actor, m, "user.totp_reset", u.Email, nil)
