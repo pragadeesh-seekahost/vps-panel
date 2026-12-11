@@ -489,3 +489,23 @@ commit with a green full run).
       as if complete.
   - Minutes used: 0. Next: block 11 reads cron jobs and app (Node.js and
     Python) start, stop and restart under failure.
+- **Fri 11, block 11.** No CI (minutes used up). Cron jobs and apps
+  (Node.js, Python) under failure. No bugs found; no code changed.
+  - Cron: a change updates the panel's list and the server's crontab in
+    one step, so a failed agent call changes neither. "Run now" stops
+    after 5 minutes, also stopping anything the command started, and
+    keeps the last 64 KB of output. Commands with `'`, `%` or a trailing
+    comment run as typed. The log view reads only a regular file owned by
+    the site.
+  - The `logs`, `tmp`, `public` and `sessions` folders cannot be deleted
+    by the site's user (the home folder belongs to root), so cron always
+    has its log folder.
+  - Apps: start, stop and restart; an app the owner stopped stays stopped
+    when its settings change; a crashing app is restarted every 3 seconds
+    for as long as it is switched on; it runs with a memory limit, no way
+    to gain privileges and the system folders read-only.
+  - Reruns under the race detector after this week's fixes: the robot
+    user passed 200 sessions (about 8,000 random steps) in 31 minutes;
+    "two actions at once" passed 10 times in a row.
+  - Minutes used: 0. Next: block 12 checks alerts (email and webhook)
+    and the security pages (Fail2ban, SSH settings) under failure.
