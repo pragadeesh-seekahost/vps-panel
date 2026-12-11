@@ -70,6 +70,8 @@ func grantName(db string) string { return strings.ReplaceAll(db, "_", `\_`) }
 
 func likePrefix(slug string) string { return slug + `\_%` }
 
+func likeLiteral(s string) string { return strings.ReplaceAll(s, "_", `\_`) }
+
 func validEngine(e string) error {
 	if e != agentproto.EngineMariaDB && e != agentproto.EnginePostgres {
 		return fmt.Errorf("unknown database engine %q", e)

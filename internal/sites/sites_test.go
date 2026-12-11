@@ -360,3 +360,18 @@ func TestUpdateExtendsCertificate(t *testing.T) {
 		t.Fatalf("a custom certificate would be replaced: %v", job.Steps)
 	}
 }
+
+func TestSitesNeverGetTheAgentsOwnLoginNames(t *testing.T) {
+	svc, _, r := newService(t)
+	ctx := context.Background()
+	for domain, want := range map[string]string{"sk.pimp": "skpimp2", "skp.pma": "skppma2", "skpimp.com": "skpimpcom"} {
+		site, _, err := svc.Create(ctx, CreateRequest{Domain: domain, Kind: "static", WWW: "off"}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Wait()
+		if site.Slug != want {
+			t.Errorf("%s got site id %s, want %s", domain, site.Slug, want)
+		}
+	}
+}

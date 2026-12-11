@@ -23,6 +23,14 @@ const (
 	NginxLogDir = "/var/log/nginx"
 )
 
+// The agent's own short-lived database logins; a site's logins (its id, _, a name) must never look like them.
+const (
+	ImportLoginPrefix = "skpimp_"
+	PMALoginPrefix    = "skppma_"
+)
+
+func ReservedSlug(s string) bool { return s+"_" == ImportLoginPrefix || s+"_" == PMALoginPrefix }
+
 var (
 	slugRe  = regexp.MustCompile(`^[a-z][a-z0-9]{0,23}$`)
 	labelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)

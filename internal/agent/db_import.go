@@ -132,7 +132,7 @@ func (d *DBOps) Replace(ctx context.Context, slug, db string, r io.Reader) error
 	return err
 }
 
-const importUserPrefix = "skpimp_"
+const importUserPrefix = stack.ImportLoginPrefix
 
 func (d *DBOps) sweepImports(ctx context.Context) {
 	if d.Stack == nil || d.Stack.OS == nil || !d.installed() {
@@ -147,7 +147,7 @@ func (d *DBOps) sweepImports(ctx context.Context) {
 	var rows [][]string
 	var err error
 	for range 12 {
-		if rows, err = d.sql(ctx, fmt.Sprintf("SELECT User FROM mysql.user WHERE User LIKE '%s%%';", strings.ReplaceAll(importUserPrefix, "_", `\_`))); err == nil {
+		if rows, err = d.sql(ctx, fmt.Sprintf("SELECT User FROM mysql.user WHERE User LIKE '%s%%';", likeLiteral(importUserPrefix))); err == nil {
 			break
 		}
 		select {
@@ -170,7 +170,7 @@ func (d *DBOps) sweepImports(ctx context.Context) {
 	}
 }
 
-const pgImportPrefix = "skpimp_"
+const pgImportPrefix = stack.ImportLoginPrefix
 
 // Customer SQL never runs as the superuser: a temporary member of the owner role runs it, through
 // psql as the site user with a password file only that user can read.
@@ -259,7 +259,7 @@ func (g *PGOps) sweepImports(ctx context.Context) {
 	var rows [][]string
 	var err error
 	for range 12 {
-		if rows, err = g.sql(ctx, "postgres", fmt.Sprintf(`SELECT rolname FROM pg_roles WHERE rolname LIKE '%s%%' ESCAPE '\';`, strings.ReplaceAll(pgImportPrefix, "_", `\_`))); err == nil {
+		if rows, err = g.sql(ctx, "postgres", fmt.Sprintf(`SELECT rolname FROM pg_roles WHERE rolname LIKE '%s%%' ESCAPE '\';`, likeLiteral(pgImportPrefix))); err == nil {
 			break
 		}
 		select {

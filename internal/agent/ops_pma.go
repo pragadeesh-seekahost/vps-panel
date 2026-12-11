@@ -41,7 +41,7 @@ const pmaPoolName = "skpanel-pma"
 func (p *PMAOps) poolFile(php string) string { return p.Stack.OS.PHP.PoolFile(php, pmaPoolName) }
 func (p *PMAOps) socket(php string) string   { return p.Stack.OS.PHP.Socket(php, pmaPoolName) }
 
-var pmaUserRe = regexp.MustCompile(`^skppma_([0-9]{10})_[0-9a-f]{8}$`)
+var pmaUserRe = regexp.MustCompile(`^` + stack.PMALoginPrefix + `([0-9]{10})_[0-9a-f]{8}$`)
 
 type PMAOps struct {
 	Stack     *WebStack
@@ -133,7 +133,7 @@ func (p *PMAOps) Login(ctx context.Context, lp agentproto.PMALoginParams) (agent
 	}
 	expires := p.now().Add(time.Duration(lp.Minutes) * time.Minute).Truncate(time.Second)
 	res := agentproto.PMALoginResult{
-		User:     fmt.Sprintf("skppma_%d_%s", expires.Unix(), randomHex(4)),
+		User:     fmt.Sprintf("%s%d_%s", stack.PMALoginPrefix, expires.Unix(), randomHex(4)),
 		Password: randomHex(20),
 		Expires:  expires,
 	}
@@ -151,7 +151,7 @@ func (p *PMAOps) Sweep(ctx context.Context) (agentproto.PMASweepResult, error) {
 	if !p.DB.installed() {
 		return agentproto.PMASweepResult{}, nil
 	}
-	rows, err := p.DB.sql(ctx, `SELECT User FROM mysql.user WHERE User LIKE 'skppma\_%';`)
+	rows, err := p.DB.sql(ctx, fmt.Sprintf(`SELECT User FROM mysql.user WHERE User LIKE '%s%%';`, likeLiteral(stack.PMALoginPrefix)))
 	if err != nil {
 		return agentproto.PMASweepResult{}, err
 	}
@@ -166,7 +166,7 @@ func (p *PMAOps) Sweep(ctx context.Context) (agentproto.PMASweepResult, error) {
 }
 
 func (d *DBOps) dropPMALogins(ctx context.Context, slug string) error {
-	rows, err := d.sql(ctx, fmt.Sprintf(`SELECT User FROM mysql.db WHERE User LIKE 'skppma\_%%' AND Db = '%s';`, strings.ReplaceAll(likePrefix(slug), `\`, `\\`)))
+	rows, err := d.sql(ctx, fmt.Sprintf(`SELECT User FROM mysql.db WHERE User LIKE '%s%%' AND Db = '%s';`, likeLiteral(stack.PMALoginPrefix), strings.ReplaceAll(likePrefix(slug), `\`, `\\`)))
 	if err != nil {
 		return err
 	}

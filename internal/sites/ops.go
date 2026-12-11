@@ -171,6 +171,9 @@ func (svc *Service) freeSlug(ctx context.Context, base string) (string, error) {
 		if i > 0 {
 			slug = fmt.Sprintf("%s%d", base, i+1)
 		}
+		if stack.ReservedSlug(slug) {
+			continue
+		}
 		var n int
 		if err := svc.db.QueryRowContext(ctx, `SELECT count(*) FROM sites WHERE slug = ?`, slug).Scan(&n); err != nil {
 			return "", err

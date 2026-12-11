@@ -463,3 +463,29 @@ commit with a green full run).
     extracting again works).
   - Minutes used: 0. Next: block 10 reads the database pages (create,
     users, passwords, import and export) for the same kind of failures.
+- **Fri 11, block 10.** No CI (minutes used up). Databases under failure:
+  create, users and passwords, import, export, staging push and restore.
+  - Bug fixed: a website whose domain gives the internal id `skpimp` or
+    `skppma` (for example `sk.pimp` or `skp.pma`, which pass the domain
+    check) would have its database logins taken for the panel's own
+    temporary ones (an import's login, a phpMyAdmin session) and deleted
+    by the clean-up that runs whenever the agent starts. New sites and
+    staging copies now skip those two ids (`sk.pimp` becomes `skpimp2`),
+    and the two prefixes are defined once for the panel and the agent.
+  - Checked, no change:
+    - An import cut off part way is reported as failed, with the message
+      that what came before is in the database; its temporary login and
+      password file are removed, and anything left by an agent stopped
+      mid-import is removed when it starts.
+    - Staging push and backup restore replace a database by deleting it
+      and loading the copy; both always take a safety backup first and
+      name the snapshot that undoes them.
+    - Site ids never contain `_`, so one site's databases (`id_name`) can
+      never match another site's.
+    - Deleting a PostgreSQL database while a website keeps connecting:
+      tried 30 times on real PostgreSQL 16 with a client reconnecting
+      non-stop; it never failed.
+    - A failed export stops the download, so a half file is never saved
+      as if complete.
+  - Minutes used: 0. Next: block 11 reads cron jobs and app (Node.js and
+    Python) start, stop and restart under failure.
