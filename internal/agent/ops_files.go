@@ -137,7 +137,11 @@ func (f *FileOps) call(ctx context.Context, req agentproto.FSRequest, body io.Re
 	go func() {
 		_, err := stdin.Write(append(line, '\n'))
 		if err == nil && body != nil {
-			_, err = io.Copy(stdin, body)
+			// Without the end mark the worker drops what it received, so a cut upload never replaces a file.
+			fw := agentproto.NewFrameWriter(stdin)
+			if _, err = io.Copy(fw, body); err == nil {
+				err = fw.Close()
+			}
 		}
 		if cerr := stdin.Close(); err == nil {
 			err = cerr

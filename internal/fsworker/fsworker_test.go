@@ -13,9 +13,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"golang.org/x/sys/unix"
 )
 
@@ -288,16 +290,27 @@ func TestZipAndCompress(t *testing.T) {
 }
 
 func TestServeProtocol(t *testing.T) {
-	w, _, _ := setup(t)
+	w, root, _ := setup(t)
 	var out bytes.Buffer
 	req, _ := json.Marshal(Request{Op: "write", Path: "public/new.txt"})
-	if err := w.Serve(io.MultiReader(bytes.NewReader(append(req, '\n')), strings.NewReader("body bytes")), &out); err != nil {
+	var framed bytes.Buffer
+	fw := agentproto.NewFrameWriter(&framed)
+	fw.Write([]byte("body bytes"))
+	cut := slices.Clone(framed.Bytes())
+	fw.Close()
+	if err := w.Serve(io.MultiReader(bytes.NewReader(append(req, '\n')), &framed), &out); err != nil {
 		t.Fatal(err)
 	}
 	var res Response
 	json.Unmarshal(out.Bytes(), &res)
 	if !res.OK || res.Entry.Size != 10 {
 		t.Fatalf("write response %s", out.String())
+	}
+	out.Reset()
+	req, _ = json.Marshal(Request{Op: "write", Path: "public/cut.txt"})
+	w.Serve(io.MultiReader(bytes.NewReader(append(req, '\n')), bytes.NewReader(cut)), &out)
+	if strings.Contains(out.String(), `"ok":true`) || len(entriesIn(t, filepath.Join(root, "public"), "cut")) > 0 {
+		t.Fatalf("an upload without its end mark was saved: %s", out.String())
 	}
 	out.Reset()
 	req, _ = json.Marshal(Request{Op: "read", Path: "public/new.txt"})
@@ -451,5 +464,50 @@ func expectOnlyInside(t *testing.T, what string, archive []byte) {
 		if strings.Contains(string(c), "TOP SECRET") || strings.HasPrefix(f.Name, "public/up/") {
 			t.Fatalf("%s holds %s from outside the site", what, f.Name)
 		}
+	}
+}
+
+func entriesIn(t *testing.T, dir, part string) []string {
+	t.Helper()
+	des, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, d := range des {
+		if strings.Contains(d.Name(), part) || strings.HasPrefix(d.Name(), tempPrefix) {
+			names = append(names, d.Name())
+		}
+	}
+	return names
+}
+
+type arrivesMeanwhile struct {
+	path string
+	done bool
+}
+
+func (r *arrivesMeanwhile) Read(p []byte) (int, error) {
+	if r.done {
+		return 0, io.EOF
+	}
+	r.done = true
+	if err := os.WriteFile(r.path, []byte("someone else's"), 0o644); err != nil {
+		return 0, err
+	}
+	return copy(p, "mine"), nil
+}
+
+func TestWriteNeverReplacesAFileThatArrivedMeanwhile(t *testing.T) {
+	w, root, _ := setup(t)
+	target := filepath.Join(root, "public", "report.txt")
+	if _, err := w.Write("public/report.txt", &arrivesMeanwhile{path: target}, false, 0); err == nil {
+		t.Fatal("the upload replaced a file that arrived while it ran")
+	}
+	if b, _ := os.ReadFile(target); string(b) != "someone else's" {
+		t.Fatalf("report.txt holds %q", b)
+	}
+	if left := entriesIn(t, filepath.Join(root, "public"), "report"); !slices.Equal(left, []string{"report.txt"}) {
+		t.Fatalf("left behind: %v", left)
 	}
 }

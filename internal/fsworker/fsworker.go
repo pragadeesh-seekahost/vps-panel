@@ -333,7 +333,7 @@ func (w *Worker) Serve(in io.Reader, out io.Writer) error {
 	case "usage":
 		res, err = w.Usage()
 	case "write":
-		res, err = w.Write(req.Path, br, req.Overwrite, req.ExpectMtime)
+		res, err = w.Write(req.Path, agentproto.NewFrameReader(br), req.Overwrite, req.ExpectMtime)
 	case "mkdir":
 		res, err = w.Mkdir(req.Path)
 	case "rename":

@@ -60,7 +60,11 @@ func (w *Worker) Write(p string, r io.Reader, overwrite bool, expectMtime int64)
 		err = cerr
 	}
 	if err == nil {
-		err = unix.Renameat(dfd, tmp, dfd, name)
+		var flags uint
+		if !overwrite {
+			flags = unix.RENAME_NOREPLACE
+		}
+		err = unix.Renameat2(dfd, tmp, dfd, name, flags)
 	}
 	if err != nil {
 		_ = unix.Unlinkat(dfd, tmp, 0)

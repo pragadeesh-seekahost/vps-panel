@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -19,6 +20,8 @@ const (
 	usageMaxDepth   = 128
 	usageDirDepth   = 6
 	usageTop        = 10
+	// Left by a worker killed mid-upload (the agent stopping); no upload runs longer than 2 hours.
+	staleTemp = 24 * time.Hour
 )
 
 type usageWalk struct {
@@ -107,6 +110,10 @@ func (u *usageWalk) entry(dirfd int, rel, name string, depth int) int64 {
 		}
 		return size + u.dir(sub, path, depth+1)
 	case unix.S_IFREG:
+		if strings.HasPrefix(name, tempPrefix) && time.Since(time.Unix(st.Mtim.Unix())) > staleTemp &&
+			unix.Unlinkat(dirfd, name, 0) == nil {
+			return 0
+		}
 		if st.Nlink > 1 {
 			if u.links[st.Ino] {
 				return 0

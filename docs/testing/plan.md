@@ -433,3 +433,33 @@ commit with a green full run).
   - Minutes used: 0. Next: block 9 checks site creation and deletion
     under failure (agent stopped half way, disk full) and the file
     manager's limits.
+- **Fri 11, block 9.** No CI (minutes used up). File manager under
+  failure: uploads cut off, two people at once, full disk, archives.
+  - Bug found and fixed (serious): an upload cut off part way (browser
+    closed, connection lost, or a file over the 4 GB limit) replaced the
+    file with the part received. Uploading a new index.php and losing the
+    connection half way left the website with half a file. The agent now
+    passes the upload to the file worker with an end mark, and the worker
+    throws the upload away when the mark is missing. Tested through the
+    agent and in the worker; nothing is left behind.
+  - Bug fixed: an upload without "replace" checked for an existing file
+    only at the start, so a file with the same name created while a long
+    upload ran was replaced at the end. The final step now refuses to
+    replace.
+  - Bug fixed: a worker stopped in the middle of an upload (the agent
+    restarting during an update) left a hidden temporary file of up to
+    4 GB that the file manager does not show and could not delete, and
+    that counted in the site's disk usage. The 6-hourly disk usage walk
+    now removes the panel's own temporary files older than a day (no
+    upload runs longer than 2 hours).
+  - Checked, no change: making a ZIP of a folder into that same folder
+    does not include its own half-written file; extracting stops with a
+    clear message when the disk is almost full, the archive has more than
+    50,000 files or unpacks to more than 10 GB, and each file is written
+    whole or not at all; editor saves are refused above 2 MB and when
+    someone else changed the file since it was opened.
+  - Decision made: an extract that stops part way keeps the files already
+    unpacked (as unzip does; on a full disk the message says so and that
+    extracting again works).
+  - Minutes used: 0. Next: block 10 reads the database pages (create,
+    users, passwords, import and export) for the same kind of failures.

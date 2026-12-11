@@ -6,7 +6,9 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 )
 
 func TestUsage(t *testing.T) {
@@ -68,5 +70,29 @@ func TestPickFolders(t *testing.T) {
 	}
 	if got := pickFolders(nil); got == nil || len(got) != 0 {
 		t.Errorf("no folders: %+v", got)
+	}
+}
+
+func TestUsageRemovesUploadsCutLongAgo(t *testing.T) {
+	w, root, _ := setup(t)
+	public := filepath.Join(root, "public")
+	for _, name := range []string{tempPrefix + "old", tempPrefix + "running"} {
+		if err := os.WriteFile(filepath.Join(public, name), make([]byte, 1<<20), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	long := time.Now().Add(-25 * time.Hour)
+	if err := os.Chtimes(filepath.Join(public, tempPrefix+"old"), long, long); err != nil {
+		t.Fatal(err)
+	}
+	res, err := w.Usage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left := entriesIn(t, public, tempPrefix); !slices.Equal(left, []string{tempPrefix + "running"}) {
+		t.Fatalf("left: %v", left)
+	}
+	if res.Usage.Bytes >= 2<<20 {
+		t.Fatalf("usage still counts the removed upload: %d bytes", res.Usage.Bytes)
 	}
 }
