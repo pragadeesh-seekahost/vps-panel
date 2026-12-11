@@ -188,6 +188,14 @@ func (f *fakeUFW) run(_ context.Context, name string, args ...string) ([]byte, e
 			rule += " comment '" + c + "'"
 		}
 		if prepend {
+			// Real ufw keeps a rule for the same traffic in place when asked to put another one first.
+			n := parseUFWRule(rule)
+			for _, have := range f.rules() {
+				h := parseUFWRule(have)
+				if h.Port == n.Port && h.Proto == n.Proto && h.From == n.From {
+					return []byte("Skipping inserting existing rule\n"), nil
+				}
+			}
 			f.setRules(append([]string{rule}, f.rules()...))
 		} else {
 			f.setRules(append(f.rules(), rule))
@@ -402,5 +410,46 @@ func TestFirewallUndoneWhenUndoCannotBeRecorded(t *testing.T) {
 	}
 	if st, _ := sec.FirewallStatus(ctx); st.Pending != nil {
 		t.Fatalf("a pending change without its record: %+v", st.Pending)
+	}
+}
+
+func TestBlockingAnAllowedAddress(t *testing.T) {
+	sec, f := newFirewallTest(t)
+	ctx := context.Background()
+	f.setRules([]string{"allow from 203.0.113.9 to any port 22 proto tcp", "deny from 198.51.100.7 comment 'spam'"})
+	var ae *agentproto.Error
+	for _, from := range []string{"203.0.113.9", "203.0.113.9/32"} {
+		block := agentproto.FirewallRuleSpec{Action: "deny", Port: "22", Proto: "tcp", From: from}
+		_, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "add", Rule: &block})
+		if !errors.As(err, &ae) || ae.Code != agentproto.CodeConflict || !strings.Contains(ae.Message, "allow from 203.0.113.9") {
+			t.Fatalf("blocking %s, which a rule lets in: %v (rules %q)", from, err, f.rules())
+		}
+	}
+	again := agentproto.FirewallRuleSpec{Action: "deny", Proto: "any", From: "198.51.100.7", Comment: "again"}
+	if _, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "add", Rule: &again}); err != nil {
+		t.Fatalf("blocking a blocked address: %v", err)
+	}
+	other := agentproto.FirewallRuleSpec{Action: "deny", Port: "22", Proto: "tcp", From: "203.0.113.0/24"}
+	if _, err := sec.FirewallChange(ctx, agentproto.FirewallChangeParams{Action: "add", Rule: &other}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"deny from 203.0.113.0/24 to any port 22 proto tcp", "allow from 203.0.113.9 to any port 22 proto tcp", "deny from 198.51.100.7 comment 'spam'"}
+	if !slices.Equal(f.rules(), want) {
+		t.Fatalf("rules %q, want %q", f.rules(), want)
+	}
+}
+
+func TestSameSource(t *testing.T) {
+	same := [][2]string{{"any", "any"}, {"203.0.113.9", "203.0.113.9/32"}, {"203.0.113.0/24", "203.0.113.7/24"}, {"2001:db8::1", "2001:0db8:0::1/128"}}
+	for _, c := range same {
+		if !sameSource(c[0], c[1]) {
+			t.Errorf("%s and %s differ", c[0], c[1])
+		}
+	}
+	differ := [][2]string{{"any", "203.0.113.9"}, {"203.0.113.9", "203.0.113.0/24"}, {"bad", "any"}, {"bad", "bad"}, {"2001:db8::1", "203.0.113.9"}}
+	for _, c := range differ {
+		if sameSource(c[0], c[1]) {
+			t.Errorf("%s and %s are the same", c[0], c[1])
+		}
 	}
 }

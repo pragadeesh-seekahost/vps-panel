@@ -28,8 +28,8 @@ func validCronCommand(c string) error {
 	if strings.TrimSpace(c) == "" {
 		return errors.New("enter a command")
 	}
-	if len(c) > agentproto.MaxCronCommand {
-		return fmt.Errorf("commands are limited to %d characters", agentproto.MaxCronCommand)
+	if len(c) > maxCronLine {
+		return fmt.Errorf("commands are limited to %d characters", maxCronLine)
 	}
 	if strings.ContainsAny(c, "\n\r\x00") {
 		return errors.New("a command must be on one line")

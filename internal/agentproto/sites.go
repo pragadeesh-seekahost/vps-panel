@@ -94,7 +94,8 @@ type SiteCopyResult struct {
 
 const (
 	MaxCronJobs = 100
-	// Leaves room for the log wrapper within cron's 998-character command field.
+	// For commands typed in the panel: leaves room for the log wrapper within cron's 998-character
+	// command field. The agent checks the exact line, so longer commands saved by 1.0.0-beta.1 still run.
 	MaxCronCommand = 850
 )
 

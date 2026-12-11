@@ -225,6 +225,13 @@ func (s *SecurityOps) fwAdd(ctx context.Context, st agentproto.FirewallStatus, r
 		}
 		return res, nil
 	}
+	if i := slices.IndexFunc(st.Rules, func(x agentproto.FirewallRule) bool { return sameTraffic(x, r) }); i >= 0 {
+		// ufw would keep that rule where it is and skip the block without an error.
+		if st.Rules[i].Action == "deny" {
+			return res, nil
+		}
+		return res, &agentproto.Error{Code: agentproto.CodeConflict, Message: "the rule \"" + st.Rules[i].ID + "\" lets this in; remove it first, then add the block"}
+	}
 	var snap string
 	var err error
 	if st.Active {

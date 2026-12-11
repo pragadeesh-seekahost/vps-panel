@@ -162,5 +162,13 @@ wait_healthy "$PREV_VERSION"
 [ "$(current)" = "$PREV_VERSION" ] || fail "current is $(current) after the rollback"
 "$WORK/apiclient" plan-kept --state "$STATE" --domain "$SITE"
 [ "$(curl -fsS "http://$SITE/marker.txt")" = upgrade-marker ] || fail "site files after the rollback"
+php_ok=
+for _ in $(seq 1 120); do
+	case "$(curl -fsS "http://alias.$SITE/check.php" 2>/dev/null)" in
+	php-ok-*) php_ok=1 && break ;;
+	esac
+	sleep 1
+done
+[ -n "$php_ok" ] || fail "PHP after the rollback to $PREV_VERSION"
 
 log "upgrade from $PREV_VERSION passed on $(os_name)"

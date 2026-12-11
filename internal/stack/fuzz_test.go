@@ -39,9 +39,6 @@ func FuzzRedirect(f *testing.F) {
 		if ValidRedirect(r, noIndex) != nil {
 			return
 		}
-		if again := NormalizeRedirect(r); again != r {
-			t.Fatalf("saved %+v, saved again %+v", r, again)
-		}
 		s := agentproto.SiteSpec{Slug: "shop", Domain: "shop.example.com", Kind: "php", PHP: "8.3", WWW: "apex", NoIndex: noIndex, Redirects: []agentproto.Redirect{r}}
 		conf, err := RenderVhost(s, Host{OS: fuzzProfile})
 		if err != nil {

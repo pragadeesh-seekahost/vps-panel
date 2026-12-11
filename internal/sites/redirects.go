@@ -26,9 +26,18 @@ func (svc *Service) SetRedirects(ctx context.Context, id int64, in []agentproto.
 	case site.Busy:
 		return Site{}, jobs.Job{}, jobs.ErrBusy
 	}
+	saved := make(map[string]bool, len(site.Redirects))
+	for _, r := range site.Redirects {
+		saved[r.From] = true
+	}
 	rs := make([]agentproto.Redirect, 0, len(in))
 	for _, r := range in {
-		rs = append(rs, stack.NormalizeRedirect(r))
+		n := stack.NormalizeRedirect(r)
+		if saved[r.From] {
+			// The page sends every redirect back on each save; decoding a saved path again would change it.
+			n.From = r.From
+		}
+		rs = append(rs, n)
 	}
 	next := site
 	next.Redirects = rs

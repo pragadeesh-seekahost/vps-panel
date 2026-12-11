@@ -52,11 +52,22 @@ type fakeServices struct {
 	stopped   int
 }
 
-func (f *fakeServices) Activate(_ context.Context, dir string) error {
+// Like systemctl run with exec.CommandContext: nothing happens once the context is cancelled.
+func (f *fakeServices) Activate(ctx context.Context, dir string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	f.activated = append(f.activated, filepath.Base(dir))
 	return nil
 }
-func (f *fakeServices) StopPanel(context.Context) error { f.stopped++; return nil }
+
+func (f *fakeServices) StopPanel(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	f.stopped++
+	return nil
+}
 
 type fakeDB struct {
 	backups, restores []string
@@ -81,6 +92,7 @@ type env struct {
 	services *fakeServices
 	db       *fakeDB
 	broken   map[string]bool
+	onHealth func(version string)
 	now      time.Time
 }
 
@@ -120,7 +132,13 @@ func (e *env) updater(current string) *Updater {
 		MetadataURL: e.srv.URL + "/metadata", TargetsURL: e.srv.URL + "/targets", TrustedRoot: root,
 		StateDir: filepath.Join(e.work, "state"), Prefix: e.prefix, Arch: "amd64", Channel: "stable",
 		CurrentVersion: current, Services: e.services, DB: e.db, HealthTimeout: time.Second,
-		Health: func(_ context.Context, v string) error {
+		Health: func(ctx context.Context, v string) error {
+			if e.onHealth != nil {
+				e.onHealth(v)
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if e.broken[v] {
 				return errors.New("healthz: 503")
 			}
@@ -339,6 +357,47 @@ func TestManualRollbackToABrokenReleaseKeepsTheCurrentOne(t *testing.T) {
 	if st.isBad("1.1.0") {
 		t.Fatalf("the working release was marked bad: %+v", st)
 	}
+}
+
+// Ctrl-C or a stop signal while the other release's health is checked: the way back still completes.
+func TestInterruptedSwitchStillGoesBack(t *testing.T) {
+	t.Run("update", func(t *testing.T) {
+		e := newEnv(t)
+		e.publish("1.1.0")
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		e.onHealth = func(v string) {
+			if v == "1.1.0" {
+				cancel()
+			}
+		}
+		if _, err := e.updater("1.0.0").Apply(ctx); err == nil {
+			t.Fatal("an interrupted update reported success")
+		}
+		if got := e.services.activated; e.current() != "1.0.0" || got[len(got)-1] != "1.0.0" || len(e.db.restores) != 1 {
+			t.Fatalf("current %s, activations %v, database restores %v", e.current(), got, e.db.restores)
+		}
+	})
+	t.Run("rollback", func(t *testing.T) {
+		e := newEnv(t)
+		e.publish("1.1.0")
+		if _, err := e.updater("1.0.0").Apply(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		e.onHealth = func(v string) {
+			if v == "1.0.0" {
+				cancel()
+			}
+		}
+		if _, err := e.updater("1.1.0").Rollback(ctx); err == nil {
+			t.Fatal("an interrupted rollback reported success")
+		}
+		if got := e.services.activated; e.current() != "1.1.0" || got[len(got)-1] != "1.1.0" {
+			t.Fatalf("current %s, activations %v", e.current(), got)
+		}
+	})
 }
 
 func TestExtractRejectsUnsafeEntries(t *testing.T) {

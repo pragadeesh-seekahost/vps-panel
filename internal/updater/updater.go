@@ -240,7 +240,7 @@ func (u *Updater) Apply(ctx context.Context) (CheckResult, error) {
 		return res, nil
 	}
 	a.log.Error("update unhealthy; rolling back", "err", healthErr)
-	if err := u.rollbackTo(ctx, prevDir, backup, a.from); err != nil {
+	if err := u.rollbackTo(context.WithoutCancel(ctx), prevDir, backup, a.from); err != nil {
 		a.log.Error("ROLLBACK FAILED", "err", err)
 		return res, a.fail(StateFailed, fmt.Sprintf("update failed (%v) and rollback failed (%v)", healthErr, err), err)
 	}
@@ -301,6 +301,7 @@ func (a *applyRun) succeeded(newDir, prevDir string) {
 	a.u.pruneBackups()
 }
 
+// Called with a context that cannot be cancelled: once the release is switched, the way back must finish.
 func (u *Updater) rollbackTo(ctx context.Context, prevDir, backup, version string) error {
 	if err := u.switchTo(prevDir); err != nil {
 		return err
@@ -337,7 +338,7 @@ func (u *Updater) Rollback(ctx context.Context) (string, error) {
 	}
 	version := filepath.Base(prev)
 	if err := u.activate(ctx, prev, version); err != nil {
-		if rerr := u.activate(ctx, cur, filepath.Base(cur)); rerr != nil {
+		if rerr := u.activate(context.WithoutCancel(ctx), cur, filepath.Base(cur)); rerr != nil {
 			return "", fmt.Errorf("%s is not healthy after rollback (%w), and going back to %s failed: %w", version, err, filepath.Base(cur), rerr)
 		}
 		return "", fmt.Errorf("%s is not healthy, so %s stays: %w", version, filepath.Base(cur), err)

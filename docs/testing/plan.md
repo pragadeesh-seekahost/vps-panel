@@ -401,3 +401,35 @@ commit with a green full run).
   - Decision made: database steps never remove or rename; something no
     longer used stays until a release that cannot be rolled back to the
     one that needed it.
+- **Fri 11, block 8.** No CI (minutes used up). A full code review of
+  every change since 1.0.0-beta.1 (8 findings), each checked by hand.
+  - Bug fixed: a cron job saved on beta.1 with a command of 851 to 862
+    characters would stop running after the upgrade (the agent now checks
+    the real crontab line limit; the panel still asks new commands to be
+    at most 850 characters).
+  - Bug fixed: if the panel was stopped in the middle of an update or a
+    rollback, the switch back to the working release could be skipped. The
+    switch back now always finishes.
+  - Bug fixed: a redirect saved on beta.1 whose path was typed with %25
+    (for example /promo%2520old) or ends with %20 made that site refuse
+    every later change after the upgrade, certificate renewal included.
+    Saved paths are now kept exactly as saved and never decoded twice, so
+    the two rules that refused them are gone.
+  - Bug fixed (found by trying the real ufw program): blocking an address
+    that already had the exact same "allow" rule was skipped by ufw
+    without an error, and the panel said "blocked". The panel now says
+    which rule lets it in and asks to remove that first; blocking an
+    address that is already blocked does nothing and succeeds.
+  - Checked, no change: phpMyAdmin right after an upgrade (the automatic
+    repair after every update moves it to the new socket within seconds,
+    and back after a rollback); PHP keeps working after a rollback (the
+    CI upgrade test now also checks PHP pages after the rollback).
+  - Decisions made, no change (minor): a rare message when two people
+    delete and add at the same moment says "deleted a moment ago" even
+    when something was just added (it still says reload and try again);
+    the update check's "no channel yet" message (the update library gives
+    no other realistic error there); the (i) tooltip closes when the mouse
+    leaves even if it has keyboard focus (usual tooltip behaviour).
+  - Minutes used: 0. Next: block 9 checks site creation and deletion
+    under failure (agent stopped half way, disk full) and the file
+    manager's limits.

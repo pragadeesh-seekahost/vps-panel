@@ -247,6 +247,28 @@ func validRuleSpec(r agentproto.FirewallRuleSpec) error {
 	return nil
 }
 
+func sameTraffic(have agentproto.FirewallRule, r agentproto.FirewallRuleSpec) bool {
+	return have.Supported && have.App == "" && have.Direction == "in" && have.Port == r.Port && have.Proto == r.Proto &&
+		sameSource(have.From, r.From)
+}
+
+func sameSource(a, b string) bool {
+	if a == "any" || b == "any" {
+		return a == b
+	}
+	pa, okA := sourcePrefix(a)
+	pb, okB := sourcePrefix(b)
+	return okA && okB && pa == pb
+}
+
+func sourcePrefix(from string) (netip.Prefix, bool) {
+	if p, err := netip.ParsePrefix(from); err == nil {
+		return p.Masked(), true
+	}
+	a, err := netip.ParseAddr(from)
+	return netip.PrefixFrom(a, a.BitLen()), err == nil
+}
+
 func ufwArgs(r agentproto.FirewallRuleSpec) []string {
 	args := []string{r.Action}
 	if r.Proto != "any" {

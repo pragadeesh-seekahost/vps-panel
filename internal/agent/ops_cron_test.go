@@ -132,6 +132,15 @@ func TestCronParams(t *testing.T) {
 	}
 }
 
+// 1.0.0-beta.1 let the panel save commands up to 2000 characters; every one its crontab could hold
+// (up to 862 characters) must still be accepted, or one old job blocks every cron change on its site.
+func TestCronJobsThatRanBeforeStillFit(t *testing.T) {
+	p := cronSetParams{Slug: "a", Jobs: []agentproto.CronJob{{ID: 1, Schedule: "0 3 * * *", Command: strings.Repeat("a", 862)}}}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCronReal(t *testing.T) {
 	slug := os.Getenv("SKPANEL_TEST_SITE")
 	if slug == "" || os.Geteuid() != 0 {

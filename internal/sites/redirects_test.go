@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,5 +89,43 @@ func TestSetRedirects(t *testing.T) {
 	got, _ = svc.Get(ctx, site.ID)
 	if b, _ := json.Marshal(got); len(got.Redirects) != 0 || !strings.Contains(string(b), `"redirects":[]`) {
 		t.Fatalf("cleared: %+v", got.Redirects)
+	}
+}
+
+func TestSavedRedirectPathsStayAsSaved(t *testing.T) {
+	svc, ag, r := newService(t)
+	ctx := context.Background()
+	site, _, err := svc.Create(ctx, CreateRequest{Domain: "a.com", Kind: "php", PHP: "8.3", WWW: "apex"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	saved := []agentproto.Redirect{{From: "/promo%20old", To: "/promo", Code: 301}, {From: "/menu ", To: "/menu", Code: 302}}
+	if err := svc.saveRedirects(ctx, site.ID, saved); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.Update(ctx, site.ID, UpdateRequest{PHP: "8.3", WWW: "apex"}, 1); err != nil {
+		t.Fatalf("a site with redirects from 1.0.0-beta.1 can no longer change: %v", err)
+	}
+	r.Wait()
+
+	typed := append(slices.Clone(saved), agentproto.Redirect{From: "/sale%2520old", To: "/sale"})
+	for range 2 {
+		if _, _, err := svc.SetRedirects(ctx, site.ID, typed, 1); err != nil {
+			t.Fatal(err)
+		}
+		r.Wait()
+		got, _ := svc.Get(ctx, site.ID)
+		typed = got.Redirects
+	}
+	want := append(slices.Clone(saved), agentproto.Redirect{From: "/sale%20old", To: "/sale", Code: 301})
+	if !slices.Equal(typed, want) {
+		t.Fatalf("saved twice: %+v, want %+v", typed, want)
+	}
+	ag.mu.Lock()
+	spec := ag.specs[len(ag.specs)-1]
+	ag.mu.Unlock()
+	if !slices.Equal(spec.Redirects, want) {
+		t.Fatalf("applied: %+v", spec.Redirects)
 	}
 }
