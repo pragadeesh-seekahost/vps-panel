@@ -71,9 +71,11 @@ func TestFail2banRenderAndParse(t *testing.T) {
 		t.Error("wordpress jail stays off with site logs present")
 	}
 	bad := st
-	bad.IgnoreIP = []string{"not-an-ip"}
-	if validF2BSettings(bad) == nil {
-		t.Error("bad ignore address accepted")
+	for _, ip := range []string{"not-an-ip", "fe80::1%eth0", "fe80::1%x\n[sshd]\nenabled = false"} {
+		bad.IgnoreIP = []string{ip}
+		if validF2BSettings(bad) == nil {
+			t.Errorf("never-ban address %q accepted", ip)
+		}
 	}
 	bad = defaultF2BSettings()
 	bad.Jails["apache"] = true
@@ -167,5 +169,77 @@ func TestSSHPortChangeWaitsForFirewallChange(t *testing.T) {
 	}
 	if got := sec.Stack.sshdGlobal(); got.Port != 2222 || got.PermitRootLogin != "prohibit-password" {
 		t.Fatalf("settings after a change without a port: %+v", got)
+	}
+}
+
+func TestFailedSecurityChangesKeepTheOldSetup(t *testing.T) {
+	ctx := context.Background()
+	sec, f := newFirewallTest(t)
+	root := sec.Stack.Root
+	sec.Stack.rootUID = os.Getuid()
+	for _, bin := range []string{testOS.SSH.Daemon, f2bClient} {
+		_ = os.MkdirAll(filepath.Join(root, filepath.Dir(bin)), 0o755)
+		_ = os.WriteFile(filepath.Join(root, bin), nil, 0o755)
+	}
+	_ = os.MkdirAll(filepath.Join(root, "root/.ssh"), 0o700)
+	_ = os.WriteFile(filepath.Join(root, "root/.ssh/authorized_keys"), []byte("ssh-ed25519 AAAA test\n"), 0o600)
+	var sshdRejects, restartFails, f2bRejects bool
+	restarts := 0
+	sec.Stack.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		cmd := name + " " + strings.Join(args, " ")
+		switch {
+		case name == "ufw":
+			return f.run(ctx, name, args...)
+		case cmd == testOS.SSH.Daemon+" -T":
+			return []byte("port 22\npermitrootlogin prohibit-password\n"), nil
+		case cmd == testOS.SSH.Daemon+" -t" && sshdRejects:
+			return []byte("bad configuration option"), errors.New("exit status 255")
+		case strings.HasPrefix(cmd, "systemctl restart "+testOS.Services.SSH+"."):
+			restarts++
+			if restartFails {
+				return []byte("Job failed"), errors.New("exit status 1")
+			}
+		case cmd == "fail2ban-client --test" && f2bRejects:
+			return []byte("ERROR  No section: 'sshd'"), errors.New("exit status 255")
+		}
+		return nil, nil
+	}
+	read := func(paths ...string) string {
+		var b strings.Builder
+		for _, p := range paths {
+			data, _ := os.ReadFile(filepath.Join(root, p))
+			b.Write(data)
+		}
+		return b.String()
+	}
+
+	if err := sec.SSHDApply(ctx, agentproto.SSHDApplyParams{Settings: agentproto.SSHDSettings{PermitRootLogin: "prohibit-password"}}); err != nil {
+		t.Fatal(err)
+	}
+	sshFiles := []string{sshdSettingsFile, sec.Stack.sshdDropIn()}
+	before := read(sshFiles...)
+	sshdRejects = true
+	if err := sec.SSHDApply(ctx, agentproto.SSHDApplyParams{Settings: agentproto.SSHDSettings{PasswordAuth: "no"}}); err == nil || read(sshFiles...) != before {
+		t.Fatalf("rejected SSH settings: err %v, files changed %t", err, read(sshFiles...) != before)
+	}
+	sshdRejects, restartFails = false, true
+	err := sec.SSHDApply(ctx, agentproto.SSHDApplyParams{Settings: agentproto.SSHDSettings{Port: 2222}})
+	if err == nil || !strings.Contains(err.Error(), "old port was kept") || read(sshFiles...) != before || restarts != 2 {
+		t.Fatalf("SSH that fails on the new port: err %v, files changed %t, restarts %d", err, read(sshFiles...) != before, restarts)
+	}
+
+	if err := sec.Fail2banApply(ctx, defaultF2BSettings()); err != nil {
+		t.Fatal(err)
+	}
+	f2bFiles := []string{f2bSettings, f2bJailFile}
+	before = read(f2bFiles...)
+	f2bRejects = true
+	st := defaultF2BSettings()
+	st.BanTime = 7200
+	if err := sec.Fail2banApply(ctx, st); err == nil || read(f2bFiles...) != before {
+		t.Fatalf("rejected Fail2ban settings: err %v, files changed %t", err, read(f2bFiles...) != before)
+	}
+	if got := sec.fail2banSettings(); got.BanTime != 3600 {
+		t.Fatalf("settings shown after a rejected change: %+v", got)
 	}
 }

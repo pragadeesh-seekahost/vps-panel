@@ -90,10 +90,8 @@ func validF2BSettings(st agentproto.Fail2banSettings) error {
 		return errors.New("at most 50 addresses can be on the never-ban list")
 	}
 	for _, ip := range st.IgnoreIP {
-		if _, err := netip.ParsePrefix(ip); err != nil {
-			if _, err := netip.ParseAddr(ip); err != nil {
-				return fmt.Errorf("%q is not an IP address or network", ip)
-			}
+		if !addrOrNetwork(ip) {
+			return fmt.Errorf("%q is not an IP address or network", ip)
 		}
 	}
 	if st.Jails == nil {

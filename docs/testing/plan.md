@@ -509,3 +509,35 @@ commit with a green full run).
     "two actions at once" passed 10 times in a row.
   - Minutes used: 0. Next: block 12 checks alerts (email and webhook)
     and the security pages (Fail2ban, SSH settings) under failure.
+- **Sat 12, block 12.** No CI (minutes used up). Alerts (email, webhook,
+  Slack, Discord, Telegram) and the security pages (Fail2ban, SSH
+  settings) under failure. Two bugs found and fixed, each with a test that
+  failed first.
+  - Bug: when a Telegram, Slack, Discord or webhook alert could not
+    connect, the error message held the full address, including the bot
+    token or the webhook's secret path. That message is shown on the
+    Alerts page and written to the log. Now only the server name is
+    shown.
+  - Bug: a never-ban address on the Fail2ban page could carry an IPv6
+    "zone" (`fe80::1%…`), which may contain line breaks, so extra lines
+    could be written into Fail2ban's config file (which runs as root).
+    Addresses with a zone are now refused; the firewall page already
+    refused them, and both now use one shared check.
+  - New test: a failed SSH or Fail2ban change keeps the old setup. If SSH
+    rejects the new config, or SSH does not start on a new port (the
+    Ubuntu 24.04 socket way), the old files come back and SSH is
+    restarted on the old port; if Fail2ban rejects its config, nothing
+    changes and the page keeps showing the old values.
+  - Decision: after a failed SSH port change, the firewall opening made
+    for the new port stays. Nothing listens there, the Firewall page
+    shows it as "skpanel: SSH", and removing it could remove a rule the
+    owner made for that port.
+  - Observed, not changed: if the panel's `secret.key` were deleted, every
+    saved secret (backup places, alert channels) could no longer be read.
+    That is a restore-from-backup case, not an alerts fault; it goes in
+    the report.
+  - Also checked: email refuses to send a password over a connection
+    without encryption; STARTTLS and TLS need TLS 1.2 or newer; a slow
+    channel gives up after 20 seconds and never holds up the others.
+  - Minutes used: 0. Next: block 13 starts Saturday's list (T8–T11) with
+    what can run here without CI: the security pass (T9) first.

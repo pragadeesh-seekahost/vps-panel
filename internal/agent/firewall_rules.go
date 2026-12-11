@@ -234,12 +234,8 @@ func validRuleSpec(r agentproto.FirewallRuleSpec) error {
 	if r.Action == "limit" && (r.Port == "" || r.Proto == "udp") {
 		return errors.New("rate limits apply to a TCP port")
 	}
-	if r.From != "any" {
-		if _, err := netip.ParsePrefix(r.From); err != nil {
-			if a, err := netip.ParseAddr(r.From); err != nil || a.Zone() != "" {
-				return errors.New("the source must be any, an IP address or a network such as 203.0.113.0/24")
-			}
-		}
+	if r.From != "any" && !addrOrNetwork(r.From) {
+		return errors.New("the source must be any, an IP address or a network such as 203.0.113.0/24")
 	}
 	if !fwCommentRe.MatchString(r.Comment) {
 		return errors.New("comments use up to 60 letters, digits, spaces and . _ : / ( ) + -")
@@ -282,4 +278,13 @@ func ufwArgs(r agentproto.FirewallRuleSpec) []string {
 		args = append(args, "comment", r.Comment)
 	}
 	return args
+}
+
+// An IPv6 zone may hold any text, line breaks included, so addresses with one are refused.
+func addrOrNetwork(s string) bool {
+	if _, err := netip.ParsePrefix(s); err == nil {
+		return true
+	}
+	a, err := netip.ParseAddr(s)
+	return err == nil && a.Zone() == ""
 }

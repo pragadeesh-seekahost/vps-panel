@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -166,6 +167,11 @@ func (d DefaultSender) postJSON(ctx context.Context, u string, v any) error {
 	req.Header.Set("User-Agent", "skpanel-alerts")
 	resp, err := d.client().Do(req)
 	if err != nil {
+		// The path can hold the channel's secret (a bot token, a webhook key), so only the host is named.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			return fmt.Errorf("%s: %w", req.URL.Host, ue.Err)
+		}
 		return err
 	}
 	defer resp.Body.Close()

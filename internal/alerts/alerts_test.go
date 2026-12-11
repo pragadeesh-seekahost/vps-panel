@@ -274,3 +274,20 @@ func TestHTTPSenders(t *testing.T) {
 		t.Fatalf("error status not reported: %v", err)
 	}
 }
+
+func TestSendErrorsKeepSecretAddressesHidden(t *testing.T) {
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	s := DefaultSender{TelegramAPI: down.URL}
+	m := Message{Server: "vps", Rule: "Disk full", State: "firing", Time: time.Now()}
+	ctx := context.Background()
+	for kind, c := range map[string]ChannelConfig{
+		KindWebhook:  {URL: down.URL + "/hooks/T00/B00/secretpath"},
+		KindTelegram: {BotToken: "123456:secretpath", ChatID: "42"},
+	} {
+		err := s.Send(ctx, kind, c, m)
+		if err == nil || strings.Contains(err.Error(), "secretpath") {
+			t.Errorf("%s: %v", kind, err)
+		}
+	}
+}
