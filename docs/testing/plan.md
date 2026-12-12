@@ -600,3 +600,21 @@ commit with a green full run).
   - Minutes used: 0. Next: block 15 reruns the fuzz tests (T3) for 10
     minutes each on the checks changed this week (addresses, Fail2ban
     settings, redirects, cron, uploads), then the robot user (T6) again.
+- **Sat 12, block 15.** No CI (minutes used up). T3 fuzzing and T6
+  robot user rerun on this week's code. No bugs found.
+  - New fuzz test: Fail2ban settings the agent accepts never add a
+    section or a setting to Fail2ban's config file. Checked that it
+    catches block 12's bug: with the old address check it fails at once,
+    with today's check it passes.
+  - Fuzz runs, all passed: 10 minutes each for the checks changed this
+    week (Fail2ban settings, all 48 agent requests, redirects, cron lines,
+    site configs), 5 minutes each for SSH keys, cron schedules, visitor
+    log lines, domains (two), versions and archive extraction. About 180
+    million inputs in all.
+  - Also read: PHP settings reach PHP-FPM only as checked numbers; the
+    site config test already parses every Nginx file it renders.
+  - Robot user: 200 sessions passed in 31 minutes under the race
+    detector, after the two-step login and dependency changes.
+  - Minutes used: 0. Next: block 16 starts Sunday's list: rerun T2
+    (permissions table) and T5 (settings combinations) on this week's
+    code, then T7 (failures) for the flows changed this week.
