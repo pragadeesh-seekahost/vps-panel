@@ -78,9 +78,8 @@ func (s *Service) checkPassword(ctx context.Context, sess Session, password, rea
 	if err != nil {
 		return userRow{}, err
 	}
-	if wait := time.Unix(u.lockedUntil, 0).Sub(s.now()); wait > 0 {
-		s.authLog.Failure(m.IP, u.Email, "locked")
-		return userRow{}, &ErrRateLimited{wait}
+	if err := s.refuseLocked(u, m); err != nil {
+		return userRow{}, err
 	}
 	ok, err := VerifyPassword(password, u.passwordHash)
 	if err != nil {

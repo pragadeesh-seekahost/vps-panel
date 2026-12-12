@@ -541,3 +541,31 @@ commit with a green full run).
     channel gives up after 20 seconds and never holds up the others.
   - Minutes used: 0. Next: block 13 starts Saturday's list (T8–T11) with
     what can run here without CI: the security pass (T9) first.
+- **Sat 12, block 13.** No CI (minutes used up). T9 security pass again
+  on today's code. One dependency fault and one login fault found and
+  fixed.
+  - govulncheck could not reach its usual database from here, so it ran
+    against a copy built from Go's official vulnerability list (updated
+    11 December). It found a fault published this month in
+    `golang.org/x/net`: crafted domain names use a lot of CPU, and the
+    panel calls that code when a site's domain is typed in. Upgraded to
+    the fixed version (0.64.0). Without this, CI's vulnerability step
+    would have failed Monday's release run.
+  - Decision: chi (the web router) was upgraded from 5.1.0 to 5.5.0 too.
+    Its three known faults are in parts the panel does not use, but the
+    upgrade keeps the faulty code out of the build; same major version,
+    and every route test passes. `go mod tidy` also marked `maxminddb`
+    as used directly, which it is.
+  - Bug: two-step login. Code guesses sent at the same moment could all
+    pass the "5 tries per login" check (a test counted 18 to 20 instead
+    of 5), and the account lock was only checked at the password step, so
+    code prompts opened before the lock still worked after it. Now each
+    try is counted in one database step before the code is checked, and
+    a locked account is refused at the code step too. The lock check is
+    now one shared helper (it was written out three times).
+  - Also checked: every change needs the page's CSRF token (compared in
+    constant time); sign-in, code and password-confirm steps share the
+    per-address limit (IPv6 counted per /64); the first-owner claim
+    counts its tries under a lock; npm audit finds nothing.
+  - Minutes used: 0. Next: block 14 continues T9 with stored hostile text
+    in every form field the browser crawl does not fill.

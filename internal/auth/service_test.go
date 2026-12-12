@@ -3,11 +3,14 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -397,5 +400,54 @@ func TestConfirmPassword(t *testing.T) {
 	var rl *ErrRateLimited
 	if !errors.As(err, &rl) {
 		t.Fatalf("guessing was not limited: %v", err)
+	}
+}
+
+func TestCodeGuessesStopAtTheLimitAndTheLock(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	secret, _ := f.claim(t)
+	f.advance(30 * time.Second)
+	from := func(i int) Meta { return Meta{IP: fmt.Sprintf("198.51.100.%d", i)} }
+	first, err1 := f.svc.Login(ctx, ownerEmail, ownerPass, from(1))
+	second, err2 := f.svc.Login(ctx, ownerEmail, ownerPass, from(2))
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	step := TOTPStep(f.svc.now())
+	wrong := "000000"
+	for n := 0; ; n++ {
+		wrong = fmt.Sprintf("%06d", n)
+		a, _ := TOTPCode(secret, step-1)
+		b, _ := TOTPCode(secret, step)
+		c, _ := TOTPCode(secret, step+1)
+		if wrong != a && wrong != b && wrong != c {
+			break
+		}
+	}
+
+	var wg sync.WaitGroup
+	var counted, other atomic.Int32
+	for i := range 20 {
+		wg.Go(func() {
+			_, _, err := f.svc.VerifyMFA(ctx, first.Challenge, wrong, "", from(10+i))
+			switch {
+			case errors.Is(err, ErrInvalidCode):
+				counted.Add(1)
+			case !errors.Is(err, ErrChallengeExpired):
+				other.Add(1)
+				t.Log(err)
+			}
+		})
+	}
+	wg.Wait()
+	if counted.Load() > challengeMaxTry || other.Load() > 0 {
+		t.Fatalf("guesses at once on one prompt: %d counted (limit %d), %d other errors", counted.Load(), challengeMaxTry, other.Load())
+	}
+
+	code, _ := TOTPCode(secret, step)
+	var rl *ErrRateLimited
+	if _, _, err := f.svc.VerifyMFA(ctx, second.Challenge, code, "", from(3)); !errors.As(err, &rl) {
+		t.Fatalf("a prompt opened before the lock still lets the right code in: %v", err)
 	}
 }

@@ -61,9 +61,8 @@ func (s *Service) Login(ctx context.Context, email, password string, m Meta) (Lo
 	if err != nil {
 		return LoginResult{}, err
 	}
-	if wait := time.Unix(u.lockedUntil, 0).Sub(s.now()); wait > 0 {
-		s.authLog.Failure(m.IP, email, "locked")
-		return LoginResult{}, &ErrRateLimited{wait}
+	if err := s.refuseLocked(u, m); err != nil {
+		return LoginResult{}, err
 	}
 	ok, err := VerifyPassword(password, u.passwordHash)
 	if err != nil {
@@ -91,10 +90,10 @@ func (s *Service) VerifyMFA(ctx context.Context, challenge, code, recoveryCode s
 	}
 	h := hashToken(challenge)
 	var userID int64
-	var attempts int
-	var expires int64
-	err := s.db.QueryRowContext(ctx, `SELECT user_id, attempts, expires_at FROM login_challenges WHERE token_hash = ?`, h).Scan(&userID, &attempts, &expires)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && (s.now().Unix() >= expires || attempts >= challengeMaxTry)) {
+	// The try is counted before the code is checked, so guesses sent at once cannot pass the limit.
+	err := s.db.QueryRowContext(ctx, `UPDATE login_challenges SET attempts = attempts + 1
+		WHERE token_hash = ? AND attempts < ? AND expires_at > ? RETURNING user_id`, h, challengeMaxTry, s.now().Unix()).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
 		s.db.ExecLogged(ctx, s.log, `DELETE FROM login_challenges WHERE token_hash = ?`, h)
 		return "", Session{}, ErrChallengeExpired
 	}
@@ -103,6 +102,9 @@ func (s *Service) VerifyMFA(ctx context.Context, challenge, code, recoveryCode s
 	}
 	u, err := s.userByID(ctx, userID)
 	if err != nil {
+		return "", Session{}, err
+	}
+	if err := s.refuseLocked(u, m); err != nil {
 		return "", Session{}, err
 	}
 
@@ -114,7 +116,7 @@ func (s *Service) VerifyMFA(ctx context.Context, challenge, code, recoveryCode s
 			return "", Session{}, err
 		}
 		if !ok {
-			return "", Session{}, s.mfaFailed(ctx, h, u, "bad_recovery_code", m)
+			return "", Session{}, s.mfaFailed(ctx, u, "bad_recovery_code", m)
 		}
 	} else {
 		secret, err := s.box.Open(u.totpEnc, totpAAD(u.ID))
@@ -123,14 +125,14 @@ func (s *Service) VerifyMFA(ctx context.Context, challenge, code, recoveryCode s
 		}
 		step, ok := VerifyTOTP(string(secret), code, s.now(), u.lastStep)
 		if !ok {
-			return "", Session{}, s.mfaFailed(ctx, h, u, "bad_totp", m)
+			return "", Session{}, s.mfaFailed(ctx, u, "bad_totp", m)
 		}
 		res, err := s.db.ExecContext(ctx, `UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_last_step < ?`, step, u.ID, step)
 		if err != nil {
 			return "", Session{}, err
 		}
 		if n, _ := res.RowsAffected(); n != 1 {
-			return "", Session{}, s.mfaFailed(ctx, h, u, "replayed_totp", m)
+			return "", Session{}, s.mfaFailed(ctx, u, "replayed_totp", m)
 		}
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM login_challenges WHERE token_hash = ?`, h); err != nil {
@@ -139,8 +141,7 @@ func (s *Service) VerifyMFA(ctx context.Context, challenge, code, recoveryCode s
 	return s.finishLogin(ctx, u.User, m, method)
 }
 
-func (s *Service) mfaFailed(ctx context.Context, challengeHash []byte, u userRow, reason string, m Meta) error {
-	s.db.ExecLogged(ctx, s.log, `UPDATE login_challenges SET attempts = attempts + 1 WHERE token_hash = ?`, challengeHash)
+func (s *Service) mfaFailed(ctx context.Context, u userRow, reason string, m Meta) error {
 	s.loginFailed(ctx, u.ID, u.Email, reason, m)
 	if reason == "bad_recovery_code" {
 		return ErrBadRecoveryCode
@@ -159,6 +160,14 @@ func (s *Service) finishLogin(ctx context.Context, u User, m Meta, method string
 	s.audit.MustRecord(ctx, audit.Entry{ActorID: u.ID, Actor: u.Email, IP: m.IP, UserAgent: m.UserAgent,
 		Action: "auth.login", Result: audit.ResultOK, Details: map[string]string{"method": method}})
 	return token, sess, nil
+}
+
+func (s *Service) refuseLocked(u userRow, m Meta) error {
+	if wait := time.Unix(u.lockedUntil, 0).Sub(s.now()); wait > 0 {
+		s.authLog.Failure(m.IP, u.Email, "locked")
+		return &ErrRateLimited{wait}
+	}
+	return nil
 }
 
 func (s *Service) loginFailed(ctx context.Context, userID int64, email, reason string, m Meta) {
