@@ -50,6 +50,7 @@ func validLocalRepo(path string) error {
 var (
 	endpointHostRe = regexp.MustCompile(`^[A-Za-z0-9.-]+$`)
 	sftpHostRe     = regexp.MustCompile(`^[A-Za-z0-9.:-]+$`)
+	remotePathRe   = regexp.MustCompile(`^[A-Za-z0-9/._~-]+$`)
 )
 
 func validS3Repo(r agentproto.BackupRepo) error {
@@ -97,7 +98,7 @@ func validRemotePath(p string, required bool) error {
 		}
 		return nil
 	}
-	if len(p) > 200 || strings.ContainsAny(p, "\x00\n\r ") || strings.Contains(p, "..") || !regexp.MustCompile(`^[A-Za-z0-9/._~-]+$`).MatchString(p) {
+	if len(p) > 200 || strings.Contains(p, "..") || !remotePathRe.MatchString(p) {
 		return errors.New("the folder may use letters, digits and / . _ ~ -")
 	}
 	return nil

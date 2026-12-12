@@ -569,3 +569,34 @@ commit with a green full run).
     counts its tries under a lock; npm audit finds nothing.
   - Minutes used: 0. Next: block 14 continues T9 with stored hostile text
     in every form field the browser crawl does not fill.
+- **Sat 12, block 14.** No CI (minutes used up). T9 continued: every
+  place where typed text leaves the panel. No bugs found; one small
+  clean-up.
+  - The browser form test already fills every form on every server page
+    and site tab, so this block followed stored text to where it is used
+    outside the page:
+    - Sign-in log read by Fail2ban: the email is quoted (no line breaks)
+      and comes after the address, which is always the real connection
+      address (never a forwarded header).
+    - Downloads: file names with line breaks, control characters or
+      invalid UTF-8 are encoded safely in the download header; database
+      and support downloads are named from checked values only.
+    - Backup places: the SFTP host and user cannot start with `-`, so they
+      cannot become `ssh` options; paths, buckets and keys are checked
+      before restic sees them.
+    - Apps: environment values and the start command must be one line,
+      values are quoted for systemd, and the command runs as the site's
+      own user.
+    - Database passwords go into SQL as text, but the check allows no
+      quotes, backslashes or `$`, for MariaDB and PostgreSQL alike.
+    - Alert emails: sender and recipients cannot hold line breaks; the
+      subject is built from fixed rule names and the server name.
+    - Links between sites: Nginx serves a link only when the link and its
+      target have the same owner, PHP is held to the site's folder, and
+      the real-server test already tries a link to another site's file.
+  - Clean-up: the backup folder check built its pattern on every call;
+    it is now built once, like the others, and a check the pattern
+    already covered was removed. Behaviour is the same.
+  - Minutes used: 0. Next: block 15 reruns the fuzz tests (T3) for 10
+    minutes each on the checks changed this week (addresses, Fail2ban
+    settings, redirects, cron, uploads), then the robot user (T6) again.
