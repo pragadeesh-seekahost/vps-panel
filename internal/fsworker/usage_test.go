@@ -76,23 +76,50 @@ func TestPickFolders(t *testing.T) {
 func TestUsageRemovesUploadsCutLongAgo(t *testing.T) {
 	w, root, _ := setup(t)
 	public := filepath.Join(root, "public")
-	for _, name := range []string{tempPrefix + "old", tempPrefix + "running"} {
+	old, running := randomName(), randomName()
+	for _, name := range []string{old, running} {
 		if err := os.WriteFile(filepath.Join(public, name), make([]byte, 1<<20), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	long := time.Now().Add(-25 * time.Hour)
-	if err := os.Chtimes(filepath.Join(public, tempPrefix+"old"), long, long); err != nil {
+	if err := os.Chtimes(filepath.Join(public, old), long, long); err != nil {
 		t.Fatal(err)
 	}
 	res, err := w.Usage()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if left := entriesIn(t, public, tempPrefix); !slices.Equal(left, []string{tempPrefix + "running"}) {
+	if left := entriesIn(t, public, tempPrefix); !slices.Equal(left, []string{running}) {
 		t.Fatalf("left: %v", left)
 	}
 	if res.Usage.Bytes >= 2<<20 {
 		t.Fatalf("usage still counts the removed upload: %d bytes", res.Usage.Bytes)
+	}
+}
+
+func TestOwnFilesNamedLikeUploadsStay(t *testing.T) {
+	w, root, _ := setup(t)
+	public := filepath.Join(root, "public")
+	name := tempPrefix + "notes.txt"
+	if err := os.WriteFile(filepath.Join(public, name), []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	long := time.Now().Add(-25 * time.Hour)
+	if err := os.Chtimes(filepath.Join(public, name), long, long); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Usage(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(public, name)); err != nil {
+		t.Fatalf("the site's own %s was removed: %v", name, err)
+	}
+	res, err := w.List("public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(res.Entries, func(e Entry) bool { return e.Name == name }) {
+		t.Fatalf("the site's own %s is hidden: %+v", name, res.Entries)
 	}
 }

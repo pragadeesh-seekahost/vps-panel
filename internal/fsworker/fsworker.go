@@ -245,7 +245,7 @@ func (w *Worker) entries(p string, limit int) (Response, error) {
 		names, res.Truncated = names[:limit], true
 	}
 	for _, n := range names {
-		if strings.HasPrefix(n, tempPrefix) {
+		if isUploadTemp(n) {
 			continue
 		}
 		e, err := w.statAt(fd, n)

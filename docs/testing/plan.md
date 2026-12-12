@@ -618,3 +618,31 @@ commit with a green full run).
   - Minutes used: 0. Next: block 16 starts Sunday's list: rerun T2
     (permissions table) and T5 (settings combinations) on this week's
     code, then T7 (failures) for the flows changed this week.
+- **Sat 12, block 16.** No CI (minutes used up). Sunday's reruns started
+  early: T2 and T5 on this week's code, then a review of every code change
+  made since block 8. One bug found and fixed.
+  - T2: the permissions test (every route from the real router × owner,
+    admin, site manager and viewer), the site-role test and the
+    agent-down test pass; none of them is skipped.
+  - T5 with the real tools, here instead of CI: this machine has Nginx,
+    PHP-FPM 8.3, cron, sshd and MariaDB, so the real-tool tests ran
+    against a throwaway site user made the way the agent makes one. Nginx
+    accepted all 864 site setting combinations, PHP-FPM all 108 pools,
+    cron every schedule the panel accepts; the real cron, MariaDB and SSH
+    tests passed. The real ufw test cannot run here (this machine has no
+    IPv6 firewall); it runs on real servers in CI. Everything was put
+    back afterwards: ufw and `/etc/ssh` from backups, the site user
+    removed, MariaDB stopped.
+  - Bug (from block 9's fix): leftover upload files are found by the name
+    `.skp-tmp-…`. A site's own file with a name starting like that was
+    hidden in the file manager, and since block 9 the disk usage scan
+    would delete it once it was a day old. Now only names the panel makes
+    itself (that start plus exactly 16 hex characters) count, in both
+    places. Block 9's test used made-up names; it now uses real ones.
+  - Noted, not changed: uploads that must not replace a file use the
+    Linux "rename without replacing" call, which ext4, XFS and Btrfs
+    (the Ubuntu choices) support; a site folder on NFS would refuse such
+    uploads with an error rather than lose data.
+  - Minutes used: 0. Next: block 17 reruns T4 locally (the browser crawl
+    and forms test against a panel run here) if it can be started without
+    systemd; otherwise T7 failure checks for this week's flows.

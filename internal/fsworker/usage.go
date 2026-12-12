@@ -110,7 +110,7 @@ func (u *usageWalk) entry(dirfd int, rel, name string, depth int) int64 {
 		}
 		return size + u.dir(sub, path, depth+1)
 	case unix.S_IFREG:
-		if strings.HasPrefix(name, tempPrefix) && time.Since(time.Unix(st.Mtim.Unix())) > staleTemp &&
+		if isUploadTemp(name) && time.Since(time.Unix(st.Mtim.Unix())) > staleTemp &&
 			unix.Unlinkat(dirfd, name, 0) == nil {
 			return 0
 		}

@@ -13,10 +13,22 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const tempRandBytes = 8
+
 func randomName() string {
-	b := make([]byte, 8)
+	b := make([]byte, tempRandBytes)
 	_, _ = rand.Read(b)
 	return tempPrefix + hex.EncodeToString(b)
+}
+
+// Only names the worker made: a site's own file may start with the same prefix.
+func isUploadTemp(name string) bool {
+	rest, ok := strings.CutPrefix(name, tempPrefix)
+	if !ok || len(rest) != 2*tempRandBytes {
+		return false
+	}
+	_, err := hex.DecodeString(rest)
+	return err == nil
 }
 
 func (w *Worker) Write(p string, r io.Reader, overwrite bool, expectMtime int64) (Response, error) {
