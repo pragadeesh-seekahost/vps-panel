@@ -646,3 +646,27 @@ commit with a green full run).
   - Minutes used: 0. Next: block 17 reruns T4 locally (the browser crawl
     and forms test against a panel run here) if it can be started without
     systemd; otherwise T7 failure checks for this week's flows.
+- **Sun 13, block 17.** No CI (minutes used up). T4 rerun here, against
+  a real panel and agent built from today's code. No bugs found.
+  - Set-up: the agent ran as root the production way (accepting only
+    the panel user), the panel as `nobody`, on Ubuntu 24.04 with this
+    machine's Nginx, PHP-FPM and MariaDB; systemd is stood in for, so
+    services count as running without starting. Claimed with the claim
+    code (no root password used), two throwaway sites created.
+  - Browser crawl: all 162 page views pass (every page, owner, admin,
+    site manager and viewer, desktop and phone, no script errors or
+    broken text). The first try flagged only the Databases page saying
+    "MariaDB is installed but not running", which was true; with MariaDB
+    started, everything passed.
+  - Forms test: 305 forms sent with empty, very long, Unicode, markup,
+    path and blank values, all fields and each field alone; nothing broke
+    and nothing saved shows as live markup afterwards. The SSH, firewall
+    and Fail2ban forms never changed this machine's settings: every
+    hostile save was refused by the checks (compared with backups).
+  - Cleaned up: sites deleted through the panel (their users, configs,
+    databases and crontabs went with them), panel, agent and MariaDB
+    stopped, the run folder with its sessions and keys removed.
+  - No code changed, so the checks from block 16 (same commit) stand.
+  - Minutes used: 0. Next: block 18 checks T7 failures for this week's
+    flows on the same kind of local panel: stop the agent mid-upload and
+    mid-change, and check each ends cleanly and can be retried.
