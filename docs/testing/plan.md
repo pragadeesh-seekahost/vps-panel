@@ -747,3 +747,20 @@ commit with a green full run).
   - Minutes used: 0. Next: block 21 reads the report against the log
     once more and reruns "two actions at once" and the real-tool tests
     (Nginx, PHP-FPM, cron) on the final code.
+- **Sun 13, block 21.** No CI (minutes used up). Last reruns on the
+  final code (d3082fc). No bugs found.
+  - Two actions at once: passed 10 times in a row under the race
+    detector.
+  - Real tools, here: Nginx accepts all 864 site setting combinations
+    (this machine has no IPv6; CI servers check all 1,728), PHP-FPM all
+    108 pools; the real cron, MariaDB and SSH tests pass.
+  - Test fix: the real SSH test left the test site's key file in
+    `/etc/ssh/skpanel_keys` (the product removes it when a site is
+    deleted; the test deletes no site). The test now removes it
+    afterwards. Checked: `/etc/ssh` and ufw match the backups, and no
+    test database or login is left in MariaDB.
+  - The report was read against the log again; its numbers hold.
+  - Checks: make lint, go test -race ./..., web checks and shellcheck pass.
+  - Minutes used: 0. Next: block 22 (Monday, final): finish the report's
+    release status. Without a CI budget there is no full run and no
+    1.0.0-beta.2 build (rule: release only from a full green run).

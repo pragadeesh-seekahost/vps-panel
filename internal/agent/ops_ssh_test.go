@@ -85,6 +85,7 @@ func TestSSHReal(t *testing.T) {
 	}
 	rootBefore := sshdEffective(t, "root")
 
+	t.Cleanup(func() { w.removeSSH(slug) })
 	if err := w.ApplySSH(ctx, agentproto.SSHApplyParams{Slug: slug, Mode: "sftp", Keys: []string{authorized}}); err != nil {
 		t.Fatal(err)
 	}
