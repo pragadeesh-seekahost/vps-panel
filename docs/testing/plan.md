@@ -702,3 +702,24 @@ commit with a green full run).
     settings match the backups.
   - Minutes used: 0. Next: block 19 continues Sunday's reruns: T6 robot
     user and T3 fuzzing against today's code, then any fixes.
+- **Sun 13, block 19.** No CI (minutes used up). T6, T3 and T10 rerun
+  on today's code (613bd92, with block 18's fix). No bugs found.
+  - T6 robot user: 200 sessions passed in 26 minutes under the race
+    detector.
+  - T3: all 12 fuzz tests passed, about 58 million inputs: 10 minutes
+    each for archive extraction and the 48 agent requests (the code
+    changed this week), 4 minutes for each of the others. They shared
+    the machine with the robot run, hence fewer inputs than Saturday.
+  - T10 load: a folder of 100,000 files lists in 0.07 s, zips in 0.2 s
+    and deletes in 0.8 s; a million-line access log in 6.5 s with a
+    29 MB peak. Same as `docs/resources.md`, so the hidden upload files
+    (block 16) cost nothing measurable.
+  - Read, after block 18's bug: every other place where one program's
+    output feeds another (database exports, the file worker) reports
+    the failing side correctly. A backup restore checks free space
+    first, unpacks beside the site and only then swaps folders, so a
+    full disk during a restore leaves the live site as it was.
+  - No code changed, so block 18's checks (same commit) stand.
+  - Minutes used: 0. Next: block 20 reads every change made this week
+    once more as a whole (diff since 1.0.0-beta.1) for anything the
+    tests would not catch, then starts the report draft for Monday.
