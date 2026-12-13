@@ -723,3 +723,27 @@ commit with a green full run).
   - Minutes used: 0. Next: block 20 reads every change made this week
     once more as a whole (diff since 1.0.0-beta.1) for anything the
     tests would not catch, then starts the report draft for Monday.
+- **Sun 13, block 20.** No CI (minutes used up). Code review of every
+  change since block 8's review (cfc79a8 to dfa2ddc, 11 commits), then the
+  report draft. No bugs found.
+  - Read again as a whole: the cut-off upload fix, the temporary file
+    names, the two-step login tries, the alert error messages, the
+    address checks, the reserved site ids, the shared pipe and the
+    dependency updates. Each does what its log entry says. Alerts: a
+    saved webhook address must parse before it is stored, so the one
+    error that would print a whole address cannot happen.
+  - New test: a ZIP of a folder made into that same folder leaves out
+    its own half-written file. Block 9 checked this by hand; now a test
+    keeps it (it fails when temporary files are not hidden).
+  - Decision: the agent does not refuse the ids `skpimp` and `skppma`
+    itself; the panel never hands them out (block 10). A refusal in the
+    agent would make any existing site with such an id unmanageable, and
+    a misuse could only remove that one site's own database logins.
+  - `docs/testing/report.md` drafted for product managers: what was
+    tested, the 53 faults fixed (each counted from this log), decisions,
+    known limits and the owner's to-do list. Block 22 completes the
+    release status.
+  - Checks: make lint, go test -race ./..., web checks and shellcheck pass.
+  - Minutes used: 0. Next: block 21 reads the report against the log
+    once more and reruns "two actions at once" and the real-tool tests
+    (Nginx, PHP-FPM, cron) on the final code.

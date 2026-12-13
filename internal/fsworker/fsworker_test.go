@@ -289,6 +289,25 @@ func TestZipAndCompress(t *testing.T) {
 	}
 }
 
+func TestCompressIntoTheFolderBeingZipped(t *testing.T) {
+	w, root, _ := setup(t)
+	if _, err := w.Compress([]string{"public"}, "public/all.zip"); err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.OpenReader(filepath.Join(root, "public", "all.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	var names []string
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+	}
+	if strings.Join(names, ",") != "public/,public/css/,public/index.php" {
+		t.Errorf("zip names %v", names)
+	}
+}
+
 func TestCompressReportsWhyTheZipCouldNotBeSaved(t *testing.T) {
 	w, _, _ := setup(t)
 	_, err := w.Compress([]string{"public/index.php"}, "public/missing/backup.zip")

@@ -1,0 +1,194 @@
+# SeekaDock 1.0 testing report
+
+**Draft, Sunday 13 December.** The release status below is completed on
+Monday 14 December.
+
+## In short
+
+From 9 to 14 December every part of the panel was tested from every angle
+we could think of: each page and button, each permission, random and hostile
+input, settings in every combination, failures in the middle of every job,
+security, heavy loads and the upgrade from 1.0.0-beta.1.
+
+**53 problems were found and fixed** (counting each separate fault). Each
+fix comes with an automatic test that failed before the fix and passes after
+it, so the problem cannot come back unnoticed. The most serious ones are
+marked ★ below.
+
+## Release status
+
+| Item | Status |
+|---|---|
+| All local checks (code checks, all tests with the race checker, web app checks, script checks) | Pass |
+| Last full GitHub test run on real Ubuntu 22.04 and 24.04 servers | Passed on 9 December (b61b0b9). The changes made since then are tested here, but not yet on real servers. |
+| 1.0.0-beta.2 build | **Waiting.** GitHub's free test minutes for December ran out on 10 December, and the spending budget is $0. Rule: a build is only made from code that passed the full run on real servers. |
+
+To release, the owner chooses one of:
+
+- add a small GitHub spending budget (a full run is about 80 minutes,
+  roughly $0.65; $5 covers several runs), or
+- wait for the free minutes to reset on 1 January.
+
+## How it was tested
+
+| Area | What was done | Result |
+|---|---|---|
+| Inventory | Listed every page, button, server route, agent action and command | Every item has at least one test |
+| Permissions | Every server route tried as owner, admin, site manager, viewer, signed out, with a forged request, and on another person's site | No permission bugs |
+| Odd input | Automatic random input ("fuzzing") for every check of typed text: domains, file paths, cron, SSH keys, firewall, Fail2ban, redirects, visitor logs, archives, versions. Several hundred million inputs in all | Bugs fixed; no crash in the final runs |
+| Screens | A robot browser opened every page for every role on desktop and phone, and filled all 305 forms with empty, very long, foreign-language, code-like and path-like text | Issues fixed; all 162 page views pass |
+| Settings | Every combination of site settings checked by the real Nginx (1,728), every PHP pool setting by the real PHP (108), every cron schedule by the real cron, backup schedules through a whole year in 7 time zones | Bugs fixed; all combinations pass |
+| Robot user | A robot clicks through random sequences (create, change, back up, delete, users and roles) and checks 10 promises after every step. About 2,200 sessions, about 90,000 steps | 1 bug fixed; no broken promise since |
+| Failures | The panel or its background helper stopped in the middle of every job; full disk; downloads tampered with; two people doing things at the same moment | Bugs fixed; every job ends cleanly and can be retried |
+| Real servers | Ubuntu 22.04 and 24.04 × PHP 8.1 to 8.4, with and without HTTPS, WordPress, moving between PHP versions | Bugs fixed; passed on 9 December |
+| Security | Hostile text in every field, links that point outside a site, forged requests, sign-in limits, known faults in the code libraries used | Bugs fixed; nothing open |
+| Load | 100,000 files in one folder, a month of a busy site's visitor log (1 million lines) | Fast; numbers in `docs/resources.md` |
+| Upgrade | Install 1.0.0-beta.1, upgrade, roll back, upgrade again | Bugs fixed |
+
+## Bugs found and fixed
+
+### Websites and files
+
+- ★ An upload cut off half way (browser closed, connection lost) replaced
+  the file with the part received, so a website could be left with half a
+  file. Now the old file stays until the whole upload has arrived.
+- An upload could replace a file with the same name that someone created
+  while it was running, without "replace" being ticked.
+- A helper stopped in the middle of an upload left a hidden temporary file
+  of up to 4 GB that nobody could delete. It is now cleaned up after a day,
+  and only the panel's own temporary files are ever touched (an earlier
+  version of this fix also hid a site's own files with a similar name).
+- ★ Changing a site's PHP version took the site down ("502 Bad Gateway").
+  phpMyAdmin had the same fault.
+- ★ "Remove WordPress" could be called on any site and would empty a
+  static, Node.js or Python site's files. It now only works where WordPress
+  is installed.
+- A full disk showed "Something went wrong" instead of "the disk is full".
+  Making a zip or pushing a staging site onto a full disk blamed the wrong
+  thing too.
+- Downloading a missing folder as a zip gave a server error.
+- Redirects typed with certain codes (such as `%41`, or ending in a space)
+  changed on the next save; ones saved on beta.1 with `%25` stopped every
+  later change to that site after the upgrade.
+- Some international domain names could not be typed back in.
+- A website with the internal name `skpimp` or `skppma` (from domains such
+  as `sk.pimp`) would have lost its database logins every time the panel
+  restarted.
+- A staging copy could be made of a site being deleted.
+
+### WordPress
+
+- "Update all" failed when one plugin or theme was newer than wordpress.org
+  knows.
+- The plugin list and updates failed after the first one-click sign-in.
+- The site link shown in the panel is now only ever a normal web address.
+
+### Backups and schedules
+
+- ★ A deleted website stayed in backup plans; a new site that got the same
+  number was then backed up by a plan nobody chose for it.
+- ★ Rolling back to 1.0.0-beta.1 after this release would have stopped
+  every scheduled backup. Database changes now only ever add, never remove.
+- A backup planned in the hour the clocks skip ran at the wrong time or not
+  at all.
+- Running a backup plan while it was being deleted gave a server error.
+
+### Cron jobs
+
+- Commands with `\%` were cut by cron and never ran.
+- A very long command broke every cron job of that site; a command of 851
+  to 862 characters saved on beta.1 would have stopped after the upgrade.
+- Some schedules were accepted but then refused by cron.
+
+### Security
+
+- ★ Firewall "block" rules were placed after the "allow" rules, so they
+  never blocked anything.
+- ★ Blocking an address that already had an "allow" rule was silently
+  skipped, while the panel said "blocked".
+- ★ A Fail2ban never-ban address could carry hidden line breaks that wrote
+  extra lines into Fail2ban's settings (which run as the system
+  administrator). The firewall page allowed a similar address.
+- ★ Two-step sign-in: many code guesses sent at the same moment could get
+  past the 5-tries limit, and a locked account could still finish signing
+  in with a code prompt opened before the lock.
+- When an alert to Telegram, Slack, Discord or a webhook failed, the error
+  message showed the secret part of its address.
+- A known fault in a code library (published this month) let crafted domain
+  names use a lot of processor time. Updated to the fixed version.
+- Resetting someone's two-step sign-in wrote a second, wrong activity entry.
+
+### Updates and certificates
+
+- ★ "Roll back" after a failed update switched to the failed version and
+  left the panel down.
+- If the panel stopped in the middle of an update or roll back, the switch
+  back to the working version could be skipped.
+- When Let's Encrypt was down, getting or renewing a certificate retried
+  for 30 minutes and blocked every change to that site. It now gives up
+  after about 15 seconds and tries again 12 hours later.
+- The nightly malware scan skipped a night if the background helper was
+  restarting at that minute.
+
+### People and screens
+
+- Changing the password of a user another admin had just deleted gave a
+  server error; deleting twice recorded two deletions.
+- "Repair every site" and "Install dependencies" did the wrong thing when
+  the background helper stopped half way.
+- Screens: non-admins saw an error on the overview page; about 70 activity
+  entries showed internal names; pages scrolled sideways on phones; faint
+  grey and coloured text was too light to read; some lists, tables and
+  charts could not be used with a keyboard or screen reader; dialogs were
+  cut off inside cards; the Updates page showed a raw error; two error
+  messages could end in half a letter with international domain names.
+- Visitor stats got 8 times faster with the same results.
+
+## Decisions made while the owner was away
+
+These were judgement calls. Each picks the safer choice for customers'
+data and security.
+
+- A firewall block rule goes before all allow rules, and must be confirmed
+  like turning the firewall on (it is undone after 60 seconds otherwise).
+- Cron commands are limited to 850 characters, with a clear message.
+- A backup planned in a skipped hour runs when the clocks jump.
+- Database changes in later releases only add, so rolling back always
+  works.
+- If only the removal of old backups fails, the backup still counts as done
+  and the next run removes them.
+- A cut-off WordPress install keeps its database; installing again with
+  "replace existing files" uses it.
+- An extract that stops part way keeps the files already unpacked, as
+  unzip does, and says so.
+- The nightly malware scan does not catch up if the panel was down for the
+  whole hour (backups do catch up).
+- After a failed SSH port change, the firewall opening for the new port
+  stays; removing it could remove a rule the owner made.
+- The web router library was updated (5.1 to 5.5) to keep known faults out,
+  even though the panel did not use the faulty parts.
+- The background helper does not itself refuse the internal names `skpimp`
+  and `skppma`; the panel never gives them out. Refusing them would make
+  any existing site with such a name unmanageable.
+
+## Known limits
+
+- With Ubuntu's default limit of 1,024 open files, one server holds about
+  500 websites (Nginx keeps two log files open per site).
+- If the panel's `secret.key` file is lost, saved secrets (backup places,
+  alert channels) can no longer be read: restore it from a backup.
+- A website folder on a network drive (NFS) refuses some uploads with an
+  error rather than risking a file.
+- An update cut off by a power failure in the half minute between switching
+  and the health check is not rolled back by itself.
+
+## For the owner
+
+- **Decide the GitHub budget** (see Release status).
+- **Change the Virtualizor and VNC passwords** that were shared in chat.
+- **Set root SSH to key-only**, after checking that signing in with the key
+  works.
+- **Keep a copy of the SSH key** (`id_ed25519`) somewhere safe.
+- Idea, not built (new feature): an alert when a certificate could not be
+  renewed. Today it shows on the site's HTTPS card and in the security
+  score from 14 days before the certificate ends.
