@@ -12,6 +12,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/pipe"
 )
 
 type archiveBudget struct {
@@ -280,26 +282,16 @@ func (w *Worker) Compress(paths []string, to string) (Response, error) {
 	if _, err := w.Stat(to); err == nil {
 		return Response{}, fail("exists", "%s already exists", to)
 	}
-	pr, pw := io.Pipe()
-	done := make(chan error, 1)
 	var count int
-	go func() {
-		n, err := w.WriteZip(paths, pw)
-		count = n
-		pw.CloseWithError(err)
-		done <- err
-	}()
-	_, werr := w.Write(to, pr, false, 0)
-	pr.Close()
-	zerr := <-done
-	if zerr != nil {
-		if werr == nil {
-			_, _ = w.Delete([]string{to})
-		}
-		return Response{}, zerr
-	}
-	if werr != nil {
-		return Response{}, werr
+	err := pipe.Run(func(out io.Writer) (err error) {
+		count, err = w.WriteZip(paths, out)
+		return err
+	}, func(in io.Reader) error {
+		_, err := w.Write(to, in, false, 0)
+		return err
+	})
+	if err != nil {
+		return Response{}, err
 	}
 	res, err := w.Stat(to)
 	res.Count = count

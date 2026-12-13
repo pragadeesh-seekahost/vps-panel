@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
@@ -77,5 +78,28 @@ func TestCopySite(t *testing.T) {
 	w.sweepCopies()
 	if _, err := os.Stat(live + "/.skp-copy-abc"); err == nil {
 		t.Error("an unfinished copy was not swept")
+	}
+}
+
+func TestCopySiteReportsWhyUnpackingStopped(t *testing.T) {
+	w, sys := newTestStack(t)
+	sys.users["s_shop"], sys.users["s_shopstg"] = true, true
+	w.Proc = func(ctx context.Context, p Proc) ([]byte, error) {
+		p.UID = -1
+		if p.Stdin != nil {
+			p.Name, p.Args = "sh", []string{"-c", "head -c 100 >/dev/null; echo 'tar: big.bin: Cannot write: No space left on device' >&2; exit 2"}
+		}
+		return runProc(ctx, p)
+	}
+	live, stg := w.path(stack.HomeDir("shop")), w.path(stack.HomeDir("shopstg"))
+	mustWrite(t, live+"/public/index.php", "live")
+	mustWrite(t, stg+"/public/big.bin", strings.Repeat("x", 4<<20))
+
+	_, err := w.CopySite(context.Background(), agentproto.SiteCopyParams{From: "shopstg", To: "shop"})
+	if err == nil || !strings.Contains(err.Error(), "writing the copied files") || !strings.Contains(err.Error(), "No space left") {
+		t.Fatalf("copy onto a full disk: %v", err)
+	}
+	if b, _ := os.ReadFile(live + "/public/index.php"); string(b) != "live" {
+		t.Errorf("the live site changed: %q", b)
 	}
 }

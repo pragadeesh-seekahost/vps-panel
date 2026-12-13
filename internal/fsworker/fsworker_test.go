@@ -289,6 +289,14 @@ func TestZipAndCompress(t *testing.T) {
 	}
 }
 
+func TestCompressReportsWhyTheZipCouldNotBeSaved(t *testing.T) {
+	w, _, _ := setup(t)
+	_, err := w.Compress([]string{"public/index.php"}, "public/missing/backup.zip")
+	if code(err) != "not_found" {
+		t.Fatalf("zip into a missing folder: %v", err)
+	}
+}
+
 func TestServeProtocol(t *testing.T) {
 	w, root, _ := setup(t)
 	var out bytes.Buffer

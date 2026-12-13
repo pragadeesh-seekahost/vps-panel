@@ -14,6 +14,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/pipe"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -75,30 +76,26 @@ func renameDB(from Site, db string, to Site) (string, bool) {
 }
 
 func (svc *Service) copyDB(ctx context.Context, engine string, from Site, fromDB string, to Site, toDB string, replace bool) error {
-	pr, pw := io.Pipe()
-	exported := make(chan error, 1)
-	go func() {
-		err := svc.DBs(engine).Export(ctx, from, fromDB, pw)
-		_ = pw.CloseWithError(err)
-		exported <- err
-	}()
-	var err error
-	if replace {
-		var sa StreamAgent
-		if sa, err = svc.streamAgent(); err == nil {
-			err = sa.Upload(ctx, agentproto.OpDBReplace, agentproto.DBNameParams{Slug: to.Slug, Name: toDB, Engine: engine}, pr, nil)
+	return pipe.Run(func(out io.Writer) error {
+		if err := svc.DBs(engine).Export(ctx, from, fromDB, out); err != nil {
+			return fmt.Errorf("reading %s: %w", fromDB, err)
 		}
-	} else {
-		_, err = svc.DBs(engine).Import(ctx, to, toDB, 0, pr)
-	}
-	_ = pr.CloseWithError(errors.New("the copy stopped"))
-	if eerr := <-exported; eerr != nil {
-		return fmt.Errorf("reading %s: %w", fromDB, eerr)
-	}
-	if err != nil {
-		return fmt.Errorf("writing %s: %w", toDB, err)
-	}
-	return nil
+		return nil
+	}, func(in io.Reader) error {
+		var err error
+		if replace {
+			var sa StreamAgent
+			if sa, err = svc.streamAgent(); err == nil {
+				err = sa.Upload(ctx, agentproto.OpDBReplace, agentproto.DBNameParams{Slug: to.Slug, Name: toDB, Engine: engine}, in, nil)
+			}
+		} else {
+			_, err = svc.DBs(engine).Import(ctx, to, toDB, 0, in)
+		}
+		if err != nil {
+			return fmt.Errorf("writing %s: %w", toDB, err)
+		}
+		return nil
+	})
 }
 
 func (svc *Service) wpOption(ctx context.Context, site Site, name string) (string, error) {

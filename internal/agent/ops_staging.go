@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/pipe"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -104,31 +105,22 @@ func (w *WebStack) CopySite(ctx context.Context, p agentproto.SiteCopyParams) (a
 }
 
 func (w *WebStack) tarCopy(ctx context.Context, src string, fromUID, fromGID int, stage string, toUID, toGID int) error {
-	pr, pw := io.Pipe()
-	packErr := make(chan error, 1)
-	go func() {
+	return pipe.Run(func(out io.Writer) error {
 		stderr, err := w.proc(ctx, Proc{Name: "tar", Args: []string{"-C", src, "--one-file-system", "-cf", "-", "."},
-			Stdout: pw, UID: fromUID, GID: fromGID, Dir: "/"})
+			Stdout: out, UID: fromUID, GID: fromGID, Dir: "/"})
 		var ee interface{ ExitCode() int }
-		if errors.As(err, &ee) && ee.ExitCode() == 1 {
-			err = nil
+		if err == nil || errors.As(err, &ee) && ee.ExitCode() == 1 {
+			return nil
 		}
+		return cmdError("reading the website's files", stderr, err)
+	}, func(in io.Reader) error {
+		stderr, err := w.proc(ctx, Proc{Name: "tar", Args: []string{"-C", stage, "-xpf", "-", "--no-same-owner"},
+			Stdin: in, UID: toUID, GID: toGID, Dir: "/"})
 		if err != nil {
-			err = cmdError("reading the website's files", stderr, err)
+			return cmdError("writing the copied files", stderr, err)
 		}
-		_ = pw.CloseWithError(err)
-		packErr <- err
-	}()
-	stderr, err := w.proc(ctx, Proc{Name: "tar", Args: []string{"-C", stage, "-xpf", "-", "--no-same-owner"},
-		Stdin: pr, UID: toUID, GID: toGID, Dir: "/"})
-	_ = pr.CloseWithError(errors.New("unpacking stopped"))
-	if perr := <-packErr; perr != nil {
-		return perr
-	}
-	if err != nil {
-		return cmdError("writing the copied files", stderr, err)
-	}
-	return nil
+		return nil
+	})
 }
 
 func keepFiles(dst, stage string, keep []string) error {

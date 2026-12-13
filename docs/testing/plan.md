@@ -670,3 +670,35 @@ commit with a green full run).
   - Minutes used: 0. Next: block 18 checks T7 failures for this week's
     flows on the same kind of local panel: stop the agent mid-upload and
     mid-change, and check each ends cleanly and can be retried.
+- **Sun 13, block 18.** No CI (minutes used up). T7 failures for this
+  week's flows, on a local panel and agent built from today's code (set
+  up as in block 17), with the agent and the panel restarted by a loop
+  each time they were killed.
+  - Agent killed half way through a 200 MB upload over an existing file:
+    the upload says "the panel agent is not responding", the old file is
+    untouched, no half-written file is left or listed, and the same
+    upload then works. Panel killed the same way: same result, and the
+    login survives the restart.
+  - Agent killed during a PHP settings change: the job fails with a
+    reason, the site shows an error, the PHP and Nginx configs stay
+    whole and valid, and saving again applies the change and makes the
+    site active. Panel killed during the same change: the job reads
+    "interrupted", the automatic repair runs after the restart, and the
+    site is active with the new settings.
+  - Full disk (a 50 MB disk mounted over a site's folder): uploads, file
+    copies, editor saves and extracts say "the disk is full", keep the
+    old file and leave nothing behind; the next small upload works.
+  - Bug found and fixed: making a zip on a full disk said
+    "io: read/write on closed pipe" (a server error) instead of "the disk
+    is full". The staging copy had the same flaw: a staging push onto a
+    full disk blamed reading the source ("broken pipe") instead of the
+    full disk. All three places (zip, staging files, staging databases)
+    hand data from one side to the other the same way, so they now share
+    one small helper that reports whichever side failed first, and still
+    reports a failed source if the other side stopped early. Each place
+    has a test that failed before the fix.
+  - Cleaned up: site deleted through the panel, disk removed, panel,
+    agent and MariaDB stopped, run folder removed; SSH and firewall
+    settings match the backups.
+  - Minutes used: 0. Next: block 19 continues Sunday's reruns: T6 robot
+    user and T3 fuzzing against today's code, then any fixes.

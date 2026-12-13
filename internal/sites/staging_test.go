@@ -21,13 +21,14 @@ import (
 
 type stagingAgent struct {
 	*fakeAgent
-	mu     sync.Mutex
-	log    []string
-	dbs    map[string][]string
-	loaded map[string]string
-	wpArgs [][]string
-	stdin  []string
-	config map[string]string
+	mu        sync.Mutex
+	log       []string
+	dbs       map[string][]string
+	loaded    map[string]string
+	wpArgs    [][]string
+	stdin     []string
+	config    map[string]string
+	uploadErr error
 }
 
 const wpConfigSample = `<?php
@@ -126,6 +127,12 @@ func (a *stagingAgent) Upload(_ context.Context, op string, params any, r io.Rea
 		return nil
 	}
 	p := params.(agentproto.DBNameParams)
+	a.mu.Lock()
+	failed := a.uploadErr
+	a.mu.Unlock()
+	if failed != nil {
+		return failed
+	}
 	b, _ := io.ReadAll(r)
 	a.mu.Lock()
 	a.loaded[p.Name] = string(b)
@@ -321,6 +328,29 @@ func TestPushStaging(t *testing.T) {
 	r.Wait()
 	if ag.has(agentproto.OpDBReplace) || ag.has("wp acom search-replace") || !ag.has("copy stagingacom -> acom") {
 		t.Errorf("files only:\n%s", strings.Join(ag.log, "\n"))
+	}
+}
+
+func TestPushStagingReportsWhyTheDatabaseCopyStopped(t *testing.T) {
+	svc, ag, r, live := newStagingService(t)
+	ctx := context.Background()
+	stg, _, err := svc.CreateStaging(ctx, live, StagingRequest{}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	stg, _ = svc.Get(ctx, stg.ID)
+	ag.mu.Lock()
+	ag.uploadErr = errors.New("No space left on device")
+	ag.mu.Unlock()
+	safe := jobs.Step{Name: "Safety backup", Run: func(context.Context, *jobs.Progress) error { return nil }}
+	job, err := svc.PushStaging(ctx, stg, PushRequest{Databases: true}, 1, safe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if j, _ := r.Get(ctx, job.ID); j.State != jobs.StateFailed || !strings.Contains(j.Error, "writing acom_") || !strings.Contains(j.Error, "No space left") {
+		t.Fatalf("push onto a full disk: %+v", j)
 	}
 }
 
