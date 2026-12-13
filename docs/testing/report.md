@@ -1,7 +1,7 @@
 # SeekaDock 1.0 testing report
 
-**Draft, Sunday 13 December.** The release status below is completed on
-Monday 14 December.
+Final, Monday 14 December. Code tested: commit `bd2581b` on branch
+`claude/nifty-albattani-9ndggj`.
 
 ## In short
 
@@ -21,13 +21,19 @@ marked ★ below.
 |---|---|
 | All local checks (code checks, all tests with the race checker, web app checks, script checks) | Pass |
 | Last full GitHub test run on real Ubuntu 22.04 and 24.04 servers | Passed on 9 December (b61b0b9). The changes made since then are tested here, but not yet on real servers. |
-| 1.0.0-beta.2 build | **Waiting.** GitHub's free test minutes for December ran out on 10 December, and the spending budget is $0. Rule: a build is only made from code that passed the full run on real servers. |
+| Full run on real servers for the final code | **Not run.** Started on 14 December; GitHub refused to start it: "your spending limit needs to be increased". GitHub's free test minutes for December ran out on 10 December, and the spending budget is $0. |
+| 1.0.0-beta.2 build | **Not built.** Rule: a build is only made from code that passed the full run on real servers. |
 
-To release, the owner chooses one of:
+**What is needed to release.** The owner chooses one of:
 
 - add a small GitHub spending budget (a full run is about 80 minutes,
   roughly $0.65; $5 covers several runs), or
 - wait for the free minutes to reset on 1 January.
+
+Then, in one short session: start the full run on commit `bd2581b` (or
+later); if every job passes, build 1.0.0-beta.2 and upgrade the test
+server in place with `install.sh` (sites, settings and data stay; no
+reinstall). If a job fails, it is fixed first, as during this week.
 
 ## How it was tested
 

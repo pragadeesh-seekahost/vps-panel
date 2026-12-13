@@ -764,3 +764,14 @@ commit with a green full run).
   - Minutes used: 0. Next: block 22 (Monday, final): finish the report's
     release status. Without a CI budget there is no full run and no
     1.0.0-beta.2 build (rule: release only from a full green run).
+- **Mon 14, block 22 (final).** The full CI run for bd2581b was started
+  (workflow_dispatch, run 49172863154); GitHub did not start any job:
+  "recent account payments have failed or your spending limit needs to
+  be increased". So, by the release rule, no 1.0.0-beta.2 build.
+  - `docs/testing/report.md` finished: release status, what is needed to
+    release (a small budget or 1 January), then full run, build and
+    in-place upgrade with `install.sh`.
+  - No code changed since block 21, so its checks (same code, bd2581b)
+    stand. No further blocks are scheduled.
+  - Minutes used: 0 (the refused run used none). Total this week: about
+    655 minutes, all before 10 December.
