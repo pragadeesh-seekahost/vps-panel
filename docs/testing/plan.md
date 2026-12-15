@@ -775,3 +775,6 @@ commit with a green full run).
     stand. No further blocks are scheduled.
   - Minutes used: 0 (the refused run used none). Total this week: about
     655 minutes, all before 10 December.
+- **Tue 15.** Owner: test again on 1 January when the free minutes reset,
+  then discuss the next steps. Plan in `docs/testing/plan-january.md`;
+  a reminder is scheduled for 1 January 2027, 11:00 IST.
