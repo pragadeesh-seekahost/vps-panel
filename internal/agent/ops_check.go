@@ -11,10 +11,9 @@ import (
 )
 
 type desiredFile struct {
-	Path     string
-	Data     []byte
-	Mode     fs.FileMode
-	restarts bool
+	Path string
+	Data []byte
+	Mode fs.FileMode
 }
 
 func (w *WebStack) siteFiles(s agentproto.SiteSpec) ([]desiredFile, error) {
@@ -35,6 +34,7 @@ func (w *WebStack) siteFiles(s agentproto.SiteSpec) ([]desiredFile, error) {
 		}
 		files = append(files, desiredFile{Path: w.OS.PHP.PoolFile(s.PHP, stack.PoolName(s.Slug)), Data: pool, Mode: 0o644})
 	}
+	files = append(files, w.runtimeFiles(s)...)
 	if stack.IsAppKind(s.Kind) && s.App != nil {
 		app, err := w.appFiles(s)
 		if err != nil {

@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Each site's own PHP in the terminal and cron:** `php` in a website's
+  terminal, its cron jobs and "Run now" is now the website's PHP version, not
+  the server's default. Cron jobs and "Run now" of Node.js and Python apps
+  also get the app's Node.js or virtual environment, as the terminal did.
+  Existing sites and crontabs get this from the repair after the update.
+
 - **Building Node.js apps:** "Install dependencies" now also runs
   `npm run build` when `package.json` has a build script, so Next.js, Nuxt
   and NestJS apps start without a manual build. The build sees the app's

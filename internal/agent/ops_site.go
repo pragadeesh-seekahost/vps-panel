@@ -182,10 +182,32 @@ func (w *WebStack) prepareSite(ctx context.Context, s agentproto.SiteSpec) error
 	if err := w.ensureHome(s.Slug, uid, gid); err != nil {
 		return err
 	}
+	for _, f := range w.runtimeFiles(s) {
+		if err := atomicfile.Write(w.path(f.Path), f.Data, f.Mode); err != nil {
+			return err
+		}
+	}
 	if stack.IsAppKind(s.Kind) {
 		return w.applyApp(ctx, s, uid, gid)
 	}
 	return nil
+}
+
+// runtimeFiles let the commands people run as the site's user (terminal, cron, "Run now") use the
+// site's own PHP version or app runtime; see stack.SiteShellFile.
+func (w *WebStack) runtimeFiles(s agentproto.SiteSpec) []desiredFile {
+	env := stack.RenderSiteShellEnv(s)
+	if env == nil {
+		return nil
+	}
+	files := []desiredFile{
+		{Path: stack.SiteProfileHook, Data: []byte(stack.SiteProfileHookScript), Mode: 0o644},
+		{Path: stack.SiteShellFile(s.Slug), Data: env, Mode: 0o644},
+	}
+	if s.Kind == "php" {
+		files = append(files, desiredFile{Path: stack.PHPBinDir(s.PHP) + "/php", Data: stack.RenderPHPCommand(w.OS.PHP.CLI(s.PHP)), Mode: 0o755})
+	}
+	return files
 }
 
 func (w *WebStack) reloadOrStart(ctx context.Context, unit string, changed bool) error {

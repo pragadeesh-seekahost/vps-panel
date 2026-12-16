@@ -500,3 +500,41 @@ func TestServiceFailureShowsTheServiceLog(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 }
+
+// A PHP site's shells and cron jobs run its own PHP version; a static site has nothing to load.
+func TestApplyGivesTheSiteItsRuntime(t *testing.T) {
+	w, _ := newTestStack(t)
+	ctx := context.Background()
+	if err := w.Apply(ctx, phpSite); err != nil {
+		t.Fatal(err)
+	}
+	read := func(p string) string { b, _ := os.ReadFile(w.path(p)); return string(b) }
+	if !strings.Contains(read(stack.SiteShellFile("examplecom")), stack.PHPBinDir("8.3")) || read(stack.SiteProfileHook) != stack.SiteProfileHookScript {
+		t.Fatalf("shell environment:\n%s", read(stack.SiteShellFile("examplecom")))
+	}
+	if st, err := os.Stat(w.path(stack.PHPBinDir("8.3") + "/php")); err != nil || st.Mode().Perm() != 0o755 || read(stack.PHPBinDir("8.3")+"/php") != string(stack.RenderPHPCommand(testOS.PHP.CLI("8.3"))) {
+		t.Fatalf("php command: %v", err)
+	}
+	s := phpSite
+	s.PHP = "8.1"
+	if err := w.Apply(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if sh := read(stack.SiteShellFile("examplecom")); !strings.Contains(sh, stack.PHPBinDir("8.1")) || strings.Contains(sh, "8.3") || !exists(w, stack.PHPBinDir("8.1")+"/php") {
+		t.Fatalf("after switching to PHP 8.1:\n%s", sh)
+	}
+	if err := os.Remove(w.path(stack.SiteShellFile("examplecom"))); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := w.Check(ctx, s); !slices.ContainsFunc(res.Problems, func(p agentproto.ConfigProblem) bool { return p.Path == stack.SiteShellFile("examplecom") }) {
+		t.Fatalf("check does not notice the missing file: %+v", res.Problems)
+	}
+
+	static := agentproto.SiteSpec{Slug: "plaincom", Domain: "plain.com", Kind: "static", WWW: "apex"}
+	if err := w.Apply(ctx, static); err != nil {
+		t.Fatal(err)
+	}
+	if exists(w, stack.SiteShellFile("plaincom")) {
+		t.Error("a static site got a shell environment")
+	}
+}

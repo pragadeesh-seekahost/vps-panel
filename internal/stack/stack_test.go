@@ -240,10 +240,10 @@ func TestApps(t *testing.T) {
 		t.Fatalf("python unit:\n%s", unit)
 	}
 
-	if sh := string(RenderAppShellEnv(node)); !strings.Contains(sh, `export PATH="/usr/local/lib/skpanel/node-v22.23.4/bin:$PATH"`) || !strings.Contains(sh, `npm_config_cache="/home/s_api/tmp/.npm"`) {
+	if sh := string(RenderSiteShellEnv(node)); !strings.Contains(sh, `export PATH="/usr/local/lib/skpanel/node-v22.23.4/bin:$PATH"`) || !strings.Contains(sh, `npm_config_cache="/home/s_api/tmp/.npm"`) {
 		t.Fatalf("node shell env:\n%s", sh)
 	}
-	if sh := string(RenderAppShellEnv(py)); !strings.Contains(sh, `VIRTUAL_ENV="/home/s_flask/app/.venv"`) || !strings.Contains(sh, `PIP_CACHE_DIR="/home/s_flask/tmp/.pip-cache"`) {
+	if sh := string(RenderSiteShellEnv(py)); !strings.Contains(sh, `VIRTUAL_ENV="/home/s_flask/app/.venv"`) || !strings.Contains(sh, `PIP_CACHE_DIR="/home/s_flask/tmp/.pip-cache"`) {
 		t.Fatalf("python shell env:\n%s", sh)
 	}
 

@@ -226,6 +226,9 @@ export const websites: Article[] = [
         ],
       },
       {
+        p: "The website's terminal and cron jobs switch too: `php` there runs the version you picked.",
+      },
+      {
         p: "Only installed versions are listed. Owners and admins can install more from the **Web stack** card on the [Websites](/sites) page.",
       },
       {

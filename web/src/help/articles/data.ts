@@ -222,7 +222,7 @@ export const data: Article[] = [
         ],
       },
       {
-        p: "Jobs run as the website's user, inside its own folder, never as root.",
+        p: "Jobs run as the website's user, inside its own folder, never as root. They use the website's own PHP version, or its app's Node.js or Python environment, the same as its terminal.",
       },
     ],
     related: ["cron-schedule", "cron-output"],
@@ -306,6 +306,7 @@ export const data: Article[] = [
       {
         list: [
           "It runs as the website's own user and starts in its home folder; the website's files are in `public` (`cd public`).",
+          "`php` is the website's own PHP version. For a Node.js or Python app, `node`, `npm`, `python` and `pip` are the app's.",
           "It cannot see or change other websites or the server's system files.",
           "`wp` (WP-CLI) is ready to use for WordPress sites, for example `cd public && wp plugin update --all`.",
           "It closes by itself after 30 minutes without typing. Choose **Reconnect** to start a new one.",

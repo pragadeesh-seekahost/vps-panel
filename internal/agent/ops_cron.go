@@ -100,10 +100,12 @@ func cronLine(j agentproto.CronJob) string {
 	return fmt.Sprintf("( cd public && eval '%s' ) > %s 2>&1; echo \"[exit $? at $(date '+\\%%F \\%%T')]\" >> %s", quoted, log, log)
 }
 
-func RenderCrontab(jobs []agentproto.CronJob) string {
+// BASH_ENV makes each job's bash load the site's runtime first, as the terminal does.
+func RenderCrontab(slug string, jobs []agentproto.CronJob) string {
 	var b strings.Builder
 	b.WriteString("# Managed by skpanel: edit cron jobs in the panel. Changes here are overwritten.\n")
 	b.WriteString("SHELL=/bin/bash\nPATH=/usr/local/bin:/usr/bin:/bin\nMAILTO=\"\"\n")
+	b.WriteString("BASH_ENV=" + stack.SiteShellFile(slug) + "\n")
 	for _, j := range jobs {
 		sc, _ := cron.Parse(j.Schedule)
 		fmt.Fprintf(&b, "%s %s\n", sc.String(), cronLine(j))
@@ -137,7 +139,7 @@ func (w *WebStack) SetCron(ctx context.Context, p agentproto.CronSetParams) erro
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(RenderCrontab(p.Jobs)); err != nil {
+	if _, err := tmp.WriteString(RenderCrontab(p.Slug, p.Jobs)); err != nil {
 		tmp.Close()
 		return err
 	}
@@ -196,7 +198,8 @@ func (w *WebStack) RunCron(ctx context.Context, p agentproto.CronRunParams) (age
 	home := stack.HomeDir(p.Slug)
 	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", p.Command)
 	cmd.Dir = stack.DocRoot(p.Slug)
-	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + home, "SHELL=/bin/bash", "LANG=C.UTF-8", "USER=" + stack.SystemUser(p.Slug)}
+	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + home, "SHELL=/bin/bash", "LANG=C.UTF-8", "USER=" + stack.SystemUser(p.Slug),
+		"BASH_ENV=" + stack.SiteShellFile(p.Slug)}
 	out := &cappedBuffer{limit: cronOutputLimit}
 	cmd.Stdout, cmd.Stderr, cmd.Stdin = out, out, nil
 	cmd.SysProcAttr = &syscall.SysProcAttr{

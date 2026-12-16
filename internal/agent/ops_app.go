@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
-	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -128,14 +127,6 @@ func (w *WebStack) applyApp(ctx context.Context, s agentproto.SiteSpec, uid, gid
 		_ = txn.Rollback()
 		return err
 	}
-	for _, f := range files {
-		if f.restarts {
-			continue
-		}
-		if err := atomicfile.Write(w.path(f.Path), f.Data, f.Mode); err != nil {
-			return err
-		}
-	}
 	if _, err, _ := w.loadAppGuard(ctx); err != nil {
 		return err
 	}
@@ -169,9 +160,6 @@ func (w *WebStack) prepareAppDir(ctx context.Context, s agentproto.SiteSpec, uid
 func (w *WebStack) writeAppUnit(ctx context.Context, txn *fileTxn, slug string, gid int, files []desiredFile) (bool, error) {
 	changed := false
 	for _, f := range files {
-		if !f.restarts {
-			continue
-		}
 		c, err := txn.Write(f.Path, f.Data, f.Mode)
 		if err != nil {
 			return false, err
@@ -221,11 +209,9 @@ func (w *WebStack) appFiles(s agentproto.SiteSpec) ([]desiredFile, error) {
 		return nil, err
 	}
 	return []desiredFile{
-		{Path: stack.AppEnvFile(s.Slug), Data: stack.RenderAppEnv(*s.App), Mode: 0o600, restarts: true},
-		{Path: stack.AppStartFile(s.Slug), Data: stack.RenderAppStart(s), Mode: 0o640, restarts: true},
-		{Path: stack.AppUnitFile(s.Slug), Data: unit, Mode: 0o644, restarts: true},
-		{Path: stack.AppProfileHook, Data: []byte(stack.AppProfileHookScript), Mode: 0o644},
-		{Path: stack.AppShellFile(s.Slug), Data: stack.RenderAppShellEnv(s), Mode: 0o644},
+		{Path: stack.AppEnvFile(s.Slug), Data: stack.RenderAppEnv(*s.App), Mode: 0o600},
+		{Path: stack.AppStartFile(s.Slug), Data: stack.RenderAppStart(s), Mode: 0o640},
+		{Path: stack.AppUnitFile(s.Slug), Data: unit, Mode: 0o644},
 	}, nil
 }
 
@@ -238,7 +224,7 @@ func (w *WebStack) removeApp(ctx context.Context, slug string) {
 	_ = os.Remove(unit)
 	_ = os.Remove(w.path(stack.AppEnvFile(slug)))
 	_ = os.Remove(w.path(stack.AppStartFile(slug)))
-	_ = os.Remove(w.path(stack.AppShellFile(slug)))
+	_ = os.Remove(w.path(stack.SiteShellFile(slug)))
 	_, _ = w.systemctl(ctx, "daemon-reload")
 	_, _ = w.syncAppGuard(ctx)
 }

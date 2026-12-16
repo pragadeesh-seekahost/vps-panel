@@ -10,10 +10,11 @@ import (
 	"testing"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
 func TestRenderCrontab(t *testing.T) {
-	got := RenderCrontab([]agentproto.CronJob{
+	got := RenderCrontab("shopcom", []agentproto.CronJob{
 		{ID: 7, Schedule: "*/5  * * * *", Command: "php wp-cron.php"},
 		{ID: 9, Schedule: "@daily", Command: `date +%Y-%m-%d >> stamp.txt`},
 	})
@@ -21,6 +22,7 @@ func TestRenderCrontab(t *testing.T) {
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin
 MAILTO=""
+BASH_ENV=/home/s_shopcom/.skpanel-app-env
 */5 * * * * ( cd public && eval 'php wp-cron.php' ) > logs/cron-7.log 2>&1; echo "[exit $? at $(date '+\%F \%T')]" >> logs/cron-7.log
 @daily ( cd public && eval 'date +'\%'Y-'\%'m-'\%'d >> stamp.txt' ) > logs/cron-9.log 2>&1; echo "[exit $? at $(date '+\%F \%T')]" >> logs/cron-9.log
 `
@@ -158,11 +160,11 @@ func TestCronReal(t *testing.T) {
 		t.Fatalf("crontab -l: %s %v", out, err)
 	}
 
-	res, err := w.RunCron(ctx, agentproto.CronRunParams{Slug: slug, Command: "id -un; pwd; cat /etc/shadow; exit 3"})
+	res, err := w.RunCron(ctx, agentproto.CronRunParams{Slug: slug, Command: "id -un; pwd; echo \"env $BASH_ENV\"; cat /etc/shadow; exit 3"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.ExitCode != 3 || !strings.Contains(res.Output, user) || !strings.Contains(res.Output, "/public") || !strings.Contains(res.Output, "Permission denied") {
+	if res.ExitCode != 3 || !strings.Contains(res.Output, user) || !strings.Contains(res.Output, "/public") || !strings.Contains(res.Output, "env "+stack.SiteShellFile(slug)+"\n") || !strings.Contains(res.Output, "Permission denied") {
 		t.Fatalf("run: %+v", res)
 	}
 
@@ -201,6 +203,7 @@ func TestCrontabLinesRun(t *testing.T) {
 		{`echo "$(date +\%Y)" | tr -d 0-9`, "\n"},
 		{`echo 'a\'%b`, "a\\%b\n"},
 		{"exit 3", ""},
+		{"echo $RUNTIME", "loaded\n"},
 	}
 	for i, c := range cases {
 		home := t.TempDir()
@@ -209,9 +212,11 @@ func TestCrontabLinesRun(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		mustWrite(t, filepath.Join(home, ".env"), "export RUNTIME=loaded\n")
 		line, _ := cronCommand(cronLine(agentproto.CronJob{ID: int64(i + 1), Command: c.cmd}))
 		run := exec.Command("/bin/bash", "-c", line)
 		run.Dir = home
+		run.Env = []string{"PATH=/usr/bin:/bin", "BASH_ENV=" + filepath.Join(home, ".env")}
 		if out, err := run.CombinedOutput(); err != nil {
 			t.Fatalf("%q: %v %s", c.cmd, err, out)
 		}
