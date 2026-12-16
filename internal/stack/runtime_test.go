@@ -20,7 +20,7 @@ func TestSiteShellEnv(t *testing.T) {
 	cmd := exec.Command("/bin/bash", "-c", `. "$F"; . "$F"; echo "$PATH"`)
 	cmd.Env = []string{"F=" + file, "PATH=/usr/bin:/bin"}
 	out, err := cmd.Output()
-	if got := strings.TrimSpace(string(out)); err != nil || got != "/usr/local/lib/skpanel/php8.2/bin:/usr/bin:/bin" {
+	if got := strings.TrimSpace(string(out)); err != nil || got != "/usr/local/lib/skpanel/php8.2/bin:/usr/local/lib/skpanel/bin:/usr/bin:/bin" {
 		t.Fatalf("PATH %q %v", got, err)
 	}
 	for _, s := range []agentproto.SiteSpec{{Slug: "a", Kind: "static"}, {Slug: "b", Kind: "node"}} {

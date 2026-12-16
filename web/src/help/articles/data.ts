@@ -309,6 +309,7 @@ export const data: Article[] = [
           "`php` is the website's own PHP version. For a Node.js or Python app, `node`, `npm`, `python` and `pip` are the app's.",
           "It cannot see or change other websites or the server's system files.",
           "`wp` (WP-CLI) is ready to use for WordPress sites, for example `cd public && wp plugin update --all`.",
+          "`composer` is ready for PHP sites, for example `cd public && composer install --no-dev`. Like `wp`, it also works in cron jobs.",
           "It closes by itself after 30 minutes without typing. Choose **Reconnect** to start a new one.",
           "Site managers can use it for their websites; viewers cannot.",
         ],

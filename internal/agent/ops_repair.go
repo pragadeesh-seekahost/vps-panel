@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
@@ -61,6 +62,10 @@ func (s *SecurityOps) RepairServer(ctx context.Context) agentproto.ServerRepairR
 			w.cfgMu.Unlock()
 			add("Each app's port answers only its own website", changed, err)
 		}
+	}
+	if slices.ContainsFunc(stack.PHPVersions, w.phpInstalled) {
+		changed, err := w.ensureComposer(ctx)
+		add("Composer for website terminals and cron jobs", changed, err)
 	}
 	units := w.coreUnits(ctx)
 	if _, err := os.Stat(w.path(f2bJailFile)); err == nil && s.f2bInstalled() {

@@ -20,6 +20,10 @@ if [ -n "$HOME" ] && [ -r "$HOME/.skpanel-app-env" ] && [ "$(id -u)" -ne 0 ]; th
 fi
 `
 
+// ToolsBinDir holds the panel's commands for websites (wp, composer). They run "php" from PATH, so
+// they use the website's own PHP version.
+const ToolsBinDir = "/usr/local/lib/skpanel/bin"
+
 // PHPBinDir holds a "php" that runs one PHP version, so a site's PATH can choose its version while
 // /usr/bin/php stays the server's default.
 func PHPBinDir(version string) string { return "/usr/local/lib/skpanel/php" + version + "/bin" }
@@ -36,7 +40,9 @@ func RenderSiteShellEnv(s agentproto.SiteSpec) []byte {
 	b.WriteString("# Managed by skpanel: the website's environment for your shells and cron jobs. Changes here are overwritten.\n")
 	switch {
 	case s.Kind == "php":
+		b.WriteString(prependPath(ToolsBinDir))
 		b.WriteString(prependPath(PHPBinDir(s.PHP)))
+		fmt.Fprintf(&b, "export COMPOSER_HOME=\"%s/tmp/.composer\"\n", home)
 	case s.Kind == "node" && s.App != nil:
 		b.WriteString(prependPath(NodeDir(s.App.Version) + "/bin"))
 		fmt.Fprintf(&b, "export npm_config_cache=\"%s/tmp/.npm\"\nexport npm_config_update_notifier=false\n", home)

@@ -93,8 +93,9 @@ func TestRepairServer(t *testing.T) {
 	w, fs := newTestStack(t)
 	sec := &SecurityOps{Stack: w}
 	ctx := context.Background()
+	fakeComposer(t, w, "9.0.0")
 	res := sec.RepairServer(ctx)
-	if len(res.Items) != 2 || res.Items[0].Result != agentproto.RepairRepaired || res.Items[1].Result != agentproto.RepairRepaired {
+	if len(res.Items) != 3 || res.Items[0].Result != agentproto.RepairRepaired || res.Items[1].Result != agentproto.RepairRepaired || res.Items[2].Result != agentproto.RepairRepaired {
 		t.Fatalf("first repair: %+v", res)
 	}
 	if !exists(w, stack.PanelConf) || !fs.ran("systemctl reload-or-restart nginx.service") {
@@ -109,13 +110,13 @@ func TestRepairServer(t *testing.T) {
 	}
 	fs.cmds = nil
 	res = sec.RepairServer(ctx)
-	if len(res.Items) != 2 || res.Items[0].Result != agentproto.RepairOK || res.Items[1].Result != agentproto.RepairOK {
+	if len(res.Items) != 3 || res.Items[0].Result != agentproto.RepairOK || res.Items[1].Result != agentproto.RepairOK || res.Items[2].Result != agentproto.RepairOK {
 		t.Fatalf("second repair: %+v", res)
 	}
 	if err := os.Remove(w.path(dropIn)); err != nil {
 		t.Fatal(err)
 	}
-	if res := sec.RepairServer(ctx); res.Items[1].Result != agentproto.RepairRepaired {
+	if res := sec.RepairServer(ctx); res.Items[2].Result != agentproto.RepairRepaired {
 		t.Fatalf("removed drop-in not put back: %+v", res)
 	}
 	fs.cmds = nil

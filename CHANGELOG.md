@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Composer:** installing PHP now also installs Composer (a pinned
+  release, checked against its published checksum). `composer` works in
+  website terminals, cron jobs and "Run now", with the website's own PHP.
+  Existing servers get it from the repair after the update.
+
 - **Web folder:** a PHP or static site can now serve a folder inside its
   files (Settings, "Web folder"), for Laravel, Symfony and other apps that
   keep their code and `.env` next to the part visitors see. Symlinks are now

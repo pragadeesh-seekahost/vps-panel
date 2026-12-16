@@ -224,7 +224,17 @@ func (w *WebStack) configureComponent(ctx context.Context, p agentproto.StackIns
 	case "php":
 		unit := w.OS.PHP.FPMUnit(p.PHP)
 		out, rerr := w.run(ctx, "systemctl", "enable", "--now", unit+".service")
-		return step("systemctl enable --now "+unit, out, rerr)
+		if err := step("systemctl enable --now "+unit, out, rerr); err != nil {
+			return err
+		}
+		// PHP works without Composer, so a failed download does not undo the install; the server
+		// repair tries again.
+		if _, err := w.ensureComposer(ctx); err != nil {
+			log.WriteString("Composer is not installed yet (" + err.Error() + `); "Repair everything" on the Websites page tries again.` + "\n")
+		} else {
+			log.WriteString("Composer " + ComposerVersion + " is ready in website terminals and cron jobs.\n")
+		}
+		return nil
 	}
 	if err == nil && done != "" {
 		log.WriteString(done + "\n")

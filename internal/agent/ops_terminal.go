@@ -19,10 +19,7 @@ import (
 )
 
 // Through systemd-run, so the server terminal is a normal root session, not one in the agent's sandbox.
-const (
-	termBinDir  = "/usr/local/lib/skpanel/bin"
-	termMaxTime = 12 * time.Hour
-)
+const termMaxTime = 12 * time.Hour
 
 type terminalParams agentproto.TerminalParams
 
@@ -55,8 +52,8 @@ func (t *TerminalOps) ensureWP() {
 	if _, err := os.Stat(phar); err != nil {
 		return
 	}
-	script := "#!/bin/sh\n# Managed by skpanel: WP-CLI for website terminals.\nexec php " + wpcliPath() + " \"$@\"\n"
-	p := t.Stack.path(termBinDir + "/wp")
+	script := "#!/bin/sh\n# Managed by skpanel: WP-CLI for website terminals and cron jobs.\nexec php " + wpcliPath() + " \"$@\"\n"
+	p := t.Stack.path(stack.ToolsBinDir + "/wp")
 	if cur, err := os.ReadFile(p); err == nil && string(cur) == script {
 		return
 	}
@@ -79,7 +76,7 @@ func (t *TerminalOps) Site(ctx context.Context, p agentproto.TerminalParams, ope
 	cmd.Dir = t.Stack.path(home)
 	cmd.Env = append(baseTermEnv(),
 		"HOME="+home, "USER="+user, "LOGNAME="+user, "SHELL=/bin/bash",
-		"PATH="+termBinDir+":/usr/local/bin:/usr/bin:/bin",
+		"PATH="+stack.ToolsBinDir+":/usr/local/bin:/usr/bin:/bin",
 		"HISTFILE="+home+"/tmp/.bash_history",
 		"WP_CLI_CACHE_DIR="+home+"/tmp/.wp-cli-cache",
 		"WP_CLI_PACKAGES_DIR="+home+"/tmp/.wp-cli-packages",
