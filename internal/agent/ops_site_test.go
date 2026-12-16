@@ -71,7 +71,9 @@ func newTestStack(t *testing.T) (*WebStack, *fakeSystem) {
 	w := &WebStack{
 		OS:   testOS,
 		Root: root, Run: fs.run, MemBytes: 4 << 30, rootUID: uid, socketWait: time.Millisecond,
-		Fetch: func(_ context.Context, url string) ([]byte, error) { return nil, fmt.Errorf("tests do not download %s", url) },
+		Fetch: func(_ context.Context, url string) ([]byte, error) {
+			return nil, fmt.Errorf("tests do not download %s", url)
+		},
 		LookupUser: func(name string) (int, int, error) {
 			if name == testOS.Web.User {
 				return 33, 33, nil
