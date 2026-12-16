@@ -135,7 +135,7 @@ func TestRepairServer(t *testing.T) {
 		t.Fatalf("removed drop-in not put back: %+v", res)
 	}
 	fs.cmds = nil
-	res = sec.RepairServer(ctx)
+	sec.RepairServer(ctx)
 	for _, c := range fs.cmds {
 		if strings.Contains(c, "reload") || strings.Contains(c, "restart") {
 			t.Fatalf("nothing changed but %q ran", c)
