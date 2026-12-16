@@ -4,6 +4,11 @@
 
 ### Added
 
+- **PHP with PostgreSQL and SQLite:** every PHP version now comes with the
+  `pgsql` and `sqlite3` extensions, so PHP sites can use the PostgreSQL
+  databases the panel creates, and Laravel's default SQLite works.
+  Existing servers get them from the repair after the update.
+
 - **Static files for apps:** an app's settings can list up to five web
   addresses (such as `/static/`) whose files Nginx sends itself from a
   folder in the app (such as Django's `staticfiles`). Hidden files are never

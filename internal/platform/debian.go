@@ -12,7 +12,7 @@ func debianBase() Profile {
 			cli:       "/usr/bin/php%s",
 			pkg:       "php%s-%s",
 			extensions: []string{"fpm", "cli", "common", "mysql", "curl", "gd", "mbstring", "xml", "zip",
-				"intl", "bcmath", "opcache", "readline"},
+				"intl", "bcmath", "opcache", "readline", "pgsql", "sqlite3"},
 		},
 		Web: WebServer{
 			User: "www-data", Group: "www-data",

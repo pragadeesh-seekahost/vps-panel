@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,8 +95,22 @@ func TestRepairServer(t *testing.T) {
 	sec := &SecurityOps{Stack: w}
 	ctx := context.Background()
 	fakeComposer(t, w, "9.0.0")
+	fs.out["dpkg-query"] = dpkgInstalled(append(testOS.PHP.Packages("8.3"), testOS.PHP.Packages("8.1")...)...)
+	const (
+		nginx    = "Web server (Nginx) shared settings"
+		ext      = "PHP extensions"
+		composer = "Composer for website terminals and cron jobs"
+		restart  = "Automatic restart of the web server, database, PHP and Fail2ban"
+	)
+	result := func(res agentproto.ServerRepairResult) map[string]string {
+		m := map[string]string{}
+		for _, it := range res.Items {
+			m[it.Name] = it.Result
+		}
+		return m
+	}
 	res := sec.RepairServer(ctx)
-	if len(res.Items) != 3 || res.Items[0].Result != agentproto.RepairRepaired || res.Items[1].Result != agentproto.RepairRepaired || res.Items[2].Result != agentproto.RepairRepaired {
+	if r := result(res); len(r) != 4 || r[nginx] != agentproto.RepairRepaired || r[ext] != agentproto.RepairOK || r[composer] != agentproto.RepairRepaired || r[restart] != agentproto.RepairRepaired {
 		t.Fatalf("first repair: %+v", res)
 	}
 	if !exists(w, stack.PanelConf) || !fs.ran("systemctl reload-or-restart nginx.service") {
@@ -110,13 +125,13 @@ func TestRepairServer(t *testing.T) {
 	}
 	fs.cmds = nil
 	res = sec.RepairServer(ctx)
-	if len(res.Items) != 3 || res.Items[0].Result != agentproto.RepairOK || res.Items[1].Result != agentproto.RepairOK || res.Items[2].Result != agentproto.RepairOK {
+	if r := result(res); len(r) != 4 || r[nginx] != agentproto.RepairOK || r[ext] != agentproto.RepairOK || r[composer] != agentproto.RepairOK || r[restart] != agentproto.RepairOK {
 		t.Fatalf("second repair: %+v", res)
 	}
 	if err := os.Remove(w.path(dropIn)); err != nil {
 		t.Fatal(err)
 	}
-	if res := sec.RepairServer(ctx); res.Items[2].Result != agentproto.RepairRepaired {
+	if res := sec.RepairServer(ctx); result(res)[restart] != agentproto.RepairRepaired {
 		t.Fatalf("removed drop-in not put back: %+v", res)
 	}
 	fs.cmds = nil
@@ -127,7 +142,50 @@ func TestRepairServer(t *testing.T) {
 		}
 	}
 	mustWrite(t, w.path(stack.PanelConf), "broken")
-	if res = sec.RepairServer(ctx); res.Items[0].Result != agentproto.RepairRepaired {
+	if res = sec.RepairServer(ctx); result(res)[nginx] != agentproto.RepairRepaired {
 		t.Fatalf("after damage: %+v", res)
+	}
+}
+
+// dpkgInstalled answers dpkg-query as if these packages were installed.
+func dpkgInstalled(pkgs ...string) string {
+	var b strings.Builder
+	for _, p := range pkgs {
+		b.WriteString(p + "|ii |1\n")
+	}
+	return b.String()
+}
+
+// Servers set up before an extension joined the list get it from the repair, and PHP-FPM reloads
+// to load it.
+func TestRepairAddsMissingPHPExtensions(t *testing.T) {
+	w, fs := newTestStack(t)
+	sec := &SecurityOps{Stack: w}
+	fakeComposer(t, w, "9.0.0")
+	have := slices.DeleteFunc(append(testOS.PHP.Packages("8.3"), testOS.PHP.Packages("8.1")...), func(p string) bool {
+		return p == "php8.3-pgsql" || p == "php8.3-sqlite3"
+	})
+	fs.out["dpkg-query"] = dpkgInstalled(have...)
+	item := func(res agentproto.ServerRepairResult) agentproto.RepairItem {
+		for _, it := range res.Items {
+			if it.Name == "PHP extensions" {
+				return it
+			}
+		}
+		t.Fatalf("no PHP extensions item: %+v", res)
+		return agentproto.RepairItem{}
+	}
+	if it := item(sec.RepairServer(context.Background())); it.Result != agentproto.RepairRepaired {
+		t.Fatalf("missing extensions: %+v", it)
+	}
+	if !fs.ran("systemd-run") || !slices.ContainsFunc(fs.cmds, func(c string) bool {
+		return strings.Contains(c, "apt-get -q -o DPkg::Lock::Timeout=600 install") && strings.HasSuffix(c, " php8.3-pgsql php8.3-sqlite3")
+	}) || !fs.ran("systemctl reload-or-restart php8.3-fpm.service") || fs.ran("systemctl reload-or-restart php8.1-fpm.service") {
+		t.Fatalf("commands: %v", fs.cmds)
+	}
+	fs.out["dpkg-query"] = dpkgInstalled(append(testOS.PHP.Packages("8.3"), testOS.PHP.Packages("8.1")...)...)
+	fs.cmds = nil
+	if it := item(sec.RepairServer(context.Background())); it.Result != agentproto.RepairOK || fs.ran("systemd-run") {
+		t.Fatalf("nothing missing: %+v %v", it, fs.cmds)
 	}
 }

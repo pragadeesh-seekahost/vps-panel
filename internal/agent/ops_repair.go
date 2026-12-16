@@ -1,11 +1,14 @@
 package agent
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/user"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
@@ -64,7 +67,9 @@ func (s *SecurityOps) RepairServer(ctx context.Context) agentproto.ServerRepairR
 		}
 	}
 	if slices.ContainsFunc(stack.PHPVersions, w.phpInstalled) {
-		changed, err := w.ensureComposer(ctx)
+		changed, err := w.ensurePHPExtensions(ctx)
+		add("PHP extensions", changed, err)
+		changed, err = w.ensureComposer(ctx)
 		add("Composer for website terminals and cron jobs", changed, err)
 	}
 	units := w.coreUnits(ctx)
@@ -76,6 +81,48 @@ func (s *SecurityOps) RepairServer(ctx context.Context) agentproto.ServerRepairR
 		add("Automatic restart of the web server, database, PHP and Fail2ban", changed, err)
 	}
 	return res
+}
+
+// ensurePHPExtensions installs the extensions that a newer panel added to every PHP version (such
+// as pgsql), on servers that installed PHP before, and reloads PHP-FPM so it loads them.
+func (w *WebStack) ensurePHPExtensions(ctx context.Context) (bool, error) {
+	var missing, reload []string
+	for _, v := range stack.PHPVersions {
+		if !w.phpInstalled(v) {
+			continue
+		}
+		pkgs := w.OS.PHP.Packages(v)
+		have := w.packages(ctx, pkgs...)
+		n := len(missing)
+		for _, p := range pkgs {
+			if !have[p].Installed {
+				missing = append(missing, p)
+			}
+		}
+		if len(missing) > n {
+			reload = append(reload, w.OS.PHP.FPMUnit(v))
+		}
+	}
+	if len(missing) == 0 {
+		return false, nil
+	}
+	w.aptMu.Lock()
+	defer w.aptMu.Unlock()
+	var log bytes.Buffer
+	step := logStep(&log, 2000)
+	pm := w.pkgs()
+	if err := pm.Refresh(ctx, step); err != nil {
+		return false, fmt.Errorf("installing %s: %w", strings.Join(missing, ", "), err)
+	}
+	if err := pm.Install(ctx, step, missing...); err != nil {
+		return false, fmt.Errorf("installing %s: %w", strings.Join(missing, ", "), err)
+	}
+	for _, unit := range reload {
+		if err := w.reload(ctx, unit); err != nil {
+			return true, err
+		}
+	}
+	return true, nil
 }
 
 func (s *SecurityOps) RepairPanelLogrotate() (bool, error) {
