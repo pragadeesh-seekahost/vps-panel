@@ -77,11 +77,7 @@ export default function Claim({
 
   if (step === "code") {
     return (
-      <AuthLayout
-        step="Step 1 of 4"
-        title="Claim this server"
-        subtitle="Prove you own this server before creating the admin account."
-      >
+      <AuthLayout step="Step 1 of 4" title="Claim this server">
         <form onSubmit={(e) => void submitCode(e)} className="space-y-5">
           {useRoot ? (
             <>
