@@ -29,3 +29,37 @@ build_tarball() {
 	tar -C "$WORK/build" -czf "$WORK/$name.tar.gz" "$name"
 	echo "$WORK/$name.tar.gz"
 }
+
+# CI runner images ship MySQL, which conflicts with MariaDB, and may run Apache on port 80.
+clear_runner_services() {
+	if dpkg -l 'mysql-server*' 2>/dev/null | grep -q '^ii'; then
+		systemctl stop mysql 2>/dev/null || true
+		DEBIAN_FRONTEND=noninteractive apt-get purge -y -q 'mysql-server*' 'mysql-client*' mysql-common >/dev/null
+		rm -rf /var/lib/mysql /var/log/mysql
+	fi
+	systemctl stop apache2 2>/dev/null || true
+}
+
+# Starts Pebble, a local ACME server, and points the panel (running version $1) at it.
+# Leaves PEBBLE_PID set and Pebble's root certificate in $WORK/pebble-root.pem.
+start_pebble() {
+	local src
+	GOBIN="$WORK/bin" "$GO" install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.8.0
+	src=$("$GO" env GOMODCACHE)/github.com/letsencrypt/pebble/v2@v2.8.0/test
+	sed -e 's/"httpPort": 5002/"httpPort": 80/' -e "s|test/certs|$src/certs|g" \
+		"$src/config/pebble-config.json" >"$WORK/pebble.json"
+	(cd "$WORK" && PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 exec "$WORK/bin/pebble" -config "$WORK/pebble.json" >"$WORK/pebble.log" 2>&1) &
+	# shellcheck disable=SC2034 # the caller's exit trap stops it
+	PEBBLE_PID=$!
+	for _ in $(seq 1 30); do curl -fsk https://localhost:14000/dir >/dev/null 2>&1 && break; sleep 1; done
+	install -m 0644 "$src/certs/pebble.minica.pem" /etc/skpanel/acme-test-ca.pem
+	cat >>/etc/skpanel/config.toml <<TOML
+
+[acme]
+directory_url = "https://localhost:14000/dir"
+ca_file = "/etc/skpanel/acme-test-ca.pem"
+TOML
+	systemctl restart skpanel
+	wait_healthy "$1"
+	curl -fsk https://localhost:15000/roots/0 >"$WORK/pebble-root.pem"
+}

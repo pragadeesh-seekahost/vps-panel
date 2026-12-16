@@ -226,6 +226,7 @@ func commands(c *client, o options) map[string]func() error {
 		"browser-accounts":    func() error { return browserAccounts(c, o.domain, o.out) },
 		"php-matrix":          func() error { return phpMatrix(c, o.domain) },
 		"more-routes":         func() error { return moreRoutes(c, o.domain) },
+		"frameworks":          func() error { return frameworks(c) },
 	}
 }
 

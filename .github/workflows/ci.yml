@@ -7,8 +7,12 @@ name: CI
 #   other than the UI and documents changed;
 # - the real-VM job runs only when packaging, the VM test or this workflow
 #   changed;
-# - "Run workflow" (workflow_dispatch) runs everything. A release is built
-#   only from a commit whose full run is green.
+# - the framework job (real Express, Next.js, Nuxt, NestJS, FastAPI, Django
+#   and Laravel apps) runs only when the agent, sites or stack code, or the
+#   test itself, changed;
+# - "Run workflow" (workflow_dispatch) runs everything, or with "only:
+#   frameworks" just the framework job. A release is built only from a
+#   commit whose full run is green.
 # Runs are never cancelled by a newer push: each push is compared with the
 # one before it, so a cancelled run would leave its changes untested.
 on:
@@ -17,6 +21,12 @@ on:
   pull_request:
     paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
+    inputs:
+      only:
+        description: Which real-server jobs to run
+        type: choice
+        default: all
+        options: [all, frameworks]
 
 permissions:
   contents: read
@@ -29,6 +39,7 @@ jobs:
     outputs:
       server: ${{ steps.f.outputs.server }}
       vm: ${{ steps.f.outputs.vm }}
+      frameworks: ${{ steps.f.outputs.frameworks }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,20 +47,24 @@ jobs:
       - id: f
         env:
           EVENT: ${{ github.event_name }}
+          ONLY: ${{ inputs.only }}
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
-          all() { echo "server=true" >> "$GITHUB_OUTPUT"; echo "vm=true" >> "$GITHUB_OUTPUT"; echo "everything: $1"; exit 0; }
+          all() { printf 'server=true\nvm=true\nframeworks=true\n' >> "$GITHUB_OUTPUT"; echo "everything: $1"; exit 0; }
+          if [ "$EVENT" = workflow_dispatch ] && [ "$ONLY" = frameworks ]; then
+            printf 'server=false\nvm=false\nframeworks=true\n' >> "$GITHUB_OUTPUT"; echo "the framework job only"; exit 0
+          fi
           [ "$EVENT" != workflow_dispatch ] || all "manual run"
           case "$BASE" in ""|0000000000000000000000000000000000000000) all "no earlier commit to compare with";; esac
           git cat-file -e "$BASE^{commit}" 2>/dev/null || all "earlier commit $BASE not in history"
           files=$(git diff --name-only "$BASE" HEAD)
           printf 'changed:\n%s\n' "$files"
-          server=false vm=false
+          server=false vm=false frameworks=false
           if [ -n "$files" ] && grep -qvE '^(docs/|web/)|\.md$' <<<"$files"; then server=true; fi
           if grep -qE '^(packaging/|test/vm/|test/integration/apiclient/vm\.go$|\.github/workflows/)' <<<"$files"; then vm=true; fi
-          echo "server=$server" >> "$GITHUB_OUTPUT"
-          echo "vm=$vm" >> "$GITHUB_OUTPUT"
-          echo "real-server jobs: $server; real-VM job: $vm"
+          if grep -qE '^(internal/(agent|sites|stack|platform)/|test/integration/(lib|frameworks)\.sh$|test/integration/apiclient/frameworks|\.github/workflows/)' <<<"$files"; then frameworks=true; fi
+          printf 'server=%s\nvm=%s\nframeworks=%s\n' "$server" "$vm" "$frameworks" >> "$GITHUB_OUTPUT"
+          echo "real-server jobs: $server; real-VM job: $vm; framework job: $frameworks"
 
   web:
     runs-on: ubuntu-24.04
@@ -196,6 +211,35 @@ jobs:
           sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
             test/integration/upgrade.sh ${{ matrix.from }} ${{ matrix.commit }}
 
+  # Real framework apps deployed through the panel as a customer would:
+  # Express, Next.js, Nuxt and NestJS (npm install and build, static folders
+  # sent by Nginx), FastAPI and Django (pip, gunicorn/uvicorn, WebSockets,
+  # MariaDB and PostgreSQL, backup and restore) and Laravel (Composer, web
+  # folder, migrations, queue, scheduler from cron), over HTTP and HTTPS.
+  frameworks:
+    needs: [web, changes]
+    if: needs.changes.outputs.frameworks == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist/
+      - name: Warm the Go build cache as the runner user
+        run: go build ./cmd/... ./test/...
+      - name: Framework apps
+        run: |
+          sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
+            test/integration/frameworks.sh
+
   # A real Ubuntu VM (QEMU/KVM inside the runner) for what the runner cannot
   # do to itself: a real reboot, a completely full disk (and a reboot with
   # it), and the out-of-memory killer.
@@ -242,7 +286,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck -x packaging/install.sh packaging/motd/90-skpanel test/integration/lib.sh test/integration/run.sh test/integration/upgrade.sh test/vm/run.sh scripts/install-on-vps.sh
+      - run: shellcheck -x packaging/install.sh packaging/motd/90-skpanel test/integration/lib.sh test/integration/run.sh test/integration/upgrade.sh test/integration/frameworks.sh test/vm/run.sh scripts/install-on-vps.sh
 
   image-template:
     runs-on: ubuntu-24.04

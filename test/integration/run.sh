@@ -109,13 +109,7 @@ log "monitoring: stored metrics, journal logs, alert rules"
 expect_output "already claimed" /opt/skpanel/current/skpanel claim-token
 
 log "web stack: install Nginx, PHP and MariaDB through the panel"
-# CI runner images ship MySQL, which conflicts with MariaDB.
-if dpkg -l 'mysql-server*' 2>/dev/null | grep -q '^ii'; then
-	systemctl stop mysql 2>/dev/null || true
-	DEBIAN_FRONTEND=noninteractive apt-get purge -y -q 'mysql-server*' 'mysql-client*' mysql-common >/dev/null
-	rm -rf /var/lib/mysql /var/log/mysql
-fi
-systemctl stop apache2 2>/dev/null || true
+clear_runner_services
 "$WORK/apiclient" stack-install --state "$STATE"
 nginx -t 2>&1 || fail "nginx config invalid after install"
 systemctl is-active --quiet mariadb || fail "MariaDB not running"
@@ -153,24 +147,8 @@ if id "$U2" >/dev/null 2>&1; then fail "deleted site's user still exists"; fi
 [ ! -e "/home/$U2" ] || fail "deleted site's files still exist"
 
 log "certificates from a local ACME server (Pebble)"
-GOBIN="$WORK/bin" "$GO" install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.8.0
-PEBBLE_SRC=$("$GO" env GOMODCACHE)/github.com/letsencrypt/pebble/v2@v2.8.0/test
-sed -e 's/"httpPort": 5002/"httpPort": 80/' -e "s|test/certs|$PEBBLE_SRC/certs|g" \
-	"$PEBBLE_SRC/config/pebble-config.json" >"$WORK/pebble.json"
-(cd "$WORK" && PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 exec "$WORK/bin/pebble" -config "$WORK/pebble.json" >"$WORK/pebble.log" 2>&1) &
-PEBBLE_PID=$!
-for _ in $(seq 1 30); do curl -fsk https://localhost:14000/dir >/dev/null 2>&1 && break; sleep 1; done
-install -m 0644 "$PEBBLE_SRC/certs/pebble.minica.pem" /etc/skpanel/acme-test-ca.pem
-cat >>/etc/skpanel/config.toml <<TOML
-
-[acme]
-directory_url = "https://localhost:14000/dir"
-ca_file = "/etc/skpanel/acme-test-ca.pem"
-TOML
-systemctl restart skpanel
-wait_healthy $V1
+start_pebble $V1
 "$WORK/apiclient" site-ssl --state "$STATE" --domain "$SITE"
-curl -fsk https://localhost:15000/roots/0 >"$WORK/pebble-root.pem"
 expect_output "Your site is ready" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 [ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://$SITE/y")" = "301 https://$SITE/y" ] || fail "HTTP does not redirect to HTTPS"
 [ "$(stat -c %U:%a /etc/ssl/skpanel/shopcitestexample/privkey.pem)" = "root:600" ] || fail "certificate key permissions"
