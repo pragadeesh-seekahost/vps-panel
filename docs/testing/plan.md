@@ -778,3 +778,11 @@ commit with a green full run).
 - **Tue 15.** Owner: test again on 1 January when the free minutes reset,
   then discuss the next steps. Plan in `docs/testing/plan-january.md`;
   a reminder is scheduled for 1 January 2027, 11:00 IST.
+- **Wed 16.** Owner made the repository public for the day (free minutes).
+  Four full runs on real servers: run 1 (d08f980) upgrade test checked PHP
+  too early; run 2 (98e03b6) HTTPS for unknown names showed another site,
+  Nginx reload returned too early, rollback needed update keys; run 3
+  (8691bff) two real tests shared a crontab, Nginx failed to start once on
+  22.04 (no reason logged; the error now carries the service log); run 4
+  (e19ad9e) all 11 jobs green. 1.0.0-beta.2 built from e19ad9e. Owner makes
+  the repository private again. The January run is no longer needed.

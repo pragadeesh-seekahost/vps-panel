@@ -1,6 +1,7 @@
 # SeekaDock 1.0 testing report
 
-Final, Monday 14 December. Code tested: commit `bd2581b` on branch
+Final, Monday 14 December; release status updated Wednesday 16 December.
+Code released as 1.0.0-beta.2: commit `e19ad9e` on branch
 `claude/nifty-albattani-9ndggj`.
 
 ## In short
@@ -20,20 +21,31 @@ marked ★ below.
 | Item | Status |
 |---|---|
 | All local checks (code checks, all tests with the race checker, web app checks, script checks) | Pass |
-| Last full GitHub test run on real Ubuntu 22.04 and 24.04 servers | Passed on 9 December (b61b0b9). The changes made since then are tested here, but not yet on real servers. |
-| Full run on real servers for the final code | **Not run.** Started on 14 December; GitHub refused to start it: "your spending limit needs to be increased". GitHub's free test minutes for December ran out on 10 December, and the spending budget is $0. |
-| 1.0.0-beta.2 build | **Not built.** Rule: a build is only made from code that passed the full run on real servers. |
+| Full GitHub test run on real Ubuntu 22.04 and 24.04 servers | **Passed on 16 December** for `e19ad9e` (run 49750775964, all 11 jobs). |
+| 1.0.0-beta.2 build | **Built** from `e19ad9e` (amd64 and arm64, with `SHA256SUMS`). Install over beta.1 in place with `install.sh`. |
 
-**What is needed to release.** The owner chooses one of:
+**16 December: four full runs on real servers.** The repository was made
+public for the day so the runs cost nothing. Runs 1 to 3 found these, each
+fixed with a test that failed first (the count above is the week's; these
+come on top):
 
-- add a small GitHub spending budget (a full run is about 80 minutes,
-  roughly $0.65; $5 covers several runs), or
-- wait for the free minutes to reset on 1 January.
+- ★ HTTPS for a domain no site serves (pointed at the server before its
+  site exists, or the server's IP) showed another customer's site. It now
+  gets no page.
+- After a change, the panel said "done" about 60 ms before Nginx used the
+  new settings (a new certificate not yet served). It now waits.
+- `skpanel update rollback` refused to run on servers installed with
+  `install.sh`. It now works there.
+- A failed service start only said "see journalctl"; the panel now shows
+  the service's own last log lines.
+- Test fixes (no product change): the upgrade test checked PHP before the
+  repair after the update had finished; two real-server tests rewrote the
+  same test user's crontab at the same time.
 
-Then, in one short session: start the full run on commit `bd2581b` (or
-later); if every job passes, build 1.0.0-beta.2 and upgrade the test
-server in place with `install.sh` (sites, settings and data stay; no
-reinstall). If a job fails, it is fixed first, as during this week.
+One failure was not explained: in run 3, Nginx did not start during the
+web stack install on Ubuntu 22.04. It did not happen in run 4, nor in any
+other 22.04 job. If it happens again, the panel and the test now show
+Nginx's own error.
 
 ## How it was tested
 
