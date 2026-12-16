@@ -235,7 +235,7 @@ export const troubleshoot: Article[] = [
     body: [
       {
         steps: [
-          "Use the right address: `https://` with the server's IP and the panel port, for example `https://51.79.225.130:8443`.",
+          "Use the right address: `https://` with the server's IP and the panel port, for example `https://203.0.113.10:8443`.",
           "Try another network (for example your phone's mobile data): your address may be blocked by Fail2ban after failed sign-ins.",
           "Log in to the server as root over SSH or the VNC console and run `skpanel doctor`. It checks the panel and suggests fixes.",
           "If the firewall blocks the panel port, the doctor tells you; allow the port again.",

@@ -78,7 +78,7 @@ export const websites: Article[] = [
       },
       {
         steps: [
-          "Find your server's IP address: it is the address in your SeekaHost client area, and the numbers you type to open this panel (for example `51.79.225.130`).",
+          "Find your server's IP address: it is the address in your SeekaHost client area, and the numbers you type to open this panel (for example `203.0.113.10`).",
           "Sign in to the company where you bought the domain and open its **DNS** settings.",
           "Add (or change) an **A record**: name `@` (meaning the domain itself), value your server's IP address.",
           "Add another **A record** with name `www` and the same IP address.",
