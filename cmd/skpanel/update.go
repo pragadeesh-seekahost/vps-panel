@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -26,7 +27,7 @@ import (
 
 func newUpdater(cfg config.Config, configPath string, policy updater.Policy) (*updater.Updater, error) {
 	root, err := os.ReadFile(cfg.Update.RootFile)
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("trusted update root: %w", err)
 	}
 	self, err := os.Executable()

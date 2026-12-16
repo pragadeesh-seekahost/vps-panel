@@ -93,6 +93,7 @@ type Repo struct {
 type WebServer struct {
 	User, Group string
 	Binary      string
+	PIDFile     string
 	StockSite   string
 	LogsRotated bool
 }

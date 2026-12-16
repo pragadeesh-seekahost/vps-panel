@@ -17,6 +17,7 @@ func debianBase() Profile {
 		Web: WebServer{
 			User: "www-data", Group: "www-data",
 			Binary:      "/usr/sbin/nginx",
+			PIDFile:     "/run/nginx.pid",
 			StockSite:   "/etc/nginx/sites-enabled/default",
 			LogsRotated: true,
 		},

@@ -128,6 +128,11 @@ func (e *env) updater(current string) *Updater {
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	return e.updaterWithRoot(current, root)
+}
+
+func (e *env) updaterWithRoot(current string, root []byte) *Updater {
+	e.t.Helper()
 	u, err := New(Config{
 		MetadataURL: e.srv.URL + "/metadata", TargetsURL: e.srv.URL + "/targets", TrustedRoot: root,
 		StateDir: filepath.Join(e.work, "state"), Prefix: e.prefix, Arch: "amd64", Channel: "stable",
@@ -316,6 +321,24 @@ func TestManualRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, err := e.updater("1.1.0").Rollback(context.Background())
+	if err != nil || v != "1.0.0" || e.current() != "1.0.0" {
+		t.Fatalf("rollback: %s %v (current %s)", v, err, e.current())
+	}
+}
+
+// A server installed by hand has no trust root. Going back to the release before is local work
+// and still has to work there; only checking for new releases needs the root.
+func TestManualRollbackWithoutTrustRoot(t *testing.T) {
+	e := newEnv(t)
+	e.publish("1.1.0")
+	if _, err := e.updater("1.0.0").Apply(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	u := e.updaterWithRoot("1.1.0", nil)
+	if _, err := u.Check(context.Background()); !errors.Is(err, ErrNoTrustRoot) {
+		t.Fatalf("check without a trust root: %v", err)
+	}
+	v, err := u.Rollback(context.Background())
 	if err != nil || v != "1.0.0" || e.current() != "1.0.0" {
 		t.Fatalf("rollback: %s %v (current %s)", v, err, e.current())
 	}

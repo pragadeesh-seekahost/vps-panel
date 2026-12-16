@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -9,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"math/big"
 	"os"
 	"os/user"
@@ -418,5 +420,66 @@ func TestCreateOwnedRefusesLinks(t *testing.T) {
 	}
 	if st, err := os.Lstat(fresh); err != nil || st.Mode().Perm() != 0o644 {
 		t.Fatalf("new file: %v %v", st, err)
+	}
+}
+
+// HTTPS for a name no site serves is answered by a server of its own, which needs a certificate.
+func TestApplyMakesTheCertificateForUnknownHTTPSNames(t *testing.T) {
+	w, _ := newTestStack(t)
+	if err := w.Apply(context.Background(), phpSite); err != nil {
+		t.Fatal(err)
+	}
+	cert, err := os.ReadFile(w.path(stack.DefaultCertFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if block, _ := pem.Decode(cert); block == nil || block.Type != "CERTIFICATE" {
+		t.Fatalf("not a certificate: %.80s", cert)
+	}
+	st, err := os.Stat(w.path(stack.DefaultKeyFile))
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("key: %v %v", st, err)
+	}
+	if err := w.Apply(context.Background(), phpSite); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := os.ReadFile(w.path(stack.DefaultCertFile)); !bytes.Equal(again, cert) {
+		t.Error("the certificate was made again")
+	}
+}
+
+func fakeProcess(t *testing.T, w *WebStack, pid, ppid int) {
+	t.Helper()
+	mustWrite(t, w.path(fmt.Sprintf("/proc/%d/stat", pid)), fmt.Sprintf("%d (nginx: worker) S %d 1 1 0 -1", pid, ppid))
+}
+
+// A reload of Nginx returns once the new configuration answers: Nginx has started workers with it.
+func TestNginxReloadWaitsForNewWorkers(t *testing.T) {
+	w, _ := newTestStack(t)
+	w.reloadWait = 5 * time.Second
+	mustWrite(t, w.path(testOS.Web.PIDFile), "100\n")
+	fakeProcess(t, w, 100, 1)
+	fakeProcess(t, w, 101, 100)
+	fake := w.Run
+	w.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if name == "systemctl" && slices.Contains(args, "nginx.service") {
+			go func() {
+				time.Sleep(50 * time.Millisecond)
+				fakeProcess(t, w, 102, 100)
+			}()
+		}
+		return fake(ctx, name, args...)
+	}
+	if err := w.reload(context.Background(), "nginx"); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(w, "/proc/102/stat") {
+		t.Fatal("returned before Nginx started a worker with the new configuration")
+	}
+
+	w.Run = fake
+	w.reloadWait = 200 * time.Millisecond
+	if err := w.reload(context.Background(), "nginx"); err == nil || !strings.Contains(err.Error(), "Nginx") {
+		t.Fatalf("no new workers: %v", err)
 	}
 }

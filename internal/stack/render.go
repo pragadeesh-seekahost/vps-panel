@@ -443,9 +443,10 @@ location ^~ /.well-known/acme-challenge/ {
 }
 
 func DefaultSiteConf(h Host) []byte {
-	v6 := ""
+	v6, v6tls := "", ""
 	if h.IPv6 {
 		v6 = "\n    listen [::]:80 default_server;"
+		v6tls = "\n    listen [::]:443 ssl http2 default_server;"
 	}
 	return []byte(`# Managed by skpanel. Requests for unknown host names end here.
 server {
@@ -455,6 +456,15 @@ server {
     location / {
         return 404;
     }
+}
+
+# Without this, HTTPS for a name no site serves would get the first site with a certificate.
+server {
+    listen 443 ssl http2 default_server;` + v6tls + `
+    server_name _;
+    ssl_certificate ` + DefaultCertFile + `;
+    ssl_certificate_key ` + DefaultKeyFile + `;
+    return 444;
 }
 `)
 }

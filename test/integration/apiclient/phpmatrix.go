@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -32,6 +34,8 @@ func phpMatrix(c *client, base string) error {
 		expectRedirect("http://"+domain+"/v.php", "https://"+domain+"/v.php")
 		fmt.Printf("ok: PHP %s site over HTTP and HTTPS\n", v)
 	}
+
+	expectUnknownNameRefused("nobody." + base)
 
 	newest := findSite(c, phpDomain("8.4", base))
 	st := installWordPress(c, fmt.Sprintf("/api/v1/sites/%d/wordpress", newest.ID))
@@ -104,6 +108,23 @@ func expectPage(url, want string) {
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	expect(resp.StatusCode == 200 && strings.Contains(string(body), want), "GET %s: %d, want %q in %.300s", url, resp.StatusCode, want, body)
+}
+
+// HTTPS for a name no site serves gets no page at all, never another site's.
+func expectUnknownNameRefused(host string) {
+	client := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: host}, //nolint:gosec // only checks that nothing answers
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, "127.0.0.1:443")
+		},
+	}}
+	resp, err := client.Get("https://" + host + "/")
+	if err == nil {
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		expect(false, "HTTPS for %s, which no site serves, answered %d: %.200s", host, resp.StatusCode, body)
+	}
+	fmt.Printf("ok: HTTPS for %s, which no site serves, gets no page (%v)\n", host, err)
 }
 
 func expectRedirect(url, to string) {

@@ -9,14 +9,17 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sysinfo"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/tlsutil"
 )
 
 type WebStack struct {
@@ -34,6 +37,7 @@ type WebStack struct {
 
 	rootUID    int
 	socketWait time.Duration
+	reloadWait time.Duration
 
 	aptMu sync.Mutex
 	cfgMu sync.Mutex
@@ -252,7 +256,10 @@ func (w *WebStack) host() stack.Host {
 }
 
 func (w *WebStack) writeBase(txn *fileTxn) (bool, error) {
-	changed := false
+	changed, err := w.ensureDefaultCert()
+	if err != nil {
+		return false, err
+	}
 	for _, dir := range []string{stack.SitesDir, stack.ACMERoot + "/.well-known/acme-challenge"} {
 		if err := os.MkdirAll(w.path(dir), 0o755); err != nil {
 			return false, err
@@ -320,10 +327,101 @@ func (w *WebStack) ensureRunning(ctx context.Context, unit string) error {
 }
 
 func (w *WebStack) reload(ctx context.Context, unit string) error {
+	nginx := unit == w.OS.Services.WebServer
+	var before map[int]bool
+	if nginx {
+		_, before = w.nginxWorkers()
+	}
 	if out, err := w.run(ctx, "systemctl", "reload-or-restart", unit+".service"); err != nil {
 		return cmdError("reloading "+unit, out, err)
 	}
+	if nginx {
+		return w.waitNginxReloaded(ctx, before)
+	}
 	return nil
+}
+
+// systemctl returns as soon as Nginx has the signal. Its new configuration answers once the master has
+// started workers with it; until then a visitor could still get the old one.
+func (w *WebStack) waitNginxReloaded(ctx context.Context, before map[int]bool) error {
+	d := w.reloadWait
+	if d == 0 {
+		d = 30 * time.Second
+	}
+	deadline := time.Now().Add(d)
+	for {
+		master, workers := w.nginxWorkers()
+		if master == 0 {
+			return nil
+		}
+		for pid := range workers {
+			if !before[pid] {
+				return nil
+			}
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			return &agentproto.Error{Code: agentproto.CodeInternal, Message: fmt.Sprintf("Nginx did not start with the new configuration within %s", d)}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// The running Nginx master and the processes it started. A master of 0: Nginx is not running.
+func (w *WebStack) nginxWorkers() (int, map[int]bool) {
+	b, err := os.ReadFile(w.path(w.OS.Web.PIDFile))
+	if err != nil {
+		return 0, nil
+	}
+	master, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || master <= 0 {
+		return 0, nil
+	}
+	stats, _ := filepath.Glob(w.path("/proc/[0-9]*/stat"))
+	children := map[int]bool{}
+	for _, f := range stats {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		// pid (comm) state ppid ...; comm may hold spaces and brackets.
+		rest := string(b[strings.LastIndexByte(string(b), ')')+1:])
+		fields := strings.Fields(rest)
+		if len(fields) < 2 {
+			continue
+		}
+		if ppid, err := strconv.Atoi(fields[1]); err == nil && ppid == master {
+			if pid, err := strconv.Atoi(filepath.Base(filepath.Dir(f))); err == nil {
+				children[pid] = true
+			}
+		}
+	}
+	return master, children
+}
+
+// The HTTPS server for host names no site serves needs a certificate of its own. Nothing is ever sent
+// with it, so it is made once and not renewed.
+func (w *WebStack) ensureDefaultCert() (bool, error) {
+	_, cerr := os.Stat(w.path(stack.DefaultCertFile))
+	_, kerr := os.Stat(w.path(stack.DefaultKeyFile))
+	if cerr == nil && kerr == nil {
+		return false, nil
+	}
+	if err := os.MkdirAll(w.path(filepath.Dir(stack.CertDir)), 0o755); err != nil {
+		return false, err
+	}
+	for _, dir := range []string{stack.CertDir, filepath.Dir(stack.DefaultCertFile)} {
+		if _, err := ensureDir(w.path(dir), w.rootUID, -1, 0o700); err != nil {
+			return false, err
+		}
+	}
+	certPEM, keyPEM, err := tlsutil.Generate([]string{"unknown-site.invalid"}, w.now())
+	if err != nil {
+		return false, err
+	}
+	if err := atomicfile.Write(w.path(stack.DefaultKeyFile), keyPEM, 0o600); err != nil {
+		return false, err
+	}
+	return true, atomicfile.Write(w.path(stack.DefaultCertFile), certPEM, 0o644)
 }
 
 func (w *WebStack) configureMariaDB(ctx context.Context) error {

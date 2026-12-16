@@ -53,6 +53,8 @@ func TestVhostsReal(t *testing.T) {
 	}
 	write("fastcgi_params", string(params))
 	key, cert := selfSigned(t, dir)
+	write("certs/default-server/cert.pem", cert)
+	write("certs/default-server/key.pem", key)
 
 	redirects := [][]agentproto.Redirect{nil, {
 		{From: "/old", To: "/new", Code: 301},

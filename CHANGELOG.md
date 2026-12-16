@@ -4,6 +4,17 @@
 
 ### Fixed (found in the code review)
 
+- **HTTPS for unknown names:** HTTPS for a domain that no site on the
+  server serves (one pointed at the server before its site exists, or
+  someone typing the server's IP) showed another site, the first one with a
+  certificate. Such requests now get no page.
+- **Panel says done too early:** after a change, the panel reported success
+  as soon as Nginx had been told to reload, so for a moment the old settings
+  could still answer (a new certificate not yet served). It now waits until
+  Nginx runs with the new settings.
+- **Going back by hand:** `skpanel update rollback` refused to run on a
+  server installed with `install.sh` (no update keys). Going back to the
+  release before needs no keys and now works there too.
 - **Cron jobs:** a scheduled command that ended in a comment (`# note`) or
   `&` never ran: the line failed in bash and nothing was logged. Commands
   now run the same way as "Run now". Existing crontabs are rewritten by the

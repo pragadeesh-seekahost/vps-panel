@@ -38,7 +38,7 @@ func EnsureSelfSigned(dir string, hosts []string, now time.Time) (certPath, keyP
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", "", err
 	}
-	certPEM, keyPEM, err := generate(hosts, now)
+	certPEM, keyPEM, err := Generate(hosts, now)
 	if err != nil {
 		return "", "", err
 	}
@@ -103,7 +103,8 @@ func ServerConfig() *tls.Config {
 	}
 }
 
-func generate(hosts []string, now time.Time) (certPEM, keyPEM []byte, err error) {
+// Generate makes a self-signed certificate for hosts and its key, both PEM.
+func Generate(hosts []string, now time.Time) (certPEM, keyPEM []byte, err error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, nil, err

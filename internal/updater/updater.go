@@ -54,6 +54,10 @@ type Updater struct {
 	cfg Config
 }
 
+// ErrNoTrustRoot: the server was installed without an update trust root, so it cannot check for
+// signed releases. Going back to an installed release works without one.
+var ErrNoTrustRoot = errors.New("this server has no update trust root, so it cannot check for updates; install new versions with install.sh")
+
 func New(cfg Config) (*Updater, error) {
 	if cfg.HealthTimeout == 0 {
 		cfg.HealthTimeout = 90 * time.Second
@@ -66,9 +70,6 @@ func New(cfg Config) (*Updater, error) {
 	}
 	if !release.ValidChannel(cfg.Channel) {
 		return nil, fmt.Errorf("invalid channel %q", cfg.Channel)
-	}
-	if len(cfg.TrustedRoot) == 0 {
-		return nil, errors.New("no trusted root")
 	}
 	for _, d := range []string{cfg.StateDir, filepath.Join(cfg.StateDir, "metadata"), filepath.Join(cfg.StateDir, "downloads"), filepath.Join(cfg.StateDir, "backups")} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
@@ -157,6 +158,9 @@ func (u *Updater) Check(ctx context.Context) (CheckResult, error) {
 func (u *Updater) check(ctx context.Context, st Status) (CheckResult, error) {
 	if err := ctx.Err(); err != nil {
 		return CheckResult{}, err
+	}
+	if len(u.cfg.TrustedRoot) == 0 {
+		return CheckResult{}, ErrNoTrustRoot
 	}
 	client, err := u.tuf()
 	if err != nil {

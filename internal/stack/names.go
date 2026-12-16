@@ -19,6 +19,9 @@ const (
 	DefaultSite = "/etc/nginx/skpanel/default.conf"
 	ACMERoot    = "/var/www/skpanel-acme"
 	CertDir     = "/etc/ssl/skpanel"
+	// The certificate of the HTTPS server for host names no site serves. No slug has a hyphen.
+	DefaultCertFile = CertDir + "/default-server/cert.pem"
+	DefaultKeyFile  = CertDir + "/default-server/key.pem"
 	// Outside the site user's reach, so a symlink in the site's home cannot redirect a root-opened log.
 	NginxLogDir = "/var/log/nginx"
 )
