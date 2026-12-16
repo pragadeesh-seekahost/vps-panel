@@ -363,7 +363,7 @@ func laravel(c *client) {
 	waitJob(c, r.Job.ID, 15*time.Minute)
 	s := findSite(c, host)
 	terminal := fmt.Sprintf("/api/v1/sites/%d/terminal", s.ID)
-	termRun(c, terminal, "php -r 'echo \"php=\", PHP_VERSION, PHP_EOL;'; composer --version", "php=8.3.", "Composer version 2.")
+	termRun(c, terminal, "php -r 'echo \"php=\", PHP_VERSION, PHP_EOL;'; composer --version --no-ansi", "php=8.3.", "Composer version 2.")
 
 	out := runNow(c, s.ID, "rm -f index.html && composer create-project --no-interaction --no-progress --prefer-dist laravel/laravel .")
 	expect(strings.Contains(out, "Application key set successfully"), "composer create-project:\n%s", out)
