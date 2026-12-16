@@ -234,7 +234,7 @@ function DepsCard({ site }: { site: Site }) {
   const run = useMutation({ mutationFn: () => api.appDeps(site.id), onSuccess: (r) => setJob(r.job.id) });
   const what =
     site.kind === "node"
-      ? "Runs npm install in the app folder (it follows your package-lock.json), then restarts the app."
+      ? "Runs npm install in the app folder (it follows your package-lock.json), then npm run build if package.json has a build script, then restarts the app."
       : "Runs pip install -r requirements.txt into the app's virtual environment, then restarts the app.";
   return (
     <Card title="Dependencies" description={what}>

@@ -171,19 +171,19 @@ func (svc *Service) InstallAppDeps(ctx context.Context, site Site, actorID int64
 	if err := appOnly(site); err != nil {
 		return jobs.Job{}, err
 	}
-	tool := "npm"
+	what, failed := "Install dependencies and build with npm", "installing the dependencies or building the app failed; the output above says why"
 	if site.Kind == "python" {
-		tool = "pip"
+		what, failed = "Install dependencies with pip", "installing the dependencies failed; the output above says why"
 	}
 	steps := []jobs.Step{
-		{Name: "Install dependencies with " + tool, Run: func(ctx context.Context, p *jobs.Progress) error {
+		{Name: what, Run: func(ctx context.Context, p *jobs.Progress) error {
 			var out agentproto.CommandOutput
 			err := svc.agent.Call(ctx, agentproto.OpAppDeps, agentproto.AppParams{Slug: site.Slug, Kind: site.Kind, Version: site.App.Version}, &out)
 			if out.Output != "" {
 				p.Logf("%s", out.Output)
 			}
 			if err == nil && out.Failed {
-				err = errors.New("installing the dependencies failed; the output above says why")
+				err = errors.New(failed)
 			}
 			return err
 		}},

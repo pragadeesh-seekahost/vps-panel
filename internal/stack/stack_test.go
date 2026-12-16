@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -219,6 +220,9 @@ func TestApps(t *testing.T) {
 		t.Fatal(err)
 	}
 	golden(t, "app-node.service", unit)
+	if got := ParseAppEnv(RenderAppEnv(*node.App)); !slices.Contains(got, `DB_PASS=a"b\c`) || !slices.Contains(got, "NODE_OPTIONS=--max-old-space-size=400") || len(got) != len(node.App.Env) {
+		t.Fatalf("the env file does not read back: %q", got)
+	}
 	if env := string(RenderAppEnv(*node.App)); !strings.Contains(env, `DB_PASS="a\"b\\c"`) || !strings.Contains(env, `NODE_OPTIONS="--max-old-space-size=400"`) {
 		t.Fatalf("env file:\n%s", env)
 	}

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -373,8 +375,15 @@ func (w *WebStack) AppDeps(ctx context.Context, p agentproto.AppParams) (agentpr
 		return agentproto.CommandOutput{}, err
 	}
 	env := []string{"HOME=" + home, "USER=" + stack.SystemUser(p.Slug), "LANG=C.UTF-8", "CI=1"}
-	var name string
-	var args []string
+	// Each step runs only when the one before it worked. A Node.js app is built after its packages are
+	// installed, with the app's own variables (Next.js and Nuxt bake some into the build); npm skips the
+	// build when package.json has no build script.
+	type step struct {
+		name string
+		args []string
+		env  []string
+	}
+	var steps []step
 	switch p.Kind {
 	case "node":
 		if err := w.ensureNode(ctx, p.Version); err != nil {
@@ -384,7 +393,15 @@ func (w *WebStack) AppDeps(ctx context.Context, p agentproto.AppParams) (agentpr
 			return agentproto.CommandOutput{Output: "There is no package.json in the app folder, so there is nothing to install.\n"}, nil
 		}
 		env = append(env, "PATH="+stack.NodeDir(p.Version)+"/bin:/usr/local/bin:/usr/bin:/bin", "npm_config_cache="+home+"/tmp/.npm", "npm_config_update_notifier=false")
-		name, args = stack.NodeDir(p.Version)+"/bin/npm", []string{"install", "--no-audit", "--no-fund"}
+		appEnv, err := os.ReadFile(w.path(stack.AppEnvFile(p.Slug)))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return agentproto.CommandOutput{}, fmt.Errorf("reading the app's environment variables: %w", err)
+		}
+		npm := stack.NodeDir(p.Version) + "/bin/npm"
+		steps = []step{
+			{npm, []string{"install", "--no-audit", "--no-fund"}, env},
+			{npm, []string{"run", "build", "--if-present"}, append(stack.ParseAppEnv(appEnv), env...)},
+		}
 	default:
 		if err := w.ensurePython(ctx); err != nil {
 			return agentproto.CommandOutput{}, err
@@ -394,21 +411,27 @@ func (w *WebStack) AppDeps(ctx context.Context, p agentproto.AppParams) (agentpr
 		}
 		venv := stack.AppVenv(p.Slug)
 		if _, err := os.Stat(w.path(venv + "/bin/pip")); err != nil {
-			if out, err := runProc(ctx, Proc{Name: "python3", Args: []string{"-m", "venv", ".venv"}, UID: uid, GID: gid, Dir: w.path(dir),
+			if out, err := w.proc(ctx, Proc{Name: "python3", Args: []string{"-m", "venv", ".venv"}, UID: uid, GID: gid, Dir: w.path(dir),
 				Env: []string{"PATH=/usr/bin:/bin", "HOME=" + home, "LANG=C.UTF-8"}}); err != nil {
 				return agentproto.CommandOutput{}, cmdError("creating the Python virtual environment", out, err)
 			}
 		}
 		env = append(env, "PATH="+venv+"/bin:/usr/local/bin:/usr/bin:/bin", "VIRTUAL_ENV="+venv, "PIP_CACHE_DIR="+home+"/tmp/.pip-cache", "PIP_DISABLE_PIP_VERSION_CHECK=1")
-		name, args = venv+"/bin/pip", []string{"install", "--no-input", "-r", "requirements.txt"}
+		steps = []step{{venv + "/bin/pip", []string{"install", "--no-input", "-r", "requirements.txt"}, env}}
 	}
-	var out bytes.Buffer
-	stderr, err := runProc(ctx, Proc{Name: name, Args: args, UID: uid, GID: gid, Dir: w.path(dir), Env: env, Stdout: &out})
-	log := "$ " + filepath.Base(name) + " " + strings.Join(args, " ") + "\n" + string(tailBytes(append(out.Bytes(), stderr...), 12000))
-	if err != nil {
-		return agentproto.CommandOutput{Output: log + "\n" + err.Error() + "\n", Failed: true}, nil
+	var log strings.Builder
+	for _, st := range steps {
+		var out bytes.Buffer
+		stderr, err := w.proc(ctx, Proc{Name: st.name, Args: st.args, UID: uid, GID: gid, Dir: w.path(dir), Env: st.env, Stdout: &out})
+		log.WriteString("$ " + filepath.Base(st.name) + " " + strings.Join(st.args, " ") + "\n")
+		log.Write(tailBytes(append(out.Bytes(), stderr...), 12000))
+		if err != nil {
+			log.WriteString("\n" + err.Error() + "\n")
+			return agentproto.CommandOutput{Output: log.String(), Failed: true}, nil
+		}
+		log.WriteString("\n")
 	}
-	return agentproto.CommandOutput{Output: log}, nil
+	return agentproto.CommandOutput{Output: log.String()}, nil
 }
 
 func registerAppOps(s *Server, w *WebStack) {

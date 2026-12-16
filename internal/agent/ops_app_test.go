@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -173,5 +175,54 @@ func TestAppParams(t *testing.T) {
 	}
 	if (appParams{Slug: "a", Kind: "node", Version: "24", Action: "restart"}).Validate() != nil {
 		t.Error("good params refused")
+	}
+}
+
+// Installing a Node.js app's packages also builds it (Next.js, Nuxt, NestJS need a build before they
+// start); an app without a build script is left as it is, which npm's --if-present decides.
+func TestAppDepsBuildsNodeApps(t *testing.T) {
+	w, sys := newTestStack(t)
+	sys.users["s_api"] = true
+	mustWrite(t, w.path(stack.NodeDir("22")+"/bin/node"), "")
+	mustWrite(t, w.path(stack.AppDir("api")+"/package.json"), `{"scripts":{"build":"next build"}}`)
+	mustWrite(t, w.path(stack.AppEnvFile("api")), string(stack.RenderAppEnv(agentproto.AppSpec{Env: map[string]string{"NEXT_PUBLIC_API": `https://api.example.com/"v1"`}})))
+	var ran []string
+	fail := map[string]string{}
+	w.Proc = func(_ context.Context, p Proc) ([]byte, error) {
+		line := filepath.Base(p.Name) + " " + strings.Join(p.Args, " ")
+		ran = append(ran, line)
+		if !slices.Contains(p.Env, "PATH="+stack.NodeDir("22")+"/bin:/usr/local/bin:/usr/bin:/bin") || p.Dir != w.path(stack.AppDir("api")) {
+			t.Errorf("%s runs with %v in %s", line, p.Env, p.Dir)
+		}
+		if build := strings.Contains(line, " build"); slices.Contains(p.Env, `NEXT_PUBLIC_API=https://api.example.com/"v1"`) != build {
+			t.Errorf("%s: the app's variables are only for the build, got %v", line, p.Env)
+		}
+		if msg, ok := fail[line]; ok {
+			return []byte(msg), errors.New("exit status 1")
+		}
+		return []byte("did " + line + "\n"), nil
+	}
+	ctx := context.Background()
+	params := agentproto.AppParams{Slug: "api", Kind: "node", Version: "22"}
+
+	out, err := w.AppDeps(ctx, params)
+	want := []string{"npm install --no-audit --no-fund", "npm run build --if-present"}
+	if err != nil || out.Failed || !slices.Equal(ran, want) {
+		t.Fatalf("ran %v: %+v %v", ran, out, err)
+	}
+	if !strings.Contains(out.Output, "$ npm run build --if-present") || !strings.Contains(out.Output, "did npm run build") {
+		t.Fatalf("the build is not in the output:\n%s", out.Output)
+	}
+
+	ran, fail["npm run build --if-present"] = nil, "Type error: x is not assignable"
+	out, err = w.AppDeps(ctx, params)
+	if err != nil || !out.Failed || !strings.Contains(out.Output, "Type error") {
+		t.Fatalf("a failed build: %+v %v", out, err)
+	}
+
+	ran, fail["npm install --no-audit --no-fund"] = nil, "ETARGET"
+	out, _ = w.AppDeps(ctx, params)
+	if !out.Failed || !slices.Equal(ran, want[:1]) {
+		t.Fatalf("built after a failed install: ran %v, %+v", ran, out)
 	}
 }

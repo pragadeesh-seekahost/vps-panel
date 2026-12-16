@@ -110,6 +110,8 @@ export const apps: Article[] = [
     summary: "Install the packages listed in package.json or requirements.txt.",
     keywords: [
       "npm install",
+      "npm run build",
+      "build",
       "pip install",
       "package.json",
       "requirements.txt",
@@ -130,7 +132,10 @@ export const apps: Article[] = [
         ],
       },
       {
-        p: "Do this again whenever you change `package.json` or `requirements.txt`. If the install fails, the output says why, often a misspelled package name or a version that does not exist.",
+        p: "For a Node.js app, the panel then runs `npm run build` if `package.json` has a `build` script, as Next.js, Nuxt and NestJS apps do. The build sees the app's environment variables, so values such as `NEXT_PUBLIC_…` are built in. Install again after you change them.",
+      },
+      {
+        p: "Do this again whenever you change `package.json`, `requirements.txt` or the app's code that needs a build. If the install or the build fails, the output says why, often a misspelled package name or a version that does not exist.",
       },
       {
         tip: "You can also run `npm` or `pip` yourself in the website's [Terminal](#terminal-website). For Python, the virtual environment is in `app/.venv`.",

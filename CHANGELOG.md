@@ -2,6 +2,14 @@
 
 ## 1.0.0-beta.1 (in progress)
 
+### Added
+
+- **Building Node.js apps:** "Install dependencies" now also runs
+  `npm run build` when `package.json` has a build script, so Next.js, Nuxt
+  and NestJS apps start without a manual build. The build sees the app's
+  environment variables; a failed build is shown with its output and the
+  app is not restarted.
+
 ### Fixed (found in the code review)
 
 - **HTTPS for unknown names:** HTTPS for a domain that no site on the

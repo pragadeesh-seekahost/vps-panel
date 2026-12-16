@@ -148,6 +148,27 @@ func RenderAppEnv(a agentproto.AppSpec) []byte {
 	return []byte(b.String())
 }
 
+// ParseAppEnv reads a file written by RenderAppEnv back into KEY=value pairs, for the commands the
+// agent runs with the app's environment (the build). Lines it did not write are skipped.
+func ParseAppEnv(b []byte) []string {
+	var env []string
+	for _, line := range strings.Split(string(b), "\n") {
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || !envKeyRe.MatchString(k) || len(v) < 2 || v[0] != '"' || v[len(v)-1] != '"' {
+			continue
+		}
+		var val strings.Builder
+		for i := 1; i < len(v)-1; i++ {
+			if v[i] == '\\' && i+1 < len(v)-1 {
+				i++
+			}
+			val.WriteByte(v[i])
+		}
+		env = append(env, k+"="+val.String())
+	}
+	return env
+}
+
 func RenderAppStart(s agentproto.SiteSpec) []byte {
 	return []byte("#!/bin/bash\n# Managed by skpanel: the start command for " + s.Domain + ". Change it in the panel.\ncd " +
 		AppDir(s.Slug) + " || exit 1\n" + strings.TrimSpace(s.App.Command) + "\n")
