@@ -14,6 +14,7 @@ type SiteSpec struct {
 	TLS         bool         `json:"tls"`
 	ForceHTTPS  bool         `json:"force_https"`
 	PHPSettings *PHPSettings `json:"php_settings,omitempty"`
+	WebFolder   string       `json:"web_folder,omitempty"`
 	App         *AppSpec     `json:"app,omitempty"`
 	NoIndex     bool         `json:"no_index,omitempty"`
 	Redirects   []Redirect   `json:"redirects,omitempty"`

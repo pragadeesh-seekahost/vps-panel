@@ -174,7 +174,7 @@ func (svc *Service) CreateStaging(ctx context.Context, live Site, req StagingReq
 	}
 	domain := cmp.Or(strings.TrimSpace(req.Domain), "staging."+live.Domain)
 	return svc.create(ctx, CreateRequest{Domain: domain, Kind: live.Kind, PHP: live.PHP, WWW: "off"}, actorID,
-		createOpts{stagingOf: live.ID, php: live.PHPSettings, steps: steps})
+		createOpts{stagingOf: live.ID, php: live.PHPSettings, webFolder: live.WebFolder, steps: steps})
 }
 
 func (svc *Service) checkStageable(ctx context.Context, live Site) error {

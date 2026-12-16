@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, errorMessage, Site, WWWMode } from "../../../api";
-import { Alert, Button, Card, Select, TextArea } from "../../../components/ui";
+import { Alert, Button, Card, Field, Select, TextArea } from "../../../components/ui";
 import { parseAliases, wwwOptions } from "../common";
 
 export function Settings({ site, onJob }: { site: Site; onJob: (id: string) => void }) {
@@ -9,13 +9,32 @@ export function Settings({ site, onJob }: { site: Site; onJob: (id: string) => v
   const [php, setPHP] = useState(site.php ?? "");
   const [www, setWWW] = useState<WWWMode>(site.www);
   const [aliases, setAliases] = useState(site.aliases.join("\n"));
+  const hasWebFolder = site.kind === "php" || site.kind === "static";
+  const [webFolder, setWebFolder] = useState(site.web_folder);
+  const folder = webFolder.trim().replace(/^\/+|\/+$/g, "");
   const save = useMutation({
     mutationFn: () =>
-      api.updateSite(site.id, { php, www, aliases: parseAliases(aliases), force_https: site.force_https }),
+      api.updateSite(site.id, {
+        php,
+        www,
+        aliases: parseAliases(aliases),
+        force_https: site.force_https,
+        ...(hasWebFolder && { web_folder: folder }),
+      }),
     onSuccess: (r) => onJob(r.job.id),
   });
+  // A saved web folder that does not exist yet leaves visitors with an error page.
+  const served = useQuery({
+    queryKey: ["files", site.id, `public/${site.web_folder}`],
+    queryFn: () => api.files(site.id, `public/${site.web_folder}`),
+    enabled: hasWebFolder && site.web_folder !== "",
+    retry: false,
+  });
   const dirty =
-    php !== (site.php ?? "") || www !== site.www || parseAliases(aliases).join(",") !== site.aliases.join(",");
+    php !== (site.php ?? "") ||
+    www !== site.www ||
+    parseAliases(aliases).join(",") !== site.aliases.join(",") ||
+    folder !== site.web_folder;
   const installed = stack.data?.stack.php.filter((p) => p.installed || p.version === site.php) ?? [];
 
   return (
@@ -41,6 +60,23 @@ export function Settings({ site, onJob }: { site: Site; onJob: (id: string) => v
             />
           )}
         </div>
+        {hasWebFolder && (
+          <Field
+            label="Web folder"
+            value={webFolder}
+            onChange={(e) => setWebFolder(e.target.value)}
+            placeholder="Leave empty for most sites"
+            hint="The folder inside public that visitors see. For Laravel, enter public: the app's code and .env then stay private."
+            spellCheck={false}
+            autoCapitalize="off"
+          />
+        )}
+        {served.isError && !dirty && (
+          <Alert tone="info">
+            The web folder public/{site.web_folder} does not exist yet, so visitors see an error page. Upload your
+            files, or create the folder in Files.
+          </Alert>
+        )}
         <TextArea
           label="Extra domains"
           value={aliases}

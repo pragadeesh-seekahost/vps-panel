@@ -2,11 +2,15 @@ package stack
 
 import (
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
@@ -112,6 +116,9 @@ func TestVhostsReal(t *testing.T) {
 									if kind != "php" && settings != nil {
 										continue
 									}
+									if !IsAppKind(kind) && n%2 == 0 {
+										s.WebFolder = "public"
+									}
 									conf, err := RenderVhost(s, Host{OS: h.OS, IPv6: v6})
 									if err != nil {
 										t.Fatalf("%+v: %v", s, err)
@@ -183,4 +190,96 @@ func TestPoolsReal(t *testing.T) {
 		}
 	}
 	t.Logf("PHP-FPM accepts all %d pools", checked)
+}
+
+// Nginx serves every site's files, so a web folder that a site's user swaps for a link to another
+// site's files must be refused, while a link to the site's own files still works.
+func TestWebFolderLinkReal(t *testing.T) {
+	if os.Getenv("SKPANEL_TEST_NGINX") == "" || os.Geteuid() != 0 {
+		t.Skip("needs root, Nginx and SKPANEL_TEST_NGINX")
+	}
+	dir := t.TempDir()
+	for d := dir; d != os.TempDir(); d = filepath.Dir(d) {
+		if err := os.Chmod(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const mine, other = 65534, 1 // the site's user and another site's
+	files, otherFiles := filepath.Join(dir, "mine", "public"), filepath.Join(dir, "other", "public")
+	for path, owner := range map[string]int{files + "/real/index.html": mine, otherFiles + "/index.html": other} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(fmt.Sprintf("page of %d\n", owner)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for p := path; p != dir; p = filepath.Dir(p) {
+			if err := os.Lchown(p, owner, owner); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	link := func(target string) {
+		t.Helper()
+		_ = os.Remove(files + "/web")
+		if err := os.Symlink(target, files+"/web"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Lchown(files+"/web", mine, mine); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	v, err := RenderVhost(agentproto.SiteSpec{Slug: "wf", Domain: "wf.example", Kind: "static", WWW: "off", WebFolder: "web"}, Host{OS: realHost(t).OS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, l := range strings.Split(string(v), "\n") {
+		if l := strings.TrimSpace(l); strings.HasPrefix(l, "root ") || strings.HasPrefix(l, "disable_symlinks ") {
+			lines = append(lines, strings.ReplaceAll(l, DocRoot("wf"), files))
+		}
+	}
+	if len(lines) != 2 {
+		t.Fatalf("root and disable_symlinks not found in\n%s", v)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+	conf := fmt.Sprintf("pid %s/nginx.pid;\nerror_log %s/error.log;\nevents {}\nhttp {\n    access_log off;\n    server {\n        listen %s;\n        %s\n        %s\n    }\n}\n",
+		dir, dir, addr, lines[0], lines[1])
+	if err := os.WriteFile(dir+"/nginx.conf", []byte(conf), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link(otherFiles)
+	if out, err := exec.Command("nginx", "-p", dir, "-c", dir+"/nginx.conf").CombinedOutput(); err != nil {
+		t.Fatalf("starting Nginx: %s", out)
+	}
+	defer exec.Command("nginx", "-p", dir, "-c", dir+"/nginx.conf", "-s", "stop").Run()
+	get := func() (int, string) {
+		t.Helper()
+		for i := 0; ; i++ {
+			resp, err := (&http.Client{Transport: &http.Transport{Proxy: nil}}).Get("http://" + addr + "/index.html")
+			if err != nil {
+				if i < 50 {
+					time.Sleep(100 * time.Millisecond)
+					continue
+				}
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			return resp.StatusCode, string(b)
+		}
+	}
+	if code, body := get(); code != http.StatusForbidden || strings.Contains(body, "page of") {
+		t.Fatalf("a web folder linked to another site's files: %d %q", code, body)
+	}
+	link(files + "/real")
+	if code, body := get(); code != http.StatusOK || body != fmt.Sprintf("page of %d\n", mine) {
+		t.Fatalf("a web folder linked to the site's own files: %d %q", code, body)
+	}
 }

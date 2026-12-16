@@ -3,6 +3,7 @@ package stack
 import (
 	"bytes"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"text/template"
@@ -39,7 +40,35 @@ func ValidateSite(s agentproto.SiteSpec) error {
 	if err := ValidRedirects(s.Redirects, s.NoIndex); err != nil {
 		return err
 	}
+	if s.WebFolder != "" && IsAppKind(s.Kind) {
+		return fault.Invalid("only PHP and static sites have a web folder; an app answers every request itself")
+	}
+	if err := ValidWebFolder(s.WebFolder); err != nil {
+		return err
+	}
 	return validAliases(s)
+}
+
+var webFolderRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*){0,2}$`)
+
+// ValidWebFolder checks a site's web folder: the folder inside its files that visitors see, for
+// frameworks that keep their code next to it (Laravel's "public"). Empty means the files folder.
+func ValidWebFolder(f string) error {
+	if f == "" {
+		return nil
+	}
+	if len(f) > 100 || !webFolderRe.MatchString(f) || slices.Contains(strings.Split(f, "/"), "..") {
+		return fault.Invalid("enter the web folder as a path inside the website's files, such as public or web/public: letters, digits, . _ and -, up to 3 levels")
+	}
+	return nil
+}
+
+// WebRoot is the folder Nginx serves.
+func WebRoot(s agentproto.SiteSpec) string {
+	if s.WebFolder == "" {
+		return DocRoot(s.Slug)
+	}
+	return DocRoot(s.Slug) + "/" + s.WebFolder
 }
 
 func validKind(s agentproto.SiteSpec) error {
@@ -168,6 +197,7 @@ type vhostData struct {
 	Redirect  string
 	Names     string
 	DocRoot   string
+	WebRoot   string
 	Socket    string
 	Cert, Key string
 	ACME      string
@@ -179,14 +209,15 @@ type vhostData struct {
 
 var vhostTmpl = template.Must(template.New("vhost").Parse(`# Managed by skpanel for site {{.Slug}}. Changes here are overwritten.
 {{- define "body"}}
-    root {{.DocRoot}};
+    root {{.WebRoot}};
     index{{if eq .Kind "php"}} index.php{{end}} index.html index.htm;
     access_log {{.LogDir}}/skp-{{.Slug}}.access.log skpanel;
     error_log {{.LogDir}}/skp-{{.Slug}}.error.log;
     client_max_body_size {{.BodyMB}}m;
     # Serve a symlink only when it and its target have the same owner, so a
-    # link cannot expose another site's files through Nginx.
-    disable_symlinks if_not_owner from=$document_root;
+    # link cannot expose another site's files through Nginx. Checked from the
+    # site's files on, so a web folder that is a link is caught too.
+    disable_symlinks if_not_owner from={{.DocRoot}};
 {{- if .Rules}}
     # Redirects set in the panel (exact paths; checked before anything else).
 {{- range .Rules}}{{$r := .}}{{range .Paths}}
@@ -317,6 +348,7 @@ func RenderVhost(s agentproto.SiteSpec, h Host) ([]byte, error) {
 		Redirect:  RedirectHost(s),
 		Names:     strings.Join(slices.Concat([]string{CanonicalHost(s)}, s.Aliases), " "),
 		DocRoot:   DocRoot(s.Slug),
+		WebRoot:   WebRoot(s),
 		Socket:    h.OS.PHP.Socket(s.PHP, PoolName(s.Slug)),
 		Cert:      CertFile(s.Slug),
 		Key:       KeyFile(s.Slug),

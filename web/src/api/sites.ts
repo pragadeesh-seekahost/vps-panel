@@ -54,6 +54,7 @@ export interface Site {
   ssh_mode: SSHMode;
   ssh_password: boolean;
   php_settings?: PHPSettings;
+  web_folder: string;
   ssl_source: "" | "letsencrypt" | "custom";
   created_at: string;
   busy: boolean;
@@ -94,7 +95,14 @@ export const sitesApi = {
     request<JobStarted>("POST", "/api/v1/sites", b),
   updateSite: (
     id: number,
-    b: { php: string; www: WWWMode; aliases: string[]; force_https: boolean; php_settings?: PHPSettings },
+    b: {
+      php: string;
+      www: WWWMode;
+      aliases: string[];
+      force_https: boolean;
+      php_settings?: PHPSettings;
+      web_folder?: string;
+    },
   ) => request<JobStarted>("PUT", `/api/v1/sites/${id}`, b),
   updateRedirects: (id: number, redirects: Redirect[]) =>
     request<JobStarted>("PUT", `/api/v1/sites/${id}/redirects`, { redirects }),

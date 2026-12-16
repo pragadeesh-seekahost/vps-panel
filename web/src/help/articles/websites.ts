@@ -212,6 +212,41 @@ export const websites: Article[] = [
     related: ["https-free", "ssl-fails"],
   },
   {
+    id: "web-folder",
+    title: "Serve a subfolder (Laravel, Symfony)",
+    category: "Websites",
+    summary: "Show visitors only the public part of an app that keeps its code next to it.",
+    keywords: [
+      "web folder",
+      "document root",
+      "docroot",
+      "web root",
+      "laravel",
+      "symfony",
+      "public folder",
+      "subfolder",
+    ],
+    body: [
+      {
+        p: "Some PHP apps, such as Laravel and Symfony, keep their code and settings (like `.env`) next to a folder meant for visitors. Upload the whole app into the website's `public` folder, then tell the panel which part to show.",
+      },
+      {
+        steps: [
+          "Open the website and find **Web folder** in the **Settings** card.",
+          "Enter the folder inside `public` that visitors should see: `public` for Laravel and Symfony, `webroot` for CakePHP.",
+          "Save. Visitors now see `public/public`, and everything else, such as `.env`, cannot be opened from the web.",
+        ],
+      },
+      {
+        p: "Leave it empty for WordPress and most other sites. If the folder does not exist yet, visitors see an error page until you upload it; the **Settings** card warns you.",
+      },
+      {
+        tip: "Cron jobs and the terminal still start in `public`, where Laravel's `artisan` is, so `php artisan schedule:run` works as it is.",
+      },
+    ],
+    related: ["php-version", "cron-create"],
+  },
+  {
     id: "php-version",
     title: "Change a website's PHP version",
     category: "Websites",

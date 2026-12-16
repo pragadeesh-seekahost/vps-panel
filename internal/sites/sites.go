@@ -60,6 +60,7 @@ type Site struct {
 	SSHMode     string                  `json:"ssh_mode"`
 	SSHPassword bool                    `json:"ssh_password"`
 	PHPSettings *agentproto.PHPSettings `json:"php_settings,omitempty"`
+	WebFolder   string                  `json:"web_folder"`
 	App         *AppInfo                `json:"app,omitempty"`
 	CreatedAt   time.Time               `json:"created_at"`
 	Busy        bool                    `json:"busy"`
@@ -83,6 +84,7 @@ func (s Site) spec() agentproto.SiteSpec {
 		Slug: s.Slug, Domain: s.Domain, Aliases: slices.Clone(s.Aliases), Kind: s.Kind, PHP: s.PHP, WWW: s.WWW,
 		TLS: s.SSLState == SSLActive || (s.SSLState == SSLError && !s.SSLExpires.IsZero()), ForceHTTPS: s.ForceHTTPS,
 		PHPSettings: s.PHPSettings,
+		WebFolder:   s.WebFolder,
 		App:         s.appSpec(),
 		NoIndex:     s.StagingOf != 0,
 		Redirects:   slices.Clone(s.Redirects),
@@ -153,7 +155,7 @@ func display(ascii string) string {
 	return ascii
 }
 
-const siteCols = `id, domain, slug, system_user, kind, php_version, www, state, ssl_state, ssl_expires, ssl_error, ssl_hosts, force_https, ssh_mode, ssh_password, php_settings, ssl_source, app, app_env, created_at, COALESCE(staging_of, 0)`
+const siteCols = `id, domain, slug, system_user, kind, php_version, www, state, ssl_state, ssl_expires, ssl_error, ssl_hosts, force_https, ssh_mode, ssh_password, php_settings, ssl_source, app, app_env, created_at, COALESCE(staging_of, 0), web_folder`
 
 func scanSite(sc interface{ Scan(...any) error }) (Site, error) {
 	var s Site
@@ -161,7 +163,7 @@ func scanSite(sc interface{ Scan(...any) error }) (Site, error) {
 	var force, sshPW int
 	var hosts, phpJSON, appJSON string
 	if err := sc.Scan(&s.ID, &s.Domain, &s.Slug, &s.SystemUser, &s.Kind, &s.PHP, &s.WWW, &s.State,
-		&s.SSLState, &sslExp, &s.SSLError, &hosts, &force, &s.SSHMode, &sshPW, &phpJSON, &s.SSLSource, &appJSON, &s.appEnvSealed, &created, &s.StagingOf); err != nil {
+		&s.SSLState, &sslExp, &s.SSLError, &hosts, &force, &s.SSHMode, &sshPW, &phpJSON, &s.SSLSource, &appJSON, &s.appEnvSealed, &created, &s.StagingOf, &s.WebFolder); err != nil {
 		return s, err
 	}
 	if stack.IsAppKind(s.Kind) {

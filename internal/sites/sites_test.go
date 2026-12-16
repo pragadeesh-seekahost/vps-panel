@@ -375,3 +375,53 @@ func TestSitesNeverGetTheAgentsOwnLoginNames(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateWebFolder(t *testing.T) {
+	svc, ag, r := newService(t)
+	ctx := context.Background()
+	site, _, err := svc.Create(ctx, CreateRequest{Domain: "laravel.com", Kind: "php", PHP: "8.3", WWW: "apex"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	folder := func(f string) *string { return &f }
+	req := UpdateRequest{PHP: "8.3", WWW: "apex", WebFolder: folder("public")}
+	if upd, _, err := svc.Update(ctx, site.ID, req, 1); err != nil || upd.WebFolder != "public" {
+		t.Fatalf("set: %+v %v", upd, err)
+	}
+	r.Wait()
+	if last := ag.specs[len(ag.specs)-1]; last.WebFolder != "public" {
+		t.Errorf("applied %+v", last)
+	}
+	req.WebFolder = nil
+	if _, _, err := svc.Update(ctx, site.ID, req, 1); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if got, _ := svc.Get(ctx, site.ID); got.WebFolder != "public" {
+		t.Errorf("an update without a web folder changed it to %q", got.WebFolder)
+	}
+	for _, bad := range []string{"../other", "/etc", "a/b/c/d"} {
+		req.WebFolder = folder(bad)
+		if _, _, err := svc.Update(ctx, site.ID, req, 1); err == nil {
+			t.Errorf("web folder %q accepted", bad)
+		}
+	}
+	req.WebFolder = folder("")
+	if upd, _, err := svc.Update(ctx, site.ID, req, 1); err != nil || upd.WebFolder != "" {
+		t.Fatalf("clear: %+v %v", upd, err)
+	}
+	r.Wait()
+	if got, _ := svc.Get(ctx, site.ID); got.WebFolder != "" {
+		t.Errorf("cleared web folder still %q", got.WebFolder)
+	}
+
+	app, _, err := svc.Create(ctx, CreateRequest{Domain: "api.com", Kind: "node", WWW: "apex"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if _, _, err := svc.Update(ctx, app.ID, UpdateRequest{WWW: "apex", WebFolder: folder("public")}, 1); err == nil {
+		t.Error("an app site took a web folder")
+	}
+}

@@ -172,6 +172,9 @@ func newStagingService(t *testing.T) (*Service, *stagingAgent, *jobs.Runner, Sit
 func TestCreateStaging(t *testing.T) {
 	svc, ag, r, live := newStagingService(t)
 	ctx := context.Background()
+	if _, err := svc.db.ExecContext(ctx, `UPDATE sites SET web_folder = 'web' WHERE id = ?`, live.ID); err != nil {
+		t.Fatal(err)
+	}
 	stg, job, err := svc.CreateStaging(ctx, live, StagingRequest{}, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -189,6 +192,9 @@ func TestCreateStaging(t *testing.T) {
 	ag.fakeAgent.mu.Unlock()
 	if !spec.NoIndex || spec.Slug != "stagingacom" {
 		t.Errorf("the copy is not hidden from search engines: %+v", spec)
+	}
+	if spec.WebFolder != "web" || stg.WebFolder != "web" {
+		t.Errorf("the copy does not serve the same web folder: %+v", spec)
 	}
 
 	if !ag.has("copy acom -> stagingacom keep=[]") {

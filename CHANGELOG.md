@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Web folder:** a PHP or static site can now serve a folder inside its
+  files (Settings, "Web folder"), for Laravel, Symfony and other apps that
+  keep their code and `.env` next to the part visitors see. Symlinks are now
+  checked from the site's files folder on, so a web folder replaced by a
+  link to another site's files is refused.
+
 - **Each site's own PHP in the terminal and cron:** `php` in a website's
   terminal, its cron jobs and "Run now" is now the website's PHP version, not
   the server's default. Cron jobs and "Run now" of Node.js and Python apps

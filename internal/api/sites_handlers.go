@@ -184,6 +184,9 @@ func (s *Server) updateSite(w http.ResponseWriter, r *http.Request) {
 	details := map[string]string{
 		"php": req.PHP, "www": req.WWW, "aliases": truncateRunes(strings.Join(req.Aliases, " "), 500), "force_https": boolString(req.ForceHTTPS),
 	}
+	if req.WebFolder != nil {
+		details["web_folder"] = truncateRunes(*req.WebFolder, 100)
+	}
 	if p := req.PHPSettings; p != nil {
 		details["php_settings"] = fmt.Sprintf("memory %d MB, upload %d MB, time %d s, input vars %d, errors shown %t", p.MemoryMB, p.UploadMB, p.MaxExecution, p.MaxInputVars, p.DisplayErrors)
 	}

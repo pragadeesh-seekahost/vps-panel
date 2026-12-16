@@ -35,6 +35,7 @@ func (svc *Service) Create(ctx context.Context, req CreateRequest, actorID int64
 type createOpts struct {
 	stagingOf int64
 	php       *agentproto.PHPSettings
+	webFolder string
 	steps     func(Site) []jobs.Step
 }
 
@@ -85,7 +86,7 @@ func (svc *Service) newSpec(ctx context.Context, req CreateRequest, o createOpts
 		return agentproto.SiteSpec{}, err
 	}
 	spec := agentproto.SiteSpec{Slug: slug, Domain: domain, Aliases: aliases, Kind: req.Kind, PHP: req.PHP, WWW: req.WWW,
-		PHPSettings: o.php, NoIndex: o.stagingOf != 0, App: newAppSpec(req)}
+		PHPSettings: o.php, WebFolder: o.webFolder, NoIndex: o.stagingOf != 0, App: newAppSpec(req)}
 	if err := stack.ValidateSite(spec); err != nil {
 		return spec, fault.Invalid(err.Error())
 	}
@@ -109,8 +110,8 @@ func newAppSpec(req CreateRequest) *agentproto.AppSpec {
 func (svc *Service) insertSite(ctx context.Context, spec agentproto.SiteSpec, o createOpts) (int64, error) {
 	var id int64
 	err := svc.db.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO sites (domain, slug, system_user, kind, php_version, www, state, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, 'creating', ?)`, spec.Domain, spec.Slug, stack.SystemUser(spec.Slug), spec.Kind, spec.PHP, spec.WWW, svc.now().Unix())
+		res, err := tx.ExecContext(ctx, `INSERT INTO sites (domain, slug, system_user, kind, php_version, www, web_folder, state, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'creating', ?)`, spec.Domain, spec.Slug, stack.SystemUser(spec.Slug), spec.Kind, spec.PHP, spec.WWW, spec.WebFolder, svc.now().Unix())
 		if err != nil {
 			return err
 		}
@@ -234,6 +235,8 @@ type UpdateRequest struct {
 	Aliases     []string                `json:"aliases"`
 	ForceHTTPS  bool                    `json:"force_https"`
 	PHPSettings *agentproto.PHPSettings `json:"php_settings,omitempty"`
+	// WebFolder left out keeps the current one; "" serves the files folder itself.
+	WebFolder *string `json:"web_folder,omitempty"`
 }
 
 func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, actorID int64) (Site, jobs.Job, error) {
@@ -265,6 +268,9 @@ func (svc *Service) Update(ctx context.Context, id int64, req UpdateRequest, act
 		}
 	} else if req.PHPSettings != nil {
 		return Site{}, jobs.Job{}, fault.Invalid("only PHP sites have PHP settings")
+	}
+	if req.WebFolder != nil {
+		next.WebFolder = *req.WebFolder
 	}
 	spec := next.spec()
 	if err := stack.ValidateSite(spec); err != nil {
@@ -300,8 +306,8 @@ func (svc *Service) saveSettings(ctx context.Context, s Site) error {
 			b, _ := json.Marshal(s.PHPSettings)
 			phpJSON = string(b)
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE sites SET php_version = ?, www = ?, force_https = ?, php_settings = ? WHERE id = ?`,
-			s.PHP, s.WWW, s.ForceHTTPS, phpJSON, s.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE sites SET php_version = ?, www = ?, force_https = ?, php_settings = ?, web_folder = ? WHERE id = ?`,
+			s.PHP, s.WWW, s.ForceHTTPS, phpJSON, s.WebFolder, s.ID); err != nil {
 			return err
 		}
 		return insertAliases(ctx, tx, s.ID, s.Aliases)
