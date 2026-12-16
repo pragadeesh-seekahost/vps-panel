@@ -131,7 +131,9 @@ export default function App() {
 
   useEffect(() => {
     setUnauthenticatedHandler(() => {
-      setNotice("Your session ended. Please sign in again.");
+      // A 401 also answers the first "who am I?" of a visitor who never signed in; only someone who was
+      // signed in has a session that can end.
+      if (qc.getQueryData(["me"])) setNotice("Your session ended. Please sign in again.");
       qc.setQueryData(["me"], null);
       void qc.invalidateQueries({ queryKey: ["me"] });
     });
