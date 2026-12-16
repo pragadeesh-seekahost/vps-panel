@@ -390,7 +390,7 @@ func laravel(c *client) {
 		}, dbLines)
 		setEnvValue(s, root+"/.env", "APP_ENV", "production")
 		setEnvValue(s, root+"/.env", "APP_DEBUG", "false")
-		out = runNow(c, s.ID, "php artisan optimize:clear && php artisan migrate --force && php artisan optimize")
+		out = runNow(c, s.ID, "php artisan config:clear && php artisan migrate --force && php artisan optimize")
 		expect(strings.Contains(out, "create_users_table") && strings.Contains(out, "DONE"), "migrate on %s:\n%s", engine, out)
 		waitURL("http://"+host+"/ci", fmt.Sprintf("ci-laravel %s users=0 php=8.3.", engine))
 	}
