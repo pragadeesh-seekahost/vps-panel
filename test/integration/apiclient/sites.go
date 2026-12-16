@@ -53,10 +53,13 @@ func waitJobEnd(c *client, id string, timeout time.Duration) job {
 
 func runJob(c *client, method, path string, body any) job {
 	var r struct {
-		Job job `json:"job"`
+		Job   job `json:"job"`
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
 	}
 	code, err := c.do(method, path, body, &r)
-	expect(err == nil && code == 202, "%s %s: %d %v", method, path, code, err)
+	expect(err == nil && code == 202, "%s %s: %d %v %s", method, path, code, err, r.Error.Message)
 	return waitJob(c, r.Job.ID, 20*time.Minute)
 }
 

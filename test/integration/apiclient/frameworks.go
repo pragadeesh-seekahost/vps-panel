@@ -193,7 +193,7 @@ func nuxt(c *client) {
 	host := fwHost("nuxt")
 	s, j := deployApp(c, "node", "nuxt", map[string]any{
 		"version": "24", "command": "node .output/server/index.mjs", "memory_mb": 512,
-		"env":    map[string]string{"NUXT_GREETING": "hi-nuxt", "HOST": "127.0.0.1"},
+		"env":    map[string]string{"NUXT_GREETING": "hi-nuxt"},
 		"static": []map[string]string{{"path": "/_nuxt/", "folder": ".output/public/_nuxt"}},
 	})
 	expect(strings.Contains(j.Log, "nuxt build"), "the build did not run:\n%s", j.Log)
