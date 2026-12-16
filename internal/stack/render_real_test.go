@@ -119,6 +119,9 @@ func TestVhostsReal(t *testing.T) {
 									if !IsAppKind(kind) && n%2 == 0 {
 										s.WebFolder = "public"
 									}
+									if IsAppKind(kind) && n%2 == 0 {
+										s.App.Static = []agentproto.StaticDir{{Path: "/static/", Folder: "staticfiles"}, {Path: "/_next/static/", Folder: ".next/static"}}
+									}
 									conf, err := RenderVhost(s, Host{OS: h.OS, IPv6: v6})
 									if err != nil {
 										t.Fatalf("%+v: %v", s, err)
@@ -281,5 +284,105 @@ func TestWebFolderLinkReal(t *testing.T) {
 	link(files + "/real")
 	if code, body := get(); code != http.StatusOK || body != fmt.Sprintf("page of %d\n", mine) {
 		t.Fatalf("a web folder linked to the site's own files: %d %q", code, body)
+	}
+}
+
+// An app's static folder: files are served, hidden files and links to other users' files are not,
+// and no URL reaches outside the folder.
+func TestAppStaticReal(t *testing.T) {
+	if os.Getenv("SKPANEL_TEST_NGINX") == "" || os.Geteuid() != 0 {
+		t.Skip("needs root, Nginx and SKPANEL_TEST_NGINX")
+	}
+	dir := t.TempDir()
+	for d := dir; d != os.TempDir(); d = filepath.Dir(d) {
+		if err := os.Chmod(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const mine, other = 65534, 1
+	app, otherFiles := filepath.Join(dir, "app"), filepath.Join(dir, "other")
+	for path, owner := range map[string]int{
+		app + "/staticfiles/css/site.css": mine, app + "/staticfiles/.env": mine, app + "/secret.py": mine,
+		app + "/media/x": mine, otherFiles + "/private.txt": other,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("content of "+filepath.Base(path)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for p := path; p != dir; p = filepath.Dir(p) {
+			if err := os.Lchown(p, owner, owner); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := os.RemoveAll(app + "/media"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(otherFiles, app+"/media"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Lchown(app+"/media", mine, mine); err != nil {
+		t.Fatal(err)
+	}
+
+	s := agentproto.SiteSpec{Slug: "st", Domain: "st.example", Kind: "python", WWW: "off", App: &agentproto.AppSpec{
+		Command: "gunicorn app:app", Port: AppPortBase + 1, MemoryMB: 512,
+		Static: []agentproto.StaticDir{{Path: "/static/", Folder: "staticfiles"}, {Path: "/media/", Folder: "media"}}}}
+	v, err := RenderVhost(s, Host{OS: realHost(t).OS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The server block up to the app's own location, with the site's paths moved into the test folder.
+	body := string(v)
+	start := strings.Index(body, "    disable_symlinks ")
+	end := strings.Index(body, "    location / {")
+	if start < 0 || end < start {
+		t.Fatalf("unexpected vhost:\n%s", v)
+	}
+	lines := strings.NewReplacer(AppDir("st"), app, DocRoot("st"), dir+"/public").Replace(body[start:end])
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+	conf := fmt.Sprintf("pid %s/nginx.pid;\nerror_log %s/error.log;\nevents {}\nhttp {\n    access_log off;\n    server {\n        listen %s;\n        root %s/nowhere;\n%s    }\n}\n",
+		dir, dir, addr, dir, lines)
+	if err := os.WriteFile(dir+"/nginx.conf", []byte(conf), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("nginx", "-p", dir, "-c", dir+"/nginx.conf").CombinedOutput(); err != nil {
+		t.Fatalf("starting Nginx: %s\n%s", out, conf)
+	}
+	defer exec.Command("nginx", "-p", dir, "-c", dir+"/nginx.conf", "-s", "stop").Run()
+	client := &http.Client{Transport: &http.Transport{Proxy: nil}}
+	get := func(path string) (int, string) {
+		t.Helper()
+		for i := 0; ; i++ {
+			// A raw request line, so the client does not clean the path first.
+			req, _ := http.NewRequest("GET", "http://"+addr+"/", nil)
+			req.URL.Opaque = path
+			resp, err := client.Do(req)
+			if err != nil {
+				if i < 50 {
+					time.Sleep(100 * time.Millisecond)
+					continue
+				}
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			return resp.StatusCode, string(b)
+		}
+	}
+	if code, body := get("/static/css/site.css"); code != http.StatusOK || body != "content of site.css" {
+		t.Fatalf("static file: %d %q", code, body)
+	}
+	for _, path := range []string{"/static/.env", "/static../secret.py", "/static/../secret.py", "/static/%2e%2e/secret.py", "/media/private.txt"} {
+		if code, body := get(path); code == http.StatusOK || strings.Contains(body, "content of") {
+			t.Errorf("%s: %d %q", path, code, body)
+		}
 	}
 }

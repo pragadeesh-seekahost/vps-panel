@@ -115,6 +115,9 @@ func ValidApp(kind string, a agentproto.AppSpec) error {
 	if a.MemoryMB < 128 || a.MemoryMB > 16384 {
 		return fault.Invalid("the memory limit must be 128 MB to 16 GB")
 	}
+	if err := validStatic(a.Static); err != nil {
+		return err
+	}
 	if len(a.Env) > maxEnvVars {
 		return fault.Invalid(fmt.Sprintf("an app can have at most %d environment variables", maxEnvVars))
 	}
@@ -127,6 +130,36 @@ func ValidApp(kind string, a agentproto.AppSpec) error {
 		}
 		if len(v) > maxEnvValue || strings.ContainsAny(v, "\n\r\x00") {
 			return fault.Invalid(fmt.Sprintf("the value of %s must be one line of up to %d characters", k, maxEnvValue))
+		}
+	}
+	return nil
+}
+
+const maxStaticDirs = 5
+
+var (
+	staticPathRe = regexp.MustCompile(`^(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+/$`)
+	// Folders may be hidden (.next/static), but never "." or "..".
+	staticFolderRe = regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+){0,3}$`)
+)
+
+// validStatic: a path ends in "/" (as does its alias), so "/static../" cannot reach outside the folder.
+func validStatic(dirs []agentproto.StaticDir) error {
+	if len(dirs) > maxStaticDirs {
+		return fault.Invalid(fmt.Sprintf("an app can have at most %d static folders", maxStaticDirs))
+	}
+	seen := map[string]bool{}
+	for _, d := range dirs {
+		if !staticPathRe.MatchString(d.Path) || len(d.Path) > 100 || slices.Contains(strings.Split(d.Path, "/"), "..") || strings.HasPrefix(d.Path, "/.well-known/") {
+			return fault.Invalid(fmt.Sprintf("%q is not a URL path for static files: write it like /static/, with a slash at both ends", d.Path))
+		}
+		if seen[d.Path] {
+			return fault.Invalid(fmt.Sprintf("%s is listed twice", d.Path))
+		}
+		seen[d.Path] = true
+		parts := strings.Split(d.Folder, "/")
+		if !staticFolderRe.MatchString(d.Folder) || len(d.Folder) > 100 || slices.Contains(parts, ".") || slices.Contains(parts, "..") {
+			return fault.Invalid(fmt.Sprintf("enter the folder for %s as a path inside the app folder, such as staticfiles or .next/static (up to 4 levels)", d.Path))
 		}
 	}
 	return nil

@@ -49,10 +49,18 @@ func (s *Server) updateApp(w http.ResponseWriter, r *http.Request) {
 		names = append(names, k)
 	}
 	// Only the names: the values may be secrets.
-	s.auditAction(r, "site.app_update", site.Domain, map[string]string{
+	details := map[string]string{
 		"version": req.Version, "command": truncateRunes(req.Command, 300), "memory_mb": strconv.Itoa(req.MemoryMB),
 		"variables": truncateRunes(strings.Join(names, " "), 500),
-	}, err)
+	}
+	if req.Static != nil {
+		dirs := make([]string, 0, len(*req.Static))
+		for _, d := range *req.Static {
+			dirs = append(dirs, d.Path+" -> "+d.Folder)
+		}
+		details["static"] = truncateRunes(strings.Join(dirs, ", "), 500)
+	}
+	s.auditAction(r, "site.app_update", site.Domain, details, err)
 	if err != nil {
 		s.fail(w, err)
 		return

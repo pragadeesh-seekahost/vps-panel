@@ -72,11 +72,12 @@ type Site struct {
 }
 
 type AppInfo struct {
-	Version  string   `json:"version,omitempty"`
-	Command  string   `json:"command"`
-	Port     int      `json:"port"`
-	MemoryMB int      `json:"memory_mb"`
-	EnvNames []string `json:"env_names"`
+	Version  string                 `json:"version,omitempty"`
+	Command  string                 `json:"command"`
+	Port     int                    `json:"port"`
+	MemoryMB int                    `json:"memory_mb"`
+	EnvNames []string               `json:"env_names"`
+	Static   []agentproto.StaticDir `json:"static,omitempty"`
 }
 
 func (s Site) spec() agentproto.SiteSpec {
@@ -95,7 +96,8 @@ func (s Site) appSpec() *agentproto.AppSpec {
 	if s.App == nil {
 		return nil
 	}
-	return &agentproto.AppSpec{Version: s.App.Version, Command: s.App.Command, Port: s.App.Port, MemoryMB: s.App.MemoryMB, Env: s.appEnv}
+	return &agentproto.AppSpec{Version: s.App.Version, Command: s.App.Command, Port: s.App.Port, MemoryMB: s.App.MemoryMB, Env: s.appEnv,
+		Static: slices.Clone(s.App.Static)}
 }
 
 func (s Site) target() string { return "site:" + s.Slug }

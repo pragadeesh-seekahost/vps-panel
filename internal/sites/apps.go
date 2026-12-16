@@ -53,17 +53,18 @@ func appJSON(a agentproto.AppSpec) string {
 		names = append(names, k)
 	}
 	sort.Strings(names)
-	b, _ := json.Marshal(AppInfo{Version: a.Version, Command: a.Command, Port: a.Port, MemoryMB: a.MemoryMB, EnvNames: names})
+	b, _ := json.Marshal(AppInfo{Version: a.Version, Command: a.Command, Port: a.Port, MemoryMB: a.MemoryMB, EnvNames: names, Static: a.Static})
 	return string(b)
 }
 
 type AppSettings struct {
-	Kind     string            `json:"kind"`
-	Version  string            `json:"version,omitempty"`
-	Command  string            `json:"command"`
-	Port     int               `json:"port"`
-	MemoryMB int               `json:"memory_mb"`
-	Env      map[string]string `json:"env"`
+	Kind     string                 `json:"kind"`
+	Version  string                 `json:"version,omitempty"`
+	Command  string                 `json:"command"`
+	Port     int                    `json:"port"`
+	MemoryMB int                    `json:"memory_mb"`
+	Env      map[string]string      `json:"env"`
+	Static   []agentproto.StaticDir `json:"static"`
 }
 
 func (svc *Service) AppSettings(site Site) (AppSettings, error) {
@@ -74,7 +75,11 @@ func (svc *Service) AppSettings(site Site) (AppSettings, error) {
 	if env == nil {
 		env = map[string]string{}
 	}
-	return AppSettings{Kind: site.Kind, Version: site.App.Version, Command: site.App.Command, Port: site.App.Port, MemoryMB: site.App.MemoryMB, Env: env}, nil
+	static := site.App.Static
+	if static == nil {
+		static = []agentproto.StaticDir{}
+	}
+	return AppSettings{Kind: site.Kind, Version: site.App.Version, Command: site.App.Command, Port: site.App.Port, MemoryMB: site.App.MemoryMB, Env: env, Static: static}, nil
 }
 
 type AppRequest struct {
@@ -82,6 +87,8 @@ type AppRequest struct {
 	Command  string            `json:"command"`
 	MemoryMB int               `json:"memory_mb"`
 	Env      map[string]string `json:"env"`
+	// Static left out keeps the current static folders.
+	Static *[]agentproto.StaticDir `json:"static,omitempty"`
 }
 
 func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, actorID int64) (Site, jobs.Job, error) {
@@ -101,6 +108,9 @@ func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, ac
 	next := site
 	app := *site.App
 	app.Version, app.Command, app.MemoryMB = req.Version, strings.TrimSpace(req.Command), req.MemoryMB
+	if req.Static != nil {
+		app.Static = slices.Clone(*req.Static)
+	}
 	next.App = &app
 	next.appEnv = trimmed
 	if err := stack.ValidateSite(next.spec()); err != nil {

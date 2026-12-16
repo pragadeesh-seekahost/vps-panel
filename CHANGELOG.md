@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Static files for apps:** an app's settings can list up to five web
+  addresses (such as `/static/`) whose files Nginx sends itself from a
+  folder in the app (such as Django's `staticfiles`). Hidden files are never
+  sent, and links to other users' files are refused.
+
 - **Composer:** installing PHP now also installs Composer (a pinned
   release, checked against its published checksum). `composer` works in
   website terminals, cron jobs and "Run now", with the website's own PHP.

@@ -13,6 +13,12 @@ export interface AppInfo {
   port: number;
   memory_mb: number;
   env_names: string[];
+  static?: StaticDir[];
+}
+
+export interface StaticDir {
+  path: string;
+  folder: string;
 }
 
 export interface AppSettings {
@@ -22,6 +28,7 @@ export interface AppSettings {
   port: number;
   memory_mb: number;
   env: Record<string, string>;
+  static: StaticDir[];
 }
 
 export interface AppStatus {
@@ -80,8 +87,10 @@ export interface PHPSettings {
 export const sitesApi = {
   app: (site: number) =>
     request<{ app?: AppSettings; status: AppStatus; node_versions: string[] }>("GET", `/api/v1/sites/${site}/app`),
-  updateApp: (site: number, b: { version: string; command: string; memory_mb: number; env: Record<string, string> }) =>
-    request<JobStarted>("PUT", `/api/v1/sites/${site}/app`, b),
+  updateApp: (
+    site: number,
+    b: { version: string; command: string; memory_mb: number; env: Record<string, string>; static: StaticDir[] },
+  ) => request<JobStarted>("PUT", `/api/v1/sites/${site}/app`, b),
   appControl: (site: number, action: "start" | "stop" | "restart") =>
     request<{ status: AppStatus }>("POST", `/api/v1/sites/${site}/app/${action}`),
   appDeps: (site: number) => request<JobStarted>("POST", `/api/v1/sites/${site}/app/deps`),

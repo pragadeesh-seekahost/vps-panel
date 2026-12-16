@@ -32,6 +32,13 @@ type AppSpec struct {
 	Port     int               `json:"port"`
 	MemoryMB int               `json:"memory_mb"`
 	Env      map[string]string `json:"env,omitempty"`
+	Static   []StaticDir       `json:"static,omitempty"`
+}
+
+// StaticDir is a URL path whose files Nginx serves from a folder in the app, without asking the app.
+type StaticDir struct {
+	Path   string `json:"path"`
+	Folder string `json:"folder"`
 }
 
 type AppParams struct {

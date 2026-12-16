@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Play, Plus, RefreshCw, RotateCcw, Square, Trash2 } from "lucide-react";
-import { api, AppSettings, AppStatus, errorMessage, Job, Site } from "../../api";
+import { api, AppSettings, AppStatus, errorMessage, Job, Site, StaticDir } from "../../api";
 import JobProgress from "../../components/JobProgress";
 import { Alert, Badge, Button, Card, Field, InfoTip, Select, Tile } from "../../components/ui";
 import { formatBytes, timeAgo } from "../../format";
@@ -122,11 +122,15 @@ function SettingsCard({
   const [command, setCommand] = useState(app.command);
   const [memory, setMemory] = useState(String(app.memory_mb));
   const [rows, setRows] = useState<Row[]>(initial);
+  const [statics, setStatics] = useState<StaticDir[]>(app.static);
+  const cleanStatics = statics
+    .map((d) => ({ path: d.path.trim(), folder: d.folder.trim().replace(/^\/+|\/+$/g, "") }))
+    .filter((d) => d.path || d.folder);
   const save = useMutation({
     mutationFn: () => {
       const env: Record<string, string> = {};
       for (const r of rows) if (r.key.trim()) env[r.key.trim()] = r.value;
-      return api.updateApp(site.id, { version, command, memory_mb: Number(memory), env });
+      return api.updateApp(site.id, { version, command, memory_mb: Number(memory), env, static: cleanStatics });
     },
     onSuccess: (r) => onJob(r.job.id),
   });
@@ -134,8 +138,11 @@ function SettingsCard({
     version !== (app.version ?? "") ||
     command !== app.command ||
     memory !== String(app.memory_mb) ||
-    JSON.stringify(rows) !== JSON.stringify(initial);
+    JSON.stringify(rows) !== JSON.stringify(initial) ||
+    JSON.stringify(cleanStatics) !== JSON.stringify(app.static);
   const setRow = (i: number, r: Partial<Row>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...r } : x)));
+  const setStatic = (i: number, d: Partial<StaticDir>) =>
+    setStatics(statics.map((x, j) => (j === i ? { ...x, ...d } : x)));
 
   return (
     <Card title="Settings" info="Saving restarts the app with the new settings.">
@@ -216,6 +223,48 @@ function SettingsCard({
           <Button size="sm" variant="secondary" onClick={() => setRows([...rows, { key: "", value: "" }])}>
             <Plus size={14} aria-hidden /> Add variable
           </Button>
+        </div>
+        <div className="space-y-3">
+          <div className="flex items-center gap-1 text-sm font-medium">
+            Static files
+            <InfoTip>
+              Web addresses whose files the web server sends itself, from a folder in the app, which is faster than
+              asking the app. For example /static/ from staticfiles for Django (after collectstatic). Hidden files are
+              never sent.
+            </InfoTip>
+          </div>
+          {statics.length === 0 && <p className="text-sm text-ink-muted">The app answers every address.</p>}
+          {statics.map((d, i) => (
+            <div key={i} className="flex flex-wrap items-start gap-2">
+              <input
+                aria-label="Web address"
+                value={d.path}
+                onChange={(e) => setStatic(i, { path: e.target.value })}
+                placeholder="/static/"
+                className="h-11 w-full rounded-control border border-line bg-surface-sunken px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:w-56"
+              />
+              <input
+                aria-label={`Folder for ${d.path || "this address"}`}
+                value={d.folder}
+                onChange={(e) => setStatic(i, { folder: e.target.value })}
+                placeholder="staticfiles"
+                className="h-11 min-w-0 flex-1 rounded-control border border-line bg-surface-sunken px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+              />
+              <Button
+                variant="ghost"
+                aria-label={`Remove ${d.path || "this static folder"}`}
+                className="h-11"
+                onClick={() => setStatics(statics.filter((_, j) => j !== i))}
+              >
+                <Trash2 size={16} aria-hidden />
+              </Button>
+            </div>
+          ))}
+          {statics.length < 5 && (
+            <Button size="sm" variant="secondary" onClick={() => setStatics([...statics, { path: "", folder: "" }])}>
+              <Plus size={14} aria-hidden /> Add static folder
+            </Button>
+          )}
         </div>
         {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
         <div className="flex justify-end">

@@ -3,8 +3,10 @@ package sites
 import (
 	"bytes"
 	"context"
+	"slices"
 	"testing"
 
+	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
@@ -91,4 +93,47 @@ func TestApps(t *testing.T) {
 	if err := svc.ControlApp(ctx, php, "start"); err == nil {
 		t.Fatal("started an app on a PHP site")
 	}
+}
+
+func TestAppStaticFolders(t *testing.T) {
+	svc, ag, r := newService(t)
+	ctx := context.Background()
+	site, _, err := svc.Create(ctx, CreateRequest{Domain: "dj.example.com", Kind: "python", WWW: "off"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	site, _ = svc.Get(ctx, site.ID)
+	static := []agentproto.StaticDir{{Path: "/static/", Folder: "staticfiles"}, {Path: "/media/", Folder: "media"}}
+	req := AppRequest{Command: "gunicorn app:app", MemoryMB: 512, Static: &static}
+	next, _, err := svc.UpdateApp(ctx, site, req, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if !slices.Equal(next.App.Static, static) {
+		t.Fatalf("saved %+v", next.App.Static)
+	}
+	if spec := ag.specs[len(ag.specs)-1]; !slices.Equal(spec.App.Static, static) {
+		t.Fatalf("applied %+v", spec.App)
+	}
+	if settings, _ := svc.AppSettings(next); !slices.Equal(settings.Static, static) {
+		t.Fatalf("settings %+v", settings)
+	}
+	req.Static, req.MemoryMB = nil, 1024
+	if next, _, err = svc.UpdateApp(ctx, next, req, 1); err != nil || !slices.Equal(next.App.Static, static) {
+		t.Fatalf("an update without static folders changed them: %+v %v", next.App, err)
+	}
+	r.Wait()
+	bad := []agentproto.StaticDir{{Path: "/static", Folder: "staticfiles"}}
+	req.Static = &bad
+	if _, _, err := svc.UpdateApp(ctx, next, req, 1); err == nil {
+		t.Error("a static path without the closing slash was accepted")
+	}
+	none := []agentproto.StaticDir{}
+	req.Static = &none
+	if next, _, err = svc.UpdateApp(ctx, next, req, 1); err != nil || len(next.App.Static) != 0 {
+		t.Fatalf("removing: %+v %v", next.App, err)
+	}
+	r.Wait()
 }

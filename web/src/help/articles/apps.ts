@@ -144,6 +144,43 @@ export const apps: Article[] = [
     related: ["app-create", "app-troubleshoot"],
   },
   {
+    id: "app-static",
+    title: "Let the web server send an app's static files",
+    category: "Websites",
+    summary: "Serve CSS, JavaScript, images and uploads straight from a folder, without the app.",
+    keywords: [
+      "static files",
+      "collectstatic",
+      "static_root",
+      "media",
+      "assets",
+      "css not loading",
+      "django static",
+      "whitenoise",
+    ],
+    body: [
+      {
+        p: "An app can send its own CSS, JavaScript and images, but the web server does it much faster. Django, for example, does not send them at all once `DEBUG` is off.",
+      },
+      {
+        steps: [
+          'Put the files in a folder inside the app folder. For Django, set `STATIC_ROOT = BASE_DIR / "staticfiles"` and run `python manage.py collectstatic` in the [Terminal](#terminal-website).',
+          "On the **App** tab, under **Static files**, choose **Add static folder**.",
+          "Enter the web address with a slash at both ends, such as `/static/`, and the folder, such as `staticfiles`. Add `/media/` and `media` for uploaded files too.",
+          "Choose **Save and restart**.",
+        ],
+      },
+      {
+        list: [
+          "Every file in the folder can be downloaded, so keep secrets elsewhere. Hidden files (names starting with a dot) are never sent.",
+          "Run `collectstatic` again after you change the files; the web server sends what is in the folder.",
+          "If the folder does not exist, those addresses show “not found”.",
+        ],
+      },
+    ],
+    related: ["app-create", "app-deps"],
+  },
+  {
     id: "app-troubleshoot",
     title: "My Node.js or Python app shows an error or 502",
     category: "Troubleshooting",

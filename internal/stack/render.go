@@ -198,6 +198,7 @@ type vhostData struct {
 	Names     string
 	DocRoot   string
 	WebRoot   string
+	AppDir    string
 	Socket    string
 	Cert, Key string
 	ACME      string
@@ -257,6 +258,15 @@ var vhostTmpl = template.Must(template.New("vhost").Parse(`# Managed by skpanel 
         fastcgi_pass unix:{{.Socket}};
     }
 {{- else if .App}}
+{{- range .App.Static}}
+    # Files Nginx serves itself, without asking the app (hidden files never).
+    location ^~ {{.Path}} {
+        alias {{$.AppDir}}/{{.Folder}}/;
+        location ~ /\. {
+            deny all;
+        }
+    }
+{{- end}}
     # The app answers every request; Nginx adds HTTPS and forwards.
     location / {
         proxy_pass http://127.0.0.1:{{.App.Port}};
@@ -349,6 +359,7 @@ func RenderVhost(s agentproto.SiteSpec, h Host) ([]byte, error) {
 		Names:     strings.Join(slices.Concat([]string{CanonicalHost(s)}, s.Aliases), " "),
 		DocRoot:   DocRoot(s.Slug),
 		WebRoot:   WebRoot(s),
+		AppDir:    AppDir(s.Slug),
 		Socket:    h.OS.PHP.Socket(s.PHP, PoolName(s.Slug)),
 		Cert:      CertFile(s.Slug),
 		Key:       KeyFile(s.Slug),
