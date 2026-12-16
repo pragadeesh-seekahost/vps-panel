@@ -142,6 +142,7 @@ func frameworks(c *client) error {
 	django(c, "mysql")
 	django(c, "postgresql")
 	laravel(c)
+	deleteFrameworkSites(c)
 	fmt.Println("ok: Express, Next.js, Nuxt, NestJS, FastAPI, Django (MariaDB and PostgreSQL) and Laravel (MariaDB and PostgreSQL) run over HTTP and HTTPS, built and served the way their guides say")
 	return nil
 }
@@ -461,4 +462,21 @@ func setEnvValue(s site, p, key, value string) {
 	expect(re.MatchString(body), "%s has no %s", p, key)
 	writeAs(s.Slug, p, re.ReplaceAllString(body, key+"="+value))
 	expect(os.Chmod(p, 0o600) == nil, "chmod %s", p)
+}
+
+// Deleting a site removes its app service, files and databases (MariaDB and PostgreSQL).
+func deleteFrameworkSites(c *client) {
+	for _, name := range []string{"express", "next", "nuxt", "nest", "fastapi", "django-maria", "django-pg", "laravel"} {
+		host := fwHost(name)
+		s := findSite(c, host)
+		expect(s.ID != 0, "%s not found", host)
+		runJob(c, "DELETE", fmt.Sprintf("/api/v1/sites/%d", s.ID), map[string]string{"confirm": host})
+		for _, p := range []string{"/home/s_" + s.Slug, "/etc/skpanel-apps/" + s.Slug + ".env", "/etc/systemd/system/skp-app-" + s.Slug + ".service"} {
+			expect(!fileExists(p), "%s: %s left behind", host, p)
+		}
+		expect(systemctlOut("is-active", "skp-app-"+s.Slug+".service") != "active", "%s: app still running", host)
+		expect(mariadb("information_schema", fmt.Sprintf(`SELECT COUNT(*) FROM SCHEMATA WHERE SCHEMA_NAME LIKE '%s\_%%'`, s.Slug)) == "0", "%s: MariaDB databases left behind", host)
+		expect(psqlRoot("postgres", fmt.Sprintf(`SELECT count(*) FROM pg_database WHERE datname LIKE '%s\_%%'`, s.Slug)) == "0", "%s: PostgreSQL databases left behind", host)
+	}
+	fmt.Println("ok: deleting the framework sites removes their apps, files and databases")
 }
