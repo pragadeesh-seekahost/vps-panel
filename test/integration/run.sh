@@ -20,6 +20,8 @@ on_exit() {
 		journalctl -u skpanel -u skpanel-agent -u skpanel-update-now --no-pager -n 80 2>&1 || true
 		cat /var/lib/skpanel/update/status.json 2>/dev/null || true
 		nginx -T 2>/dev/null | tail -n 80 || true
+		journalctl -u nginx --no-pager -n 30 2>&1 || true
+		ss -ltnp 2>&1 || true
 		tail -n 40 "$WORK/pebble.log" 2>/dev/null || true
 		tail -n 20 "$WORK/s3server.log" 2>/dev/null || true
 	fi
@@ -347,8 +349,9 @@ fi
 
 log "real cron, sshd, MariaDB, Nginx and PHP-FPM against every combination, on a throwaway site"
 "$WORK/apiclient" site-create --state "$STATE" --domain "real.ci-test.example"
+# -p 1: the packages share one site user, and two of them rewrite its crontab.
 SKPANEL_TEST_SITE=realcitestexample SKPANEL_TEST_SSHD=1 SKPANEL_TEST_MARIADB=1 SKPANEL_TEST_NGINX=1 \
-	"$GO" test -count=1 -v -run '^Test(Cron|SSH|DB|Schedule|Vhosts|Pools)Real$' ./internal/agent ./internal/cron ./internal/stack
+	"$GO" test -count=1 -p 1 -v -run '^Test(Cron|SSH|DB|Schedule|Vhosts|Pools)Real$' ./internal/agent ./internal/cron ./internal/stack
 "$WORK/apiclient" site-delete --state "$STATE" --domain "real.ci-test.example"
 
 log "crashes and two changes at once: kill -9 the panel and the agent mid-job"

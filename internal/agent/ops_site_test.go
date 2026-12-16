@@ -483,3 +483,20 @@ func TestNginxReloadWaitsForNewWorkers(t *testing.T) {
 		t.Fatalf("no new workers: %v", err)
 	}
 }
+
+// systemd only says "see journalctl"; the error shows what the service itself said.
+func TestServiceFailureShowsTheServiceLog(t *testing.T) {
+	w, fs := newTestStack(t)
+	fs.fail["systemctl reload-or-restart nginx.service"] = `Job for nginx.service failed because the control process exited with error code.`
+	fs.out["journalctl -u nginx.service"] = `nginx: [emerg] bind() to 0.0.0.0:443 failed (98: Address already in use)`
+	err := w.reload(context.Background(), "nginx")
+	if err == nil || !strings.Contains(err.Error(), "Address already in use") {
+		t.Fatalf("reload: %v", err)
+	}
+	fs.fail["systemctl start php8.3-fpm.service"] = `Job for php8.3-fpm.service failed.`
+	fs.out["journalctl -u php8.3-fpm.service"] = `ERROR: unable to bind listening socket`
+	err = w.ensureRunning(context.Background(), "php8.3-fpm")
+	if err == nil || !strings.Contains(err.Error(), "unable to bind") {
+		t.Fatalf("start: %v", err)
+	}
+}

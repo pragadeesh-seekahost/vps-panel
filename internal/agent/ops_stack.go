@@ -321,9 +321,15 @@ func (w *WebStack) nginxTest(ctx context.Context) error {
 
 func (w *WebStack) ensureRunning(ctx context.Context, unit string) error {
 	if out, err := w.run(ctx, "systemctl", "start", unit+".service"); err != nil {
-		return cmdError("starting "+unit, out, err)
+		return w.unitError(ctx, "starting "+unit, unit+".service", out, err)
 	}
 	return nil
+}
+
+// systemctl only points at the journal; the error carries the service's own last lines.
+func (w *WebStack) unitError(ctx context.Context, what, unit string, out []byte, err error) error {
+	journal, _ := w.run(ctx, "journalctl", "-u", unit, "-n", "15", "--no-pager", "-o", "cat")
+	return cmdError(what, append(append(out, '\n'), journal...), err)
 }
 
 func (w *WebStack) reload(ctx context.Context, unit string) error {
@@ -333,7 +339,7 @@ func (w *WebStack) reload(ctx context.Context, unit string) error {
 		_, before = w.nginxWorkers()
 	}
 	if out, err := w.run(ctx, "systemctl", "reload-or-restart", unit+".service"); err != nil {
-		return cmdError("reloading "+unit, out, err)
+		return w.unitError(ctx, "reloading "+unit, unit+".service", out, err)
 	}
 	if nginx {
 		return w.waitNginxReloaded(ctx, before)
