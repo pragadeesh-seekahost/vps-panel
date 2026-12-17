@@ -517,6 +517,12 @@ func TestServiceFailureShowsTheServiceLog(t *testing.T) {
 	if strings.Count(err.Error(), "Port 443") != 1 {
 		t.Fatalf("the port is named more than once: %v", err)
 	}
+	// Nginx 1.18 (Ubuntu 22.04) names the same error 98 "Unknown error".
+	fs.out["journalctl -u nginx.service"] = "nginx: [emerg] bind() to 0.0.0.0:443 failed (98: Unknown error)"
+	fs.out["ss -Hltnp sport = :443"] = `LISTEN 0 4096 127.0.0.2:443 0.0.0.0:* users:(("outbound-proxy",pid=1832,fd=4))`
+	if err := w.reload(context.Background(), "nginx"); err == nil || !strings.Contains(err.Error(), "Port 443 is in use by outbound-proxy (process 1832)") {
+		t.Fatalf("Nginx 1.18 wording: %v", err)
+	}
 	fs.fail["systemctl start php8.3-fpm.service"] = `Job for php8.3-fpm.service failed.`
 	fs.out["journalctl -u php8.3-fpm.service"] = `ERROR: unable to bind listening socket`
 	err = w.ensureRunning(context.Background(), "php8.3-fpm")

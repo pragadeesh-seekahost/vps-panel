@@ -37,6 +37,7 @@ build_tarball() {
 # even for a moment, so a clash over the port can be traced to its program.
 stack_install() {
 	local pid
+	free_port_443
 	echo "listening before the web stack install:"
 	ss -Hltnp | sed 's/^/  /'
 	(while :; do ss -Hltnp 'sport = :443' 2>/dev/null; sleep 0.2; done) >"$WORK/port443.log" &
@@ -48,6 +49,22 @@ stack_install() {
 	fi
 	kill "$pid" 2>/dev/null || true
 	port443_report
+}
+
+free_port_443() {
+	# Some GitHub machines (1 in 20 seen on 17 December) run GitHub's own "outbound-proxy" on
+	# 127.0.0.2:443, which keeps Nginx off port 443 on every address. A customer's server would have
+	# to free the port the same way; the panel's error names the program.
+	local pid unit
+	for pid in $(ss -Hltnp 'sport = :443' | grep -o '"outbound-proxy",pid=[0-9]*' | cut -d= -f2); do
+		unit=$(ps -o unit= -p "$pid" | tr -d ' ')
+		echo "stopping the runner's outbound-proxy (process $pid, unit ${unit:-none}): it holds port 443"
+		ps -o pid,user,args -p "$pid" || true
+		grep -n '127\.0\.0\.2' /etc/hosts || true
+		case "$unit" in "" | - | init.scope) kill "$pid" ;; *) systemctl stop "$unit" ;; esac
+		for _ in $(seq 1 20); do ss -Hltn 'sport = :443' | grep -q . || break; sleep 0.5; done
+		curl -fsS -o /dev/null --max-time 20 https://proxy.golang.org/ || fail "the internet stopped working without the runner's outbound-proxy"
+	done
 }
 
 port443_report() {

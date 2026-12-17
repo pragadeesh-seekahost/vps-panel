@@ -95,11 +95,15 @@ real servers (run 50000419019):
 Found on the way and fixed: a new Python site's starter environment was
 made with the server's Python, not the one chosen.
 
-**The rare Nginx start failure, explained in part:** it happened once more
-(run 49995901669, Ubuntu 24.04). Nginx could not start because another
-program already used port 443. The panel now names that program in the
-error, so the next time it happens we will know which one it is. It has
-not happened on a real server.
+**The rare Nginx start failure, explained:** the web stack install was run
+20 times (10 on each Ubuntu, run 50014354281), recording every program on
+port 443. One machine failed, and only that one ran GitHub's own
+`outbound-proxy` on 127.0.0.2:443, which keeps Nginx off port 443 on every
+address. So it is the GitHub test machine, not the panel. The tests now stop
+that program before installing, as they already did for the Apache and
+MySQL that GitHub machines come with. Found on the way and fixed: the panel's
+new "port in use" message did not appear on Ubuntu 22.04, whose Nginx calls
+the error "Unknown error"; it now names the program there too.
 
 **Rolling back:** an app moved to a new Python or to Node.js 26 does not
 run on an older panel version until the panel is updated again.

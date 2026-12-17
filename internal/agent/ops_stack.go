@@ -349,7 +349,8 @@ func (w *WebStack) unitError(ctx context.Context, what, unit string, out []byte,
 }
 
 var (
-	portInUse   = regexp.MustCompile(`bind\(\) to \S+:(\d+) failed \(98: Address already in use\)`)
+	// Error 98 is "address already in use"; some Nginx builds print it as "Unknown error".
+	portInUse   = regexp.MustCompile(`bind\(\) to \S+:(\d+) failed \(98: `)
 	portProcess = regexp.MustCompile(`\("([^"]+)",pid=(\d+)`)
 )
 
