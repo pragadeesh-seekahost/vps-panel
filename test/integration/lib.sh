@@ -80,10 +80,19 @@ unsteer_outbound_proxy() {
 		# iptables prints the rule quoted as it reads it back (comments may hold spaces).
 		eval "iptables -t nat ${rule/-A/-D}"
 	done
-	if grep -qE '^nameserver 127\.0\.0\.2\b' /etc/resolv.conf; then
-		echo "removing the outbound-proxy from /etc/resolv.conf"
-		sed -i '/^nameserver 127\.0\.0\.2\b/d' /etc/resolv.conf
-	fi
+	# A DNS server of the runner's (seen: 127.0.0.100) answers api.github.com with the proxy's address.
+	command -v dig >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q dnsutils >/dev/null
+	local ns answer servers
+	mapfile -t servers < <(awk '$1 == "nameserver" {print $2}' /etc/resolv.conf)
+	for ns in "${servers[@]}"; do
+		# A server that does not answer is no steering one.
+		answer=$(dig +short +time=2 +tries=1 "@$ns" api.github.com A 2>/dev/null | tail -n 1) || true
+		case "$answer" in 127.*)
+			echo "removing the DNS server $ns from /etc/resolv.conf: it sends api.github.com to $answer"
+			sed -i "/^nameserver ${ns//./\\.}\$/d" /etc/resolv.conf
+			;;
+		esac
+	done
 	resolvectl flush-caches 2>/dev/null || true
 	echo "api.github.com now: $(getent ahostsv4 api.github.com | awk 'NR==1 {print $1}')"
 	local host
