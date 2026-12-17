@@ -316,17 +316,26 @@ printf '<?php\n/*\nPlugin Name: %s\nVersion: 1.0\n*/\n' "$XSS" >"/home/$U1/publi
 chown -R "$U1:$U1" "/home/$U1/public/wp-content/plugins/ci-hostile"
 
 log "every screen in a browser: each role, desktop and phone"
-"$WORK/apiclient" browser-accounts --state "$STATE" --domain "$SITE" --out "$WORK/browser.json"
+# A browser is a visitor, so it runs as the person who started the test rather than as root
+# (Firefox will not start as root in another user's home); without sudo, it is whoever runs this.
+VISITOR=${SUDO_USER:-root}
+SCREENS=${SCREENS_DIR:-$WORK/screens}
+VISIT=$(runuser -u "$VISITOR" -- mktemp -d)
+"$WORK/apiclient" browser-accounts --state "$STATE" --domain "$SITE" --out "$VISIT/browser.json"
+chown "$VISITOR" "$VISIT/browser.json"
+mkdir -p "$SCREENS" && chown "$VISITOR" "$SCREENS"
+visit() { runuser -u "$VISITOR" -- env "PATH=$PATH" "$@"; }
 # BROWSERS: the engines to check every screen in; CI uses Chrome, Firefox and Safari's WebKit.
 for b in ${BROWSERS:-chromium}; do
-	BROWSER=$b node test/browser/crawl.mjs "$WORK/browser.json" "${SCREENS_DIR:-$WORK/screens}/$b"
-	BROWSER=$b node test/browser/signedout.mjs "$WORK/browser.json" "${SCREENS_DIR:-$WORK/screens}/$b/signedout"
+	visit BROWSER="$b" node test/browser/crawl.mjs "$VISIT/browser.json" "$SCREENS/$b"
+	visit BROWSER="$b" node test/browser/signedout.mjs "$VISIT/browser.json" "$SCREENS/$b/signedout"
 done
 rm -rf "/home/$U1/public/$XSS.php" "/home/$U1/public/wp-content/plugins/ci-hostile"
 if [ "${FORMS_TEST:-}" = true ]; then
 	log "every form with empty, very long, Unicode and hostile values"
-	node test/browser/forms.mjs "$WORK/browser.json" "${SCREENS_DIR:-$WORK/screens}/forms"
+	visit node test/browser/forms.mjs "$VISIT/browser.json" "$SCREENS/forms"
 fi
+rm -rf "$VISIT"
 
 log "real cron, sshd, MariaDB, Nginx and PHP-FPM against every combination, on a throwaway site"
 "$WORK/apiclient" site-create --state "$STATE" --domain "real.ci-test.example"
