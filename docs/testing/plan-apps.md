@@ -28,7 +28,8 @@ log of that moment was not kept; the panel and the test now keep it.
 `frameworks`, `test/integration/frameworks.sh`). Results and the owner's
 decisions are in `report.md`, "Every kind of app". Crash restarts, memory
 limit, stop/start, reboot and terminal are covered for apps by the main
-integration test; a staging copy of an app site is not tested yet.
+integration test. Staging copies are for PHP and static sites only (by
+design), so the Laravel site's copy is tested.
 
 Each app is tested on Ubuntu 22.04 and 24.04, from a fresh site to deletion:
 create the site, upload the code, install packages from the panel, start,

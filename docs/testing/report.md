@@ -58,7 +58,7 @@ customer would, on Ubuntu 22.04 and 24.04, over HTTP and HTTPS. It
 |---|---|---|
 | Node.js | Express, Next.js, Nuxt, NestJS | install and build from the App page, Nginx sends the built files, app variables, Node.js 22 to 24 |
 | Python | FastAPI, Django | pip, uvicorn and gunicorn, WebSockets, Django migrations and static files from "Run now", the admin page, MariaDB and PostgreSQL, backup and restore of the app with its database |
-| PHP | Laravel | Composer, the "public" web folder, `.env` not served, MariaDB then PostgreSQL, a queued job, the scheduler from cron, PHP 8.3 to 8.4 |
+| PHP | Laravel | Composer, the "public" web folder, `.env` not served, MariaDB then PostgreSQL, a queued job, the scheduler from cron, PHP 8.3 to 8.4, a staging copy pointed at its own database |
 | All | | deleting each site removes its app, files and databases |
 
 What was missing, and was added to the panel (each with tests):

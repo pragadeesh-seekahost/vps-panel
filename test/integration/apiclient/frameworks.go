@@ -376,7 +376,7 @@ func laravel(c *client) {
 		expect(got.code == 404 || got.code == 403 || got.code == 400, "%s is served: %d", p, got.code)
 	}
 
-	route := "\nRoute::get('/ci', fn () => 'ci-laravel '.\\Illuminate\\Support\\Facades\\DB::connection()->getDriverName().' users='.\\Illuminate\\Support\\Facades\\DB::table('users')->count().' php='.PHP_VERSION);\n"
+	route := "\nRoute::get('/ci', fn () => 'ci-laravel '.\\Illuminate\\Support\\Facades\\DB::connection()->getDriverName().' users='.\\Illuminate\\Support\\Facades\\DB::table('users')->count().' php='.PHP_VERSION.' db='.\\Illuminate\\Support\\Facades\\DB::connection()->getDatabaseName());\n"
 	appendAs(s, root+"/routes/web.php", route)
 	appendAs(s, root+"/routes/console.php", "\nIlluminate\\Support\\Facades\\Schedule::call(fn () => file_put_contents(storage_path('ci-schedule.txt'), PHP_VERSION));\n")
 
@@ -423,6 +423,7 @@ func laravel(c *client) {
 		return strings.HasPrefix(readFile(root+"/storage/ci-schedule.txt"), "8.4.")
 	})
 	termRun(c, terminal, "cd public && php artisan --version", "Laravel Framework")
+	laravelStaging(c, s, dbLines)
 	fmt.Println("ok: Laravel: composer create-project from Run now, web folder public, MariaDB then PostgreSQL, migrations, queue, scheduler from cron on the site's PHP, PHP 8.3 -> 8.4, HTTPS")
 }
 
@@ -443,6 +444,48 @@ class CiJob implements ShouldQueue
     }
 }
 `
+
+// A staging copy of a Laravel site, set up as the copy's job log says: the copy keeps the web
+// folder and PHP version, gets copies of the databases, and its .env is pointed at them.
+func laravelStaging(c *client, live site, dbLines *regexp.Regexp) {
+	host := "staging." + live.Domain
+	var started struct {
+		Job  job  `json:"job"`
+		Site site `json:"site"`
+	}
+	code, err := c.do("POST", fmt.Sprintf("/api/v1/sites/%d/staging", live.ID), map[string]string{}, &started)
+	expect(err == nil && code == 202 && started.Site.Domain == host, "create staging: %d %v %+v", code, err, started.Site)
+	j := waitJob(c, started.Job.ID, 15*time.Minute)
+	expect(strings.Contains(j.Log, "still names the live site's databases"), "the copy's job does not say to change its database settings:\n%s", j.Log)
+	stg := findSite(c, host)
+	expect(stg.State == "active" && stg.PHP == "8.4", "staging site: %+v", stg)
+
+	var list struct {
+		DBs []struct {
+			Name string `json:"name"`
+		} `json:"dbs"`
+	}
+	code, err = c.do("GET", fmt.Sprintf("/api/v1/sites/%d/databases?engine=postgres", stg.ID), nil, &list)
+	expect(err == nil && code == 200 && len(list.DBs) == 1, "the copy's PostgreSQL databases: %d %v %+v", code, err, list)
+	copied := list.DBs[0].Name
+	var user struct{ Name, Password string }
+	code, err = c.do("POST", fmt.Sprintf("/api/v1/sites/%d/database-users?engine=postgres", stg.ID), map[string]any{"name": "app", "dbs": []string{copied}}, &user)
+	expect(err == nil && code == 200 && user.Password != "", "a user for the copy: %d %v", code, err)
+
+	root := sitePublic(stg)
+	expect(owner(root+"/artisan") == "s_"+stg.Slug, "the copy's files belong to %s", owner(root+"/artisan"))
+	writeEnvFile(stg, root+"/.env", map[string]string{
+		"DB_CONNECTION": "pgsql", "DB_HOST": "127.0.0.1", "DB_PORT": "5432", "DB_DATABASE": copied, "DB_USERNAME": user.Name, "DB_PASSWORD": user.Password,
+	}, dbLines)
+	setEnvValue(stg, root+"/.env", "APP_URL", "http://"+host)
+	out := runNow(c, stg.ID, "php artisan config:clear && php artisan optimize")
+	expect(strings.Contains(out, "DONE"), "optimize on the copy:\n%s", out)
+	waitURL("http://"+host+"/ci", "ci-laravel pgsql users=0 php=8.4. db="+copied)
+	got := fetchURL("http://" + host + "/.env")
+	expect(got.code == 404 || got.code == 403, "the copy's .env is served: %d", got.code)
+	waitURL("https://"+live.Domain+"/ci", "db="+strings.Replace(copied, stg.Slug, live.Slug, 1))
+	fmt.Println("ok: Laravel staging copy: web folder, PHP version and databases copied; pointed at its own database")
+}
 
 func setWebFolder(c *client, s site, folder string) {
 	s = findSite(c, s.Domain)
@@ -465,7 +508,7 @@ func setEnvValue(s site, p, key, value string) {
 
 // Deleting a site removes its app service, files and databases (MariaDB and PostgreSQL).
 func deleteFrameworkSites(c *client) error {
-	for _, name := range []string{"express", "next", "nuxt", "nest", "fastapi", "django-maria", "django-pg", "laravel"} {
+	for _, name := range []string{"express", "next", "nuxt", "nest", "fastapi", "django-maria", "django-pg", "staging.laravel", "laravel"} {
 		host := fwHost(name)
 		s := findSite(c, host)
 		expect(s.ID != 0, "%s not found", host)

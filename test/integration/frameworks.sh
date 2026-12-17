@@ -49,7 +49,7 @@ log "web stack"
 clear_runner_services
 "$WORK/apiclient" stack-install --state "$STATE"
 start_pebble "$VERSION"
-for app in express next nuxt nest fastapi django-maria django-pg laravel; do
+for app in express next nuxt nest fastapi django-maria django-pg laravel staging.laravel; do
 	echo "127.0.0.1 $app.fw.ci-test.example" >>/etc/hosts
 done
 
