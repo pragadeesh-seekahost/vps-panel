@@ -76,7 +76,10 @@ func createAppOn(c *client, domain, kind, version string) site {
 	case "node":
 		req["node"] = cmp.Or(version, "22")
 	case "python":
-		req["python"] = version
+		// Left out when not chosen: releases before the choice refuse fields they do not know.
+		if version != "" {
+			req["python"] = version
+		}
 	}
 	code, err := c.do("POST", "/api/v1/sites", req, &r)
 	expect(err == nil && code == 202, "create %s: %d %v", domain, code, err)
