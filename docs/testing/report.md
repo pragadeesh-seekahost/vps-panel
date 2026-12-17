@@ -1,8 +1,9 @@
 # SeekaDock 1.0 testing report
 
 Final, Monday 14 December; release status updated Wednesday 16 December;
-every kind of app tested 16 and 17 December; Python and Node.js versions
-added 17 December.
+every kind of app tested 16 and 17 December; Python and Node.js versions,
+ARM, Firefox and Safari, a 1 GB VPS and every app on every version added
+17 December.
 Code released as 1.0.0-beta.2: commit `e19ad9e` on branch
 `claude/nifty-albattani-9ndggj`.
 
@@ -121,6 +122,42 @@ One bug found and fixed: a site's home folder belongs to root (this keeps
 SSH and SFTP users locked in), so tools that save settings there, such as
 Laravel's `tinker`, failed. Each site now has its own `~/.config`,
 `~/.cache` and `~/.local`.
+
+## Browsers, a small VPS and every version (17 December)
+
+The full run now also covers:
+
+- **Firefox and Safari:** every page, for every role, on desktop and
+  phone, is opened in Chrome, Firefox and WebKit (the engine behind
+  Safari), with the same checks: script errors, error messages, broken
+  text, sideways scrolling, accessibility. All pass in all three.
+- **A 1 GB VPS:** the whole VM test (reboot, completely full disk, memory
+  running out, a PHP site with its database, a Python app and a Node.js
+  app) runs on a 1 GB machine as well as a 4 GB one, on both Ubuntus.
+  All pass.
+- **Every app on every version:** each kind of app is deployed on every
+  version the panel offers, on both Ubuntus: Node.js 22, 24 and 26;
+  Python 3.12, 3.13 and 3.14; PHP 8.2, 8.3 and 8.4 (with 8.1 in the
+  server test). All pass.
+
+Found and fixed:
+
+- ★ **The panel did not always start on a completely full disk.** After
+  a reboot with no room left at all, its database could not open, so the
+  panel kept failing to start, just when it is needed to find what
+  filled the disk. Earlier runs passed only because the room happened to
+  be free. On Ubuntu 22.04, systemd itself also needs a little room to
+  start the panel in its sandbox. The panel now keeps 8 MB in reserve; a
+  start-up step releases it on a full disk before the panel starts, and
+  the panel keeps it again once there is room. The VM test now always
+  starts the panel with no room left, then reboots with the disk full.
+- Test fixes (no product change): Firefox refused to start as root
+  inside another user's home folder, so the browsers now run as a normal
+  user; the first page in a freshly started WebKit was sometimes checked
+  while it was still fading in, so pages are now checked once they have
+  settled; the version test moved a Laravel app from PHP 8.4 down to 8.3,
+  which Composer rightly refuses (packages installed for a newer PHP do
+  not run on an older one), so it now only moves up.
 
 ## How it was tested
 
