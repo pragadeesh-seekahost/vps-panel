@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"fmt"
@@ -61,12 +62,21 @@ func wsHello(url string) string {
 }
 
 func createApp(c *client, domain, kind string) site {
+	return createAppOn(c, domain, kind, "")
+}
+
+// createAppOn makes an app site on the Node.js or Python version chosen when adding it; "" takes
+// Node.js 22 or the panel's default Python.
+func createAppOn(c *client, domain, kind, version string) site {
 	var r struct {
 		Job job `json:"job"`
 	}
 	req := map[string]any{"domain": domain, "kind": kind, "php": "", "www": "off", "aliases": []string{}}
-	if kind == "node" {
-		req["node"] = "22"
+	switch kind {
+	case "node":
+		req["node"] = cmp.Or(version, "22")
+	case "python":
+		req["python"] = version
 	}
 	code, err := c.do("POST", "/api/v1/sites", req, &r)
 	expect(err == nil && code == 202, "create %s: %d %v", domain, code, err)

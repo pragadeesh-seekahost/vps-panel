@@ -125,7 +125,7 @@ func firstFile(dir, pattern string) string {
 func appDir(s site) string { return "/home/s_" + s.Slug + "/app" }
 
 func deployApp(c *client, kind, name string, settings map[string]any) (site, job) {
-	s := createApp(c, fwHost(name), kind)
+	s := createAppOn(c, fwHost(name), kind, settings["version"].(string))
 	deployTree(s.Slug, name, appDir(s))
 	updateApp(c, s.ID, settings)
 	j := runJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/app/deps", s.ID), nil)
