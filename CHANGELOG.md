@@ -17,6 +17,10 @@
   until they are moved. Node.js 22 and 24 are updated to 22.24.0 and
   24.24.0 with their security fixes.
 
+- **Busy ports named:** when Nginx (or another service) cannot start
+  because a program already uses its port, the error now names that
+  program and its process numbers, or says the port is free again.
+
 - **Notes on the App page and in help:** app variables reach only the app,
   not terminal commands or cron jobs (use a `.env` file for those), and
   Python apps should use PyMySQL for MySQL or MariaDB.

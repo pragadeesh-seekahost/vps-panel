@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -336,10 +337,54 @@ func (w *WebStack) ensureRunning(ctx context.Context, unit string) error {
 	return nil
 }
 
-// systemctl only points at the journal; the error carries the service's own last lines.
+// systemctl only points at the journal; the error carries the service's own last lines and, when
+// the service could not open its port, names the programs that hold it.
 func (w *WebStack) unitError(ctx context.Context, what, unit string, out []byte, err error) error {
 	journal, _ := w.run(ctx, "journalctl", "-u", unit, "-n", "15", "--no-pager", "-o", "cat")
-	return cmdError(what, append(append(out, '\n'), journal...), err)
+	msg := append(append(out, '\n'), journal...)
+	if holders := w.portHolders(ctx, journal); holders != "" {
+		msg = append(append(msg, '\n'), holders...)
+	}
+	return cmdError(what, msg, err)
+}
+
+var (
+	portInUse   = regexp.MustCompile(`bind\(\) to \S+:(\d+) failed \(98: Address already in use\)`)
+	portProcess = regexp.MustCompile(`\("([^"]+)",pid=(\d+)`)
+)
+
+func (w *WebStack) portHolders(ctx context.Context, journal []byte) string {
+	var lines []string
+	seen := map[string]bool{}
+	for _, m := range portInUse.FindAllSubmatch(journal, -1) {
+		port := string(m[1])
+		if seen[port] {
+			continue
+		}
+		seen[port] = true
+		listening, _ := w.run(ctx, "ss", "-Hltnp", "sport = :"+port)
+		var names []string
+		pids := map[string][]string{}
+		for _, p := range portProcess.FindAllSubmatch(listening, -1) {
+			name, pid := string(p[1]), string(p[2])
+			if !slices.Contains(pids[name], pid) {
+				if pids[name] == nil {
+					names = append(names, name)
+				}
+				pids[name] = append(pids[name], pid)
+			}
+		}
+		if len(names) == 0 {
+			lines = append(lines, "Port "+port+" is free again now: the program that held it has stopped.")
+			continue
+		}
+		var who []string
+		for _, n := range names {
+			who = append(who, fmt.Sprintf("%s (process %s)", n, strings.Join(pids[n], ", ")))
+		}
+		lines = append(lines, "Port "+port+" is in use by "+strings.Join(who, ", ")+".")
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (w *WebStack) reload(ctx context.Context, unit string) error {

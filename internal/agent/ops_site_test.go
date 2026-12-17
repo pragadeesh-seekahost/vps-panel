@@ -506,10 +506,16 @@ func TestNginxReloadWaitsForNewWorkers(t *testing.T) {
 func TestServiceFailureShowsTheServiceLog(t *testing.T) {
 	w, fs := newTestStack(t)
 	fs.fail["systemctl reload-or-restart nginx.service"] = `Job for nginx.service failed because the control process exited with error code.`
-	fs.out["journalctl -u nginx.service"] = `nginx: [emerg] bind() to 0.0.0.0:443 failed (98: Address already in use)`
+	fs.out["journalctl -u nginx.service"] = "nginx: [emerg] bind() to 0.0.0.0:443 failed (98: Address already in use)\n" +
+		"nginx: [emerg] bind() to [::]:443 failed (98: Address already in use)\nnginx: [emerg] still could not bind()"
+	// The error also says which program holds the port.
+	fs.out["ss -Hltnp sport = :443"] = `LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:(("apache2",pid=812,fd=4),("apache2",pid=813,fd=4))`
 	err := w.reload(context.Background(), "nginx")
-	if err == nil || !strings.Contains(err.Error(), "Address already in use") {
+	if err == nil || !strings.Contains(err.Error(), "Address already in use") || !strings.Contains(err.Error(), "Port 443 is in use by apache2 (process 812, 813)") {
 		t.Fatalf("reload: %v", err)
+	}
+	if strings.Count(err.Error(), "Port 443") != 1 {
+		t.Fatalf("the port is named more than once: %v", err)
 	}
 	fs.fail["systemctl start php8.3-fpm.service"] = `Job for php8.3-fpm.service failed.`
 	fs.out["journalctl -u php8.3-fpm.service"] = `ERROR: unable to bind listening socket`
