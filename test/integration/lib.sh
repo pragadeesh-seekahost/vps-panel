@@ -17,8 +17,11 @@ wait_healthy() {
 	fail "panel did not report healthy version $1"
 }
 
+# The machine's architecture as release names spell it: amd64 or arm64.
+ARCH=$(uname -m | sed -e 's/^x86_64$/amd64/' -e 's/^aarch64$/arm64/')
+
 build_tarball() {
-	local src=$1 v=$2 root=${3:-} name="skpanel_${2}_linux_amd64"
+	local src=$1 v=$2 root=${3:-} name="skpanel_${2}_linux_${ARCH}"
 	local dir="$WORK/build/$name"
 	mkdir -p "$dir/systemd" "$dir/motd" "$dir/update"
 	(cd "$src" && CGO_ENABLED=0 "$GO" build -trimpath -ldflags "-s -w -X github.com/pragadeesh-seekahost/vps-panel/internal/version.Version=$v" -o "$dir/skpanel" ./cmd/skpanel)
@@ -28,6 +31,28 @@ build_tarball() {
 	if [ -n "$root" ]; then cp "$root" "$dir/update/root.json"; fi
 	tar -C "$WORK/build" -czf "$WORK/$name.tar.gz" "$name"
 	echo "$WORK/$name.tar.gz"
+}
+
+# Installs the web stack through the panel while recording every program that listens on port 443,
+# even for a moment, so a clash over the port can be traced to its program.
+stack_install() {
+	local pid
+	echo "listening before the web stack install:"
+	ss -Hltnp | sed 's/^/  /'
+	(while :; do ss -Hltnp 'sport = :443' 2>/dev/null; sleep 0.2; done) >"$WORK/port443.log" &
+	pid=$!
+	if ! "$WORK/apiclient" stack-install --state "$STATE"; then
+		kill "$pid" 2>/dev/null || true
+		port443_report
+		fail "web stack install"
+	fi
+	kill "$pid" 2>/dev/null || true
+	port443_report
+}
+
+port443_report() {
+	echo "programs seen on port 443 during the install:"
+	grep -o '("[^"]*",pid=[0-9]*' "$WORK/port443.log" | tr -d '(' | sort -u | sed 's/^/  /' || echo "  none"
 }
 
 # CI runner images ship MySQL, which conflicts with MariaDB, and may run Apache on port 80.

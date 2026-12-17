@@ -55,7 +55,7 @@ log "an unsupported system is refused by the installer"
 mkdir -p "$WORK/install-new" && tar -C "$WORK/install-new" -xzf "$TNEW"
 printf 'ID=rocky\nVERSION_ID="9.4"\nPRETTY_NAME="Rocky Linux 9.4"\n' >"$WORK/fake-os-release"
 mount --bind "$WORK/fake-os-release" /etc/os-release
-if out=$("$WORK/install-new/skpanel_${NEW_VERSION}_linux_amd64/install.sh" 2>&1); then
+if out=$("$WORK/install-new/skpanel_${NEW_VERSION}_linux_${ARCH}/install.sh" 2>&1); then
 	umount /etc/os-release
 	fail "the installer accepted Rocky Linux 9.4: $out"
 fi
@@ -65,16 +65,16 @@ case "$out" in
 *) fail "the installer's refusal does not say why: $out" ;;
 esac
 [ ! -e /opt/skpanel ] || fail "the refused install left /opt/skpanel behind"
-"$WORK/install-new/skpanel_${NEW_VERSION}_linux_amd64/skpanel" platform | grep -q "^ubuntu-" || fail "skpanel platform does not recognise this runner"
+"$WORK/install-new/skpanel_${NEW_VERSION}_linux_${ARCH}/skpanel" platform | grep -q "^ubuntu-" || fail "skpanel platform does not recognise this runner"
 
 log "installing $PREV_VERSION and adding a website"
 mkdir -p "$WORK/install-prev" && tar -C "$WORK/install-prev" -xzf "$TPREV"
-"$WORK/install-prev/skpanel_${PREV_VERSION}_linux_amd64/install.sh"
+"$WORK/install-prev/skpanel_${PREV_VERSION}_linux_${ARCH}/install.sh"
 wait_healthy "$PREV_VERSION"
 echo "root:$ROOT_PASSWORD" | chpasswd
 "$WORK/apiclient" claim --state "$STATE" --root-password "$ROOT_PASSWORD"
 "$WORK/apiclient" login --state "$STATE"
-"$WORK/apiclient" stack-install --state "$STATE"
+stack_install
 grep -q "$SITE" /etc/hosts || echo "127.0.0.1 $SITE alias.$SITE up-node.ci-test.example up-py.ci-test.example" >>/etc/hosts
 "$WORK/apiclient" site-create --state "$STATE" --domain "$SITE" --aliases "alias.$SITE"
 "$WORK/apiclient" databases --state "$STATE" --domain "$SITE"
@@ -92,7 +92,7 @@ grep -q '^sites 1$' "$WORK/before.txt" || fail "expected one site before the upg
 case "$PREV_VERSION" in
 0.9.*)
 	log "upgrading $PREV_VERSION -> $NEW_VERSION is refused, and $PREV_VERSION keeps running"
-	if out=$("$WORK/install-new/skpanel_${NEW_VERSION}_linux_amd64/install.sh" 2>&1); then
+	if out=$("$WORK/install-new/skpanel_${NEW_VERSION}_linux_${ARCH}/install.sh" 2>&1); then
 		fail "the installer took over a $PREV_VERSION database: $out"
 	fi
 	case "$out" in
@@ -115,7 +115,7 @@ esac
 counts >"$WORK/before.txt"
 
 log "upgrading $PREV_VERSION -> $NEW_VERSION with install.sh"
-"$WORK/install-new/skpanel_${NEW_VERSION}_linux_amd64/install.sh"
+"$WORK/install-new/skpanel_${NEW_VERSION}_linux_${ARCH}/install.sh"
 wait_healthy "$NEW_VERSION"
 [ "$(current)" = "$NEW_VERSION" ] || fail "current release is $(current)"
 

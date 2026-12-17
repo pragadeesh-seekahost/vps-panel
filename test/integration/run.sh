@@ -42,7 +42,7 @@ build() { build_tarball "$REPO_ROOT" "$1" "$WORK/repo/metadata/1.root.json"; }
 publish() {
 	local v=$1 t=$2
 	shift 2
-	"$WORK/skpanel-release" publish --repo "$WORK/repo" --keys "$WORK/keys" --channel stable --version "$v" --artifact "amd64=$t" "$@"
+	"$WORK/skpanel-release" publish --repo "$WORK/repo" --keys "$WORK/keys" --channel stable --version "$v" --artifact "$ARCH=$t" "$@"
 }
 # Output is captured first, so an early-exiting grep cannot SIGPIPE the command.
 expect_output() {
@@ -70,14 +70,14 @@ T5=$(build 1.0.5)
 TBAD=$(build $VBAD)
 mkdir -p "$WORK/bad" && tar -C "$WORK/bad" -xzf "$TBAD"
 # shellcheck disable=SC2016 # $1 belongs to the generated script
-printf '#!/bin/sh\nif [ "$1" = version ]; then echo "skpanel %s (commit ci, built now)"; exit 0; fi\necho "simulated crash" >&2\nexit 1\n' "$VBAD" >"$WORK/bad/skpanel_${VBAD}_linux_amd64/skpanel"
-tar -C "$WORK/bad" -czf "$TBAD" "skpanel_${VBAD}_linux_amd64"
+printf '#!/bin/sh\nif [ "$1" = version ]; then echo "skpanel %s (commit ci, built now)"; exit 0; fi\necho "simulated crash" >&2\nexit 1\n' "$VBAD" >"$WORK/bad/skpanel_${VBAD}_linux_${ARCH}/skpanel"
+tar -C "$WORK/bad" -czf "$TBAD" "skpanel_${VBAD}_linux_${ARCH}"
 # A real update server always offers the installed release.
 publish $V1 "$T1"
 
 log "installing $V1 from its tarball"
 mkdir -p "$WORK/install" && tar -C "$WORK/install" -xzf "$T1"
-SKPANEL_UPDATE_URL="http://127.0.0.1:$UPDATE_PORT" "$WORK/install/skpanel_${V1}_linux_amd64/install.sh" --force
+SKPANEL_UPDATE_URL="http://127.0.0.1:$UPDATE_PORT" "$WORK/install/skpanel_${V1}_linux_${ARCH}/install.sh" --force
 wait_healthy $V1
 [ "$(current)" = $V1 ] || fail "current is $(current)"
 [ "$(command -v skpanel)" = /usr/local/bin/skpanel ] || fail "skpanel is not on PATH"
@@ -110,7 +110,7 @@ expect_output "already claimed" /opt/skpanel/current/skpanel claim-token
 
 log "web stack: install Nginx, PHP and MariaDB through the panel"
 clear_runner_services
-"$WORK/apiclient" stack-install --state "$STATE"
+stack_install
 nginx -t 2>&1 || fail "nginx config invalid after install"
 systemctl is-active --quiet mariadb || fail "MariaDB not running"
 [ ! -e /etc/nginx/sites-enabled/default ] || fail "Ubuntu's default site still enabled"
@@ -394,7 +394,7 @@ grep -q "reports" "$WORK/mismatch.err" || fail "unexpected error: $(cat "$WORK/m
 
 log "an artifact modified after signing is refused"
 publish 1.0.5 "$T5"
-for f in "$WORK"/repo/targets/releases/*.skpanel_1.0.5_linux_amd64.tar.gz; do printf 'tampered' >>"$f"; done
+for f in "$WORK"/repo/targets/releases/*.skpanel_1.0.5_linux_"$ARCH".tar.gz; do printf 'tampered' >>"$f"; done
 if /opt/skpanel/current/skpanel update apply 2>"$WORK/tamper.err"; then fail "installed a tampered artifact"; fi
 [ "$(current)" = $V3 ] || fail "current changed to $(current)"
 wait_healthy $V3

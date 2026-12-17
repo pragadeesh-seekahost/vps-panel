@@ -39,7 +39,7 @@ CGO_ENABLED=0 "$GO" build -o "$WORK/apiclient" ./test/integration/apiclient
 
 log "installing and claiming"
 mkdir -p "$WORK/install" && tar -C "$WORK/install" -xzf "$T"
-"$WORK/install/skpanel_${VERSION}_linux_amd64/install.sh"
+"$WORK/install/skpanel_${VERSION}_linux_${ARCH}/install.sh"
 wait_healthy "$VERSION"
 echo "root:$ROOT_PASSWORD" | chpasswd
 "$WORK/apiclient" claim --state "$STATE" --root-password "$ROOT_PASSWORD"
@@ -47,7 +47,7 @@ echo "root:$ROOT_PASSWORD" | chpasswd
 
 log "web stack"
 clear_runner_services
-"$WORK/apiclient" stack-install --state "$STATE"
+stack_install
 start_pebble "$VERSION"
 for app in express next nuxt nest fastapi django-maria django-pg laravel staging.laravel; do
 	echo "127.0.0.1 $app.fw.ci-test.example" >>/etc/hosts
