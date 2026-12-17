@@ -46,14 +46,16 @@ for (const run of runs) {
     });
     found.push(...a11y.map((v) => `accessibility: ${v}`));
     const where = `${run.role} ${run.viewport.width}px ${p}`;
-    if (found.length) {
+    // Taken before the screenshot, which adds a style of its own that the panel's CSP refuses.
+    const seen = [...new Set(found)];
+    if (seen.length) {
       await page.screenshot({
         path: path.join(outDir, `${run.role}-${run.viewport.width}${p.replaceAll("/", "_")}.png`),
         fullPage: true,
       });
-      problems.push(...[...new Set(found)].map((f) => `${where}: ${f}`));
+      problems.push(...seen.map((f) => `${where}: ${f}`));
     }
-    console.log(`${found.length ? "FAIL" : "ok  "} ${where}`);
+    console.log(`${seen.length ? "FAIL" : "ok  "} ${where}`);
   }
   await ctx.close();
 }

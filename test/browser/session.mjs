@@ -92,6 +92,17 @@ export async function openAs(browser, cfg, role, viewport) {
 export async function visit(cfg, page, path) {
   await page.goto(cfg.base + path, { waitUntil: "load" });
   await page.waitForTimeout(1500);
+  await settled(page);
+}
+
+// The checks look at the page as a person sees it once it has settled: its fonts in and its
+// entrance animations and transitions over (endless ones, like a spinner, never settle). A fading
+// page is see-through for a moment, which a contrast check would measure as faint text.
+export async function settled(page) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+  );
 }
 
 // What a person would see as broken on the page now.

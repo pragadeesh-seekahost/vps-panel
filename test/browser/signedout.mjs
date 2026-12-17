@@ -3,7 +3,7 @@
 // only for someone whose session really ended.
 import fs from "node:fs";
 import path from "node:path";
-import { launch, openAs, report, seenProblems, visit } from "./session.mjs";
+import { launch, openAs, report, seenProblems, settled, visit } from "./session.mjs";
 
 const [cfgFile, outDir] = process.argv.slice(2);
 const cfg = JSON.parse(fs.readFileSync(cfgFile, "utf8"));
@@ -41,6 +41,7 @@ await visit(cfg, page, "/");
 await ctx.clearCookies();
 await page.getByRole("button", { name: "Websites" }).first().click();
 await page.waitForTimeout(1500);
+await settled(page);
 await check("session ended 1440px", page, true);
 await ctx.close();
 
