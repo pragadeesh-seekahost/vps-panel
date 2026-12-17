@@ -142,7 +142,6 @@ func frameworks(c *client) error {
 	django(c, "mysql")
 	django(c, "postgresql")
 	laravel(c)
-	deleteFrameworkSites(c)
 	fmt.Println("ok: Express, Next.js, Nuxt, NestJS, FastAPI, Django (MariaDB and PostgreSQL) and Laravel (MariaDB and PostgreSQL) run over HTTP and HTTPS, built and served the way their guides say")
 	return nil
 }
@@ -465,7 +464,7 @@ func setEnvValue(s site, p, key, value string) {
 }
 
 // Deleting a site removes its app service, files and databases (MariaDB and PostgreSQL).
-func deleteFrameworkSites(c *client) {
+func deleteFrameworkSites(c *client) error {
 	for _, name := range []string{"express", "next", "nuxt", "nest", "fastapi", "django-maria", "django-pg", "laravel"} {
 		host := fwHost(name)
 		s := findSite(c, host)
@@ -479,4 +478,5 @@ func deleteFrameworkSites(c *client) {
 		expect(psqlRoot("postgres", fmt.Sprintf(`SELECT count(*) FROM pg_database WHERE datname LIKE '%s\_%%'`, s.Slug)) == "0", "%s: PostgreSQL databases left behind", host)
 	}
 	fmt.Println("ok: deleting the framework sites removes their apps, files and databases")
+	return nil
 }

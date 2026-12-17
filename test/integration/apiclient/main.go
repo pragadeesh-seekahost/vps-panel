@@ -227,6 +227,7 @@ func commands(c *client, o options) map[string]func() error {
 		"php-matrix":          func() error { return phpMatrix(c, o.domain) },
 		"more-routes":         func() error { return moreRoutes(c, o.domain) },
 		"frameworks":          func() error { return frameworks(c) },
+		"frameworks-delete":   func() error { return deleteFrameworkSites(c) },
 	}
 }
 

@@ -58,4 +58,5 @@ log "framework apps on $(os_name)"
 for app in express next nuxt nest fastapi django-maria django-pg laravel; do
 	curl -fsS -o /dev/null --cacert "$WORK/pebble-root.pem" "https://$app.fw.ci-test.example/" || fail "https://$app.fw.ci-test.example/ with a trusted certificate"
 done
+"$WORK/apiclient" frameworks-delete --state "$STATE"
 log "all framework apps work on $(os_name)"
