@@ -10,16 +10,18 @@ import (
 )
 
 // On a full disk, systemd may not be able to build the panel's sandbox (Ubuntu 22.04's systemd needs
-// room for its private /tmp), so the reserve is released before that, outside the sandbox.
+// room for its private /tmp), so the reserve is released before that, outside the sandbox ("+").
+// Its failure never keeps the panel from starting ("-"): install.sh does not keep each release's
+// unit files, so a release rolled back to runs under this unit without the command.
 func TestPanelUnitMakesRoomBeforeItsSandbox(t *testing.T) {
 	unit, err := os.ReadFile("../../packaging/systemd/skpanel.service")
 	if err != nil {
 		t.Fatal(err)
 	}
-	pre := strings.Index(string(unit), "\nExecStartPre=+/opt/skpanel/current/skpanel db make-room --config /etc/skpanel/config.toml\n")
+	pre := strings.Index(string(unit), "\nExecStartPre=-+/opt/skpanel/current/skpanel db make-room --config /etc/skpanel/config.toml\n")
 	start := strings.Index(string(unit), "\nExecStart=")
 	if pre < 0 || pre > start {
-		t.Fatalf("skpanel.service does not release the reserve, as root and before the panel starts:\n%s", unit)
+		t.Fatalf("skpanel.service does not release the reserve, as root, before the panel starts and without depending on it:\n%s", unit)
 	}
 }
 
