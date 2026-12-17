@@ -52,7 +52,7 @@ Nginx's own error.
 
 A new real-server test deploys real apps through the panel the way a
 customer would, on Ubuntu 22.04 and 24.04, over HTTP and HTTPS. It
-**passes on both** (run 49969729739, commit `f9a310a`).
+**passes on both** (run 49972323890, commit `2e9ed9e`).
 
 | Kind | Apps | What is checked |
 |---|---|---|
