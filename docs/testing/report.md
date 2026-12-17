@@ -23,6 +23,7 @@ marked ★ below.
 |---|---|
 | All local checks (code checks, all tests with the race checker, web app checks, script checks) | Pass |
 | Full GitHub test run on real Ubuntu 22.04 and 24.04 servers | **Passed on 16 December** for `e19ad9e` (run 49750775964, all 11 jobs). |
+| Full GitHub test run after every app type was tested | **Passed on 17 December** for `e295cb7` (run 49973634558, all 13 jobs, with the new framework job). Not built yet. |
 | 1.0.0-beta.2 build | **Built** from `e19ad9e` (amd64 and arm64, with `SHA256SUMS`). Install over beta.1 in place with `install.sh`. |
 
 **16 December: four full runs on real servers.** The repository was made
