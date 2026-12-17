@@ -1,7 +1,8 @@
 # SeekaDock 1.0 testing report
 
 Final, Monday 14 December; release status updated Wednesday 16 December;
-every kind of app tested 16 and 17 December.
+every kind of app tested 16 and 17 December; Python and Node.js versions
+added 17 December.
 Code released as 1.0.0-beta.2: commit `e19ad9e` on branch
 `claude/nifty-albattani-9ndggj`.
 
@@ -24,6 +25,7 @@ marked ★ below.
 | All local checks (code checks, all tests with the race checker, web app checks, script checks) | Pass |
 | Full GitHub test run on real Ubuntu 22.04 and 24.04 servers | **Passed on 16 December** for `e19ad9e` (run 49750775964, all 11 jobs). |
 | Full GitHub test run after every app type was tested | **Passed on 17 December** for `e295cb7` (run 49973634558, all 13 jobs, with the new framework job). Not built yet. |
+| Full GitHub test run with the Python and Node.js versions | **Passed on 17 December** for `0b4bb4c` (run 50000419019, all 13 jobs). Not built yet. |
 | 1.0.0-beta.2 build | **Built** from `e19ad9e` (amd64 and arm64, with `SHA256SUMS`). Install over beta.1 in place with `install.sh`. |
 
 **16 December: four full runs on real servers.** The repository was made
@@ -72,6 +74,35 @@ What was missing, and was added to the panel (each with tests):
 - **Each site's own PHP, Node.js or Python** in its terminal, cron jobs and
   "Run now", not the server's default.
 - **PHP for PostgreSQL and SQLite:** the `pgsql` and `sqlite3` extensions.
+
+## Python and Node.js versions (17 December)
+
+The owner's decisions on the app findings, built with tests and passing on
+real servers (run 50000419019):
+
+- **Python apps choose their version:** 3.12, 3.13 (default) or 3.14,
+  official standalone builds, pinned and checksum-checked. Tested: Django
+  on 3.13, FastAPI on 3.14, a Flask app moved from 3.13 to 3.12 (packages
+  installed again in the same job; terminal and "Run now" follow).
+- **Node.js 26 added, 24 the default, 20 retired:** NestJS tested on 26; a
+  new app on 20 is refused; apps already on 20 keep running with a warning.
+- **Apps made before keep working:** a Python app made by 1.0.0-beta.1
+  keeps the server's Python and its installed packages through the
+  upgrade, changes its other settings, then moves to 3.13 when asked.
+- **Notes:** the App page says variables reach only the app (use `.env`
+  for terminal and cron commands); help recommends PyMySQL.
+
+Found on the way and fixed: a new Python site's starter environment was
+made with the server's Python, not the one chosen.
+
+**The rare Nginx start failure, explained in part:** it happened once more
+(run 49995901669, Ubuntu 24.04). Nginx could not start because another
+program already used port 443. The panel now names that program in the
+error, so the next time it happens we will know which one it is. It has
+not happened on a real server.
+
+**Rolling back:** an app moved to a new Python or to Node.js 26 does not
+run on an older panel version until the panel is updated again.
 
 One bug found and fixed: a site's home folder belongs to root (this keeps
 SSH and SFTP users locked in), so tools that save settings there, such as
@@ -234,23 +265,9 @@ data and security.
 ## For the owner
 
 - **Decide the GitHub budget** (see Release status).
-- **Python version (decision needed).** Apps use the server's Python: 3.10
-  on Ubuntu 22.04, 3.12 on 24.04. The newest Django (6) and FastAPI need
-  3.11 or 3.12, so on 22.04 pip installs older releases, and a project that
-  pins the newest fails. Proposal: let a Python app choose its version, as
-  Node.js apps do.
-- **Node.js 20 (decision needed).** It reached its end of life in April
-  2026 and gets no more security fixes. Proposal: stop offering it for new
-  apps and add Node.js 26.
-- **App variables in the terminal (decision needed).** Variables set on the
-  App page reach the app but, on purpose, not its terminal or cron jobs
-  (they are kept readable by root only). Django's `manage.py` and similar
-  tools therefore read a `.env` file in the app folder, as the test does.
-  Proposal: keep it so, and say so on the App page.
-- **MySQL for Python:** `mysqlclient` needs build tools the panel does not
-  install; `PyMySQL` works without them. Proposal: say so in the help.
-- **gunicorn 27** writes one harmless error line at start (it cannot make a
-  control socket in the home folder). Apps work. No change proposed.
+- **App decisions (Python version, Node.js 20, app variables, PyMySQL,
+  gunicorn line):** done as you approved on 17 December; see "Python and
+  Node.js versions".
 - **Change the Virtualizor and VNC passwords** that were shared in chat.
 - **Set root SSH to key-only**, after checking that signing in with the key
   works.
