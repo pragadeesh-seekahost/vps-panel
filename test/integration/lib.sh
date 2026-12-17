@@ -62,6 +62,8 @@ free_port_443() {
 		ps -o pid,user,args -p "$pid" || true
 		grep -n '127\.0\.0\.2' /etc/hosts || true
 		echo "api.github.com before: $(getent ahostsv4 api.github.com | awk 'NR==1 {print $1}')"
+		grep '^nameserver' /etc/resolv.conf || true
+		resolvectl dns 2>/dev/null || true
 		case "$unit" in "" | - | init.scope) kill "$pid" ;; *) systemctl stop "$unit" ;; esac
 		for _ in $(seq 1 20); do ss -Hltn 'sport = :443' | grep -q . || break; sleep 0.5; done
 		unsteer_outbound_proxy
@@ -73,7 +75,7 @@ free_port_443() {
 # stopping the proxy means undoing the steering too, then checking those hosts are reached directly.
 unsteer_outbound_proxy() {
 	local rule
-	iptables -t nat -S 2>/dev/null | grep -F '127.0.0.2' | while read -r rule; do
+	{ iptables -t nat -S 2>/dev/null | grep -F '127.0.0.2' || true; } | while read -r rule; do
 		echo "removing the steering rule: $rule"
 		# iptables prints the rule quoted as it reads it back (comments may hold spaces).
 		eval "iptables -t nat ${rule/-A/-D}"
