@@ -39,6 +39,13 @@
 
 ### Fixed (found in the code review)
 
+- **Tools that save settings in the home folder:** a website's home folder
+  belongs to root (SSH and SFTP lock the site user into it), so tools such as
+  Laravel's `php artisan tinker` failed when they tried to create `~/.config`.
+  Each site now has its own `~/.config`, `~/.cache` and `~/.local` folders.
+  `~/.cache` is left out of backups. Existing sites get them from the repair
+  after the update.
+
 - **HTTPS for unknown names:** HTTPS for a domain that no site on the
   server serves (one pointed at the server before its site exists, or
   someone typing the server's IP) showed another site, the first one with a

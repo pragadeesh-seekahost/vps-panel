@@ -211,7 +211,7 @@ func (b *BackupOps) Run(ctx context.Context, p agentproto.BackupRunParams) (agen
 		}
 		home := b.Stack.path(stack.HomeDir(p.Slug))
 		args = append(args, "--tag", "site:"+p.Slug,
-			"--exclude", home+"/tmp", "--exclude", home+"/sessions", "--exclude", home+"/"+restorePrefix+"*")
+			"--exclude", home+"/tmp", "--exclude", home+"/sessions", "--exclude", home+"/.cache", "--exclude", home+"/"+restorePrefix+"*")
 		paths = append(paths, home)
 		staging := b.stagingDir(p.Slug)
 		_ = os.RemoveAll(staging)

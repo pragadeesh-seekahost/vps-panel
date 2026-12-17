@@ -91,10 +91,12 @@ func (w *WebStack) ensureHome(slug string, uid, gid int) error {
 	if _, err := ensureDir(home, w.rootUID, gid, 0o750); err != nil {
 		return err
 	}
+	// The home folder itself stays root's (SSH and SFTP lock the site user into it), so the user
+	// gets the standard folders that tools write their settings, caches and data to.
 	for _, d := range []struct {
 		name string
 		mode fs.FileMode
-	}{{"public", 0o750}, {"logs", 0o750}, {"tmp", 0o700}, {"sessions", 0o700}} {
+	}{{"public", 0o750}, {"logs", 0o750}, {"tmp", 0o700}, {"sessions", 0o700}, {".config", 0o700}, {".cache", 0o700}, {".local", 0o700}} {
 		created, err := ensureDir(filepath.Join(home, d.name), uid, gid, d.mode)
 		if err != nil {
 			return err

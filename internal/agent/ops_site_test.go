@@ -120,6 +120,21 @@ func exists(w *WebStack, p string) bool {
 	return err == nil
 }
 
+// The home folder is root's (SSH and SFTP lock the site user into it), so the site gets the
+// standard folders for settings, caches and data that tools such as Laravel's tinker write to.
+func TestApplyGivesToolsTheirStandardFolders(t *testing.T) {
+	w, _ := newTestStack(t)
+	if err := w.Apply(context.Background(), phpSite); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{".config", ".cache", ".local"} {
+		st, err := os.Lstat(w.path("/home/s_examplecom/" + d))
+		if err != nil || !st.IsDir() || st.Mode().Perm() != 0o700 {
+			t.Errorf("~/%s: %v %v", d, st, err)
+		}
+	}
+}
+
 var phpSite = agentproto.SiteSpec{Slug: "examplecom", Domain: "example.com", Kind: "php", PHP: "8.3", WWW: "apex"}
 
 func TestApplyCreatesSite(t *testing.T) {
