@@ -13,6 +13,9 @@ StartLimitIntervalSec=0
 Type=simple
 User=skpanel
 Group=skpanel
+# On a full disk, release the room kept in reserve. As root ("+") and outside
+# the sandbox below, which systemd cannot build with no room at all.
+ExecStartPre=+/opt/skpanel/current/skpanel db make-room --config /etc/skpanel/config.toml
 ExecStart=/opt/skpanel/current/skpanel serve --config /etc/skpanel/config.toml
 Restart=on-failure
 RestartSec=2s

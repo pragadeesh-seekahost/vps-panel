@@ -143,8 +143,11 @@ func runDB(args []string) error {
 	if len(args) == 2 && args[0] == "check" {
 		return store.CheckUpgradable(context.Background(), args[1])
 	}
+	if len(args) > 0 && args[0] == "make-room" {
+		return runDBMakeRoom(args[1:])
+	}
 	if len(args) == 0 || args[0] != "backup" {
-		return errors.New("usage: skpanel db backup --out FILE | skpanel db busy | skpanel db check FILE")
+		return errors.New("usage: skpanel db backup --out FILE | skpanel db busy | skpanel db check FILE | skpanel db make-room")
 	}
 	f := newFlags("db backup")
 	out := f.String("out", "", "destination file (must not exist)")
@@ -180,4 +183,22 @@ func runDBBusy(args []string) error {
 		fmt.Println(j.Title)
 	}
 	return nil
+}
+
+// runDBMakeRoom releases the room kept in reserve when the disk is full (see store.ReserveSize).
+// systemd runs it as root before building the panel's sandbox, which itself needs a little room.
+func runDBMakeRoom(args []string) error {
+	f := newFlags("db make-room")
+	cfg, err := f.load(args)
+	if err != nil {
+		return err
+	}
+	if f.NArg() > 0 {
+		return errors.New("usage: skpanel db make-room [--config FILE]")
+	}
+	released, err := store.MakeRoom(cfg.DataDir)
+	if released {
+		fmt.Printf("The disk is full: released the %d MB kept in reserve so the panel can start.\n", store.ReserveSize>>20)
+	}
+	return err
 }

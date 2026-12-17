@@ -25,6 +25,7 @@ commands:
   db backup --out FILE         consistent copy of the panel database
   db busy                      list the jobs the panel is running (the updater waits for them)
   db check FILE                fail if this version cannot take over the database (the installer asks)
+  db make-room                 on a full disk, release the room kept in reserve (run before the panel starts)
   doctor [--json]              check that this server's panel is healthy
   platform                     show which supported system this is (exit 1 if none)
   support-bundle [--out FILE]  collect diagnostics for SeekaHost support, secrets removed (root)

@@ -25,8 +25,9 @@ var availableRoom = func(dir string) (uint64, error) {
 	return st.Bavail * uint64(st.Bsize), nil
 }
 
-// MakeRoom releases the reserve in dir when the disk has less room left than the reserve holds.
-// The panel calls it before opening its databases; it tells whether it released the reserve.
+// MakeRoom releases the reserve in dir when the disk has less room left than the reserve holds, and
+// tells whether it did. `skpanel db make-room` runs it before the panel starts: on Ubuntu 22.04,
+// systemd itself needs a little room to build the panel's sandbox.
 func MakeRoom(dir string) (bool, error) {
 	free, err := availableRoom(dir)
 	if err != nil || free >= ReserveSize {

@@ -131,14 +131,7 @@ func runServe(args []string) error {
 	ctx, stop := signalContext()
 	defer stop()
 
-	if err := cfg.EnsureDirs(); err != nil {
-		return err
-	}
-	if released, err := store.MakeRoom(cfg.DataDir); err != nil {
-		log.Warn("could not release the room kept for a full disk", "err", err)
-	} else if released {
-		log.Warn("the disk is full: released the room kept in reserve so the panel can start", "bytes", store.ReserveSize)
-	}
+	// The room kept for a full disk is released before this starts: see `skpanel db make-room`.
 	p, err := openPanel(ctx, cfg, log)
 	if err != nil {
 		return err
