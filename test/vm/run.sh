@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016 # single-quoted commands are expanded inside the VM
 # usage: test/vm/run.sh <jammy|noble> <panel tarball> <apiclient binary>
+# VM_MEMORY_MB sets the VM's memory: 4096 (the default) or 1024 for the smallest VPS plans.
 set -euo pipefail
 
 CODENAME=$1
@@ -11,6 +12,7 @@ CACHE=${VM_CACHE:-$HOME/.cache/skpanel-vm}
 ROOT_PASSWORD="vm-Root-$(head -c 9 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
 DOMAIN=shop.vm-test.example
 SSH_PORT=2222
+MEMORY_MB=${VM_MEMORY_MB:-4096}
 
 # shellcheck source=test/integration/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../integration/lib.sh"
@@ -84,8 +86,8 @@ EOF
 printf 'instance-id: skpanel-vm\nlocal-hostname: skpanel-vm\n' >"$WORK/meta-data"
 cloud-localds "$WORK/seed.iso" "$WORK/user-data" "$WORK/meta-data"
 
-log "booting the VM (KVM, 2 CPUs, 4 GB, the smallest plan)"
-qemu-system-x86_64 -machine accel=kvm -cpu host -smp 2 -m 4096 \
+log "booting the VM (KVM, 2 CPUs, $MEMORY_MB MB, no swap)"
+qemu-system-x86_64 -machine accel=kvm -cpu host -smp 2 -m "$MEMORY_MB" \
 	-drive "file=$WORK/disk.qcow2,if=virtio" -drive "file=$WORK/seed.iso,if=virtio,format=raw" \
 	-nic "user,model=virtio,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22" \
 	-display none -serial "file:$WORK/serial.log" -daemonize -pidfile "$WORK/qemu.pid"
@@ -96,9 +98,10 @@ log "installing the panel as a customer would"
 scp -q -i "$WORK/key" -P "$SSH_PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
 	"$TARBALL" "$CLIENT" root@127.0.0.1:/root/
 vm "cd /root && tar -xzf $(basename "$TARBALL") && ./$(basename "$TARBALL" .tar.gz)/install.sh" || fail "install.sh failed"
-vm "echo '127.0.0.1 $DOMAIN py.$DOMAIN' >> /etc/hosts"
+vm "echo '127.0.0.1 $DOMAIN py.$DOMAIN node.$DOMAIN' >> /etc/hosts"
 client claim --root-password "'$ROOT_PASSWORD'" || fail "claim"
 client vm-setup || fail "setting the server up"
+vm 'free -m; swapon --show'
 
 log "1. a real reboot"
 reboot_vm
@@ -131,4 +134,4 @@ vm 'journalctl -k --no-pager | grep -i "killed process" | tail -n 3'
 	fail "the out-of-memory killer took the panel or the agent"
 client vm-verify || fail "after running out of memory"
 
-log "the VM checks passed on Ubuntu $CODENAME"
+log "the VM checks passed on Ubuntu $CODENAME with $MEMORY_MB MB"

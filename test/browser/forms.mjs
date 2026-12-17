@@ -2,9 +2,8 @@
 // Fills every form the owner can reach with empty, very long, Unicode and hostile values and sends it.
 // A refusal is fine; a script error, server error, browser dialog, broken or technical message is not.
 // Then opens every page again to check that whatever was saved shows as plain text.
-import { chromium } from "playwright";
 import fs from "node:fs";
-import { openAs, pages, report, seenProblems, visit } from "./session.mjs";
+import { launch, openAs, pages, report, seenProblems, visit } from "./session.mjs";
 
 const [cfgFile, outDir] = process.argv.slice(2);
 const cfg = JSON.parse(fs.readFileSync(cfgFile, "utf8"));
@@ -91,7 +90,7 @@ async function sendButton(area) {
   return null;
 }
 
-const browser = await chromium.launch();
+const browser = await launch();
 const problems = [];
 const { ctx, page, found } = await openAs(browser, cfg, "owner", { width: 1440, height: 900 });
 const { server, everyone } = pages(cfg);

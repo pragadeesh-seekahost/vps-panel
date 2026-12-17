@@ -1,11 +1,10 @@
 // usage: node test/browser/crawl.mjs SESSIONS.json OUT_DIR
 // Opens every page as every role and fails on script errors, server errors, refused requests,
 // error messages, broken text, sideways scrolling and serious accessibility problems.
-import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { openAs, pages, report, seenProblems, visit } from "./session.mjs";
+import { launch, openAs, pages, report, seenProblems, visit } from "./session.mjs";
 
 const require = createRequire(import.meta.url);
 const axe = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -24,7 +23,7 @@ const runs = [
   { role: "viewer", viewport: phone, pages: [...server, ...everyone] },
 ];
 
-const browser = await chromium.launch();
+const browser = await launch();
 const problems = [];
 for (const run of runs) {
   const { ctx, page, found } = await openAs(browser, cfg, run.role, run.viewport);

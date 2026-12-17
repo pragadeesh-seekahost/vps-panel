@@ -1,10 +1,9 @@
 // usage: node test/browser/signedout.mjs SESSIONS.json OUT_DIR
 // What a signed-out visitor sees: the sign-in page on a first visit, and the "session ended" notice
 // only for someone whose session really ended.
-import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
-import { openAs, report, seenProblems, visit } from "./session.mjs";
+import { launch, openAs, report, seenProblems, visit } from "./session.mjs";
 
 const [cfgFile, outDir] = process.argv.slice(2);
 const cfg = JSON.parse(fs.readFileSync(cfgFile, "utf8"));
@@ -12,7 +11,7 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const desktop = { width: 1440, height: 900 };
 const phone = { width: 390, height: 844 };
-const browser = await chromium.launch();
+const browser = await launch();
 const problems = [];
 
 async function check(where, page, sessionEnded) {

@@ -1,6 +1,16 @@
 // Shared by the browser tests: the pages to visit and a signed-in page that records what goes wrong.
 import fs from "node:fs";
 import path from "node:path";
+import { chromium, firefox, webkit } from "playwright";
+
+// BROWSER picks the engine: chromium (Chrome, Edge), firefox, or webkit (Safari).
+export const browserName = process.env.BROWSER || "chromium";
+
+export function launch() {
+  const engine = { chromium, firefox, webkit }[browserName];
+  if (!engine) throw new Error(`unknown BROWSER ${browserName}: choose chromium, firefox or webkit`);
+  return engine.launch();
+}
 
 const siteTabs = [
   "overview",
@@ -104,5 +114,5 @@ export function report(outDir, problems, done) {
     console.error(`\n${problems.length} problems:\n${problems.join("\n")}`);
     process.exit(1);
   }
-  console.log(done);
+  console.log(`${done} (${browserName})`);
 }

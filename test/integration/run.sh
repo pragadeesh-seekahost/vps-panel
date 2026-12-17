@@ -317,8 +317,11 @@ chown -R "$U1:$U1" "/home/$U1/public/wp-content/plugins/ci-hostile"
 
 log "every screen in a browser: each role, desktop and phone"
 "$WORK/apiclient" browser-accounts --state "$STATE" --domain "$SITE" --out "$WORK/browser.json"
-node test/browser/crawl.mjs "$WORK/browser.json" "${SCREENS_DIR:-$WORK/screens}"
-node test/browser/signedout.mjs "$WORK/browser.json" "${SCREENS_DIR:-$WORK/screens}/signedout"
+# BROWSERS: the engines to check every screen in; CI uses Chrome, Firefox and Safari's WebKit.
+for b in ${BROWSERS:-chromium}; do
+	BROWSER=$b node test/browser/crawl.mjs "$WORK/browser.json" "${SCREENS_DIR:-$WORK/screens}/$b"
+	BROWSER=$b node test/browser/signedout.mjs "$WORK/browser.json" "${SCREENS_DIR:-$WORK/screens}/$b/signedout"
+done
 rm -rf "/home/$U1/public/$XSS.php" "/home/$U1/public/wp-content/plugins/ci-hostile"
 if [ "${FORMS_TEST:-}" = true ]; then
 	log "every form with empty, very long, Unicode and hostile values"

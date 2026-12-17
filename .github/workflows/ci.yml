@@ -14,7 +14,9 @@ name: CI
 #   real-server jobs while the repository is public (GitHub's free ARM
 #   machines are for public repositories);
 # - "Run workflow" (workflow_dispatch) runs everything, or with "only:"
-#   just the framework job, just the ARM jobs, or the web stack install
+#   just the framework job, just the ARM jobs, just the "versions" jobs
+#   (every app on every Node.js, Python and PHP version; with full manual
+#   runs too while the repository is public), or the web stack install
 #   ten times on each Ubuntu (the "nginx" repeat, to catch a rare port
 #   clash). A release is built only from a commit whose full run is green.
 # Runs are never cancelled by a newer push: each push is compared with the
@@ -30,7 +32,7 @@ on:
         description: Which real-server jobs to run
         type: choice
         default: all
-        options: [all, frameworks, arm, nginx]
+        options: [all, frameworks, arm, versions, nginx]
 
 permissions:
   contents: read
@@ -46,6 +48,7 @@ jobs:
       frameworks: ${{ steps.f.outputs.frameworks }}
       arm: ${{ steps.f.outputs.arm }}
       nginx: ${{ steps.f.outputs.nginx }}
+      versions: ${{ steps.f.outputs.versions }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,8 +60,12 @@ jobs:
           PUBLIC: ${{ !github.event.repository.private }}
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
-          only() { printf 'server=false\nvm=false\nframeworks=false\narm=false\nnginx=false\n%s=true\n' "$1" >> "$GITHUB_OUTPUT"; echo "the $1 jobs only"; exit 0; }
-          all() { printf 'server=true\nvm=true\nframeworks=true\narm=%s\nnginx=false\n' "$PUBLIC" >> "$GITHUB_OUTPUT"; echo "everything: $1"; exit 0; }
+          only() { printf 'server=false\nvm=false\nframeworks=false\narm=false\nnginx=false\nversions=false\n%s=true\n' "$1" >> "$GITHUB_OUTPUT"; echo "the $1 jobs only"; exit 0; }
+          all() {
+            versions=false
+            if [ "$EVENT" = workflow_dispatch ]; then versions=$PUBLIC; fi
+            printf 'server=true\nvm=true\nframeworks=true\narm=%s\nnginx=false\nversions=%s\n' "$PUBLIC" "$versions" >> "$GITHUB_OUTPUT"; echo "everything: $1"; exit 0
+          }
           if [ "$EVENT" = workflow_dispatch ] && [ -n "$ONLY" ] && [ "$ONLY" != all ]; then only "$ONLY"; fi
           [ "$EVENT" != workflow_dispatch ] || all "manual run"
           case "$BASE" in ""|0000000000000000000000000000000000000000) all "no earlier commit to compare with";; esac
@@ -71,7 +78,7 @@ jobs:
           if grep -qE '^(internal/(agent|sites|stack|platform)/|test/integration/(lib|frameworks)\.sh$|test/integration/apiclient/frameworks|\.github/workflows/)' <<<"$files"; then frameworks=true; fi
           arm=false
           if [ "$server" = true ] && [ "$PUBLIC" = true ]; then arm=true; fi
-          printf 'server=%s\nvm=%s\nframeworks=%s\narm=%s\nnginx=false\n' "$server" "$vm" "$frameworks" "$arm" >> "$GITHUB_OUTPUT"
+          printf 'server=%s\nvm=%s\nframeworks=%s\narm=%s\nnginx=false\nversions=false\n' "$server" "$vm" "$frameworks" "$arm" >> "$GITHUB_OUTPUT"
           echo "real-server jobs: $server; real-VM job: $vm; framework job: $frameworks; ARM jobs: $arm"
 
   web:
@@ -159,9 +166,9 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: test/browser/package-lock.json
-      - name: Install the browser for the screen test
+      - name: Install the browsers for the screen test
         working-directory: test/browser
-        run: npm ci && npx playwright install --with-deps chromium
+        run: npm ci && npx playwright install --with-deps chromium firefox webkit
       - name: Warm the Go build cache as the runner user
         run: go build ./cmd/... ./test/...
       # The form test takes about 20 minutes: full runs only, on one Ubuntu.
@@ -170,7 +177,7 @@ jobs:
           FORMS_TEST: ${{ github.event_name == 'workflow_dispatch' && matrix.os == 'ubuntu-24.04' }}
         run: |
           sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
-            SCREENS_DIR=/tmp/screens FORMS_TEST="$FORMS_TEST" test/integration/run.sh
+            SCREENS_DIR=/tmp/screens FORMS_TEST="$FORMS_TEST" BROWSERS="chromium firefox webkit" test/integration/run.sh
       - name: Keep the screenshots of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
@@ -280,10 +287,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: test/browser/package-lock.json
-      - name: Install the browser for the screen test
+      - name: Install the browsers for the screen test
         if: matrix.test == 'integration'
         working-directory: test/browser
-        run: npm ci && npx playwright install --with-deps chromium
+        run: npm ci && npx playwright install --with-deps chromium firefox webkit
       - name: Warm the Go build cache as the runner user
         run: go build ./cmd/... ./test/...
       - name: ${{ matrix.test }} on arm64
@@ -291,7 +298,7 @@ jobs:
           SCRIPT: ${{ matrix.test == 'integration' && 'run' || 'frameworks' }}
         run: |
           sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
-            SCREENS_DIR=/tmp/screens FORMS_TEST=false "test/integration/$SCRIPT.sh"
+            SCREENS_DIR=/tmp/screens FORMS_TEST=false BROWSERS="chromium firefox webkit" "test/integration/$SCRIPT.sh"
 
   # The web stack install, ten times on each Ubuntu, recording every program
   # on port 443: Nginx once failed to start because the port was taken.
@@ -320,6 +327,38 @@ jobs:
           sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
             test/integration/stack.sh
 
+  # Every app on every version: the framework test with all Node.js apps on
+  # one Node.js, both Python apps on one Python and Laravel on one PHP, for
+  # each version the panel offers (Laravel needs PHP 8.2 or newer).
+  versions:
+    needs: [web, changes]
+    if: needs.changes.outputs.versions == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+        set:
+          - { node: "22", python: "3.12", php: "8.2" }
+          - { node: "24", python: "3.13", php: "8.3" }
+          - { node: "26", python: "3.14", php: "8.4" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist/
+      - name: Warm the Go build cache as the runner user
+        run: go build ./cmd/... ./test/...
+      - name: Node.js ${{ matrix.set.node }}, Python ${{ matrix.set.python }}, PHP ${{ matrix.set.php }}
+        run: |
+          sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
+            FW_NODE=${{ matrix.set.node }} FW_PYTHON=${{ matrix.set.python }} FW_PHP=${{ matrix.set.php }} \
+            test/integration/frameworks.sh
+
   # A real Ubuntu VM (QEMU/KVM inside the runner) for what the runner cannot
   # do to itself: a real reboot, a completely full disk (and a reboot with
   # it), and the out-of-memory killer.
@@ -330,6 +369,8 @@ jobs:
       fail-fast: false
       matrix:
         codename: [jammy, noble]
+        # MB: the usual small plan, and the smallest 1 GB VPS (no swap).
+        memory: [4096, 1024]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -359,7 +400,9 @@ jobs:
         run: |
           WORK=build GO=go && . test/integration/lib.sh && build_tarball "$PWD" 1.0.0
           CGO_ENABLED=0 go build -o build/apiclient ./test/integration/apiclient
-      - name: Reboot, full disk and out of memory on a real VM
+      - name: Reboot, full disk and out of memory on a real VM (${{ matrix.memory }} MB)
+        env:
+          VM_MEMORY_MB: ${{ matrix.memory }}
         run: test/vm/run.sh ${{ matrix.codename }} build/skpanel_1.0.0_linux_amd64.tar.gz build/apiclient
 
   shell:

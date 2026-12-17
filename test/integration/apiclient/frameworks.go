@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -132,7 +133,43 @@ func deployApp(c *client, kind, name string, settings map[string]any) (site, job
 	return s, j
 }
 
+// fwPlan says which Node.js, Python and PHP versions each app runs on. The default mixes them and
+// moves Express and Laravel to another version on the way; FW_NODE, FW_PYTHON and FW_PHP put every
+// app of that kind on one version, so that CI can run each app on each version.
+type fwPlan struct {
+	expressFrom, expressTo, next, nuxt, nest string
+	fastAPI, django                          string
+	phpFrom, phpTo                           string
+}
+
+var fw = fwPlan{"22", "24", "22", "24", "26", "3.14", "3.13", "8.3", "8.4"}
+
+func planFromEnv() fwPlan {
+	p := fw
+	// The version an app moves to: the next newer one, or the one before the newest.
+	other := func(v string, all ...string) string {
+		i := slices.Index(all, v)
+		expect(i >= 0, "unknown version %s, choose %v", v, all)
+		if i == len(all)-1 {
+			return all[i-1]
+		}
+		return all[i+1]
+	}
+	if v := os.Getenv("FW_NODE"); v != "" {
+		p.expressFrom, p.expressTo, p.next, p.nuxt, p.nest = v, other(v, "22", "24", "26"), v, v, v
+	}
+	if v := os.Getenv("FW_PYTHON"); v != "" {
+		p.fastAPI, p.django = v, v
+	}
+	if v := os.Getenv("FW_PHP"); v != "" {
+		p.phpFrom, p.phpTo = v, other(v, "8.2", "8.3", "8.4")
+	}
+	return p
+}
+
 func frameworks(c *client) error {
+	fw = planFromEnv()
+	fmt.Printf("versions: %+v\n", fw)
 	express(c)
 	nextJS(c)
 	nuxt(c)
@@ -142,37 +179,37 @@ func frameworks(c *client) error {
 	django(c, "mysql")
 	django(c, "postgresql")
 	laravel(c)
-	fmt.Println("ok: Express, Next.js, Nuxt, NestJS, FastAPI, Django (MariaDB and PostgreSQL) and Laravel (MariaDB and PostgreSQL) run over HTTP and HTTPS, built and served the way their guides say")
+	fmt.Printf("ok: Express, Next.js, Nuxt, NestJS, FastAPI, Django (MariaDB and PostgreSQL) and Laravel (MariaDB and PostgreSQL) run over HTTP and HTTPS, built and served the way their guides say (%+v)\n", fw)
 	return nil
 }
 
 func express(c *client) {
 	host := fwHost("express")
 	s, j := deployApp(c, "node", "express", map[string]any{
-		"version": "22", "command": "npm start", "memory_mb": 256, "env": map[string]string{"GREETING": "hi-express"},
+		"version": fw.expressFrom, "command": "npm start", "memory_mb": 256, "env": map[string]string{"GREETING": "hi-express"},
 		"static": []map[string]string{{"path": "/assets/", "folder": "public"}},
 	})
 	expect(strings.Contains(j.Log, "added "), "npm install output missing:\n%s", j.Log)
-	waitURL("http://"+host+"/", "ci-express hi-express v22.")
+	waitURL("http://"+host+"/", "ci-express hi-express v"+fw.expressFrom+".")
 	waitURL("http://"+host+"/api/sum?a=2&b=40", `{"sum":42}`)
 	staticFromNginx(host, "/assets/logo.txt", "ci-static-express", "/assets/.secret")
 
-	updateApp(c, s.ID, map[string]any{"version": "24", "command": "npm start", "memory_mb": 256, "env": map[string]string{"GREETING": "hi-express"}})
-	waitURL("http://"+host+"/", "ci-express hi-express v24.")
+	updateApp(c, s.ID, map[string]any{"version": fw.expressTo, "command": "npm start", "memory_mb": 256, "env": map[string]string{"GREETING": "hi-express"}})
+	waitURL("http://"+host+"/", "ci-express hi-express v"+fw.expressTo+".")
 	staticFromNginx(host, "/assets/logo.txt", "ci-static-express", "")
-	termRun(c, fmt.Sprintf("/api/v1/sites/%d/terminal", s.ID), "node -v; cd app && npm ls express", "v24.", "express@5.")
+	termRun(c, fmt.Sprintf("/api/v1/sites/%d/terminal", s.ID), "node -v; cd app && npm ls express", "v"+fw.expressTo+".", "express@5.")
 
 	siteSSL(c, host)
 	waitURL("https://"+host+"/", "proto=https")
 	staticFromNginx(host, "/assets/logo.txt", "ci-static-express", "")
-	fmt.Println("ok: Express: npm start, Node.js 22 -> 24, Nginx sends public/ at /assets/, HTTPS")
+	fmt.Printf("ok: Express: npm start, Node.js %s -> %s, Nginx sends public/ at /assets/, HTTPS\n", fw.expressFrom, fw.expressTo)
 }
 
 func nextJS(c *client) {
 	host := fwHost("next")
 	env := map[string]string{"GREETING": "hi-next", "NEXT_PUBLIC_BUILT_WITH": "panel-var"}
 	s, j := deployApp(c, "node", "next", map[string]any{
-		"version": "22", "command": "npm start -- -H 127.0.0.1 -p $PORT", "memory_mb": 512, "env": env,
+		"version": fw.next, "command": "npm start -- -H 127.0.0.1 -p $PORT", "memory_mb": 512, "env": env,
 		"static": []map[string]string{{"path": "/_next/static/", "folder": ".next/static"}},
 	})
 	expect(strings.Contains(j.Log, "next build") && strings.Contains(j.Log, "Compiled successfully"), "the build did not run:\n%s", j.Log)
@@ -185,13 +222,13 @@ func nextJS(c *client) {
 
 	siteSSL(c, host)
 	waitURL("https://"+host+"/", "ci-next built=panel-var")
-	fmt.Println("ok: Next.js: built by the panel with its NEXT_PUBLIC_ variable, server routes read the app's variables, Nginx sends /_next/static/, HTTPS")
+	fmt.Println("ok: Next.js on Node.js " + fw.next + ": built by the panel with its NEXT_PUBLIC_ variable, server routes read the app's variables, Nginx sends /_next/static/, HTTPS")
 }
 
 func nuxt(c *client) {
 	host := fwHost("nuxt")
 	s, j := deployApp(c, "node", "nuxt", map[string]any{
-		"version": "24", "command": "node .output/server/index.mjs", "memory_mb": 512,
+		"version": fw.nuxt, "command": "node .output/server/index.mjs", "memory_mb": 512,
 		"env":    map[string]string{"NUXT_GREETING": "hi-nuxt"},
 		"static": []map[string]string{{"path": "/_nuxt/", "folder": ".output/public/_nuxt"}},
 	})
@@ -206,39 +243,39 @@ func nuxt(c *client) {
 
 	siteSSL(c, host)
 	waitURL("https://"+host+"/", "ci-nuxt hi-nuxt")
-	fmt.Println("ok: Nuxt: built by the panel, runtime config from the app's variables, Nginx sends /_nuxt/, HTTPS")
+	fmt.Println("ok: Nuxt on Node.js " + fw.nuxt + ": built by the panel, runtime config from the app's variables, Nginx sends /_nuxt/, HTTPS")
 }
 
 func nest(c *client) {
 	host := fwHost("nest")
 	_, j := deployApp(c, "node", "nest", map[string]any{
-		"version": "26", "command": "npm start", "memory_mb": 256, "env": map[string]string{"GREETING": "hi-nest"},
+		"version": fw.nest, "command": "npm start", "memory_mb": 256, "env": map[string]string{"GREETING": "hi-nest"},
 	})
 	expect(strings.Contains(j.Log, "tsc -p tsconfig.json"), "the TypeScript build did not run:\n%s", j.Log)
-	waitURL("http://"+host+"/", "ci-nest hi-nest v26.")
+	waitURL("http://"+host+"/", "ci-nest hi-nest v"+fw.nest+".")
 	waitURL("http://"+host+"/sum?a=40&b=2", `{"sum":42}`)
 	siteSSL(c, host)
 	waitURL("https://"+host+"/", "ci-nest hi-nest")
-	fmt.Println("ok: NestJS on Node.js 26: TypeScript built by the panel, HTTPS")
+	fmt.Println("ok: NestJS on Node.js " + fw.nest + ": TypeScript built by the panel, HTTPS")
 }
 
 func fastAPI(c *client) {
 	host := fwHost("fastapi")
 	s, j := deployApp(c, "python", "fastapi", map[string]any{
-		"version": "3.14", "command": "uvicorn main:app --host 127.0.0.1 --port $PORT --proxy-headers", "memory_mb": 256,
+		"version": fw.fastAPI, "command": "uvicorn main:app --host 127.0.0.1 --port $PORT --proxy-headers", "memory_mb": 256,
 		"env": map[string]string{"GREETING": "hi-fastapi"},
 	})
 	expect(strings.Contains(j.Log, "Successfully installed") && strings.Contains(j.Log, "fastapi"), "pip output:\n%s", j.Log)
 	waitURL("http://"+host+"/", `"greeting":"hi-fastapi"`)
 	got := wsHello("ws://" + host + "/ws")
 	expect(got == "ws-fastapi http", "websocket over HTTP: %q", got)
-	termRun(c, fmt.Sprintf("/api/v1/sites/%d/terminal", s.ID), "python --version; python -c 'import fastapi; print(\"fastapi\", fastapi.__version__)'", "Python 3.14.", "fastapi 0.")
+	termRun(c, fmt.Sprintf("/api/v1/sites/%d/terminal", s.ID), "python --version; python -c 'import fastapi; print(\"fastapi\", fastapi.__version__)'", "Python "+fw.fastAPI+".", "fastapi 0.")
 
 	siteSSL(c, host)
 	waitURL("https://"+host+"/", `"proto":"https"`)
 	got = wsHello("wss://" + host + "/ws")
 	expect(got == "ws-fastapi https", "websocket over HTTPS: %q", got)
-	fmt.Println("ok: FastAPI on Python 3.14: uvicorn, WebSockets, HTTPS")
+	fmt.Println("ok: FastAPI on Python " + fw.fastAPI + ": uvicorn, WebSockets, HTTPS")
 }
 
 type dbLogin struct{ engine, name, user, password string }
@@ -274,7 +311,7 @@ func django(c *client, engine string) {
 	name := "django-" + map[string]string{"mysql": "maria", "postgresql": "pg"}[engine]
 	host := fwHost(name)
 	greeting := "hi-" + name
-	s := createApp(c, host, "python")
+	s := createAppOn(c, host, "python", fw.django)
 	dir := appDir(s)
 	deployTree(s.Slug, "django", dir)
 	db := siteDatabase(c, s, engine, "notes")
@@ -283,7 +320,7 @@ func django(c *client, engine string) {
 		"DB_ENGINE": engine, "DB_NAME": db.name, "DB_USER": db.user, "DB_PASSWORD": db.password, "DB_HOST": "127.0.0.1",
 	}, nil)
 	updateApp(c, s.ID, map[string]any{
-		"version": "3.13", "command": "gunicorn -w 2 -b 127.0.0.1:$PORT ciproject.wsgi:application", "memory_mb": 256,
+		"version": fw.django, "command": "gunicorn -w 2 -b 127.0.0.1:$PORT ciproject.wsgi:application", "memory_mb": 256,
 		"env":    map[string]string{"GREETING": greeting},
 		"static": []map[string]string{{"path": "/static/", "folder": "staticfiles"}},
 	})
@@ -353,16 +390,16 @@ func djangoBackupRestore(c *client, s site, host, dbName string) {
 
 func laravel(c *client) {
 	host := fwHost("laravel")
-	runJob(c, "POST", "/api/v1/stack/install", map[string]any{"nginx": false, "mariadb": false, "php": []string{"8.3", "8.4"}})
+	runJob(c, "POST", "/api/v1/stack/install", map[string]any{"nginx": false, "mariadb": false, "php": []string{fw.phpFrom, fw.phpTo}})
 	var r struct {
 		Job job `json:"job"`
 	}
-	code, err := c.do("POST", "/api/v1/sites", map[string]any{"domain": host, "kind": "php", "php": "8.3", "www": "off", "aliases": []string{}}, &r)
+	code, err := c.do("POST", "/api/v1/sites", map[string]any{"domain": host, "kind": "php", "php": fw.phpFrom, "www": "off", "aliases": []string{}}, &r)
 	expect(err == nil && code == 202, "create %s: %d %v", host, code, err)
 	waitJob(c, r.Job.ID, 15*time.Minute)
 	s := findSite(c, host)
 	terminal := fmt.Sprintf("/api/v1/sites/%d/terminal", s.ID)
-	termRun(c, terminal, "php -r 'echo \"php=\", PHP_VERSION, PHP_EOL;'; composer --version --no-ansi", "php=8.3.", "Composer version 2.")
+	termRun(c, terminal, "php -r 'echo \"php=\", PHP_VERSION, PHP_EOL;'; composer --version --no-ansi", "php="+fw.phpFrom+".", "Composer version 2.")
 
 	out := runNow(c, s.ID, "rm -f index.html && composer create-project --no-interaction --no-progress --prefer-dist laravel/laravel .")
 	expect(strings.Contains(out, "Application key set successfully"), "composer create-project:\n%s", out)
@@ -391,14 +428,14 @@ func laravel(c *client) {
 		setEnvValue(s, root+"/.env", "APP_DEBUG", "false")
 		out = runNow(c, s.ID, "php artisan config:clear && php artisan migrate --force && php artisan optimize")
 		expect(strings.Contains(out, "create_users_table") && strings.Contains(out, "DONE"), "migrate on %s:\n%s", engine, out)
-		waitURL("http://"+host+"/ci", fmt.Sprintf("ci-laravel %s users=0 php=8.3.", engine))
+		waitURL("http://"+host+"/ci", fmt.Sprintf("ci-laravel %s users=0 php=%s.", engine, fw.phpFrom))
 	}
 
 	expect(os.MkdirAll(root+"/app/Jobs", 0o755) == nil, "mkdir app/Jobs")
 	run("chown", "s_"+s.Slug+":s_"+s.Slug, root+"/app/Jobs")
 	writeAs(s.Slug, root+"/app/Jobs/CiJob.php", laravelJob)
 	out = runNow(c, s.ID, `php artisan tinker --execute='App\Jobs\CiJob::dispatch();' && php artisan queue:work --stop-when-empty`)
-	expect(strings.Contains(readFile(root+"/storage/ci-queue.txt"), "queued 8.3."), "the queued job did not run:\n%s", out)
+	expect(strings.Contains(readFile(root+"/storage/ci-queue.txt"), "queued "+fw.phpFrom+"."), "the queued job did not run:\n%s", out)
 
 	// The scheduler line from Laravel's guide, run by real cron: the site's PHP, not the server's default.
 	var add struct{ ID int64 }
@@ -407,24 +444,24 @@ func laravel(c *client) {
 	}, &add)
 	expect(err == nil && code == 201, "add the scheduler: %d %v", code, err)
 	waitFor("the Laravel scheduler to run from cron", 3*time.Minute, func() bool {
-		return strings.HasPrefix(readFile(root+"/storage/ci-schedule.txt"), "8.3.")
+		return strings.HasPrefix(readFile(root+"/storage/ci-schedule.txt"), fw.phpFrom+".")
 	})
 
 	siteSSL(c, host)
-	waitURL("https://"+host+"/ci", "ci-laravel pgsql users=0 php=8.3.")
+	waitURL("https://"+host+"/ci", "ci-laravel pgsql users=0 php="+fw.phpFrom+".")
 
 	s = findSite(c, host)
 	runJob(c, "PUT", fmt.Sprintf("/api/v1/sites/%d", s.ID), map[string]any{
-		"php": "8.4", "www": s.WWW, "aliases": s.Aliases, "force_https": s.ForceHTTPS,
+		"php": fw.phpTo, "www": s.WWW, "aliases": s.Aliases, "force_https": s.ForceHTTPS,
 	})
-	waitURL("https://"+host+"/ci", "ci-laravel pgsql users=0 php=8.4.")
+	waitURL("https://"+host+"/ci", "ci-laravel pgsql users=0 php="+fw.phpTo+".")
 	expect(os.Remove(root+"/storage/ci-schedule.txt") == nil, "remove the scheduler's file")
-	waitFor("the scheduler to use PHP 8.4", 3*time.Minute, func() bool {
-		return strings.HasPrefix(readFile(root+"/storage/ci-schedule.txt"), "8.4.")
+	waitFor("the scheduler to use PHP "+fw.phpTo, 3*time.Minute, func() bool {
+		return strings.HasPrefix(readFile(root+"/storage/ci-schedule.txt"), fw.phpTo+".")
 	})
 	termRun(c, terminal, "cd public && php artisan --version", "Laravel Framework")
 	laravelStaging(c, s, dbLines)
-	fmt.Println("ok: Laravel: composer create-project from Run now, web folder public, MariaDB then PostgreSQL, migrations, queue, scheduler from cron on the site's PHP, PHP 8.3 -> 8.4, HTTPS")
+	fmt.Printf("ok: Laravel: composer create-project from Run now, web folder public, MariaDB then PostgreSQL, migrations, queue, scheduler from cron on the site's PHP, PHP %s -> %s, HTTPS\n", fw.phpFrom, fw.phpTo)
 }
 
 const laravelJob = `<?php
@@ -458,7 +495,7 @@ func laravelStaging(c *client, live site, dbLines *regexp.Regexp) {
 	j := waitJob(c, started.Job.ID, 15*time.Minute)
 	expect(strings.Contains(j.Log, "still names the live site's databases"), "the copy's job does not say to change its database settings:\n%s", j.Log)
 	stg := findSite(c, host)
-	expect(stg.State == "active" && stg.PHP == "8.4", "staging site: %+v", stg)
+	expect(stg.State == "active" && stg.PHP == fw.phpTo, "staging site: %+v", stg)
 
 	var list struct {
 		DBs []struct {
@@ -480,7 +517,7 @@ func laravelStaging(c *client, live site, dbLines *regexp.Regexp) {
 	setEnvValue(stg, root+"/.env", "APP_URL", "http://"+host)
 	out := runNow(c, stg.ID, "php artisan config:clear && php artisan optimize")
 	expect(strings.Contains(out, "DONE"), "optimize on the copy:\n%s", out)
-	f := waitURL("http://"+host+"/ci", "ci-laravel pgsql users=0 php=8.4.")
+	f := waitURL("http://"+host+"/ci", "ci-laravel pgsql users=0 php="+fw.phpTo+".")
 	expect(strings.HasSuffix(f.body, " db="+copied), "the copy does not use its own database: %q", f.body)
 	got := fetchURL("http://" + host + "/.env")
 	expect(got.code == 404 || got.code == 403, "the copy's .env is served: %d", got.code)

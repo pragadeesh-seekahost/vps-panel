@@ -30,6 +30,9 @@ func vmSetup(c *client, domain string) error {
 	createApp(c, "py."+domain, "python")
 	code, body := appGet("py."+domain, "Your Python app is running")
 	expect(code == 200, "python app: %d %q", code, body)
+	createApp(c, "node."+domain, "node")
+	code, body = appGet("node."+domain, "Your Node.js app is running")
+	expect(code == 200, "Node.js app: %d %q", code, body)
 
 	if !firewallStatus(c).Installed {
 		installTool(c, "ufw")
@@ -45,7 +48,7 @@ func vmSetup(c *client, domain string) error {
 	expect(err == nil && code < 300, "firewall confirm: %d %v", code, err)
 	installTool(c, "fail2ban")
 	expect(vmCheck(c, domain) == nil, "check before the reboot")
-	fmt.Println("ok: VM set up: PHP site with a database, cron, Python app, firewall and Fail2ban")
+	fmt.Println("ok: VM set up: PHP site with a database, cron, Python and Node.js apps, firewall and Fail2ban")
 	return nil
 }
 
@@ -67,6 +70,9 @@ func vmCheck(c *client, domain string) error {
 	if out, err := exec.Command("curl", "-sS", "-H", "Host: py."+domain, "http://127.0.0.1/").Output(); err != nil || !strings.Contains(string(out), "Your Python app is running") {
 		fail("Python app: %q %v", out, err)
 	}
+	if out, err := exec.Command("curl", "-sS", "-H", "Host: node."+domain, "http://127.0.0.1/").Output(); err != nil || !strings.Contains(string(out), "Your Node.js app is running") {
+		fail("Node.js app: %q %v", out, err)
+	}
 	if out, err := exec.Command("fail2ban-client", "status").Output(); err != nil || !strings.Contains(string(out), "sshd") {
 		fail("Fail2ban jails: %q %v", out, err)
 	}
@@ -83,7 +89,7 @@ func vmCheck(c *client, domain string) error {
 				fail("job still running: %s", j.Title)
 			}
 		}
-		for _, d := range []string{domain, "py." + domain} {
+		for _, d := range []string{domain, "py." + domain, "node." + domain} {
 			if s := findSite(c, d); s.State != "active" {
 				fail("%s is %s", d, s.State)
 			}
@@ -126,6 +132,6 @@ func vmVerify(c *client, domain string) error {
 		n, _ := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
 		return err == nil && n >= since
 	})
-	fmt.Println("ok: panel, agent, Nginx, PHP site with MariaDB, Python app, cron, firewall and Fail2ban all work")
+	fmt.Println("ok: panel, agent, Nginx, PHP site with MariaDB, Python and Node.js apps, cron, firewall and Fail2ban all work")
 	return nil
 }
