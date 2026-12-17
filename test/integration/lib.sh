@@ -61,9 +61,35 @@ free_port_443() {
 		echo "stopping the runner's outbound-proxy (process $pid, unit ${unit:-none}): it holds port 443"
 		ps -o pid,user,args -p "$pid" || true
 		grep -n '127\.0\.0\.2' /etc/hosts || true
+		echo "api.github.com before: $(getent ahostsv4 api.github.com | awk 'NR==1 {print $1}')"
 		case "$unit" in "" | - | init.scope) kill "$pid" ;; *) systemctl stop "$unit" ;; esac
 		for _ in $(seq 1 20); do ss -Hltn 'sport = :443' | grep -q . || break; sleep 0.5; done
-		curl -fsS -o /dev/null --max-time 20 https://proxy.golang.org/ || fail "the internet stopped working without the runner's outbound-proxy"
+		unsteer_outbound_proxy
+	done
+}
+
+# The outbound-proxy handles some hosts' HTTPS (api.github.com, which Composer uses), so traffic is
+# steered to it on 127.0.0.2. Once Nginx holds port 443 that traffic would reach Nginx instead, so
+# stopping the proxy means undoing the steering too, then checking those hosts are reached directly.
+unsteer_outbound_proxy() {
+	local rule
+	iptables -t nat -S 2>/dev/null | grep -F '127.0.0.2' | while read -r rule; do
+		echo "removing the steering rule: $rule"
+		# iptables prints the rule quoted as it reads it back (comments may hold spaces).
+		eval "iptables -t nat ${rule/-A/-D}"
+	done
+	if grep -qE '^nameserver 127\.0\.0\.2\b' /etc/resolv.conf; then
+		echo "removing the outbound-proxy from /etc/resolv.conf"
+		sed -i '/^nameserver 127\.0\.0\.2\b/d' /etc/resolv.conf
+	fi
+	resolvectl flush-caches 2>/dev/null || true
+	echo "api.github.com now: $(getent ahostsv4 api.github.com | awk 'NR==1 {print $1}')"
+	local host
+	for host in proxy.golang.org api.github.com github.com; do
+		curl -sS -o /dev/null --max-time 20 "https://$host/" && continue
+		grep -v '^#' /etc/resolv.conf
+		iptables -t nat -S 2>/dev/null
+		fail "$host is not reached directly without the runner's outbound-proxy"
 	done
 }
 

@@ -108,6 +108,7 @@ reboot_vm
 client vm-verify || fail "after a reboot"
 
 log "2. a completely full disk, then a reboot with it full"
+vm 'test "$(stat -c %s /var/lib/skpanel/reserve)" -eq 8388608' || fail "the panel keeps no room in reserve for a full disk"
 vm 'fallocate -l "$(df --output=avail -B1 / | tail -n 1)" /fill-1; dd if=/dev/zero of=/fill-2 bs=1M status=none 2>/dev/null; sync; df -h / | tail -n 1'
 check_full() {
 	vm 'curl -fsk -o /dev/null https://127.0.0.1:8443/healthz' || fail "$1: the panel does not answer"
@@ -122,8 +123,8 @@ vm 'systemctl stop skpanel; dd if=/dev/zero of=/fill-3 bs=64K status=none 2>/dev
 reboot_vm
 for _ in $(seq 1 40); do vm 'curl -fsk -o /dev/null https://127.0.0.1:8443/healthz' 2>/dev/null && break; sleep 3; done
 check_full "rebooted with the disk full"
-vm 'journalctl -b -u skpanel --no-pager | grep -q "released the room kept in reserve"' ||
-	fail "the panel did not release its reserve on the full disk"
+# The journal cannot be read for this: on a full disk it may not have been written.
+vm 'test ! -e /var/lib/skpanel/reserve' || fail "the panel did not release its reserve on the full disk"
 vm 'systemctl --failed --no-legend --plain | sed "s/^/  failed: /"' || true
 vm 'rm -f /fill-1 /fill-2 /fill-3; df -h / | tail -n 1'
 client vm-verify || fail "after freeing the disk"
