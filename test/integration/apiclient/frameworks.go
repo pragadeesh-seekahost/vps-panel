@@ -162,7 +162,12 @@ func planFromEnv() fwPlan {
 		p.fastAPI, p.django = v, v
 	}
 	if v := os.Getenv("FW_PHP"); v != "" {
-		p.phpFrom, p.phpTo = v, other(v, "8.2", "8.3", "8.4")
+		// Composer installs packages for the PHP they were installed with, so a PHP project only
+		// moves up; on the newest PHP, the move keeps it.
+		php := []string{"8.2", "8.3", "8.4"}
+		i := slices.Index(php, v)
+		expect(i >= 0, "unknown PHP %s, choose %v", v, php)
+		p.phpFrom, p.phpTo = v, php[min(i+1, len(php)-1)]
 	}
 	return p
 }
