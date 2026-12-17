@@ -12,7 +12,7 @@ Type=simple
 User=s_api
 Group=s_api
 WorkingDirectory=/home/s_api/app
-Environment=PORT=20007 HOST=127.0.0.1 HOME=/home/s_api USER=s_api PATH=/usr/local/lib/skpanel/node-v22.23.4/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PORT=20007 HOST=127.0.0.1 HOME=/home/s_api USER=s_api PATH=/usr/local/lib/skpanel/node-v22.24.0/bin:/usr/local/bin:/usr/bin:/bin
 Environment=NODE_ENV=production
 EnvironmentFile=-/etc/skpanel-apps/api.env
 ExecStart=/bin/bash /etc/skpanel-apps/api.start

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Play, Plus, RefreshCw, RotateCcw, Square, Trash2 } from "lucide-react";
 import { api, AppSettings, AppStatus, errorMessage, Job, Site, StaticDir } from "../../api";
 import JobProgress from "../../components/JobProgress";
@@ -104,11 +104,13 @@ function SettingsCard({
   site,
   app,
   nodeVersions,
+  pythonVersions,
   onJob,
 }: {
   site: Site;
   app: AppSettings;
   nodeVersions: string[];
+  pythonVersions: string[];
   onJob: (id: string) => void;
 }) {
   const initial = useMemo(
@@ -140,6 +142,30 @@ function SettingsCard({
     memory !== String(app.memory_mb) ||
     JSON.stringify(rows) !== JSON.stringify(initial) ||
     JSON.stringify(cleanStatics) !== JSON.stringify(app.static);
+  // An app made before its version was retired, or before Python could be chosen, keeps that
+  // version until it is changed here; it is not offered to move back to.
+  const current = app.version ?? "";
+  const offered = site.kind === "node" ? nodeVersions : pythonVersions;
+  const versionLabel = (v: string) => (site.kind === "node" ? `Node.js ${v} LTS` : `Python ${v}`);
+  const versionOptions = offered.map((v) => ({ value: v, label: versionLabel(v) }));
+  if (!offered.includes(current)) {
+    versionOptions.unshift({
+      value: current,
+      label: site.kind === "node" ? `Node.js ${current} (no security fixes)` : "The server's Python 3",
+    });
+  }
+  let versionHint: ReactNode = site.kind === "python" && "Packages go into the app's own virtual environment (.venv).";
+  if (site.kind === "python" && version !== current) {
+    versionHint = "Saving installs the app's packages again for this Python.";
+  } else if (!offered.includes(version)) {
+    versionHint = (
+      <span className="text-warn-ink">
+        {site.kind === "node"
+          ? `Node.js ${version} no longer gets security fixes. Choose a newer version and save.`
+          : "Choose a Python version and save. The app's packages are then installed again for it."}
+      </span>
+    );
+  }
   const setRow = (i: number, r: Partial<Row>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...r } : x)));
   const setStatic = (i: number, d: Partial<StaticDir>) =>
     setStatics(statics.map((x, j) => (j === i ? { ...x, ...d } : x)));
@@ -148,21 +174,13 @@ function SettingsCard({
     <Card title="Settings" info="Saving restarts the app with the new settings.">
       <div className="space-y-5">
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-          {site.kind === "node" ? (
-            <Select
-              label="Node.js version"
-              value={version}
-              onChange={setVersion}
-              options={nodeVersions.map((v) => ({ value: v, label: `Node.js ${v} LTS` }))}
-            />
-          ) : (
-            <Field
-              label="Python"
-              value="Python 3 (the server's)"
-              readOnly
-              hint="Packages go into the app's own virtual environment (.venv)."
-            />
-          )}
+          <Select
+            label={site.kind === "node" ? "Node.js version" : "Python version"}
+            value={version}
+            onChange={setVersion}
+            options={versionOptions}
+            hint={versionHint}
+          />
           <Select
             label="Memory limit"
             value={memory}
@@ -192,6 +210,13 @@ function SettingsCard({
                 and HOME are set by the panel.
               </InfoTip>
             </div>
+            <p className="mt-1 text-sm text-ink-muted">
+              Only the app gets these, not commands in the terminal or cron jobs. For commands such as{" "}
+              <code className="font-mono text-xs">
+                {site.kind === "node" ? "npx prisma migrate" : "python manage.py migrate"}
+              </code>
+              , keep the settings in a <code className="font-mono text-xs">.env</code> file in the app folder.
+            </p>
           </div>
           {rows.length === 0 && <p className="text-sm text-ink-muted">No variables yet.</p>}
           {rows.map((r, i) => (
@@ -347,12 +372,19 @@ export default function AppTab({ site, onJob }: { site: Site; onJob: (id: string
   const q = useQuery({ queryKey: ["app", site.id], queryFn: () => api.app(site.id), refetchInterval: 5000 });
   if (q.isError) return <Alert>{errorMessage(q.error)}</Alert>;
   if (!q.data) return <p className="text-sm text-ink-muted">Loading…</p>;
-  const { app, status, node_versions } = q.data;
+  const { app, status, node_versions, python_versions } = q.data;
   return (
     <div className="space-y-5">
       <StatusCard site={site} status={status} />
       {canEdit && app && (
-        <SettingsCard key={JSON.stringify(app)} site={site} app={app} nodeVersions={node_versions} onJob={onJob} />
+        <SettingsCard
+          key={JSON.stringify(app)}
+          site={site}
+          app={app}
+          nodeVersions={node_versions}
+          pythonVersions={python_versions}
+          onJob={onJob}
+        />
       )}
       {canEdit && <DepsCard site={site} />}
       {canEdit && <LogCard site={site} />}

@@ -21,6 +21,7 @@ type CreateRequest struct {
 	Domain  string   `json:"domain"`
 	Kind    string   `json:"kind"`
 	Node    string   `json:"node,omitempty"`
+	Python  string   `json:"python,omitempty"`
 	PHP     string   `json:"php"`
 	WWW     string   `json:"www"`
 	Aliases []string `json:"aliases"`
@@ -90,6 +91,11 @@ func (svc *Service) newSpec(ctx context.Context, req CreateRequest, o createOpts
 	if err := stack.ValidateSite(spec); err != nil {
 		return spec, fault.Invalid(err.Error())
 	}
+	if spec.App != nil {
+		if err := stack.OfferedVersion(spec.Kind, spec.App.Version); err != nil {
+			return spec, err
+		}
+	}
 	if err := svc.checkFree(ctx, spec, 0); err != nil {
 		return spec, err
 	}
@@ -100,7 +106,7 @@ func newAppSpec(req CreateRequest) *agentproto.AppSpec {
 	if !stack.IsAppKind(req.Kind) {
 		return nil
 	}
-	version := ""
+	version := cmp.Or(req.Python, stack.DefaultPython)
 	if req.Kind == "node" {
 		version = cmp.Or(req.Node, stack.DefaultNode)
 	}
@@ -200,9 +206,12 @@ func (svc *Service) applyJobThen(ctx context.Context, site Site, kind, title str
 				p.Logf("PHP %s pool %s", spec.PHP, stack.PoolName(spec.Slug))
 			}
 			if spec.App != nil {
-				runtime := "Python 3"
-				if spec.Kind == "node" {
-					runtime = "Node.js " + stack.NodeReleases[spec.App.Version].Version
+				runtime := "Node.js " + stack.NodeReleases[spec.App.Version].Version
+				if spec.Kind == "python" {
+					runtime = "Python " + stack.PythonReleases[spec.App.Version].Version
+					if spec.App.Version == stack.ServerPython {
+						runtime = "The server's Python 3"
+					}
 				}
 				p.Logf("%s app in %s, on port %d, started with: %s", runtime, stack.AppDir(spec.Slug), spec.App.Port, spec.App.Command)
 			}

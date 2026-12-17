@@ -95,9 +95,6 @@ func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, ac
 	if site.App == nil {
 		return site, jobs.Job{}, fault.Invalid("this site does not run an app")
 	}
-	if site.Kind == "python" {
-		req.Version = ""
-	}
 	if req.Env == nil {
 		req.Env = map[string]string{}
 	}
@@ -116,6 +113,17 @@ func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, ac
 	if err := stack.ValidateSite(next.spec()); err != nil {
 		return site, jobs.Job{}, fault.Invalid(err.Error())
 	}
+	// A Python app's virtual environment belongs to one Python, so a new version needs its packages
+	// installed again before the app can start on it.
+	var deps []jobs.Step
+	if app.Version != site.App.Version {
+		if err := stack.OfferedVersion(site.Kind, app.Version); err != nil {
+			return site, jobs.Job{}, err
+		}
+		if site.Kind == "python" {
+			deps = svc.appDepsSteps(next)
+		}
+	}
 	sealed, err := svc.sealAppEnv(site.ID, trimmed)
 	if err != nil {
 		return site, jobs.Job{}, err
@@ -131,7 +139,7 @@ func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, ac
 	next, err = svc.Get(ctx, site.ID)
 	if err == nil {
 		var job jobs.Job
-		if job, err = svc.applyJob(ctx, next, "site.app", "Update the app of "+next.Display, actorID); err == nil {
+		if job, err = svc.applyJob(ctx, next, "site.app", "Update the app of "+next.Display, actorID, deps...); err == nil {
 			return next, job, nil
 		}
 	}
@@ -181,11 +189,16 @@ func (svc *Service) InstallAppDeps(ctx context.Context, site Site, actorID int64
 	if err := appOnly(site); err != nil {
 		return jobs.Job{}, err
 	}
+	return svc.jobs.Submit(ctx, "site.app_deps", site.target(), "Install dependencies for "+site.Display, actorID, svc.appDepsSteps(site), nil)
+}
+
+// appDepsSteps installs the app's packages (and builds a Node.js app), then restarts it.
+func (svc *Service) appDepsSteps(site Site) []jobs.Step {
 	what, failed := "Install dependencies and build with npm", "installing the dependencies or building the app failed; the output above says why"
 	if site.Kind == "python" {
 		what, failed = "Install dependencies with pip", "installing the dependencies failed; the output above says why"
 	}
-	steps := []jobs.Step{
+	return []jobs.Step{
 		{Name: what, Run: func(ctx context.Context, p *jobs.Progress) error {
 			var out agentproto.CommandOutput
 			err := svc.agent.Call(ctx, agentproto.OpAppDeps, agentproto.AppParams{Slug: site.Slug, Kind: site.Kind, Version: site.App.Version}, &out)
@@ -209,5 +222,4 @@ func (svc *Service) InstallAppDeps(ctx context.Context, site Site, actorID int64
 			return svc.agent.Call(ctx, agentproto.OpAppControl, agentproto.AppParams{Slug: site.Slug, Action: "restart"}, nil)
 		}},
 	}
-	return svc.jobs.SubmitTimeout(ctx, 0, "site.app_deps", site.target(), "Install dependencies for "+site.Display, actorID, steps, nil)
 }

@@ -48,6 +48,9 @@ func RenderSiteShellEnv(s agentproto.SiteSpec) []byte {
 		fmt.Fprintf(&b, "export npm_config_cache=\"%s/tmp/.npm\"\nexport npm_config_update_notifier=false\n", home)
 	case s.Kind == "python" && s.App != nil:
 		fmt.Fprintf(&b, "export VIRTUAL_ENV=\"%s\"\n", AppVenv(s.Slug))
+		if s.App.Version != ServerPython {
+			b.WriteString(prependPath(PythonDir(s.App.Version) + "/bin"))
+		}
 		b.WriteString(prependPath(AppVenv(s.Slug) + "/bin"))
 		fmt.Fprintf(&b, "export PIP_CACHE_DIR=\"%s/tmp/.pip-cache\"\n", home)
 	default:

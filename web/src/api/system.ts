@@ -153,10 +153,14 @@ export const systemApi = {
   jobs: (limit = 50) => request<{ jobs: Job[] }>("GET", `/api/v1/jobs?limit=${limit}`),
   job: (id: string) => request<{ job: Job }>("GET", `/api/v1/jobs/${encodeURIComponent(id)}`),
   stack: () =>
-    request<{ stack: StackStatus; busy: boolean; node_versions: string[]; default_node: string }>(
-      "GET",
-      "/api/v1/stack",
-    ),
+    request<{
+      stack: StackStatus;
+      busy: boolean;
+      node_versions: string[];
+      default_node: string;
+      python_versions: string[];
+      default_python: string;
+    }>("GET", "/api/v1/stack"),
   installStack: (b: { nginx: boolean; mariadb: boolean; postgres?: boolean; php: string[] }) =>
     request<JobStarted>("POST", "/api/v1/stack/install", b),
   repairStatus: () => request<RepairStatus>("GET", "/api/v1/repair"),

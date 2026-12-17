@@ -30,8 +30,8 @@ export const apps: Article[] = [
       {
         steps: [
           "Open [Websites](/sites) and choose **Add site**.",
-          "Enter the domain and choose **Node.js app** or **Python app** as the site type. For Node.js, pick the version (22 is a safe choice).",
-          "Choose **Create**. The panel installs Node.js or Python if needed and starts a small example app, so the domain shows a page straight away.",
+          "Enter the domain and choose **Node.js app** or **Python app** as the site type. Pick the Node.js or Python version (Node.js 24 and Python 3.13 are safe choices).",
+          "Choose **Create**. The panel downloads that Node.js or Python if needed and starts a small example app, so the domain shows a page straight away.",
           "Upload your own code into the **app** folder with [Files](#files-upload) or [SFTP](#sftp-connect), replacing the example.",
           "On the **App** tab, set the **Start command** (for example `npm start` or `gunicorn -b 127.0.0.1:$PORT app:app`), then **Install dependencies**.",
         ],
@@ -59,6 +59,8 @@ export const apps: Article[] = [
       "memory limit",
       "node restart",
       "python restart",
+      "node version",
+      "python version",
     ],
     body: [
       {
@@ -72,7 +74,10 @@ export const apps: Article[] = [
         ],
       },
       {
-        p: "Under **Settings** you can change the Node.js version, the memory limit and the start command. **Save and restart** applies them.",
+        p: "Under **Settings** you can change the Node.js or Python version, the memory limit and the start command. **Save and restart** applies them. When you change the Python version, the panel makes the virtual environment again and installs the packages from `requirements.txt` for the new version.",
+      },
+      {
+        warn: "An app on a version that no longer gets security fixes, such as Node.js 20, shows a warning under the version. Choose a newer version and save; test your app on it first if you can.",
       },
       {
         tip: "If the app uses more memory than its limit, the server restarts it. Raise the limit if this happens often.",
@@ -100,6 +105,9 @@ export const apps: Article[] = [
       {
         tip: "The values are stored encrypted, and only people who may change the website can see them. `PORT`, `HOST` and `HOME` are set by the panel and cannot be changed.",
       },
+      {
+        p: "Only the running app gets these variables, not commands you run in the [Terminal](#terminal-website) or as cron jobs. If such a command needs the same settings, for example `python manage.py migrate`, keep them in a `.env` file in the app folder and let your app read it (python-dotenv, django-environ, or `node --env-file=.env`).",
+      },
     ],
     related: ["app-manage", "db-create"],
   },
@@ -119,6 +127,8 @@ export const apps: Article[] = [
       "dependencies",
       "packages",
       "modules",
+      "mysqlclient",
+      "pymysql",
     ],
     body: [
       {
@@ -139,6 +149,9 @@ export const apps: Article[] = [
       },
       {
         tip: "You can also run `npm` or `pip` yourself in the website's [Terminal](#terminal-website). For Python, the virtual environment is in `app/.venv`.",
+      },
+      {
+        p: "**MySQL or MariaDB from Python:** use the `PyMySQL` package. `mysqlclient` has to be compiled, and the server has no compiler for it, so installing it fails. For Django, add `PyMySQL` to `requirements.txt` and put `import pymysql; pymysql.install_as_MySQLdb()` at the top of `settings.py`. For PostgreSQL, use `psycopg[binary]`.",
       },
     ],
     related: ["app-create", "app-troubleshoot"],

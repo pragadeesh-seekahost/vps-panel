@@ -75,7 +75,7 @@ echo "root:$ROOT_PASSWORD" | chpasswd
 "$WORK/apiclient" claim --state "$STATE" --root-password "$ROOT_PASSWORD"
 "$WORK/apiclient" login --state "$STATE"
 "$WORK/apiclient" stack-install --state "$STATE"
-grep -q "$SITE" /etc/hosts || echo "127.0.0.1 $SITE alias.$SITE up-node.ci-test.example" >>/etc/hosts
+grep -q "$SITE" /etc/hosts || echo "127.0.0.1 $SITE alias.$SITE up-node.ci-test.example up-py.ci-test.example" >>/etc/hosts
 "$WORK/apiclient" site-create --state "$STATE" --domain "$SITE" --aliases "alias.$SITE"
 "$WORK/apiclient" databases --state "$STATE" --domain "$SITE"
 "$WORK/apiclient" cron --state "$STATE" --domain "$SITE"
@@ -110,6 +110,7 @@ case "$PREV_VERSION" in
 	;;
 esac
 
+"$WORK/apiclient" legacy-app --state "$STATE"
 "$WORK/apiclient" keep-plan --state "$STATE" --domain "$SITE"
 counts >"$WORK/before.txt"
 

@@ -147,15 +147,29 @@ func (w *WebStack) prepareAppDir(ctx context.Context, s agentproto.SiteSpec, uid
 	if s.Kind != "python" {
 		return nil
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".venv", "bin", "python")); err == nil {
-		return nil
-	}
-	if out, err := runProc(ctx, Proc{Name: "python3", Args: []string{"-m", "venv", ".venv"}, UID: uid, GID: gid, Dir: dir,
-		Env: []string{"PATH=/usr/bin:/bin", "HOME=" + stack.HomeDir(s.Slug), "LANG=C.UTF-8"}}); err != nil {
+	if _, out, err := w.ensureVenv(ctx, s.Slug, s.App.Version, uid, gid); err != nil {
 		return cmdError("creating the Python virtual environment", out, err)
 	}
 	return nil
 }
+
+// ensureVenv makes the app's virtual environment with the app's Python when there is none, or when
+// the one there belongs to another Python: the app's version changed, or it was uploaded from
+// elsewhere. Making it again empties it, so the app's packages are then installed again.
+func (w *WebStack) ensureVenv(ctx context.Context, slug, version string, uid, gid int) (made bool, out []byte, err error) {
+	venv := stack.AppVenv(slug)
+	python := stack.PythonBin(version)
+	_, pipErr := os.Stat(w.path(venv + "/bin/pip"))
+	if home, ok := venvHome(w.path(venv)); ok && home == filepath.Dir(python) && pipErr == nil {
+		return false, nil, nil
+	}
+	var stdout bytes.Buffer
+	stderr, err := w.proc(ctx, Proc{Name: python, Args: venvArgs, UID: uid, GID: gid, Dir: w.path(stack.AppDir(slug)),
+		Env: []string{"PATH=/usr/bin:/bin", "HOME=" + stack.HomeDir(slug), "LANG=C.UTF-8"}, Stdout: &stdout})
+	return true, append(stdout.Bytes(), stderr...), err
+}
+
+var venvArgs = []string{"-m", "venv", "--clear", ".venv"}
 
 func (w *WebStack) writeAppUnit(ctx context.Context, txn *fileTxn, slug string, gid int, files []desiredFile) (bool, error) {
 	changed := false
@@ -241,7 +255,11 @@ func (p appParams) Validate() error {
 		return errors.New("action must be start, stop or restart")
 	}
 	switch p.Kind {
-	case "", "python":
+	case "":
+	case "python":
+		if _, ok := stack.PythonReleases[p.Version]; !ok && p.Version != stack.ServerPython {
+			return errors.New("unknown Python version")
+		}
 	case "node":
 		if _, ok := stack.NodeReleases[p.Version]; !ok {
 			return errors.New("unknown Node.js version")
@@ -370,6 +388,7 @@ func (w *WebStack) AppDeps(ctx context.Context, p agentproto.AppParams) (agentpr
 		env  []string
 	}
 	var steps []step
+	var log strings.Builder
 	switch p.Kind {
 	case "node":
 		if err := w.ensureNode(ctx, p.Version); err != nil {
@@ -389,23 +408,27 @@ func (w *WebStack) AppDeps(ctx context.Context, p agentproto.AppParams) (agentpr
 			{npm, []string{"run", "build", "--if-present"}, append(stack.ParseAppEnv(appEnv), env...)},
 		}
 	default:
-		if err := w.ensurePython(ctx); err != nil {
+		if err := w.ensureAppPython(ctx, p.Version); err != nil {
 			return agentproto.CommandOutput{}, err
 		}
+		made, out, err := w.ensureVenv(ctx, p.Slug, p.Version, uid, gid)
+		if made {
+			log.WriteString("$ " + filepath.Base(stack.PythonBin(p.Version)) + " " + strings.Join(venvArgs, " ") + "\n")
+			log.Write(tailBytes(out, 12000))
+			if err != nil {
+				log.WriteString("\n" + err.Error() + "\n")
+				return agentproto.CommandOutput{Output: log.String(), Failed: true}, nil
+			}
+			log.WriteString("\n")
+		}
 		if _, err := os.Stat(w.path(dir + "/requirements.txt")); err != nil {
-			return agentproto.CommandOutput{Output: "There is no requirements.txt in the app folder, so there is nothing to install.\n"}, nil
+			log.WriteString("There is no requirements.txt in the app folder, so there is nothing to install.\n")
+			return agentproto.CommandOutput{Output: log.String()}, nil
 		}
 		venv := stack.AppVenv(p.Slug)
-		if _, err := os.Stat(w.path(venv + "/bin/pip")); err != nil {
-			if out, err := w.proc(ctx, Proc{Name: "python3", Args: []string{"-m", "venv", ".venv"}, UID: uid, GID: gid, Dir: w.path(dir),
-				Env: []string{"PATH=/usr/bin:/bin", "HOME=" + home, "LANG=C.UTF-8"}}); err != nil {
-				return agentproto.CommandOutput{}, cmdError("creating the Python virtual environment", out, err)
-			}
-		}
 		env = append(env, "PATH="+venv+"/bin:/usr/local/bin:/usr/bin:/bin", "VIRTUAL_ENV="+venv, "PIP_CACHE_DIR="+home+"/tmp/.pip-cache", "PIP_DISABLE_PIP_VERSION_CHECK=1")
-		steps = []step{{venv + "/bin/pip", []string{"install", "--no-input", "-r", "requirements.txt"}, env}}
+		steps = append(steps, step{venv + "/bin/pip", []string{"install", "--no-input", "-r", "requirements.txt"}, env})
 	}
-	var log strings.Builder
 	for _, st := range steps {
 		var out bytes.Buffer
 		stderr, err := w.proc(ctx, Proc{Name: st.name, Args: st.args, UID: uid, GID: gid, Dir: w.path(dir), Env: st.env, Stdout: &out})

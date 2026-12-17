@@ -212,33 +212,33 @@ func nuxt(c *client) {
 func nest(c *client) {
 	host := fwHost("nest")
 	_, j := deployApp(c, "node", "nest", map[string]any{
-		"version": "24", "command": "npm start", "memory_mb": 256, "env": map[string]string{"GREETING": "hi-nest"},
+		"version": "26", "command": "npm start", "memory_mb": 256, "env": map[string]string{"GREETING": "hi-nest"},
 	})
 	expect(strings.Contains(j.Log, "tsc -p tsconfig.json"), "the TypeScript build did not run:\n%s", j.Log)
-	waitURL("http://"+host+"/", "ci-nest hi-nest v24.")
+	waitURL("http://"+host+"/", "ci-nest hi-nest v26.")
 	waitURL("http://"+host+"/sum?a=40&b=2", `{"sum":42}`)
 	siteSSL(c, host)
 	waitURL("https://"+host+"/", "ci-nest hi-nest")
-	fmt.Println("ok: NestJS: TypeScript built by the panel, HTTPS")
+	fmt.Println("ok: NestJS on Node.js 26: TypeScript built by the panel, HTTPS")
 }
 
 func fastAPI(c *client) {
 	host := fwHost("fastapi")
 	s, j := deployApp(c, "python", "fastapi", map[string]any{
-		"version": "", "command": "uvicorn main:app --host 127.0.0.1 --port $PORT --proxy-headers", "memory_mb": 256,
+		"version": "3.14", "command": "uvicorn main:app --host 127.0.0.1 --port $PORT --proxy-headers", "memory_mb": 256,
 		"env": map[string]string{"GREETING": "hi-fastapi"},
 	})
 	expect(strings.Contains(j.Log, "Successfully installed") && strings.Contains(j.Log, "fastapi"), "pip output:\n%s", j.Log)
 	waitURL("http://"+host+"/", `"greeting":"hi-fastapi"`)
 	got := wsHello("ws://" + host + "/ws")
 	expect(got == "ws-fastapi http", "websocket over HTTP: %q", got)
-	termRun(c, fmt.Sprintf("/api/v1/sites/%d/terminal", s.ID), "python -c 'import fastapi; print(\"fastapi\", fastapi.__version__)'", "fastapi 0.")
+	termRun(c, fmt.Sprintf("/api/v1/sites/%d/terminal", s.ID), "python --version; python -c 'import fastapi; print(\"fastapi\", fastapi.__version__)'", "Python 3.14.", "fastapi 0.")
 
 	siteSSL(c, host)
 	waitURL("https://"+host+"/", `"proto":"https"`)
 	got = wsHello("wss://" + host + "/ws")
 	expect(got == "ws-fastapi https", "websocket over HTTPS: %q", got)
-	fmt.Println("ok: FastAPI: uvicorn, WebSockets, HTTPS")
+	fmt.Println("ok: FastAPI on Python 3.14: uvicorn, WebSockets, HTTPS")
 }
 
 type dbLogin struct{ engine, name, user, password string }
@@ -283,7 +283,7 @@ func django(c *client, engine string) {
 		"DB_ENGINE": engine, "DB_NAME": db.name, "DB_USER": db.user, "DB_PASSWORD": db.password, "DB_HOST": "127.0.0.1",
 	}, nil)
 	updateApp(c, s.ID, map[string]any{
-		"version": "", "command": "gunicorn -w 2 -b 127.0.0.1:$PORT ciproject.wsgi:application", "memory_mb": 256,
+		"version": "3.13", "command": "gunicorn -w 2 -b 127.0.0.1:$PORT ciproject.wsgi:application", "memory_mb": 256,
 		"env":    map[string]string{"GREETING": greeting},
 		"static": []map[string]string{{"path": "/static/", "folder": "staticfiles"}},
 	})

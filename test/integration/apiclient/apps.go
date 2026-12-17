@@ -160,13 +160,18 @@ func nodeSettings(version string, memory int) map[string]any {
 	return map[string]any{"version": version, "command": "node main.js", "memory_mb": memory, "env": map[string]string{"GREETING": "hello-ci"}}
 }
 
-func pySettings(command string) map[string]any {
-	return map[string]any{"version": "", "command": command, "memory_mb": 256, "env": map[string]string{"GREETING": "hi-flask"}}
+func pySettings(version, command string) map[string]any {
+	return map[string]any{"version": version, "command": command, "memory_mb": 256, "env": map[string]string{"GREETING": "hi-flask"}}
 }
 
 const gunicorn = "gunicorn -w 2 -b 127.0.0.1:$PORT web:app"
 
 func apps(c *client) error {
+	var refused struct {
+		Error struct{ Message string } `json:"error"`
+	}
+	code, _ := c.do("POST", "/api/v1/sites", map[string]any{"domain": "old-node.ci-test.example", "kind": "node", "node": "20", "www": "off", "aliases": []string{}}, &refused)
+	expect(code == 422 && strings.Contains(refused.Error.Message, "security fixes"), "a new app on Node.js 20: %d %+v", code, refused)
 	node := nodeApp(c)
 	nodeFailedInstall(c, node)
 	got := wsHello("ws://" + nodeHost + "/socket")
@@ -288,17 +293,27 @@ func pythonApp(c *client) site {
 	pdir := "/home/s_" + py.Slug + "/app"
 	writeAs(py.Slug, pdir+"/requirements.txt", "flask==3.1.2\ngunicorn==23.0.0\n")
 	writeAs(py.Slug, pdir+"/web.py", "import os\nfrom flask import Flask\napp = Flask(__name__)\n\n@app.get('/')\ndef index():\n    return 'ci-python ' + os.environ.get('GREETING', '')\n")
-	updateApp(c, py.ID, pySettings(gunicorn))
+	updateApp(c, py.ID, pySettings("3.13", gunicorn))
 	runJob(c, "POST", fmt.Sprintf("/api/v1/sites/%d/app/deps", py.ID), nil)
 	code, body = appGet(pyHost, "ci-python hi-flask")
 	expect(code == 200, "python app: %d %q", code, body)
-	termRun(c, fmt.Sprintf("/api/v1/sites/%d/terminal", py.ID), "command -v python pip; pip show flask | head -2",
-		pdir+"/.venv/bin/python", pdir+"/.venv/bin/pip", "Version: 3.1.2")
+	terminal := fmt.Sprintf("/api/v1/sites/%d/terminal", py.ID)
+	termRun(c, terminal, "command -v python pip; python --version; pip show flask | head -2",
+		pdir+"/.venv/bin/python", pdir+"/.venv/bin/pip", "Python 3.13.", "Version: 3.1.2")
+
+	// A new Python makes the virtual environment again and installs the packages into it in the same job.
+	j := runJob(c, "PUT", fmt.Sprintf("/api/v1/sites/%d/app", py.ID), pySettings("3.12", gunicorn))
+	expect(strings.Contains(j.Log, "Python 3.12.") && strings.Contains(j.Log, "Successfully installed"), "switching to Python 3.12:\n%s", j.Log)
+	code, body = appGet(pyHost, "ci-python hi-flask")
+	expect(code == 200, "after switching to Python 3.12: %d %q", code, body)
+	termRun(c, terminal, "python --version; pip show flask | head -2", "Python 3.12.", "Version: 3.1.2")
+	out := runNow(c, py.ID, "cd ~/app && python -c 'import flask, sys; print(\"cron-python\", sys.version_info[:2])'")
+	expect(strings.Contains(out, "cron-python (3, 12)"), "Run now does not use the app's Python:\n%s", out)
 	return py
 }
 
 func appCrashRestarts(c *client, py site) {
-	updateApp(c, py.ID, pySettings(`python -c "import sys; print('ci-crash', flush=True); sys.exit(3)"`))
+	updateApp(c, py.ID, pySettings("3.12", `python -c "import sys; print('ci-crash', flush=True); sys.exit(3)"`))
 	var st appStatus
 	waitFor("a crashing app to be restarted twice", 90*time.Second, func() bool {
 		st = getAppStatus(c, py.ID)
@@ -306,7 +321,7 @@ func appCrashRestarts(c *client, py site) {
 	})
 	expect(st.Enabled, "a crashing app counts as stopped: %+v", st)
 	expect(strings.Contains(appLog(c, py.ID), "ci-crash"), "the crash output is not in the log")
-	updateApp(c, py.ID, pySettings(gunicorn))
+	updateApp(c, py.ID, pySettings("3.12", gunicorn))
 	code, _ := appGet(pyHost, "ci-python hi-flask")
 	expect(code == 200, "after fixing the crash: %d", code)
 }

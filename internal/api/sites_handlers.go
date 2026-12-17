@@ -28,7 +28,8 @@ func (s *Server) stackStatus(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"stack": st, "busy": s.jobs.Busy("stack"), "node_versions": stack.NodeMajors(), "default_node": stack.DefaultNode})
+	writeJSON(w, http.StatusOK, map[string]any{"stack": st, "busy": s.jobs.Busy("stack"), "node_versions": stack.NodeMajors(), "default_node": stack.DefaultNode,
+		"python_versions": stack.PythonVersions(), "default_python": stack.DefaultPython})
 }
 
 func (s *Server) stackInstall(w http.ResponseWriter, r *http.Request) {

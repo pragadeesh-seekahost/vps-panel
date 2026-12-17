@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
@@ -79,7 +80,7 @@ func TestApps(t *testing.T) {
 	if py.App == nil {
 		py, _ = svc.Get(ctx, py.ID)
 	}
-	if py.App.Version != "" || py.App.Command != "python app.py" {
+	if py.App.Version != stack.DefaultPython || py.App.Command != "python app.py" {
 		t.Fatalf("python app %+v", py.App)
 	}
 	php, _, err := svc.Create(ctx, CreateRequest{Domain: "wp.example.com", Kind: "php", PHP: "8.3", WWW: "off"}, 1)
@@ -105,7 +106,7 @@ func TestAppStaticFolders(t *testing.T) {
 	r.Wait()
 	site, _ = svc.Get(ctx, site.ID)
 	static := []agentproto.StaticDir{{Path: "/static/", Folder: "staticfiles"}, {Path: "/media/", Folder: "media"}}
-	req := AppRequest{Command: "gunicorn app:app", MemoryMB: 512, Static: &static}
+	req := AppRequest{Version: stack.DefaultPython, Command: "gunicorn app:app", MemoryMB: 512, Static: &static}
 	next, _, err := svc.UpdateApp(ctx, site, req, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -136,4 +137,97 @@ func TestAppStaticFolders(t *testing.T) {
 		t.Fatalf("removing: %+v %v", next.App, err)
 	}
 	r.Wait()
+}
+
+func TestAppVersions(t *testing.T) {
+	svc, ag, r := newService(t)
+	ctx := context.Background()
+
+	if _, _, err := svc.Create(ctx, CreateRequest{Domain: "old.example.com", Kind: "node", Node: "20", WWW: "off"}, 1); err == nil {
+		t.Fatal("a new app was made on a Node.js that gets no security fixes")
+	}
+	py, job, err := svc.Create(ctx, CreateRequest{Domain: "py.example.com", Kind: "python", WWW: "off"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if got, _ := r.Get(ctx, job.ID); !strings.Contains(got.Log, "Python "+stack.PythonReleases[stack.DefaultPython].Version+" app") {
+		t.Errorf("the log does not say which Python: %s", got.Log)
+	}
+	if py, _ = svc.Get(ctx, py.ID); py.App.Version != stack.DefaultPython {
+		t.Fatalf("a new Python app is on %q", py.App.Version)
+	}
+	chosen, _, err := svc.Create(ctx, CreateRequest{Domain: "py2.example.com", Kind: "python", Python: "3.12", WWW: "off"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if chosen, _ = svc.Get(ctx, chosen.ID); chosen.App.Version != "3.12" {
+		t.Fatalf("the chosen Python was not kept: %q", chosen.App.Version)
+	}
+	if _, _, err := svc.Create(ctx, CreateRequest{Domain: "py3.example.com", Kind: "python", Python: "2.7", WWW: "off"}, 1); err == nil {
+		t.Fatal("an unknown Python was accepted")
+	}
+
+	// Changing the Python makes the app's virtual environment again, so the job installs its packages.
+	req := AppRequest{Version: "3.14", Command: "python app.py", MemoryMB: 512}
+	py, job, err = svc.UpdateApp(ctx, py, req, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	got, _ := r.Get(ctx, job.ID)
+	if got.State != "succeeded" || !slices.Contains(got.Steps, "Install dependencies with pip") || !slices.Contains(got.Steps, "Restart the app") {
+		t.Fatalf("version change job %+v", got)
+	}
+	if n := slices.Index(ag.calls, agentproto.OpAppDeps); n < 0 {
+		t.Fatal("the packages were not installed for the new Python")
+	}
+	req.MemoryMB = 1024
+	if _, job, err = svc.UpdateApp(ctx, py, req, 1); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if got, _ := r.Get(ctx, job.ID); slices.Contains(got.Steps, "Install dependencies with pip") {
+		t.Fatal("the packages were installed again although the Python did not change")
+	}
+	py, _ = svc.Get(ctx, py.ID)
+	req.Version = stack.ServerPython
+	if _, _, err := svc.UpdateApp(ctx, py, req, 1); err == nil {
+		t.Fatal("a Python app was moved back to the server's Python")
+	}
+
+	// Apps made before these choices keep their version until their owner changes it.
+	node, _, err := svc.Create(ctx, CreateRequest{Domain: "api.example.com", Kind: "node", Node: "22", WWW: "off"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	for id, version := range map[int64]string{node.ID: "20", py.ID: stack.ServerPython} {
+		site, _ := svc.Get(ctx, id)
+		app := site.appSpec()
+		app.Version = version
+		if _, err := svc.db.ExecContext(ctx, `UPDATE sites SET app = ? WHERE id = ?`, appJSON(*app), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	node, _ = svc.Get(ctx, node.ID)
+	py, _ = svc.Get(ctx, py.ID)
+	if _, _, err := svc.UpdateApp(ctx, node, AppRequest{Version: "20", Command: "npm start", MemoryMB: 1024}, 1); err != nil {
+		t.Fatalf("an app on Node.js 20 could not change its other settings: %v", err)
+	}
+	r.Wait()
+	if _, _, err := svc.UpdateApp(ctx, py, AppRequest{Version: stack.ServerPython, Command: "python app.py", MemoryMB: 1024}, 1); err != nil {
+		t.Fatalf("an app on the server's Python could not change its other settings: %v", err)
+	}
+	r.Wait()
+	node, _ = svc.Get(ctx, node.ID)
+	if _, _, err := svc.UpdateApp(ctx, node, AppRequest{Version: "26", Command: "npm start", MemoryMB: 1024}, 1); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	node, _ = svc.Get(ctx, node.ID)
+	if _, _, err := svc.UpdateApp(ctx, node, AppRequest{Version: "20", Command: "npm start", MemoryMB: 1024}, 1); err == nil || !strings.Contains(err.Error(), "security fixes") {
+		t.Fatalf("an app was moved back to Node.js 20: %v", err)
+	}
 }

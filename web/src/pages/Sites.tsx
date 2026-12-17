@@ -49,6 +49,8 @@ export default function Sites() {
           stack={stack}
           nodeVersions={stackQ.data.node_versions}
           defaultNode={stackQ.data.default_node}
+          pythonVersions={stackQ.data.python_versions}
+          defaultPython={stackQ.data.default_python}
           onClose={() => setAdding(false)}
         />
       )}

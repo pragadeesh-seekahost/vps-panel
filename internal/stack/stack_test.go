@@ -240,7 +240,7 @@ func TestApps(t *testing.T) {
 		t.Fatalf("python unit:\n%s", unit)
 	}
 
-	if sh := string(RenderSiteShellEnv(node)); !strings.Contains(sh, `export PATH="/usr/local/lib/skpanel/node-v22.23.4/bin:$PATH"`) || !strings.Contains(sh, `npm_config_cache="/home/s_api/tmp/.npm"`) {
+	if sh := string(RenderSiteShellEnv(node)); !strings.Contains(sh, `export PATH="/usr/local/lib/skpanel/node-v22.24.0/bin:$PATH"`) || !strings.Contains(sh, `npm_config_cache="/home/s_api/tmp/.npm"`) {
 		t.Fatalf("node shell env:\n%s", sh)
 	}
 	if sh := string(RenderSiteShellEnv(py)); !strings.Contains(sh, `VIRTUAL_ENV="/home/s_flask/app/.venv"`) || !strings.Contains(sh, `PIP_CACHE_DIR="/home/s_flask/tmp/.pip-cache"`) {
@@ -257,6 +257,7 @@ func TestApps(t *testing.T) {
 	}
 	mut("no app", func(s *agentproto.SiteSpec) { s.App = nil })
 	mut("node 18", func(s *agentproto.SiteSpec) { s.App.Version = "18" })
+	mut("python version on node", func(s *agentproto.SiteSpec) { s.App.Version = "3.13" })
 	mut("two lines", func(s *agentproto.SiteSpec) { s.App.Command = "npm start\nrm -rf /" })
 	mut("empty command", func(s *agentproto.SiteSpec) { s.App.Command = "  " })
 	mut("port", func(s *agentproto.SiteSpec) { s.App.Port = 80 })
@@ -273,6 +274,76 @@ func TestApps(t *testing.T) {
 	static := agentproto.SiteSpec{Slug: "s", Domain: "s.example.com", Kind: "static", WWW: "off", App: node.App}
 	if ValidateSite(static) == nil {
 		t.Error("a static site with an app accepted")
+	}
+}
+
+// A Python app made before versions could be chosen keeps the server's Python; a chosen version
+// comes first after the virtual environment, in the service and in the site's shells.
+func TestPythonVersions(t *testing.T) {
+	if got := PythonVersions(); !slices.Equal(got, []string{"3.12", "3.13", "3.14"}) || !slices.Contains(got, DefaultPython) {
+		t.Fatalf("versions %v, default %s", got, DefaultPython)
+	}
+	for v, rel := range PythonReleases {
+		for _, arch := range []string{"amd64", "arm64"} {
+			if len(rel.SHA256[arch]) != 64 {
+				t.Errorf("Python %s has no checksum for %s", v, arch)
+			}
+		}
+	}
+	name, url := PythonArchive("3.13", "arm64")
+	if name != "cpython-3.13.18+20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz" ||
+		url != "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz" {
+		t.Fatalf("archive %s from %s", name, url)
+	}
+
+	py := func(version string) agentproto.SiteSpec {
+		return agentproto.SiteSpec{Slug: "dj", Domain: "dj.example.com", Kind: "python", WWW: "off",
+			App: &agentproto.AppSpec{Version: version, Command: "gunicorn app:app", Port: 20009, MemoryMB: 256}}
+	}
+	for _, v := range []string{ServerPython, "3.12", "3.13", "3.14"} {
+		if err := ValidateSite(py(v)); err != nil {
+			t.Errorf("Python %q refused: %v", v, err)
+		}
+	}
+	for _, v := range []string{"3.9", "3", "22", "3.13.18"} {
+		if ValidateSite(py(v)) == nil {
+			t.Errorf("Python %q accepted", v)
+		}
+	}
+
+	unit, err := RenderAppUnit(py("3.13"), Host{OS: ubuntu(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(unit), "PATH=/home/s_dj/app/.venv/bin:/usr/local/lib/skpanel/python-3.13.18/bin:/usr/local/bin:") {
+		t.Fatalf("unit:\n%s", unit)
+	}
+	sh := string(RenderSiteShellEnv(py("3.13")))
+	if i, j := strings.Index(sh, "/python-3.13.18/bin"), strings.Index(sh, "/app/.venv/bin"); i < 0 || j < i {
+		t.Fatalf("the venv must be put in front of Python 3.13 (later lines go first):\n%s", sh)
+	}
+	for _, out := range []string{string(RenderSiteShellEnv(py(ServerPython))), func() string { u, _ := RenderAppUnit(py(ServerPython), Host{OS: ubuntu(t)}); return string(u) }()} {
+		if strings.Contains(out, "/usr/local/lib/skpanel/python-") {
+			t.Fatalf("an app on the server's Python got a pinned one:\n%s", out)
+		}
+	}
+	if PythonBin(ServerPython) != "/usr/bin/python3" || PythonBin("3.14") != "/usr/local/lib/skpanel/python-3.14.11/bin/python3" {
+		t.Fatal(PythonBin(ServerPython), PythonBin("3.14"))
+	}
+}
+
+// Node.js 20 gets no more security fixes: it is no longer offered, but apps on it still run.
+func TestNodeVersions(t *testing.T) {
+	if got := NodeMajors(); !slices.Equal(got, []string{"22", "24", "26"}) || !slices.Contains(got, DefaultNode) {
+		t.Fatalf("offered %v, default %s", got, DefaultNode)
+	}
+	if !NodeReleases["20"].Retired {
+		t.Fatal("Node.js 20 is not marked retired")
+	}
+	s := agentproto.SiteSpec{Slug: "old", Domain: "old.example.com", Kind: "node", WWW: "off",
+		App: &agentproto.AppSpec{Version: "20", Command: "npm start", Port: 20010, MemoryMB: 256}}
+	if err := ValidateSite(s); err != nil {
+		t.Fatalf("an app on Node.js 20 can no longer be applied: %v", err)
 	}
 }
 

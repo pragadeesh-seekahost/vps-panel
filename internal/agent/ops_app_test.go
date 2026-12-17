@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -59,7 +60,7 @@ func TestNodeApp(t *testing.T) {
 	if err := w.Apply(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
-	if len(urls) != 1 || !strings.Contains(urls[0], "/v22.23.4/node-v22.23.4-linux-") {
+	if v := stack.NodeReleases["22"].Version; len(urls) != 1 || !strings.Contains(urls[0], "/v"+v+"/node-v"+v+"-linux-") {
 		t.Fatalf("downloads %v", urls)
 	}
 	if p := problems(t, w, spec); len(p) != 0 {
@@ -168,7 +169,7 @@ func TestNodeChecksum(t *testing.T) {
 }
 
 func TestAppParams(t *testing.T) {
-	for _, p := range []appParams{{Slug: "a", Action: "kill"}, {Slug: "../x"}, {Slug: "a", Kind: "node", Version: "16"}, {Slug: "a", Lines: 5000}, {Slug: "a", Kind: "ruby"}} {
+	for _, p := range []appParams{{Slug: "a", Action: "kill"}, {Slug: "../x"}, {Slug: "a", Kind: "node", Version: "16"}, {Slug: "a", Lines: 5000}, {Slug: "a", Kind: "ruby"}, {Slug: "a", Kind: "python", Version: "2.7"}} {
 		if p.Validate() == nil {
 			t.Errorf("%+v accepted", p)
 		}
@@ -225,4 +226,137 @@ func TestAppDepsBuildsNodeApps(t *testing.T) {
 	if !out.Failed || !slices.Equal(ran, want[:1]) {
 		t.Fatalf("built after a failed install: ran %v, %+v", ran, out)
 	}
+}
+
+func fakePython(t *testing.T, minor string) []byte {
+	t.Helper()
+	src := filepath.Join(t.TempDir(), "python")
+	mustWrite(t, filepath.Join(src, "bin", "python3"), "#!/bin/sh\necho Python "+stack.PythonReleases[minor].Version+"\n")
+	out := filepath.Join(t.TempDir(), "python.tar.gz")
+	if b, err := exec.Command("tar", "-czf", out, "-C", filepath.Dir(src), "python").CombinedOutput(); err != nil {
+		t.Fatalf("tar: %v %s", err, b)
+	}
+	data, _ := os.ReadFile(out)
+	sum := sha256.Sum256(data)
+	rel := stack.PythonReleases[minor]
+	old := rel.SHA256[runtime.GOARCH]
+	rel.SHA256[runtime.GOARCH] = hex.EncodeToString(sum[:])
+	t.Cleanup(func() { rel.SHA256[runtime.GOARCH] = old })
+	return data
+}
+
+func TestPythonInstall(t *testing.T) {
+	w, _ := newTestStack(t)
+	fake := w.Run
+	w.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if name == "tar" {
+			return exec.CommandContext(ctx, name, args...).CombinedOutput()
+		}
+		return fake(ctx, name, args...)
+	}
+	archive := fakePython(t, "3.13")
+	var urls []string
+	w.Fetch = func(_ context.Context, url string) ([]byte, error) {
+		urls = append(urls, url)
+		if len(urls) == 1 {
+			return []byte("not python"), nil
+		}
+		return archive, nil
+	}
+	ctx := context.Background()
+	if err := w.ensurePythonBuild(ctx, "3.13"); err == nil || !strings.Contains(err.Error(), "checksum") {
+		t.Fatalf("tampered download: %v", err)
+	}
+	if exists(w, stack.PythonDir("3.13")) {
+		t.Fatal("tampered Python installed")
+	}
+	if err := w.ensurePythonBuild(ctx, "3.13"); err != nil {
+		t.Fatal(err)
+	}
+	if _, want := stack.PythonArchive("3.13", runtime.GOARCH); urls[1] != want {
+		t.Fatalf("downloaded %s, want %s", urls[1], want)
+	}
+	if !exists(w, stack.PythonBin("3.13")) {
+		t.Fatal("Python not unpacked")
+	}
+	if err := w.ensurePythonBuild(ctx, "3.13"); err != nil || len(urls) != 2 {
+		t.Fatalf("downloaded again: %v %v", urls, err)
+	}
+	if err := w.ensurePythonBuild(ctx, "2.7"); err == nil {
+		t.Fatal("an unknown Python accepted")
+	}
+}
+
+// The virtual environment is made with the app's Python, and made again when the version changes.
+func TestAppDepsPythonVersion(t *testing.T) {
+	w, sys := newTestStack(t)
+	sys.users["s_dj"] = true
+	for _, v := range []string{"3.13", "3.14"} {
+		mustWrite(t, w.path(stack.PythonBin(v)), "")
+	}
+	mustWrite(t, w.path(stack.AppDir("dj")+"/requirements.txt"), "django\n")
+	sys.out["dpkg-query"] = dpkgInstalled(testOS.Packages(platform.CompPythonApps)...)
+	var ran []string
+	w.Proc = func(_ context.Context, p Proc) ([]byte, error) {
+		ran = append(ran, p.Name+" "+strings.Join(p.Args, " "))
+		if slices.Contains(p.Args, "venv") {
+			mustWrite(t, w.path(stack.AppVenv("dj")+"/pyvenv.cfg"), "home = "+filepath.Dir(p.Name)+"\nversion = x\n")
+			mustWrite(t, w.path(stack.AppVenv("dj")+"/bin/pip"), "")
+		}
+		return nil, nil
+	}
+	ctx := context.Background()
+	deps := func(version string, want ...string) {
+		t.Helper()
+		ran = nil
+		out, err := w.AppDeps(ctx, agentproto.AppParams{Slug: "dj", Kind: "python", Version: version})
+		if err != nil || out.Failed || !slices.Equal(ran, want) {
+			t.Fatalf("Python %q ran %q, want %q: %+v %v", version, ran, want, out, err)
+		}
+	}
+	pip := stack.AppVenv("dj") + "/bin/pip install --no-input -r requirements.txt"
+	deps("3.13", stack.PythonBin("3.13")+" -m venv --clear .venv", pip)
+	deps("3.13", pip)
+	deps("3.14", stack.PythonBin("3.14")+" -m venv --clear .venv", pip)
+	deps(stack.ServerPython, "/usr/bin/python3 -m venv --clear .venv", pip)
+	deps(stack.ServerPython, pip)
+
+	// A virtual environment uploaded from elsewhere is replaced, not used.
+	mustWrite(t, w.path(stack.AppVenv("dj")+"/pyvenv.cfg"), "home = /opt/homebrew/bin\n")
+	deps("3.13", stack.PythonBin("3.13")+" -m venv --clear .venv", pip)
+}
+
+// Applying a Python site makes its virtual environment with the app's Python, so the app runs on
+// the version chosen, and makes it again when the version changes.
+func TestApplyPythonVenv(t *testing.T) {
+	w, sys := newTestStack(t)
+	for _, v := range []string{"3.13", "3.14"} {
+		mustWrite(t, w.path(stack.PythonBin(v)), "")
+	}
+	sys.out["dpkg-query"] = dpkgInstalled(testOS.Packages(platform.CompPythonApps)...)
+	var ran []string
+	w.Proc = func(_ context.Context, p Proc) ([]byte, error) {
+		ran = append(ran, p.Name+" "+strings.Join(p.Args, " "))
+		if slices.Contains(p.Args, "venv") {
+			mustWrite(t, w.path(stack.AppVenv("dj")+"/pyvenv.cfg"), "home = "+filepath.Dir(p.Name)+"\n")
+			mustWrite(t, w.path(stack.AppVenv("dj")+"/bin/pip"), "")
+		}
+		return nil, nil
+	}
+	ctx := context.Background()
+	apply := func(version string, want ...string) {
+		t.Helper()
+		ran = nil
+		spec := agentproto.SiteSpec{Slug: "dj", Domain: "dj.example.com", Kind: "python", WWW: "off",
+			App: &agentproto.AppSpec{Version: version, Command: "python app.py", Port: 20004, MemoryMB: 256}}
+		if err := w.Apply(ctx, spec); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(ran, want) {
+			t.Fatalf("Python %q ran %q, want %q", version, ran, want)
+		}
+	}
+	apply("3.13", stack.PythonBin("3.13")+" -m venv --clear .venv")
+	apply("3.13")
+	apply("3.14", stack.PythonBin("3.14")+" -m venv --clear .venv")
 }

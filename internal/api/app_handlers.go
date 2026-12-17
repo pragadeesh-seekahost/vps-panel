@@ -16,6 +16,7 @@ type appResponse struct {
 	App    *sites.AppSettings   `json:"app,omitempty"`
 	Status agentproto.AppStatus `json:"status"`
 	Node   []string             `json:"node_versions"`
+	Python []string             `json:"python_versions"`
 }
 
 func (s *Server) getApp(w http.ResponseWriter, r *http.Request) {
@@ -25,7 +26,7 @@ func (s *Server) getApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	resp := appResponse{Status: st, Node: stack.NodeMajors()}
+	resp := appResponse{Status: st, Node: stack.NodeMajors(), Python: stack.PythonVersions()}
 	if s.canChangeSite(r, site) {
 		app, err := s.sites.AppSettings(site)
 		if err != nil {

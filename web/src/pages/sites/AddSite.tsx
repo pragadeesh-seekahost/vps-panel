@@ -10,11 +10,15 @@ export function AddSite({
   stack,
   nodeVersions,
   defaultNode,
+  pythonVersions,
+  defaultPython,
   onClose,
 }: {
   stack: StackStatus;
   nodeVersions: string[];
   defaultNode: string;
+  pythonVersions: string[];
+  defaultPython: string;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -22,6 +26,7 @@ export function AddSite({
   const [domain, setDomain] = useState("");
   const [kind, setKind] = useState<SiteKind>(installed.length ? "php" : "static");
   const [node, setNode] = useState(defaultNode);
+  const [python, setPython] = useState(defaultPython);
   const [php, setPHP] = useState(
     installed.find((p) => p.native)?.version ?? installed[installed.length - 1]?.version ?? "",
   );
@@ -35,6 +40,7 @@ export function AddSite({
         kind,
         php: kind === "php" ? php : "",
         node: kind === "node" ? node : undefined,
+        python: kind === "python" ? python : undefined,
         www,
         aliases: parseAliases(aliases),
       }),
@@ -107,6 +113,17 @@ export function AddSite({
               onChange={setNode}
               options={nodeVersions.map((v) => ({ value: v, label: `Node.js ${v} LTS` }))}
               hint="Downloaded from nodejs.org and checked the first time it is used."
+            />
+          </div>
+        )}
+        {kind === "python" && (
+          <div className="max-w-xs">
+            <Select
+              label="Python version"
+              value={python}
+              onChange={setPython}
+              options={pythonVersions.map((v) => ({ value: v, label: `Python ${v}` }))}
+              hint="An official Python build, downloaded and checked the first time it is used."
             />
           </div>
         )}

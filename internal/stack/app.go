@@ -17,32 +17,130 @@ import (
 type NodeRelease struct {
 	Version string
 	SHA256  map[string]string
+	// Retired: no longer offered for new apps or as a change, because it gets no more security
+	// fixes. It stays here so that apps already on it keep running until their owner moves them.
+	Retired bool
 }
 
 var NodeReleases = map[string]NodeRelease{
-	"20": {Version: "20.20.2", SHA256: map[string]string{
+	"20": {Version: "20.20.2", Retired: true, SHA256: map[string]string{
 		"amd64": "df770b2a6f130ed8627c9782c988fda9669fa23898329a61a871e32f965e007d",
 		"arm64": "73093db209e4e9e09dd7d15a47aeaab1b74833830df03efa5f942a1122c5fa71",
 	}},
-	"22": {Version: "22.23.4", SHA256: map[string]string{
-		"amd64": "1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce",
-		"arm64": "6287aa46b6c375d816e63ae66d024fbbfd70404825aabdfdf898a970871d2f4b",
+	"22": {Version: "22.24.0", SHA256: map[string]string{
+		"amd64": "d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2",
+		"arm64": "2c80687029b236cb3db838be270e061391b6cee0bf32ac9aa303a3f15c405152",
 	}},
-	"24": {Version: "24.22.2", SHA256: map[string]string{
-		"amd64": "48cc0e21e048790e54c0cf5749c2725005313d652651c40b7a21feb9697aaf75",
-		"arm64": "eb187837a2230d4047161ac0be008584e16b46f726e9c9490ee35dc6b17d9ba8",
+	"24": {Version: "24.24.0", SHA256: map[string]string{
+		"amd64": "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17",
+		"arm64": "1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31",
+	}},
+	"26": {Version: "26.15.0", SHA256: map[string]string{
+		"amd64": "8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6",
+		"arm64": "9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af",
 	}},
 }
 
-const DefaultNode = "22"
+const DefaultNode = "24"
 
+// NodeMajors lists the versions offered for new apps and changes.
 func NodeMajors() []string {
 	m := make([]string, 0, len(NodeReleases))
-	for k := range NodeReleases {
+	for k, r := range NodeReleases {
+		if !r.Retired {
+			m = append(m, k)
+		}
+	}
+	sort.Slice(m, func(i, j int) bool { return versionLess(m[i], m[j]) })
+	return m
+}
+
+// OfferedVersion says whether an app may be made with, or moved to, this version. A retired
+// Node.js and the server's Python stay valid for the apps already on them, but are not offered.
+func OfferedVersion(kind, version string) error {
+	switch kind {
+	case "node":
+		if r, ok := NodeReleases[version]; ok && r.Retired {
+			return fault.Invalid(fmt.Sprintf("Node.js %s no longer gets security fixes: choose %s", version, strings.Join(NodeMajors(), ", ")))
+		}
+	case "python":
+		if version == ServerPython {
+			return fault.Invalid(fmt.Sprintf("choose Python %s", strings.Join(PythonVersions(), ", ")))
+		}
+	}
+	return nil
+}
+
+// PythonRelease is an official CPython build from the python-build-standalone project, the builds
+// uv and other installers use: the same Python on every supported Ubuntu, independent of the
+// system's Python, checked against the project's published checksum.
+type PythonRelease struct {
+	Version string
+	Build   string
+	SHA256  map[string]string
+}
+
+var PythonReleases = map[string]PythonRelease{
+	"3.12": {Version: "3.12.16", Build: "20261215", SHA256: map[string]string{
+		"amd64": "482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad",
+		"arm64": "377068f63325422b75679c9c1b3f9a73d5630ea545b289cfe4bc6b969dfd1c20",
+	}},
+	"3.13": {Version: "3.13.18", Build: "20261215", SHA256: map[string]string{
+		"amd64": "ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7",
+		"arm64": "6ba18019c976442543df14609e3c8d32943a85dff417900cea3fc9290a61748d",
+	}},
+	"3.14": {Version: "3.14.11", Build: "20261215", SHA256: map[string]string{
+		"amd64": "af8720bd1e0d71d84f3da6cbf0d8ac93fc1bc381e868f173c880a3f134bd0b19",
+		"arm64": "0d5e1d3b73331d78d11d2d8653f20fb6efb1ac2fac62845cd7fdd87dc2da2758",
+	}},
+}
+
+// DefaultPython is the version the most packages support.
+const DefaultPython = "3.13"
+
+// ServerPython is the Version of Python apps made before a version could be chosen: they use the
+// server's own python3 (3.10 on Ubuntu 22.04, 3.12 on 24.04) until their owner picks a version.
+const ServerPython = ""
+
+func PythonVersions() []string {
+	m := make([]string, 0, len(PythonReleases))
+	for k := range PythonReleases {
 		m = append(m, k)
 	}
-	sort.Strings(m)
+	sort.Slice(m, func(i, j int) bool { return versionLess(m[i], m[j]) })
 	return m
+}
+
+func PythonDir(minor string) string {
+	return "/usr/local/lib/skpanel/python-" + PythonReleases[minor].Version
+}
+
+// PythonBin is the python3 an app's virtual environment is made with.
+func PythonBin(minor string) string {
+	if minor == ServerPython {
+		return "/usr/bin/python3"
+	}
+	return PythonDir(minor) + "/bin/python3"
+}
+
+func PythonArchive(minor, goarch string) (name, url string) {
+	rel := PythonReleases[minor]
+	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[goarch]
+	name = fmt.Sprintf("cpython-%s+%s-%s-unknown-linux-gnu-install_only_stripped.tar.gz", rel.Version, rel.Build, arch)
+	return name, "https://github.com/astral-sh/python-build-standalone/releases/download/" + rel.Build + "/" + strings.Replace(name, "+", "%2B", 1)
+}
+
+// versionLess compares dotted numbers: 3.9 before 3.10.
+func versionLess(a, b string) bool {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(pa) && i < len(pb); i++ {
+		x, _ := strconv.Atoi(pa[i])
+		y, _ := strconv.Atoi(pb[i])
+		if x != y {
+			return x < y
+		}
+	}
+	return len(pa) < len(pb)
 }
 
 func NodeArch(goarch string) string {
@@ -99,8 +197,8 @@ func ValidApp(kind string, a agentproto.AppSpec) error {
 			return fault.Invalid(fmt.Sprintf("choose Node.js %s", strings.Join(NodeMajors(), ", ")))
 		}
 	case "python":
-		if a.Version != "" {
-			return fault.Invalid("Python apps use the server's Python 3")
+		if _, ok := PythonReleases[a.Version]; !ok && a.Version != ServerPython {
+			return fault.Invalid(fmt.Sprintf("choose Python %s", strings.Join(PythonVersions(), ", ")))
 		}
 	default:
 		return fault.Invalid("only Node.js and Python sites run an app")
@@ -259,6 +357,9 @@ func RenderAppUnit(s agentproto.SiteSpec, h Host) ([]byte, error) {
 		path = NodeDir(s.App.Version) + "/bin:" + path
 		extra = append(extra, "NODE_ENV=production")
 	} else {
+		if s.App.Version != ServerPython {
+			path = PythonDir(s.App.Version) + "/bin:" + path
+		}
 		path = AppVenv(s.Slug) + "/bin:" + path
 		extra = append(extra, "VIRTUAL_ENV="+AppVenv(s.Slug), "PYTHONUNBUFFERED=1")
 	}

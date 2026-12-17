@@ -4,6 +4,23 @@
 
 ### Added
 
+- **Python version for apps:** a Python app can now choose Python 3.12, 3.13
+  or 3.14 (3.13 for new apps), from the official standalone builds, pinned
+  and checked against their published checksums, the same on every Ubuntu.
+  Changing the version makes the app's virtual environment again and
+  installs its packages. Apps made before keep the server's Python 3 until
+  their owner chooses a version.
+
+- **Node.js 26, and Node.js 20 retired:** new apps can use Node.js 22, 24
+  (the new default) or 26. Node.js 20 gets no more security fixes, so it is
+  no longer offered; apps already on it keep running and show a warning
+  until they are moved. Node.js 22 and 24 are updated to 22.24.0 and
+  24.24.0 with their security fixes.
+
+- **Notes on the App page and in help:** app variables reach only the app,
+  not terminal commands or cron jobs (use a `.env` file for those), and
+  Python apps should use PyMySQL for MySQL or MariaDB.
+
 - **PHP with PostgreSQL and SQLite:** every PHP version now comes with the
   `pgsql` and `sqlite3` extensions, so PHP sites can use the PostgreSQL
   databases the panel creates, and Laravel's default SQLite works.

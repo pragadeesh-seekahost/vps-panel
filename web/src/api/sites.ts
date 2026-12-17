@@ -86,7 +86,10 @@ export interface PHPSettings {
 
 export const sitesApi = {
   app: (site: number) =>
-    request<{ app?: AppSettings; status: AppStatus; node_versions: string[] }>("GET", `/api/v1/sites/${site}/app`),
+    request<{ app?: AppSettings; status: AppStatus; node_versions: string[]; python_versions: string[] }>(
+      "GET",
+      `/api/v1/sites/${site}/app`,
+    ),
   updateApp: (
     site: number,
     b: { version: string; command: string; memory_mb: number; env: Record<string, string>; static: StaticDir[] },
@@ -100,8 +103,15 @@ export const sitesApi = {
   repairSite: (site: number) => request<JobStarted>("POST", `/api/v1/sites/${site}/repair`),
   sites: () => request<{ sites: Site[]; usage: Record<string, UsageSummary> }>("GET", "/api/v1/sites"),
   site: (id: number) => request<{ site: Site }>("GET", `/api/v1/sites/${id}`),
-  createSite: (b: { domain: string; kind: SiteKind; php: string; node?: string; www: WWWMode; aliases: string[] }) =>
-    request<JobStarted>("POST", "/api/v1/sites", b),
+  createSite: (b: {
+    domain: string;
+    kind: SiteKind;
+    php: string;
+    node?: string;
+    python?: string;
+    www: WWWMode;
+    aliases: string[];
+  }) => request<JobStarted>("POST", "/api/v1/sites", b),
   updateSite: (
     id: number,
     b: {
