@@ -26,6 +26,7 @@ marked ★ below.
 | Full GitHub test run on real Ubuntu 22.04 and 24.04 servers | **Passed on 16 December** for `e19ad9e` (run 49750775964, all 11 jobs). |
 | Full GitHub test run after every app type was tested | **Passed on 17 December** for `e295cb7` (run 49973634558, all 13 jobs, with the new framework job). Not built yet. |
 | Full GitHub test run with the Python and Node.js versions | **Passed on 17 December** for `0b4bb4c` (run 50000419019, all 13 jobs). Not built yet. |
+| Full GitHub test run with ARM, the upgrade from beta.2 and the port 443 fix | **Passed on 17 December** for `5f28395` (run 50020878901, all 19 jobs: 4 on arm64). Not built yet. |
 | 1.0.0-beta.2 build | **Built** from `e19ad9e` (amd64 and arm64, with `SHA256SUMS`). Install over beta.1 in place with `install.sh`. |
 
 **16 December: four full runs on real servers.** The repository was made
@@ -101,9 +102,17 @@ port 443. One machine failed, and only that one ran GitHub's own
 `outbound-proxy` on 127.0.0.2:443, which keeps Nginx off port 443 on every
 address. So it is the GitHub test machine, not the panel. The tests now stop
 that program before installing, as they already did for the Apache and
-MySQL that GitHub machines come with. Found on the way and fixed: the panel's
+MySQL that GitHub machines come with; 20 more installs then all passed
+(run 50015667145), one of them after stopping that program. Found on the way and fixed: the panel's
 new "port in use" message did not appear on Ubuntu 22.04, whose Nginx calls
 the error "Unknown error"; it now names the program there too.
+
+**ARM (arm64):** the full server test and every kind of app now run on
+GitHub's arm64 Ubuntu 22.04 and 24.04 machines too, and pass. They run with
+every full run while the repository is public.
+
+**Upgrade from beta.2** (the release on the test server) is now tested on
+both Ubuntus, and keeps everything.
 
 **Rolling back:** an app moved to a new Python or to Node.js 26 does not
 run on an older panel version until the panel is updated again.
