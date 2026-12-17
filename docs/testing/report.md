@@ -1,6 +1,7 @@
 # SeekaDock 1.0 testing report
 
-Final, Monday 14 December; release status updated Wednesday 16 December.
+Final, Monday 14 December; release status updated Wednesday 16 December;
+every kind of app tested 16 and 17 December.
 Code released as 1.0.0-beta.2: commit `e19ad9e` on branch
 `claude/nifty-albattani-9ndggj`.
 
@@ -46,6 +47,35 @@ One failure was not explained: in run 3, Nginx did not start during the
 web stack install on Ubuntu 22.04. It did not happen in run 4, nor in any
 other 22.04 job. If it happens again, the panel and the test now show
 Nginx's own error.
+
+## Every kind of app (16 and 17 December)
+
+A new real-server test deploys real apps through the panel the way a
+customer would, on Ubuntu 22.04 and 24.04, over HTTP and HTTPS. It
+**passes on both** (run 49969729739, commit `f9a310a`).
+
+| Kind | Apps | What is checked |
+|---|---|---|
+| Node.js | Express, Next.js, Nuxt, NestJS | install and build from the App page, Nginx sends the built files, app variables, Node.js 22 to 24 |
+| Python | FastAPI, Django | pip, uvicorn and gunicorn, WebSockets, Django migrations and static files from "Run now", the admin page, MariaDB and PostgreSQL, backup and restore of the app with its database |
+| PHP | Laravel | Composer, the "public" web folder, `.env` not served, MariaDB then PostgreSQL, a queued job, the scheduler from cron, PHP 8.3 to 8.4 |
+| All | | deleting each site removes its app, files and databases |
+
+What was missing, and was added to the panel (each with tests):
+
+- **Build step:** "Install dependencies" now also runs `npm run build`.
+- **Web folder:** a PHP site can serve a folder inside its files (Laravel's
+  `public`).
+- **Composer** comes with PHP.
+- **Static folders for apps:** Nginx sends an app's built files itself.
+- **Each site's own PHP, Node.js or Python** in its terminal, cron jobs and
+  "Run now", not the server's default.
+- **PHP for PostgreSQL and SQLite:** the `pgsql` and `sqlite3` extensions.
+
+One bug found and fixed: a site's home folder belongs to root (this keeps
+SSH and SFTP users locked in), so tools that save settings there, such as
+Laravel's `tinker`, failed. Each site now has its own `~/.config`,
+`~/.cache` and `~/.local`.
 
 ## How it was tested
 
@@ -203,6 +233,23 @@ data and security.
 ## For the owner
 
 - **Decide the GitHub budget** (see Release status).
+- **Python version (decision needed).** Apps use the server's Python: 3.10
+  on Ubuntu 22.04, 3.12 on 24.04. The newest Django (6) and FastAPI need
+  3.11 or 3.12, so on 22.04 pip installs older releases, and a project that
+  pins the newest fails. Proposal: let a Python app choose its version, as
+  Node.js apps do.
+- **Node.js 20 (decision needed).** It reached its end of life in April
+  2026 and gets no more security fixes. Proposal: stop offering it for new
+  apps and add Node.js 26.
+- **App variables in the terminal (decision needed).** Variables set on the
+  App page reach the app but, on purpose, not its terminal or cron jobs
+  (they are kept readable by root only). Django's `manage.py` and similar
+  tools therefore read a `.env` file in the app folder, as the test does.
+  Proposal: keep it so, and say so on the App page.
+- **MySQL for Python:** `mysqlclient` needs build tools the panel does not
+  install; `PyMySQL` works without them. Proposal: say so in the help.
+- **gunicorn 27** writes one harmless error line at start (it cannot make a
+  control socket in the home folder). Apps work. No change proposed.
 - **Change the Virtualizor and VNC passwords** that were shared in chat.
 - **Set root SSH to key-only**, after checking that signing in with the key
   works.

@@ -24,6 +24,12 @@ log of that moment was not kept; the panel and the test now keep it.
 
 ## Part B: every kind of website the panel can run (about 3 days)
 
+**Done 17 December:** passes on Ubuntu 22.04 and 24.04 (CI job
+`frameworks`, `test/integration/frameworks.sh`). Results and the owner's
+decisions are in `report.md`, "Every kind of app". Crash restarts, memory
+limit, stop/start, reboot and terminal are covered for apps by the main
+integration test; a staging copy of an app site is not tested yet.
+
 Each app is tested on Ubuntu 22.04 and 24.04, from a fresh site to deletion:
 create the site, upload the code, install packages from the panel, start,
 open over HTTP and HTTPS, crash and restart by itself, logs, memory limit,
