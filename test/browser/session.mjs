@@ -89,8 +89,27 @@ export async function openAs(browser, cfg, role, viewport) {
   return { ctx, page, found };
 }
 
+// The requests a page has started and not yet finished, to name what a page that never loads waits for.
+const inFlight = new WeakMap();
+
+function track(page) {
+  if (inFlight.has(page)) return;
+  const open = new Set();
+  inFlight.set(page, open);
+  page.on("request", (r) => open.add(r));
+  page.on("requestfinished", (r) => open.delete(r));
+  page.on("requestfailed", (r) => open.delete(r));
+}
+
 export async function visit(cfg, page, path) {
-  await page.goto(cfg.base + path, { waitUntil: "load" });
+  track(page);
+  try {
+    await page.goto(cfg.base + path, { waitUntil: "load" });
+  } catch (e) {
+    const open = [...inFlight.get(page)].map((r) => `${r.method()} ${r.url()} (${r.resourceType()})`);
+    e.message += `\nstill waiting for: ${open.join(", ") || "no request"}`;
+    throw e;
+  }
   await page.waitForTimeout(1500);
   await settled(page);
 }
