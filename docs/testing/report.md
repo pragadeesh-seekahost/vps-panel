@@ -28,6 +28,7 @@ marked ★ below.
 | Full GitHub test run after every app type was tested | **Passed on 17 December** for `e295cb7` (run 49973634558, all 13 jobs, with the new framework job). Not built yet. |
 | Full GitHub test run with the Python and Node.js versions | **Passed on 17 December** for `0b4bb4c` (run 50000419019, all 13 jobs). Not built yet. |
 | Full GitHub test run with ARM, the upgrade from beta.2 and the port 443 fix | **Passed on 17 December** for `5f28395` (run 50020878901, all 19 jobs: 4 on arm64). Not built yet. |
+| Full GitHub test run with Firefox and Safari, a 1 GB VPS and every app on every version | **Passed on 17 December** for `379f6e5` (run 50063384026, all 27 jobs). Not built yet. |
 | 1.0.0-beta.2 build | **Built** from `e19ad9e` (amd64 and arm64, with `SHA256SUMS`). Install over beta.1 in place with `install.sh`. |
 
 **16 December: four full runs on real servers.** The repository was made
@@ -125,7 +126,8 @@ Laravel's `tinker`, failed. Each site now has its own `~/.config`,
 
 ## Browsers, a small VPS and every version (17 December)
 
-The full run now also covers:
+The full run now also covers (run 50063384026, commit `379f6e5`, all 27
+jobs passed):
 
 - **Firefox and Safari:** every page, for every role, on desktop and
   phone, is opened in Chrome, Firefox and WebKit (the engine behind
@@ -151,6 +153,8 @@ Found and fixed:
   start-up step releases it on a full disk before the panel starts, and
   the panel keeps it again once there is room. The VM test now always
   starts the panel with no room left, then reboots with the disk full.
+- A rollback to an older release must still start: the new start-up
+  step never stops the panel from starting (caught by the upgrade test).
 - Test fixes (no product change): Firefox refused to start as root
   inside another user's home folder, so the browsers now run as a normal
   user; the first page in a freshly started WebKit was sometimes checked
@@ -158,6 +162,9 @@ Found and fixed:
   settled; the version test moved a Laravel app from PHP 8.4 down to 8.3,
   which Composer rightly refuses (packages installed for a newer PHP do
   not run on an older one), so it now only moves up.
+- GitHub's own network proxy, now on more of its test machines, is
+  stopped by the tests so Nginx can use port 443; the tests now also undo
+  its DNS steering, so downloads from GitHub go direct.
 
 ## How it was tested
 
