@@ -116,11 +116,16 @@ check_full() {
 	echo "$1: panel answers; the website answers with HTTP $code"
 }
 check_full "disk full"
+# Stopped cleanly, the panel's database lets go of its working files; filling that room too means
+# the panel starts with no room at all, as when something else takes it first during the reboot.
+vm 'systemctl stop skpanel; dd if=/dev/zero of=/fill-3 bs=64K status=none 2>/dev/null; sync; df -h / | tail -n 1'
 reboot_vm
 for _ in $(seq 1 40); do vm 'curl -fsk -o /dev/null https://127.0.0.1:8443/healthz' 2>/dev/null && break; sleep 3; done
 check_full "rebooted with the disk full"
+vm 'journalctl -b -u skpanel --no-pager | grep -q "released the room kept in reserve"' ||
+	fail "the panel did not release its reserve on the full disk"
 vm 'systemctl --failed --no-legend --plain | sed "s/^/  failed: /"' || true
-vm 'rm -f /fill-1 /fill-2; df -h / | tail -n 1'
+vm 'rm -f /fill-1 /fill-2 /fill-3; df -h / | tail -n 1'
 client vm-verify || fail "after freeing the disk"
 
 log "3. a process eats all the memory"

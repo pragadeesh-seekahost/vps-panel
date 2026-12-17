@@ -131,11 +131,20 @@ func runServe(args []string) error {
 	ctx, stop := signalContext()
 	defer stop()
 
+	if err := cfg.EnsureDirs(); err != nil {
+		return err
+	}
+	if released, err := store.MakeRoom(cfg.DataDir); err != nil {
+		log.Warn("could not release the room kept for a full disk", "err", err)
+	} else if released {
+		log.Warn("the disk is full: released the room kept in reserve so the panel can start", "bytes", store.ReserveSize)
+	}
 	p, err := openPanel(ctx, cfg, log)
 	if err != nil {
 		return err
 	}
 	defer p.db.Close()
+	go keepReserve(ctx, cfg.DataDir, log)
 	if err := p.auth.EnsureClaimToken(ctx); err != nil {
 		return fmt.Errorf("claim code: %w", err)
 	}
@@ -299,4 +308,22 @@ func panelPort(listen string) int {
 		}
 	}
 	return 8443
+}
+
+// keepReserve makes the room kept for a full disk again once the disk has space; see store.ReserveSize.
+func keepReserve(ctx context.Context, dir string, log *slog.Logger) {
+	t := time.NewTicker(10 * time.Minute)
+	defer t.Stop()
+	for {
+		if made, err := store.KeepReserve(dir); err != nil {
+			log.Warn("could not keep room in reserve for a full disk", "err", err)
+		} else if made {
+			log.Info("room kept in reserve for a full disk", "bytes", store.ReserveSize)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

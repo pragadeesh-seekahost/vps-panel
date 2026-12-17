@@ -60,6 +60,11 @@
 
 ### Fixed (found in the code review)
 
+- **Starting on a completely full disk:** after a reboot with no room left
+  at all, the panel could fail to start, because its database needs a few
+  blocks to open. The panel now keeps 8 MB in reserve, releases it to start
+  on a full disk, and keeps it again once there is room.
+
 - **Tools that save settings in the home folder:** a website's home folder
   belongs to root (SSH and SFTP lock the site user into it), so tools such as
   Laravel's `php artisan tinker` failed when they tried to create `~/.config`.
