@@ -107,7 +107,7 @@ function ProtectionTile({
       )}
     </>
   );
-  const cls = "panel flex flex-col rounded-tile p-5 text-left";
+  const cls = "glass flex flex-col rounded-tile p-5 text-left";
   return go ? (
     <button
       type="button"
@@ -200,7 +200,7 @@ export default function SecurityOverview() {
     <div className="space-y-6">
       {fw.data?.pending && <PendingChange pending={fw.data.pending} />}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,440px)_1fr]">
-        <section className="panel flex flex-col rounded-card p-6">
+        <section className="glass flex flex-col rounded-card p-6">
           <div className="flex flex-wrap items-center gap-6">
             <ScoreRing score={score} />
             <div className="min-w-[170px] flex-1">

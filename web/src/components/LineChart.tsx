@@ -174,7 +174,7 @@ export default function LineChart({
       </svg>
       {anchor && (
         <div
-          className="pointer-events-none absolute top-2 rounded-control border border-line bg-surface-raised px-3 py-2 text-xs shadow-pop"
+          className="pointer-events-none absolute top-2 rounded-control border border-line bg-surface-raised px-3 py-2 text-xs shadow-card"
           style={{ left: `${Math.min(70, Math.max(8, ((x(anchor.t) - left) / W) * 100 + 4))}%` }}
         >
           <div className="mb-1 text-ink-muted">

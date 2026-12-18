@@ -142,7 +142,7 @@ function History({ days }: { days: UsageDay[] }) {
       </svg>
       {hd && hover !== null && (
         <div
-          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-tile border border-line bg-white px-3 py-2 text-xs shadow-pop"
+          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-tile border border-line bg-white px-3 py-2 text-xs shadow-card"
           style={{ left: Math.min(Math.max(x(hover), 100), w - 100) }}
         >
           <div className="font-medium text-ink">{dayLabel(hd.day, true)}</div>
