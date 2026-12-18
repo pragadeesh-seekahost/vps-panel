@@ -114,7 +114,7 @@ function Bars({ points, metric, range }: { points: StatsPoint[]; metric: Metric;
       </svg>
       {hp && hover !== null && (
         <div
-          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-tile border border-line bg-white px-3 py-2 text-xs shadow-card"
+          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-tile border border-line bg-white px-3 py-2 text-xs shadow-pop"
           style={{ left: Math.min(Math.max(left + hover * slot + slot / 2, 80), w - 80) }}
         >
           <div className="font-medium text-ink">{pointLabel(hp, range, true)}</div>

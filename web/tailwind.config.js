@@ -6,8 +6,8 @@ const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
-    // One family, five sizes: caption, body, title, heading, display.
-    // xs/sm/lg/xl/3xl are the only names; base and 2xl alias body and heading.
+    // Five sizes: caption, body, title, heading, display. xs/sm/lg/xl/3xl are
+    // the only names; base and 2xl alias body and heading.
     fontSize: {
       xs: ["13px", { lineHeight: "18px" }],
       sm: ["15px", { lineHeight: "22px" }],
@@ -16,9 +16,9 @@ export default {
       xl: ["22px", { lineHeight: "28px", letterSpacing: "-0.01em" }],
       "2xl": ["22px", { lineHeight: "28px", letterSpacing: "-0.01em" }],
       "3xl": ["30px", { lineHeight: "36px", letterSpacing: "-0.02em" }],
-      // Page titles and headline numbers: large and light, the one bold
-      // typographic gesture of the design.
-      "4xl": ["44px", { lineHeight: "50px", letterSpacing: "-0.03em" }],
+      // Page titles and the dashboard's opening line, set in the serif: the
+      // one typographic gesture of the design.
+      "4xl": ["36px", { lineHeight: "44px", letterSpacing: "-0.015em" }],
     },
     fontWeight: { light: "300", normal: "400", medium: "500", semibold: "600" },
     extend: {
@@ -45,13 +45,12 @@ export default {
       },
       fontFamily: {
         sans: ['"DM Sans Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
+        serif: ['"Source Serif 4 Variable"', "ui-serif", "Georgia", "serif"],
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       boxShadow: {
-        // Soft lift for glass cards; pop for floating menus and the search pill.
-        card: "0 1px 2px rgb(23 32 27 / 0.04), 0 12px 32px -18px rgb(43 70 38 / 0.22)",
-        pop: "0 2px 6px rgb(23 32 27 / 0.06), 0 24px 48px -20px rgb(43 70 38 / 0.35)",
-        glow: "0 1px 0 0 rgb(255 255 255 / 0.18) inset",
+        // Only things that float above the page cast a shadow: menus, dialogs, tips.
+        pop: "0 1px 3px rgb(30 32 29 / 0.06), 0 12px 32px -12px rgb(30 32 29 / 0.18)",
       },
     },
   },

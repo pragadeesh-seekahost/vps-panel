@@ -95,7 +95,7 @@ export default function Files({ site }: { site: Site }) {
 
   return (
     <div
-      className={`relative rounded-card border bg-surface shadow-card transition-colors ${dragging ? "border-accent" : "border-line"}`}
+      className={`relative rounded-card border bg-surface transition-colors ${dragging ? "border-accent" : "border-line"}`}
       onDragOver={(e) => {
         e.preventDefault();
         if (canEdit) setDragging(true);
@@ -208,7 +208,7 @@ export default function Files({ site }: { site: Site }) {
 
       {dragging && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-card bg-accent/10 backdrop-blur-[1px]">
-          <div className="flex items-center gap-2 rounded-control bg-surface-raised px-4 py-3 text-sm font-medium shadow-card">
+          <div className="flex items-center gap-2 rounded-control bg-surface-raised px-4 py-3 text-sm font-medium shadow-pop">
             <Upload size={16} className="text-accent-strong" aria-hidden /> Drop to upload to {cwd || "Home"}
           </div>
         </div>

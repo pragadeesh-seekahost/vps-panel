@@ -22,12 +22,12 @@ export function Card({
   fill?: boolean;
 }) {
   return (
-    <section className={`glass rounded-card ${fill ? "flex flex-col" : ""} ${className}`}>
+    <section className={`panel rounded-card ${fill ? "flex flex-col" : ""} ${className}`}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-start justify-between gap-3 px-6 pt-6">
+        <header className="flex flex-wrap items-start justify-between gap-3 px-6 pt-5">
           <div className="min-w-0">
             {title && (
-              <h2 className="flex items-center gap-1.5 text-lg font-semibold tracking-[-0.01em] text-ink">
+              <h2 className="flex items-center gap-1.5 text-lg font-semibold text-ink">
                 {title}
                 {info && <InfoTip label={typeof title === "string" ? `About ${title}` : undefined}>{info}</InfoTip>}
               </h2>
@@ -37,24 +37,36 @@ export function Card({
           {actions}
         </header>
       )}
-      <div className={`${padded ? "p-6" : "pt-2"} ${fill ? "flex min-h-0 flex-1 flex-col" : ""}`}>{children}</div>
+      <div className={`${padded ? "px-6 pb-6 pt-5" : "pt-2"} ${fill ? "flex min-h-0 flex-1 flex-col" : ""}`}>
+        {children}
+      </div>
     </section>
   );
 }
 
 export function Tile({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-tile border border-line/70 bg-surface-sunken/80 p-4 ${className}`}>{children}</div>;
+  return <div className={`rounded-tile bg-surface-sunken p-4 ${className}`}>{children}</div>;
+}
+
+/** A row of readings in one panel, split by hairlines. Holds Stat cells. */
+export function StatRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section
+      aria-label={label}
+      className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line xl:grid-cols-4"
+    >
+      {children}
+    </section>
+  );
 }
 
 export function Stat({
-  icon,
   label,
   value,
   detail,
   badge,
   meter,
 }: {
-  icon: ReactNode;
   label: string;
   value: string;
   detail?: string;
@@ -62,23 +74,16 @@ export function Stat({
   meter?: number;
 }) {
   return (
-    <div className="glass rounded-card p-6">
+    <div className="min-w-0 bg-surface px-4 py-4 sm:px-6 sm:py-5">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-sm font-medium text-ink-muted">
-          <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-surface-sunken text-ink-muted">
-            {icon}
-          </span>
-          {label}
-        </div>
+        <div className="text-sm text-ink-muted">{label}</div>
         {badge}
       </div>
-      <div className="mt-5 flex items-baseline gap-3">
-        <div className="text-4xl font-light leading-none tabular-nums text-ink">{value}</div>
-      </div>
-      {detail && <div className="mt-2.5 truncate text-xs text-ink-muted">{detail}</div>}
+      <div className="mt-2 text-3xl tabular-nums text-ink">{value}</div>
+      {detail && <div className="mt-1 truncate text-xs text-ink-muted">{detail}</div>}
       {meter !== undefined && (
         <div
-          className="mt-5 h-2 overflow-hidden rounded-pill bg-surface-sunken"
+          className="mt-4 h-1.5 overflow-hidden rounded-pill bg-surface-sunken"
           role="meter"
           aria-valuenow={meter}
           aria-valuemin={0}
@@ -107,17 +112,13 @@ export function AuthLayout({
   step?: string;
 }) {
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="page-enter mb-8 flex justify-center">
-          <Brand />
-        </div>
-        <div className="glass page-enter-late rounded-card p-7 sm:p-9">
-          {step && <div className="mb-2 text-xs font-medium text-accent-strong">{step}</div>}
-          <h1 className="text-3xl font-light">{title}</h1>
-          {subtitle && <p className="mt-2 text-sm text-ink-muted">{subtitle}</p>}
-          <div className="mt-6">{children}</div>
-        </div>
+    <main className="page-enter flex min-h-screen flex-col items-center px-4 py-10">
+      <Brand size={32} />
+      <div className="my-auto w-full max-w-[380px] py-12">
+        {step && <div className="mb-2 text-center text-xs font-medium text-accent-strong">{step}</div>}
+        <h1 className="text-center font-serif text-4xl text-ink">{title}</h1>
+        {subtitle && <p className="mt-3 text-center text-sm text-ink-muted">{subtitle}</p>}
+        <div className="mt-8">{children}</div>
       </div>
     </main>
   );
@@ -144,10 +145,8 @@ export function Tabs({
             type="button"
             aria-current={active ? "page" : undefined}
             onClick={() => onSelect(t.id)}
-            className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-pill border px-4 text-sm font-medium transition-colors ${
-              active
-                ? "border-ink bg-ink text-white"
-                : "border-white bg-white/60 text-ink-muted hover:bg-white hover:text-ink"
+            className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-control px-3.5 text-sm font-medium transition-colors ${
+              active ? "bg-ink/[0.07] text-ink" : "text-ink-muted hover:bg-ink/[0.04] hover:text-ink"
             }`}
           >
             {t.icon}

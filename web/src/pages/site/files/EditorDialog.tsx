@@ -64,7 +64,7 @@ export function EditorDialog({
       aria-modal="true"
       aria-label={`Edit ${path}`}
     >
-      <div className="flex min-h-0 flex-1 flex-col rounded-card border border-line bg-surface shadow-card">
+      <div className="flex min-h-0 flex-1 flex-col rounded-card border border-line bg-surface">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
           <div className="flex min-w-0 items-center gap-2">
             <FileCode size={18} className="shrink-0 text-accent-strong" aria-hidden />

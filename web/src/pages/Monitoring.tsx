@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Activity, Cpu, HardDrive, MemoryStick, Network } from "lucide-react";
+import { Activity } from "lucide-react";
 import { api, errorMessage, MetricsResponse } from "../api";
 import LineChart, { ChartSeries } from "../components/LineChart";
-import { Alert, Badge, Card, Segmented, Stat } from "../components/ui";
+import { Alert, Badge, Card, Segmented, Stat, StatRow } from "../components/ui";
 import { formatBytes, formatPct, formatRate } from "../format";
 import { useLiveSample } from "../hooks";
 
@@ -132,16 +132,14 @@ export default function Monitoring() {
 
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
 
-      <section aria-label="Current values" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <StatRow label="Current values">
         <Stat
-          icon={<Cpu size={14} />}
           label="CPU now"
           value={lv["cpu.used_pct"] !== undefined ? formatPct(lv["cpu.used_pct"]) : "–"}
           detail={lv["load.1"] !== undefined ? `Load ${lv["load.1"].toFixed(2)}` : undefined}
           meter={lv["cpu.used_pct"]}
         />
         <Stat
-          icon={<MemoryStick size={14} />}
           label="Memory now"
           value={lv["mem.used_pct"] !== undefined ? formatPct(lv["mem.used_pct"]) : "–"}
           detail={
@@ -152,18 +150,16 @@ export default function Monitoring() {
           meter={lv["mem.used_pct"]}
         />
         <Stat
-          icon={<Network size={14} />}
           label="Network now"
           value={lv["net.rx_bps"] !== undefined ? formatRate(lv["net.rx_bps"]) : "–"}
           detail={lv["net.tx_bps"] !== undefined ? `in · ${formatRate(lv["net.tx_bps"])} out` : undefined}
         />
         <Stat
-          icon={<HardDrive size={14} />}
           label="Disk activity now"
           value={lv["disk.write_bps"] !== undefined ? formatRate(lv["disk.write_bps"]) : "–"}
           detail={lv["disk.read_bps"] !== undefined ? `written · ${formatRate(lv["disk.read_bps"])} read` : undefined}
         />
-      </section>
+      </StatRow>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <ChartCard title="CPU" description="Share of processor time in use. High steal means the host machine is busy.">

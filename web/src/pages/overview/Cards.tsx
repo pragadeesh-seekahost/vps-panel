@@ -42,12 +42,12 @@ export function ProtectionCard() {
       };
   }
   return (
-    <Card title="Protection">
-      <div className="space-y-3">
+    <Card title="Protection" padded={false}>
+      <div className="divide-y divide-line px-3 pb-3">
         <button
           type="button"
           onClick={() => navigate("/security")}
-          className="flex w-full items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3 text-left hover:border-line-strong"
+          className="flex w-full items-center justify-between gap-3 rounded-control px-3 py-3 text-left transition-colors hover:bg-ink/[0.04]"
         >
           <span className="flex items-center gap-2 text-sm">
             <ShieldCheck size={16} className="text-ink-faint" aria-hidden /> Security score
@@ -59,7 +59,7 @@ export function ProtectionCard() {
         <button
           type="button"
           onClick={() => navigate("/backups")}
-          className="flex w-full items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3 text-left hover:border-line-strong"
+          className="flex w-full items-center justify-between gap-3 rounded-control px-3 py-3 text-left transition-colors hover:bg-ink/[0.04]"
         >
           <span className="flex items-center gap-2 text-sm">
             <ArchiveRestore size={16} className="text-ink-faint" aria-hidden /> Backups

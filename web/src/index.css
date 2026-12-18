@@ -1,4 +1,5 @@
 @import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/source-serif-4";
 
 @tailwind base;
 @tailwind components;
@@ -7,32 +8,33 @@
 :root {
   color-scheme: light;
 
-  --canvas: 237 241 234;
+  /* Paper and ink: a warm, quiet page with one colour that means "act here". */
+  --canvas: 247 247 244;
   --surface: 255 255 255;
-  --surface-sunken: 243 246 241;
-  --surface-raised: 247 249 245;
-  --line: 225 231 222;
-  --line-strong: 199 209 195;
+  --surface-sunken: 240 240 235;
+  --surface-raised: 251 251 249;
+  --line: 228 227 220;
+  --line-strong: 207 205 196;
 
-  --ink: 23 32 27;
-  --ink-muted: 70 79 74;
-  --ink-faint: 100 109 104;
+  --ink: 30 32 29;
+  --ink-muted: 84 87 81;
+  --ink-faint: 104 107 100;
 
-  --accent: 93 154 78;
-  --accent-strong: 63 117 51;
-  --accent-soft: 221 237 213;
+  --accent: 31 111 92;
+  --accent-strong: 22 84 69;
+  --accent-soft: 224 237 232;
   --accent-ink: 255 255 255;
 
-  --good: 58 157 93;
-  --good-ink: 31 112 62;
-  --warn: 201 138 31;
-  --warn-ink: 138 87 6;
-  --bad: 213 80 74;
-  --bad-ink: 163 44 38;
+  --good: 47 125 79;
+  --good-ink: 30 98 58;
+  --warn: 184 112 18;
+  --warn-ink: 128 74 6;
+  --bad: 190 60 52;
+  --bad-ink: 154 40 34;
 
-  --radius-card: 28px;
-  --radius-tile: 20px;
-  --radius-control: 14px;
+  --radius-card: 16px;
+  --radius-tile: 12px;
+  --radius-control: 10px;
 }
 
 @layer base {
@@ -40,11 +42,7 @@
     @apply bg-canvas text-ink antialiased;
   }
   body {
-    @apply min-h-screen text-sm;
-    background:
-      radial-gradient(1200px 700px at 8% -10%, rgb(214 233 204 / 0.9), transparent 60%),
-      radial-gradient(900px 600px at 100% 110%, rgb(205 225 196 / 0.7), transparent 60%), rgb(var(--canvas));
-    background-attachment: fixed;
+    @apply min-h-screen bg-canvas text-sm;
   }
   ::selection {
     background: rgb(var(--accent) / 0.25);
@@ -55,7 +53,7 @@
   }
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgb(var(--accent) / 0.55) transparent;
+    scrollbar-color: rgb(var(--line-strong)) transparent;
   }
   ::-webkit-scrollbar {
     width: 6px;
@@ -65,11 +63,11 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgb(var(--accent) / 0.55);
+    background: rgb(var(--line-strong));
     border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgb(var(--accent) / 0.85);
+    background: rgb(var(--ink-faint));
   }
   ::-webkit-scrollbar-button {
     display: none;
@@ -77,37 +75,28 @@
 }
 
 @layer components {
-  .glass {
-    background: rgb(255 255 255 / 0.78);
-    border: 1px solid rgb(255 255 255 / 0.9);
-    box-shadow:
-      0 1px 2px rgb(23 32 27 / 0.04),
-      0 12px 32px -18px rgb(43 70 38 / 0.22);
-    backdrop-filter: blur(18px) saturate(1.2);
-    -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  /* A plain white panel on the paper: a hairline edge, no shadow. */
+  .panel {
+    background: rgb(var(--surface));
+    border: 1px solid rgb(var(--line));
   }
 }
 
+/* One quiet fade when a page opens; nothing slides or scales. */
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.995);
   }
   to {
     opacity: 1;
-    transform: none;
   }
 }
 .page-enter {
-  animation: page-in 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-.page-enter-late {
-  animation: page-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) 70ms both;
+  animation: page-in 180ms ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-enter,
-  .page-enter-late {
+  .page-enter {
     animation: none;
   }
   *,
