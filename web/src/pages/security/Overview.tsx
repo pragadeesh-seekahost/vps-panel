@@ -205,7 +205,7 @@ export default function SecurityOverview() {
             <ScoreRing score={score} />
             <div className="min-w-[170px] flex-1">
               <div className="text-sm text-ink-muted">Security score</div>
-              <div className="mt-0.5 text-3xl font-light" style={{ color: label.color }}>
+              <div className="mt-0.5 text-3xl" style={{ color: label.color }}>
                 {label.text}
               </div>
               <p className="mt-2 text-sm text-ink-muted">

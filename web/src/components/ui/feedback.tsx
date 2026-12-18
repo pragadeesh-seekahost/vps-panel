@@ -141,3 +141,27 @@ export function Modal({
     document.body,
   );
 }
+
+const chipTones = {
+  accent: "bg-accent-soft text-accent-strong",
+  sea: "bg-sea-soft text-sea",
+  plum: "bg-plum-soft text-plum",
+  sun: "bg-sun-soft text-sun",
+  coral: "bg-coral-soft text-coral",
+  good: "bg-good/[0.12] text-good-ink",
+  warn: "bg-warn/[0.14] text-warn-ink",
+  bad: "bg-bad/[0.10] text-bad-ink",
+};
+export type ChipTone = keyof typeof chipTones;
+
+/** A section's icon on a soft patch of its colour. */
+export function IconChip({ tone = "accent", children }: { tone?: ChipTone; children: ReactNode }) {
+  return (
+    <span
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] [&>svg]:h-[17px] [&>svg]:w-[17px] ${chipTones[tone]}`}
+      aria-hidden
+    >
+      {children}
+    </span>
+  );
+}

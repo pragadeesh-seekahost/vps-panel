@@ -136,7 +136,7 @@ function Figure({ label, value, detail }: { label: string; value: string; detail
   return (
     <Tile>
       <div className="text-xs font-medium text-ink-muted">{label}</div>
-      <div className="mt-2 text-3xl font-light tabular-nums text-ink">{value}</div>
+      <div className="mt-2 text-3xl tabular-nums text-ink">{value}</div>
       {detail && <div className="mt-1 text-xs text-ink-muted">{detail}</div>}
     </Tile>
   );

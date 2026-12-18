@@ -1,9 +1,11 @@
 import { ReactNode } from "react";
 import { Brand } from "./brand";
-import { InfoTip } from "./feedback";
+import { ChipTone, IconChip, InfoTip } from "./feedback";
 
 export function Card({
   title,
+  icon,
+  tone,
   description,
   info,
   actions,
@@ -13,6 +15,9 @@ export function Card({
   fill = false,
 }: {
   title?: ReactNode;
+  /** Shown beside the title, on a soft patch of `tone`. */
+  icon?: ReactNode;
+  tone?: ChipTone;
   description?: ReactNode;
   info?: ReactNode;
   actions?: ReactNode;
@@ -25,14 +30,17 @@ export function Card({
     <section className={`panel rounded-card ${fill ? "flex flex-col" : ""} ${className}`}>
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 px-6 pt-5">
-          <div className="min-w-0">
-            {title && (
-              <h2 className="flex items-center gap-1.5 text-lg font-semibold text-ink">
-                {title}
-                {info && <InfoTip label={typeof title === "string" ? `About ${title}` : undefined}>{info}</InfoTip>}
-              </h2>
-            )}
-            {description && <p className="mt-1 max-w-[70ch] text-sm text-ink-muted">{description}</p>}
+          <div className="flex min-w-0 items-start gap-3">
+            {icon && <IconChip tone={tone}>{icon}</IconChip>}
+            <div className="min-w-0">
+              {title && (
+                <h2 className="flex min-h-8 items-center gap-1.5 text-lg font-semibold text-ink">
+                  {title}
+                  {info && <InfoTip label={typeof title === "string" ? `About ${title}` : undefined}>{info}</InfoTip>}
+                </h2>
+              )}
+              {description && <p className="max-w-[70ch] text-sm text-ink-muted">{description}</p>}
+            </div>
           </div>
           {actions}
         </header>
@@ -60,14 +68,20 @@ export function StatRow({ label, children }: { label: string; children: ReactNod
   );
 }
 
+const meterFills = { accent: "bg-accent", sea: "bg-sea", plum: "bg-plum", sun: "bg-sun", coral: "bg-coral" };
+
 export function Stat({
   label,
+  icon,
+  tone = "accent",
   value,
   detail,
   badge,
   meter,
 }: {
   label: string;
+  icon?: ReactNode;
+  tone?: keyof typeof meterFills;
   value: string;
   detail?: string;
   badge?: ReactNode;
@@ -76,10 +90,13 @@ export function Stat({
   return (
     <div className="min-w-0 bg-surface px-4 py-4 sm:px-6 sm:py-5">
       <div className="flex items-center justify-between gap-3">
-        <div className="text-sm text-ink-muted">{label}</div>
+        <div className="flex min-w-0 items-center gap-2.5 text-sm text-ink-muted">
+          {icon && <IconChip tone={tone}>{icon}</IconChip>}
+          <span className="truncate">{label}</span>
+        </div>
         {badge}
       </div>
-      <div className="mt-2 text-3xl tabular-nums text-ink">{value}</div>
+      <div className="mt-3 text-3xl tabular-nums text-ink">{value}</div>
       {detail && <div className="mt-1 truncate text-xs text-ink-muted">{detail}</div>}
       {meter !== undefined && (
         <div
@@ -91,7 +108,7 @@ export function Stat({
           aria-label={label}
         >
           <div
-            className={`h-full rounded-pill ${meter >= 90 ? "bg-bad" : meter >= 75 ? "bg-warn" : "bg-accent"}`}
+            className={`h-full rounded-pill ${meter >= 90 ? "bg-bad" : meter >= 75 ? "bg-warn" : meterFills[tone]}`}
             style={{ width: `${Math.min(100, Math.max(0, meter))}%` }}
           />
         </div>
@@ -112,13 +129,22 @@ export function AuthLayout({
   step?: string;
 }) {
   return (
-    <main className="page-enter flex min-h-screen flex-col items-center px-4 py-10">
-      <Brand size={32} />
-      <div className="my-auto w-full max-w-[380px] py-12">
-        {step && <div className="mb-2 text-center text-xs font-medium text-accent-strong">{step}</div>}
-        <h1 className="text-center font-serif text-4xl text-ink">{title}</h1>
-        {subtitle && <p className="mt-3 text-center text-sm text-ink-muted">{subtitle}</p>}
-        <div className="mt-8">{children}</div>
+    <main className="page-enter relative flex min-h-screen flex-col items-center overflow-hidden px-4 py-10">
+      {/* Two soft washes of colour behind the card, so the page is not bare. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(1000px_620px_at_10%_-5%,rgb(var(--accent)/0.22),transparent_70%),radial-gradient(900px_600px_at_100%_105%,rgb(var(--sea)/0.18),transparent_70%)]"
+      />
+      <div className="relative my-auto w-full max-w-[420px]">
+        <div className="mb-8 flex justify-center">
+          <Brand size={32} />
+        </div>
+        <div className="rounded-[20px] border border-line bg-surface px-6 py-8 shadow-pop sm:px-9 sm:py-10">
+          {step && <div className="mb-2 text-center text-xs font-medium text-accent-strong">{step}</div>}
+          <h1 className="text-center font-serif text-4xl text-ink">{title}</h1>
+          {subtitle && <p className="mt-3 text-center text-sm text-ink-muted">{subtitle}</p>}
+          <div className="mt-8">{children}</div>
+        </div>
       </div>
     </main>
   );

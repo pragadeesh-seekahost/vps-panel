@@ -9,11 +9,14 @@ export default function LiveBars({
   samples,
   label,
   slots = 24,
+  color = "accent",
   className = "",
 }: {
   samples: Sample[];
   label: string;
   slots?: number;
+  /** The colour token the bars are drawn in. */
+  color?: "accent" | "sea" | "plum";
   className?: string;
 }) {
   const [box, { w, h }] = useBoxSize<HTMLDivElement>();
@@ -78,7 +81,7 @@ export default function LiveBars({
                 width={barW}
                 height={bh}
                 rx={8}
-                fill={isLast ? "rgb(var(--accent))" : "url(#hatch)"}
+                fill={isLast ? `rgb(var(--${color}))` : "url(#hatch)"}
               />
               {!isLast && (
                 <rect
@@ -87,7 +90,7 @@ export default function LiveBars({
                   width={barW * 0.5}
                   height={3}
                   rx={1.5}
-                  fill="rgb(var(--accent) / 0.8)"
+                  fill={`rgb(var(--${color}) / 0.8)`}
                 />
               )}
               {isLast &&
@@ -103,8 +106,8 @@ export default function LiveBars({
                         width={pillW}
                         height={22}
                         rx={11}
-                        fill="rgb(var(--accent) / 0.18)"
-                        stroke="rgb(var(--accent) / 0.5)"
+                        fill={`rgb(var(--${color}) / 0.18)`}
+                        stroke={`rgb(var(--${color}) / 0.5)`}
                       />
                       <text
                         x={cx}

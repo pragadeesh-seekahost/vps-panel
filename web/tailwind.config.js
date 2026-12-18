@@ -20,7 +20,7 @@ export default {
       // one typographic gesture of the design.
       "4xl": ["36px", { lineHeight: "44px", letterSpacing: "-0.015em" }],
     },
-    fontWeight: { light: "300", normal: "400", medium: "500", semibold: "600" },
+    fontWeight: { normal: "400", medium: "500", semibold: "600" },
     extend: {
       colors: {
         canvas: token("canvas"),
@@ -33,6 +33,10 @@ export default {
           soft: token("accent-soft"),
           ink: token("accent-ink"),
         },
+        sea: { DEFAULT: token("sea"), soft: token("sea-soft") },
+        plum: { DEFAULT: token("plum"), soft: token("plum-soft") },
+        sun: { DEFAULT: token("sun"), soft: token("sun-soft") },
+        coral: { DEFAULT: token("coral"), soft: token("coral-soft") },
         good: { DEFAULT: token("good"), ink: token("good-ink") },
         warn: { DEFAULT: token("warn"), ink: token("warn-ink") },
         bad: { DEFAULT: token("bad"), ink: token("bad-ink") },
@@ -44,8 +48,8 @@ export default {
         pill: "9999px",
       },
       fontFamily: {
-        sans: ['"DM Sans Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
-        serif: ['"Source Serif 4 Variable"', "ui-serif", "Georgia", "serif"],
+        sans: ['"Instrument Sans Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
+        serif: ['"Newsreader Variable"', "ui-serif", "Georgia", "serif"],
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       boxShadow: {
