@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { BellRing, Check, ChevronRight } from "lucide-react";
+import { CheckCircle2, ChevronRight } from "lucide-react";
 import { api, Me } from "../../api";
 import { Card } from "../../components/ui";
 import { navigate } from "../../router";
@@ -168,35 +168,19 @@ export function useAttention(me: Me): { items: Attention[]; loading: boolean } {
   return { items, loading };
 }
 
-/** What useAttention looks at, said the way it reads when none of it needs attention. */
-const allClear = [
-  "No active alerts",
-  "Every website is working",
-  "HTTPS certificates are valid",
-  "Backups are running on schedule",
-  "No failed security checks",
-  "The panel is up to date",
-  "Two-step login is on",
-  "The activity log checks out",
-];
-
 export function NeedsAttention({ me }: { me: Me }) {
   const { items, loading } = useAttention(me);
-  const tone = loading || items.length === 0 ? "good" : items[0]?.tone === "bad" ? "bad" : "warn";
   return (
-    <Card title="Needs attention" icon={<BellRing />} tone={tone} padded={false} fill className="xl:h-[440px]">
+    <Card title="Needs attention" padded={false} fill className="xl:h-[440px]">
       <div className="flex min-h-0 flex-1 flex-col px-3 pb-3 pt-2">
         {!loading && items.length === 0 ? (
-          <ul aria-label="All clear" className="space-y-0.5 px-3 py-1">
-            {allClear.map((text) => (
-              <li key={text} className="flex items-center gap-3 py-1.5 text-sm text-ink">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-good/[0.14] text-good-ink">
-                  <Check size={13} strokeWidth={2.5} aria-hidden />
-                </span>
-                {text}
-              </li>
-            ))}
-          </ul>
+          <div className="flex items-start gap-3 px-3 py-2">
+            <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-good" aria-hidden />
+            <p className="text-sm text-ink-muted">
+              No alerts, security problems, failed backups or expiring certificates. Two-step login is on and the
+              activity log checks out.
+            </p>
+          </div>
         ) : (
           <ul className="max-h-[420px] min-h-0 flex-1 overflow-y-auto xl:max-h-none">
             {items.map((it, i) => (

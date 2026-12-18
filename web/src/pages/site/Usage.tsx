@@ -244,7 +244,7 @@ export default function Usage({ site }: { site: Site }) {
             <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
               <div>
                 <div className="text-xs font-medium text-ink-muted">On this server</div>
-                <div className="mt-1 text-4xl tabular-nums text-ink">{formatBytes(sum.total)}</div>
+                <div className="mt-1 text-4xl font-light tabular-nums text-ink">{formatBytes(sum.total)}</div>
               </div>
               <div className="text-sm text-ink-muted">
                 {nf.format(d.file_count)} files ·{" "}

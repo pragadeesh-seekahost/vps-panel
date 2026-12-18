@@ -54,7 +54,7 @@ function NavLink({ item, current, count }: { item: NavItem; current: boolean; co
       onClick={() => navigate(item.path)}
       className={[
         "flex h-9 shrink-0 items-center gap-2.5 rounded-control px-2.5 text-sm transition-colors md:w-full",
-        current ? "bg-accent-soft font-medium text-accent-strong" : "text-ink-muted hover:bg-ink/[0.04] hover:text-ink",
+        current ? "bg-ink/[0.07] font-medium text-ink" : "text-ink-muted hover:bg-ink/[0.04] hover:text-ink",
       ].join(" ")}
     >
       <Icon size={17} strokeWidth={1.75} className="shrink-0" aria-hidden />
@@ -87,7 +87,7 @@ function AccountMenu({ me, onSignOut, compact }: { me: Me; onSignOut: () => void
   }, [open]);
   const role = me.user.role.replace("_", " ");
   const avatar = (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-ink">
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-semibold text-white">
       {initials(me.user.email)}
     </span>
   );
@@ -197,7 +197,7 @@ function TerminalButton({ current }: { current: boolean }) {
   return (
     <button
       type="button"
-      className={`flex h-10 w-10 items-center justify-center rounded-control transition-colors ${current ? "bg-accent-soft text-accent-strong" : "text-ink-muted hover:bg-ink/[0.05] hover:text-ink"}`}
+      className={`flex h-10 w-10 items-center justify-center rounded-control transition-colors ${current ? "bg-ink/[0.07] text-ink" : "text-ink-muted hover:bg-ink/[0.05] hover:text-ink"}`}
       aria-label="Server terminal"
       title="Server terminal (root)"
       aria-current={current ? "page" : undefined}

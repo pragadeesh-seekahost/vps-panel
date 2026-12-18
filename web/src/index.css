@@ -1,5 +1,5 @@
-@import "@fontsource-variable/instrument-sans";
-@import "@fontsource-variable/newsreader";
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/source-serif-4";
 
 @tailwind base;
 @tailwind components;
@@ -8,7 +8,7 @@
 :root {
   color-scheme: light;
 
-  /* Paper and ink: a warm, quiet page; the accent teal means "act here". */
+  /* Paper and ink: a warm, quiet page with one colour that means "act here". */
   --canvas: 247 247 244;
   --surface: 255 255 255;
   --surface-sunken: 240 240 235;
@@ -24,17 +24,6 @@
   --accent-strong: 22 84 69;
   --accent-soft: 224 237 232;
   --accent-ink: 255 255 255;
-
-  /* Four companion hues, for the icons that tell sections apart at a glance.
-     Each pairs a strong colour (icon, text) with a soft one (its background). */
-  --sea: 34 96 160;
-  --sea-soft: 223 235 248;
-  --plum: 106 72 168;
-  --plum-soft: 237 231 249;
-  --sun: 160 92 6;
-  --sun-soft: 251 237 211;
-  --coral: 178 60 74;
-  --coral-soft: 251 229 231;
 
   --good: 47 125 79;
   --good-ink: 30 98 58;

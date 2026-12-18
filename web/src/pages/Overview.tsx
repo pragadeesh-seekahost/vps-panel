@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Clock3, Cpu, HardDrive, Info, Loader2, MemoryStick, Server } from "lucide-react";
 import { api, errorMessage, Me } from "../api";
 import LiveBars from "../components/LiveBars";
 import { Alert, Badge, Card, Segmented, Stat, StatRow } from "../components/ui";
@@ -8,7 +7,7 @@ import { formatBytes, formatUptime, timeAgo } from "../format";
 import { navigate } from "../router";
 import { ServiceActions, stateLabel, stateTone } from "./overview/Services";
 import { NeedsAttention, useAttention } from "./overview/NeedsAttention";
-import { ProtectionLinks, SupportCard } from "./overview/Cards";
+import { ProtectionCard, SupportCard } from "./overview/Cards";
 
 type Series = "memory" | "load";
 
@@ -54,30 +53,23 @@ export default function Overview({ me }: { me: Me }) {
       <StatRow label="Server summary">
         <Stat
           label="Uptime"
-          icon={<Clock3 />}
           value={d ? formatUptime(d.uptime_seconds) : "–"}
           detail={d ? `Since ${new Date(Date.now() - d.uptime_seconds * 1000).toLocaleDateString()}` : undefined}
         />
         <Stat
           label="CPU load"
-          icon={<Cpu />}
-          tone="sea"
           value={d ? d.load[0].toFixed(2) : "–"}
           detail={d ? `${d.cpus} cores, 5 min ${d.load[1].toFixed(2)}, 15 min ${d.load[2].toFixed(2)}` : undefined}
           meter={loadPct}
         />
         <Stat
           label="Memory"
-          icon={<MemoryStick />}
-          tone="plum"
           value={memPct !== undefined ? `${Math.round(memPct)}%` : "–"}
           detail={d ? `${formatBytes(memUsed)} of ${formatBytes(d.mem_total_bytes)}` : undefined}
           meter={memPct}
         />
         <Stat
           label="Disk"
-          icon={<HardDrive />}
-          tone="sun"
           value={diskPct !== undefined ? `${Math.round(diskPct)}%` : "–"}
           detail={d ? `${formatBytes(diskUsed)} of ${formatBytes(d.disk_total_bytes)} on /` : undefined}
           meter={diskPct}
@@ -89,8 +81,6 @@ export default function Overview({ me }: { me: Me }) {
           className="xl:col-span-2 xl:h-[440px]"
           fill
           title={series === "memory" ? "Memory in use" : "CPU usage"}
-          icon={series === "memory" ? <MemoryStick /> : <Cpu />}
-          tone={series === "memory" ? "plum" : "sea"}
           info="The last 4 minutes, one bar every 10 seconds."
           description={
             <button className="font-medium text-accent-strong hover:underline" onClick={() => navigate("/monitoring")}>
@@ -112,7 +102,6 @@ export default function Overview({ me }: { me: Me }) {
           <LiveBars
             samples={series === "memory" ? memSamples : loadSamples}
             label={series === "memory" ? "Memory in use" : "CPU usage"}
-            color={series === "memory" ? "plum" : "sea"}
             className="flex-1"
           />
         </Card>
@@ -124,7 +113,6 @@ export default function Overview({ me }: { me: Me }) {
           className="xl:col-span-2 xl:min-h-[360px] xl:[contain:size]"
           fill
           title="Services"
-          icon={<Server />}
           description={
             services.data
               ? `${running} of ${total} running`
@@ -170,7 +158,8 @@ export default function Overview({ me }: { me: Me }) {
           </div>
         </Card>
         <div className="space-y-6">
-          <Card title="Server" icon={<Info />} tone="sea" padded={false}>
+          <ProtectionCard />
+          <Card title="Server" padded={false}>
             <dl className="divide-y divide-line px-6 pb-3 text-sm">
               {[
                 ["Hostname", d?.hostname],
@@ -186,52 +175,36 @@ export default function Overview({ me }: { me: Me }) {
               ))}
             </dl>
           </Card>
-          {isAdmin && <SupportCard />}
         </div>
       </div>
+      {isAdmin && <SupportCard />}
     </div>
   );
 }
 
-const statusLooks = {
-  checking: { panel: "border-line bg-surface", badge: "bg-ink-faint", Icon: Loader2 },
-  good: { panel: "border-good/30 bg-good/[0.11]", badge: "bg-good", Icon: CheckCircle2 },
-  warn: { panel: "border-warn/35 bg-warn/[0.12]", badge: "bg-warn", Icon: AlertTriangle },
-  bad: { panel: "border-bad/30 bg-bad/[0.09]", badge: "bg-bad", Icon: AlertTriangle },
-};
-
-/** The dashboard's opening banner: how the server is doing, in one sentence, before any numbers. */
+/** One line that says how the server is doing, before any numbers. */
 function ServerStatus({ me }: { me: Me }) {
   const { items, loading } = useAttention(me);
   const info = useQuery({ queryKey: ["system-info"], queryFn: api.systemInfo });
   const n = items.length;
-  const state = loading ? "checking" : n === 0 ? "good" : items[0]?.tone === "bad" ? "bad" : "warn";
-  const look = statusLooks[state];
+  const tone = loading ? "bg-ink-faint" : n === 0 ? "bg-good" : items[0]?.tone === "bad" ? "bg-bad" : "bg-warn";
   const text = loading
     ? "Checking the server…"
     : n === 0
       ? "Everything is running well"
       : `${n} thing${n === 1 ? " needs" : "s need"} your attention`;
   return (
-    <section
-      role="status"
-      className={`flex flex-wrap items-center justify-between gap-x-8 gap-y-5 rounded-card border px-5 py-5 sm:px-6 ${look.panel}`}
-    >
-      <div className="flex min-w-0 items-center gap-4">
-        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white ${look.badge}`}>
-          <look.Icon size={22} className={state === "checking" ? "animate-spin" : ""} aria-hidden />
-        </span>
-        <div className="min-w-0">
-          <p className="font-serif text-2xl text-ink sm:text-3xl">{text}</p>
-          {info.data && (
-            <p className="mt-0.5 text-sm text-ink-muted">
-              {info.data.hostname} runs {info.data.os} on {info.data.cpus} CPU{info.data.cpus === 1 ? "" : "s"} with{" "}
-              {formatBytes(info.data.mem_total_bytes)} of memory.
-            </p>
-          )}
-        </div>
-      </div>
-      <ProtectionLinks />
-    </section>
+    <div role="status">
+      <p className="flex items-center gap-2.5 text-xl font-medium text-ink">
+        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${tone}`} aria-hidden />
+        {text}
+      </p>
+      {info.data && (
+        <p className="mt-1 pl-5 text-sm text-ink-muted">
+          {info.data.hostname} runs {info.data.os} on {info.data.cpus} CPU{info.data.cpus === 1 ? "" : "s"} with{" "}
+          {formatBytes(info.data.mem_total_bytes)} of memory.
+        </p>
+      )}
+    </div>
   );
 }
