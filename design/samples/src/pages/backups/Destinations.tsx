@@ -1,17 +1,17 @@
-import { Cloud, HardDrive, KeyRound, Plus, Server } from "lucide-react";
+import { HardDrive, Plus } from "lucide-react";
 import { Badge, Button, Card, Row } from "../../ui";
 import { BackupsTop } from "./common";
 
 const destinations = [
-  { icon: Cloud, name: "Backblaze B2", kind: "S3-compatible", where: "s3.eu-central-003.backblazeb2.com / seekadock-web-lon-1", plans: 1, checked: "1 hour ago" },
-  { icon: Server, name: "Backup server", kind: "SFTP server", where: "backup@203.0.113.20:server1", plans: 1, checked: "Sunday 04:06" },
-  { icon: HardDrive, name: "This server", kind: "This server", where: "/var/backups/skpanel", plans: 0, checked: "Mon 11:42" },
+  { name: "Backblaze B2", kind: "S3-compatible", where: "s3.eu-central-003.backblazeb2.com / seekadock-web-lon-1", plans: 1, checked: "1 hour ago" },
+  { name: "Backup server", kind: "SFTP server", where: "backup@203.0.113.20:server1", plans: 1, checked: "Sunday 04:06" },
+  { name: "This server", kind: "This server", where: "/var/backups/skpanel", plans: 0, checked: "Mon 11:42" },
 ];
 
 const kinds = [
-  { icon: Cloud, title: "Offsite storage", text: "Amazon S3, Backblaze B2, Wasabi, Cloudflare R2, MinIO" },
-  { icon: Server, title: "Backup server", text: "Any server you can reach over SFTP" },
-  { icon: HardDrive, title: "This server", text: "A folder or a mounted disk" },
+  { title: "Offsite storage", text: "Amazon S3, Backblaze B2, Wasabi, Cloudflare R2, MinIO" },
+  { title: "Backup server", text: "Any server you can reach over SFTP" },
+  { title: "This server", text: "A folder or a mounted disk" },
 ];
 
 export default function Destinations() {
@@ -23,9 +23,6 @@ export default function Destinations() {
           <ul className="space-y-3">
             {destinations.map((d) => (
               <li key={d.name} className="flex flex-wrap items-center gap-4 rounded-xl border-card border-edge p-5">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-strong">
-                  <d.icon size={20} />
-                </span>
                 <div className="min-w-0 flex-1 basis-56">
                   <div className="flex items-center gap-2">
                     <span className="text-md font-medium">{d.name}</span>
@@ -51,23 +48,20 @@ export default function Destinations() {
         </Card>
         <Card className="xl:col-span-4" follow wash="brand" title="Add a destination" icon={<Plus />} bodyClass="flex flex-col">
           <ul className="space-y-3">
-            {kinds.map(({ icon: Icon, title, text }) => (
+            {kinds.map(({ title, text }) => (
               <li key={title}>
-                <button className="flex w-full items-center gap-3.5 rounded-xl bg-surface p-4 text-left ring-1 ring-inset ring-line hover:ring-brand">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-strong">
-                    <Icon size={17} />
-                  </span>
-                  <div className="min-w-0">
+                <button className="flex w-full items-center gap-3 rounded-xl bg-surface p-4 text-left ring-1 ring-inset ring-line hover:ring-brand">
+                  <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium">{title}</div>
                     <div className="text-xs text-ink-muted">{text}</div>
                   </div>
+                  <Plus size={16} className="shrink-0 text-brand" />
                 </button>
               </li>
             ))}
           </ul>
           <div className="mt-auto pt-5">
             <div className="flex items-center gap-3 rounded-xl border-card border-amber/30 bg-surface p-4">
-              <KeyRound size={18} className="shrink-0 text-amber" />
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">Repository password</div>
                 <div className="text-xs text-ink-muted">Only it opens the backups. Keep a copy.</div>

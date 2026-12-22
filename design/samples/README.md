@@ -22,3 +22,4 @@ Pages: `#signin`, `#overview`, `#websites`, `#website`, `#monitoring`, `#logs`, 
   warm for what needs the owner, blue for something good that is ready.
 - No extra descriptions. Only what the owner needs to read or do.
 - Sample data must be real: only things the panel actually reports.
+- Minimal icons: only the small icon beside each card title. No icons inside list rows, option boxes or table cells.

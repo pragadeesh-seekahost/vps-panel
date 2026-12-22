@@ -1,4 +1,4 @@
-import { ArchiveRestore, Database, FileStack, FolderTree, Layers } from "lucide-react";
+import { ArchiveRestore } from "lucide-react";
 import { Badge, Button, Card, Row, Select, Td, Th } from "../../ui";
 import { BackupsTop } from "./common";
 
@@ -14,10 +14,10 @@ const snapshots = [
 ];
 
 const options = [
-  { icon: Layers, title: "Everything", text: "Website files and databases, as they were." },
-  { icon: FolderTree, title: "Website files only", text: "Databases stay as they are." },
-  { icon: Database, title: "Databases only", text: "Files stay as they are." },
-  { icon: FileStack, title: "Chosen files and folders", text: "Everything else stays." },
+  { title: "Everything", text: "Website files and databases, as they were." },
+  { title: "Website files only", text: "Databases stay as they are." },
+  { title: "Databases only", text: "Files stay as they are." },
+  { title: "Chosen files and folders", text: "Everything else stays." },
 ];
 
 export default function Snapshots() {
@@ -68,14 +68,13 @@ export default function Snapshots() {
           <div className="text-md font-medium">seekahost-demo.example</div>
           <p className="text-sm text-ink-muted">From today at 03:24</p>
           <ul className="mt-5 space-y-2.5" role="radiogroup" aria-label="What to restore">
-            {options.map(({ icon: Icon, title, text }, i) => (
+            {options.map(({ title, text }, i) => (
               <li
                 key={title}
                 role="radio"
                 aria-checked={i === 0}
                 className={`flex items-center gap-3 rounded-xl px-3.5 py-3 ${i === 0 ? "bg-surface ring-2 ring-brand" : "bg-surface ring-1 ring-inset ring-line"}`}
               >
-                <Icon size={18} className={i === 0 ? "text-brand" : "text-ink-faint"} />
                 <div className="min-w-0">
                   <div className="text-sm font-medium">{title}</div>
                   <div className="text-xs text-ink-muted">{text}</div>

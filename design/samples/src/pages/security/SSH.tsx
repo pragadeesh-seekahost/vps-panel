@@ -1,4 +1,4 @@
-import { KeyRound, MonitorSmartphone, ShieldAlert, TerminalSquare } from "lucide-react";
+import { MonitorSmartphone, ShieldAlert, TerminalSquare } from "lucide-react";
 import { Button, Card, Choice, Field, Row, Td, Th } from "../../ui";
 import { SecurityTop } from "./common";
 
@@ -34,7 +34,6 @@ export default function SSH() {
           <ul className="mt-4 space-y-2">
             {keys.map((k) => (
               <li key={k.name} className="flex items-center gap-3 rounded-xl border-card border-edge bg-surface px-3.5 py-2.5">
-                <KeyRound size={16} className="shrink-0 text-ink-faint" />
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium">{k.name}</div>
                   <div className="truncate font-mono text-xs text-ink-faint">
