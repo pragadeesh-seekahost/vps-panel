@@ -180,7 +180,9 @@ if ssh -i "$WORK/site_key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/de
 fi
 # sshd -T needs /run/sshd, which socket-activated sshd (24.04, 26.04) has only while it runs.
 install -d -m 0755 /run/sshd
-sshd -T -C user=root,host=ci,addr=127.0.0.1 | grep -q '^chrootdirectory none' || fail "panel changed root's SSH settings"
+# sed reads all of sshd's output: grep -q would stop at the match, and pipefail would count sshd's SIGPIPE.
+ROOT_CHROOT=$(sshd -T -C user=root,host=ci,addr=127.0.0.1 | sed -n 's/^chrootdirectory //p')
+[ "$ROOT_CHROOT" = none ] || fail "panel changed root's SSH settings: chrootdirectory is '$ROOT_CHROOT'"
 "$WORK/apiclient" roles --state "$STATE" --domain "$SITE"
 
 log "phase 5: one-click WordPress"
