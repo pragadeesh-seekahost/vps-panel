@@ -108,6 +108,7 @@ func expectPage(url, want string) {
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	expect(resp.StatusCode == 200 && strings.Contains(string(body), want), "GET %s: %d, want %q in %.300s", url, resp.StatusCode, want, body)
+	expect(resp.Header.Get("Server") == "nginx", "GET %s: Server %q shows the Nginx version", url, resp.Header.Get("Server"))
 }
 
 // HTTPS for a name no site serves gets no page at all, never another site's.

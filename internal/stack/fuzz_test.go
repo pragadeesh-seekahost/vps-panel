@@ -79,6 +79,7 @@ func FuzzSiteSpec(f *testing.F) {
 			return
 		}
 		blocks := checkNginx(t, conf)
+		hidesVersion(t, blocks, conf)
 		names := map[string]bool{}
 		for _, line := range blocks["server_name"] {
 			hosts := strings.Fields(strings.TrimPrefix(line, "server_name"))
@@ -111,6 +112,16 @@ var fuzzProfile = func() *platform.Profile {
 // checkNginx reads conf the way Nginx tokenizes it and fails unless every
 // quote and block is closed and every directive ends. It returns the
 // directives grouped by name, one string per directive.
+// hidesVersion fails unless every server block turns server_tokens off itself: the panel cannot
+// set it once for all, as Ubuntu 26.04's nginx.conf already sets it.
+func hidesVersion(t *testing.T, blocks map[string][]string, conf []byte) {
+	t.Helper()
+	tokens := blocks["server_tokens"]
+	if len(tokens) != len(blocks["server"]) || slices.ContainsFunc(tokens, func(l string) bool { return l != "server_tokens off" }) {
+		t.Fatalf("%d server blocks, server_tokens %q:\n%s", len(blocks["server"]), tokens, conf)
+	}
+}
+
 func checkNginx(t *testing.T, conf []byte) map[string][]string {
 	t.Helper()
 	words, err := nginxWords(string(conf))
@@ -188,4 +199,25 @@ func nginxWords(conf string) ([]string, error) {
 		}
 	}
 	return words, nil
+}
+
+func TestServerBlocksHideVersion(t *testing.T) {
+	for _, v6 := range []bool{false, true} {
+		h := Host{OS: fuzzProfile, IPv6: v6}
+		conf := DefaultSiteConf(h)
+		hidesVersion(t, checkNginx(t, conf), conf)
+		s := agentproto.SiteSpec{Slug: "shop", Domain: "shop.example.com", Kind: "php", PHP: "8.3", WWW: "apex", TLS: true, ForceHTTPS: true}
+		conf, err := RenderVhost(s, h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		blocks := checkNginx(t, conf)
+		if len(blocks["server"]) != 4 {
+			t.Fatalf("want the site and its www redirect over HTTP and HTTPS:\n%s", conf)
+		}
+		hidesVersion(t, blocks, conf)
+	}
+	if strings.Contains(string(PanelNginxConf()), "\nserver_tokens") {
+		t.Fatal("server_tokens at the http level clashes with Ubuntu 26.04's nginx.conf")
+	}
 }

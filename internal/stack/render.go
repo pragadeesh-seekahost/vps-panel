@@ -301,6 +301,7 @@ server {
     listen [::]:80;
 {{- end}}
     server_name {{.Names}};
+    server_tokens off;
     include {{.ACME}};
 {{- if .ForceHTTPS}}
     location / {
@@ -315,6 +316,7 @@ server {
 server {
 {{- template "tls" .}}
     server_name {{.Names}};
+    server_tokens off;
 {{- if .ForceHTTPS}}
     add_header Strict-Transport-Security "max-age=31536000" always;
 {{- end}}
@@ -329,6 +331,7 @@ server {
     listen [::]:80;
 {{- end}}
     server_name {{.Redirect}};
+    server_tokens off;
     include {{.ACME}};
     location / {
         return 301 {{if .ForceHTTPS}}https{{else}}$scheme{{end}}://{{.Canonical}}$request_uri;
@@ -339,6 +342,7 @@ server {
 server {
 {{- template "tls" .}}
     server_name {{.Redirect}};
+    server_tokens off;
     location / {
         return 301 https://{{.Canonical}}$request_uri;
     }
@@ -463,7 +467,8 @@ func PanelNginxConf() []byte {
 log_format skpanel escape=json '{"t":"$time_iso8601","ip":"$remote_addr","host":"$host",'
     '"m":"$request_method","u":"$request_uri","s":$status,"b":$body_bytes_sent,'
     '"rt":$request_time,"ref":"$http_referer","ua":"$http_user_agent"}';
-server_tokens off;
+# server_tokens is off in each server block instead: Ubuntu 26.04's nginx.conf sets it at this
+# level already, and nginx refuses a directive twice in one block.
 server_names_hash_bucket_size 128;
 # WebSocket support for Node.js and Python apps.
 map $http_upgrade $skp_connection_upgrade {
@@ -495,6 +500,7 @@ func DefaultSiteConf(h Host) []byte {
 server {
     listen 80 default_server;` + v6 + `
     server_name _;
+    server_tokens off;
     include ` + ACMESnippet + `;
     location / {
         return 404;
@@ -505,6 +511,7 @@ server {
 server {
     listen 443 ssl http2 default_server;` + v6tls + `
     server_name _;
+    server_tokens off;
     ssl_certificate ` + DefaultCertFile + `;
     ssl_certificate_key ` + DefaultKeyFile + `;
     return 444;
