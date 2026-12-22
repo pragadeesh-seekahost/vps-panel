@@ -80,9 +80,22 @@ func (p PHP) IsNative(v string) bool         { return v == p.Native }
 func (p PHP) FPMPackage(v string) string     { return fmt.Sprintf(p.pkg, v, p.extensions[0]) }
 func (p PHP) Packages(v string) (pkgs []string) {
 	for _, e := range p.extensions {
+		if e == "opcache" && opcacheBuiltIn(v) {
+			continue
+		}
 		pkgs = append(pkgs, fmt.Sprintf(p.pkg, v, e))
 	}
 	return pkgs
+}
+
+// opcacheBuiltIn tells whether PHP v has OPcache as part of PHP itself, with no package of its
+// own: from PHP 8.5 on.
+func opcacheBuiltIn(v string) bool {
+	var major, minor int
+	if _, err := fmt.Sscanf(v, "%d.%d", &major, &minor); err != nil {
+		return false
+	}
+	return major > 8 || major == 8 && minor >= 5
 }
 
 type Repo struct {

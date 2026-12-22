@@ -234,3 +234,16 @@ func TestApt(t *testing.T) {
 		t.Fatal("failed install succeeded")
 	}
 }
+
+// OPcache is part of PHP itself from 8.5 on: Ubuntu 26.04 has no php8.5-opcache to install.
+func TestOPcachePackage(t *testing.T) {
+	p, _ := ByKey("ubuntu-26.04")
+	for v, want := range map[string]bool{"8.1": true, "8.4": true, "8.5": false, "9.0": false} {
+		if got := slices.Contains(p.PHP.Packages(v), "php"+v+"-opcache"); got != want {
+			t.Errorf("PHP %s: php%s-opcache listed %v, want %v", v, v, got, want)
+		}
+		if p.PHP.Packages(v)[0] != p.PHP.FPMPackage(v) {
+			t.Errorf("PHP %s: %v does not start with the FPM package", v, p.PHP.Packages(v))
+		}
+	}
+}
