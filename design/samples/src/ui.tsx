@@ -269,34 +269,59 @@ export function Pager({ shown, total, pages = 1 }: { shown: string; total: numbe
   );
 }
 
+export type TabStyle = "underline" | "pill" | "segment" | "soft";
+
 /**
- * The sections of one item (a website, the security page), shown along the bottom of
- * its header card. The open section is blue with a bar under it.
+ * The sections of one item (a website, the security page), along the bottom of its
+ * header card. `look` picks one of the styles offered to the owner; the build keeps one.
  */
-export function SectionTabs({ items, current }: { items: { label: string; count?: number }[]; current: string }) {
+export function SectionTabs({
+  items,
+  current,
+  look = "underline",
+}: {
+  items: { label: string; icon?: ReactNode; count?: number }[];
+  current: string;
+  look?: TabStyle;
+}) {
+  const track = {
+    underline: "px-3",
+    pill: "px-4 py-3.5",
+    segment: "px-4 py-3.5",
+    soft: "px-4 py-3.5",
+  }[look];
+  const inner = look === "segment" ? "rounded-full bg-surface-muted p-1 ring-1 ring-inset ring-line" : "";
   return (
-    <nav className="flex overflow-x-auto border-t border-line px-3" aria-label="Sections">
-      {items.map((t) => {
-        const on = t.label === current;
-        return (
-          <a
-            key={t.label}
-            href="#website"
-            aria-current={on ? "page" : undefined}
-            className={`relative inline-flex h-[52px] shrink-0 items-center gap-2 px-3 text-sm font-medium ${
-              on ? "text-brand-strong" : "text-ink-muted hover:text-ink"
-            }`}
-          >
-            {t.label}
-            {t.count !== undefined && (
-              <span className={`rounded-full px-1.5 text-2xs font-semibold ${on ? "bg-brand-soft text-brand-strong" : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-line"}`}>
-                {t.count}
-              </span>
-            )}
-            {on && <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-brand" />}
-          </a>
-        );
-      })}
+    <nav className={`overflow-x-auto border-t border-line ${track}`} aria-label="Sections">
+      <div className={`flex w-max min-w-full ${look === "segment" ? "" : "gap-0.5"} ${inner}`}>
+        {items.map((t) => {
+          const on = t.label === current;
+          const cls = {
+            underline: `relative h-[52px] px-3 ${on ? "text-brand-strong" : "text-ink-muted hover:text-ink"}`,
+            pill: `h-10 rounded-full px-3 ${on ? "bg-brand text-white" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`,
+            segment: `h-9 flex-1 justify-center rounded-full px-3 ${on ? "bg-surface text-brand-strong shadow-card ring-1 ring-line" : "text-ink-muted hover:text-ink"}`,
+            soft: `h-10 rounded-xl px-3 ${on ? "bg-brand-soft text-brand-strong" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`,
+          }[look];
+          const badge = on
+            ? look === "pill"
+              ? "bg-white/25 text-white"
+              : "bg-brand text-white"
+            : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-line";
+          return (
+            <a
+              key={t.label}
+              href="#website"
+              aria-current={on ? "page" : undefined}
+              className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-medium transition-colors ${cls}`}
+            >
+              {t.icon && <span className={`[&>svg]:h-4 [&>svg]:w-4 ${on ? "" : "text-ink-faint"}`}>{t.icon}</span>}
+              {t.label}
+              {t.count !== undefined && <span className={`rounded-full px-1.5 text-2xs font-semibold ${badge}`}>{t.count}</span>}
+              {look === "underline" && on && <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-brand" />}
+            </a>
+          );
+        })}
+      </div>
     </nav>
   );
 }

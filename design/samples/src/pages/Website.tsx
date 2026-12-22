@@ -1,5 +1,14 @@
 import {
   ArchiveRestore,
+  BarChart3,
+  Clock,
+  CornerUpRight,
+  Database,
+  Folder,
+  HardDrive,
+  KeyRound,
+  LayoutGrid,
+  SquareTerminal,
   Boxes,
   ChevronLeft,
   ExternalLink,
@@ -8,7 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import { AreaChart } from "../charts";
-import { Badge, Button, Card, Delta, Insight, Kpi, Meter, Row, SectionTabs } from "../ui";
+import { Badge, Button, Card, Delta, Insight, Kpi, Meter, Row, SectionTabs, TabStyle } from "../ui";
 
 const tabs = [
   { label: "Overview" },
@@ -22,6 +31,20 @@ const tabs = [
   { label: "SSH & SFTP" },
   { label: "Terminal" },
   { label: "Backups" },
+];
+
+const tabIcons = [
+  <LayoutGrid key="o" />,
+  <Boxes key="w" />,
+  <BarChart3 key="s" />,
+  <HardDrive key="d" />,
+  <Folder key="f" />,
+  <Database key="db" />,
+  <CornerUpRight key="r" />,
+  <Clock key="c" />,
+  <KeyRound key="k" />,
+  <SquareTerminal key="t" />,
+  <ArchiveRestore key="b" />,
 ];
 
 function Toggle({ on }: { on: boolean }) {
@@ -44,6 +67,38 @@ function Field({ k, v, action }: { k: string; v: React.ReactNode; action?: strin
   );
 }
 
+/** The site's header card: who it is, what to do, and its sections. */
+export function SiteHeader({ look = "underline", icons = false }: { look?: TabStyle; icons?: boolean }) {
+  return (
+    <section className="rounded-card border border-line bg-surface shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-6 p-6">
+        <div className="flex min-w-0 items-center gap-4">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-lg font-semibold text-brand-strong">W</span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="truncate text-xl font-semibold">seekahost-demo.example</h1>
+              <Badge tone="green" dot>
+                Running
+              </Badge>
+            </div>
+            <p className="mt-1 text-sm text-ink-muted">WordPress on PHP 8.3, created 8 October 2026</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button variant="secondary" icon={<ExternalLink size={16} />}>
+            Visit website
+          </Button>
+          <Button variant="secondary" icon={<Boxes size={16} />}>
+            WordPress admin
+          </Button>
+          <Button icon={<ArchiveRestore size={16} />}>Back up now</Button>
+        </div>
+      </div>
+      <SectionTabs items={icons ? tabs.map((t, i) => ({ ...t, icon: tabIcons[i] })) : tabs} current="Overview" look={look} />
+    </section>
+  );
+}
+
 export default function Website() {
   return (
     <>
@@ -51,33 +106,7 @@ export default function Website() {
         <ChevronLeft size={16} /> Websites
       </a>
 
-      {/* The site's header card: who it is, what to do, and its sections. */}
-      <section className="rounded-card border border-line bg-surface shadow-card">
-        <div className="flex flex-wrap items-center justify-between gap-6 p-6">
-          <div className="flex min-w-0 items-center gap-4">
-            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-lg font-semibold text-brand-strong">W</span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-3">
-                <h1 className="truncate text-xl font-semibold">seekahost-demo.example</h1>
-                <Badge tone="green" dot>
-                  Running
-                </Badge>
-              </div>
-              <p className="mt-1 text-sm text-ink-muted">WordPress on PHP 8.3, created 8 October 2026</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <Button variant="secondary" icon={<ExternalLink size={16} />}>
-              Visit website
-            </Button>
-            <Button variant="secondary" icon={<Boxes size={16} />}>
-              WordPress admin
-            </Button>
-            <Button icon={<ArchiveRestore size={16} />}>Back up now</Button>
-          </div>
-        </div>
-        <SectionTabs items={tabs} current="Overview" />
-      </section>
+      <SiteHeader />
 
       <div className="mt-8 grid grid-cols-2 gap-6 xl:grid-cols-4">
         <Kpi label="Visitors today" value="5,912" delta={<Delta value="+9%" note="vs last Tue" />} />
