@@ -142,7 +142,7 @@ function History({ days }: { days: UsageDay[] }) {
       </svg>
       {hd && hover !== null && (
         <div
-          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-tile border border-line bg-white px-3 py-2 text-xs shadow-pop"
+          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-tile border border-line bg-white px-3 py-2 text-xs shadow-card"
           style={{ left: Math.min(Math.max(x(hover), 100), w - 100) }}
         >
           <div className="font-medium text-ink">{dayLabel(hd.day, true)}</div>
@@ -244,7 +244,7 @@ export default function Usage({ site }: { site: Site }) {
             <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
               <div>
                 <div className="text-xs font-medium text-ink-muted">On this server</div>
-                <div className="mt-1 text-4xl tabular-nums text-ink">{formatBytes(sum.total)}</div>
+                <div className="mt-1 text-4xl font-light tabular-nums text-ink">{formatBytes(sum.total)}</div>
               </div>
               <div className="text-sm text-ink-muted">
                 {nf.format(d.file_count)} files ·{" "}

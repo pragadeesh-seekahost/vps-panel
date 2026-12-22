@@ -68,7 +68,7 @@ export function RowMenu({ children }: { children: ReactNode }) {
             ref={menu}
             role="menu"
             style={{ top: pos.top, bottom: pos.bottom, right: pos.right }}
-            className="fixed z-[60] w-52 rounded-card border border-line bg-surface-raised p-1.5 shadow-pop"
+            className="fixed z-[60] w-52 rounded-card border border-line bg-surface-raised p-1.5 shadow-card"
             onClick={() => setPos(undefined)}
           >
             {children}

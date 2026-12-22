@@ -66,7 +66,7 @@ export function HelpDock() {
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-5 pt-6 md:left-60 ${article ? "max-lg:hidden lg:right-[440px]" : ""}`}
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-5 pt-6 md:left-[84px] ${article ? "max-lg:hidden lg:right-[440px]" : ""}`}
     >
       <div
         className="pointer-events-auto relative transition-[width] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
@@ -79,7 +79,7 @@ export function HelpDock() {
             id="help-results"
             role="listbox"
             aria-label="Matching guides"
-            className="page-enter absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-tile border border-line bg-surface shadow-pop"
+            className="page-enter absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-tile border border-white bg-white shadow-pop"
           >
             {results.length === 0 ? (
               <div className="px-4 py-3.5 text-sm text-ink-muted">
@@ -119,7 +119,7 @@ export function HelpDock() {
           </div>
         )}
         <label
-          className={`relative flex items-center overflow-hidden rounded-pill border border-line bg-surface shadow-pop transition-[height,box-shadow] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] focus-within:ring-4 focus-within:ring-accent/20 ${expanded ? "h-[52px]" : "h-10 cursor-pointer"}`}
+          className={`relative flex items-center overflow-hidden rounded-pill border border-white bg-white/85 shadow-pop backdrop-blur-xl transition-[height,box-shadow] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] focus-within:ring-4 focus-within:ring-accent/20 ${expanded ? "h-[52px]" : "h-10 cursor-pointer"}`}
           onClick={() => input.current?.focus()}
         >
           <span
