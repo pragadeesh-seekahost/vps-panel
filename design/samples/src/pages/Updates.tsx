@@ -1,4 +1,4 @@
-import { Download, History, RefreshCw, Settings2, Sparkles } from "lucide-react";
+import { Clock3, Download, History, RefreshCw, RotateCcw, Settings2, Sparkles, Zap } from "lucide-react";
 import { Badge, Button, Card, Field, Input, PageHeader, Row, Td, Th, Toggle, Tone } from "../ui";
 
 const history: { version: string; from: string; state: string; tone: Tone; when: string }[] = [
@@ -6,6 +6,12 @@ const history: { version: string; from: string; state: string; tone: Tone; when:
   { version: "1.0.0-beta.3", from: "1.0.0-beta.2", state: "Rolled back", tone: "amber", when: "28 Nov, 03:01" },
   { version: "1.0.0-beta.3", from: "1.0.0-beta.2", state: "Updated", tone: "green", when: "28 Nov, 09:40" },
   { version: "1.0.0-beta.2", from: "1.0.0-beta.1", state: "Updated", tone: "green", when: "19 Nov, 03:04" },
+];
+
+const readyNotes = [
+  { icon: Zap, text: "A few seconds of restart. Websites keep running." },
+  { icon: RotateCcw, text: "Goes back to 1.0.0 by itself if anything fails." },
+  { icon: Clock3, text: "Left alone, it installs tonight at 03:00." },
 ];
 
 export default function Updates() {
@@ -38,19 +44,15 @@ export default function Updates() {
         </Card>
         <Card className="xl:col-span-5" follow wash="brand" title="Version 1.0.1 is ready" icon={<Download />}>
           <div className="flex h-full flex-col">
-            <ul className="space-y-3 text-sm text-ink-muted">
-              <li className="flex gap-3">
-                <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-                The panel restarts for a few seconds. Websites keep running.
-              </li>
-              <li className="flex gap-3">
-                <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-                If anything goes wrong it puts 1.0.0 back by itself.
-              </li>
-              <li className="flex gap-3">
-                <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-                Left alone, it installs tonight between 03:00 and 05:00.
-              </li>
+            <ul className="space-y-4">
+              {readyNotes.map(({ icon: Icon, text }) => (
+                <li key={text} className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-brand-strong ring-1 ring-inset ring-brand/20">
+                    <Icon size={16} />
+                  </span>
+                  <span className="text-sm text-ink">{text}</span>
+                </li>
+              ))}
             </ul>
             <div className="mt-auto pt-6">
               <Button icon={<Download size={16} />}>Install now</Button>
