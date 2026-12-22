@@ -145,6 +145,11 @@
   (it kept three).
 - `docs/resources.md` lists the memory and disk the panel itself uses.
 
+- The privileged agent no longer runs with systemd's RestrictSUIDSGID
+  setting. It blocks the openat2 system call, which tar on Ubuntu 26.04
+  uses, so unpacking Node.js, Python and phpMyAdmin failed there, and so
+  did tar in a website's terminal or build step.
+
 ### Removed
 
 - Unused code: site database wrappers, two unused sign-in errors, an unused

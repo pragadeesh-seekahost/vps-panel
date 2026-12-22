@@ -31,7 +31,11 @@ ProtectClock=yes
 ProtectHostname=yes
 LockPersonality=yes
 RestrictRealtime=yes
-RestrictSUIDSGID=yes
+# No RestrictSUIDSGID: it blocks the openat2 system call outright, and tar
+# on Ubuntu 26.04 needs it to unpack files. Every program the agent starts
+# (runtime and phpMyAdmin unpacking, staging copies, a website's terminal
+# and build steps) would fail. As root, the agent could set those bits
+# anyway, so it was no boundary.
 SystemCallArchitectures=native
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 

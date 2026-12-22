@@ -186,6 +186,8 @@ func sshServerSettings(c *client) {
 	expect(err == nil && code == 200 && ssh.Port > 0, "ssh status: %d %v", code, err)
 	code, err = c.do("PUT", "/api/v1/ssh-server", map[string]any{"settings": map[string]any{"permit_root_login": "prohibit-password", "port": 2222}, "force": true}, nil)
 	expect(err == nil && code == 204, "ssh settings: %d %v", code, err)
+	// sshd -T needs /run/sshd, which socket-activated sshd (24.04, 26.04) has only while it runs.
+	expect(os.MkdirAll("/run/sshd", 0o755) == nil, "making /run/sshd")
 	out, _ := exec.Command("sshd", "-T").CombinedOutput()
 	expect(strings.Contains(string(out), "port 2222") && (strings.Contains(string(out), "permitrootlogin without-password") || strings.Contains(string(out), "permitrootlogin prohibit-password")), "sshd -T:\n%s", out)
 	expect(listening(2222), "sshd is not listening on 2222")

@@ -178,6 +178,8 @@ case "$SFTP_OUT" in *"passwd"*) fail "SFTP user escaped the chroot: $SFTP_OUT" ;
 if ssh -i "$WORK/site_key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes "$U1@127.0.0.1" id 2>/dev/null | grep -q uid=; then
 	fail "SFTP-only user got a shell"
 fi
+# sshd -T needs /run/sshd, which socket-activated sshd (24.04, 26.04) has only while it runs.
+install -d -m 0755 /run/sshd
 sshd -T -C user=root,host=ci,addr=127.0.0.1 | grep -q '^chrootdirectory none' || fail "panel changed root's SSH settings"
 "$WORK/apiclient" roles --state "$STATE" --domain "$SITE"
 
@@ -231,7 +233,7 @@ log "your own SSL certificate"
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 
 log "every PHP version (Ubuntu's own and from ondrej/php): HTTP, HTTPS, WordPress, moving between versions"
-grep -q "php81.ci-test.example" /etc/hosts || echo "127.0.0.1 php81.ci-test.example php82.ci-test.example php83.ci-test.example php84.ci-test.example" >>/etc/hosts
+grep -q "php81.ci-test.example" /etc/hosts || echo "127.0.0.1 php81.ci-test.example php82.ci-test.example php83.ci-test.example php84.ci-test.example php85.ci-test.example" >>/etc/hosts
 "$WORK/apiclient" php-matrix --state "$STATE" --domain ci-test.example
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 
