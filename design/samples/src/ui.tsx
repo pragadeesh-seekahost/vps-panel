@@ -52,7 +52,10 @@ export function Card({
             <div className="flex items-center gap-2">
               {actions}
               {menu && (
-                <button className="rounded-md p-1 text-ink-faint hover:bg-surface-muted hover:text-ink" aria-label="More">
+                <button
+                  className="rounded-md p-1 text-ink-faint hover:bg-surface-muted hover:text-ink"
+                  aria-label="More"
+                >
                   <MoreHorizontal size={18} />
                 </button>
               )}
@@ -99,7 +102,15 @@ export function Row({ children, className = "" }: { children: ReactNode; classNa
   return <div className={`mt-6 grid grid-cols-1 gap-6 ${className}`}>{children}</div>;
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+}) {
   return (
     <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
@@ -113,7 +124,15 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
 
 /* ---------- Numbers ---------- */
 
-export function Delta({ value, tone = "green", note }: { value: string; tone?: "green" | "red" | "amber" | "grey"; note?: string }) {
+export function Delta({
+  value,
+  tone = "green",
+  note,
+}: {
+  value: string;
+  tone?: "green" | "red" | "amber" | "grey";
+  note?: string;
+}) {
   const tones = {
     green: "bg-green-soft text-green",
     red: "bg-red-soft text-red",
@@ -128,7 +147,19 @@ export function Delta({ value, tone = "green", note }: { value: string; tone?: "
   );
 }
 
-export function Kpi({ label, value, unit, delta, children }: { label: string; value: string; unit?: string; delta?: ReactNode; children?: ReactNode }) {
+export function Kpi({
+  label,
+  value,
+  unit,
+  delta,
+  children,
+}: {
+  label: string;
+  value: string;
+  unit?: string;
+  delta?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <div className="flex min-w-0 flex-col rounded-card border-card border-edge bg-surface p-6">
       <div className="text-sm text-ink-muted">{label}</div>
@@ -144,7 +175,13 @@ export function Kpi({ label, value, unit, delta, children }: { label: string; va
   );
 }
 
-export function Meter({ value, tone = "brand" }: { value: number; tone?: "brand" | "amber" | "red" | "green" | "violet" }) {
+export function Meter({
+  value,
+  tone = "brand",
+}: {
+  value: number;
+  tone?: "brand" | "amber" | "red" | "green" | "violet";
+}) {
   const fill = { brand: "bg-brand", amber: "bg-amber", red: "bg-red", green: "bg-green", violet: "bg-violet" }[tone];
   return (
     <div className="h-1.5 overflow-hidden rounded-full bg-surface-muted ring-1 ring-inset ring-line">
@@ -167,7 +204,9 @@ const badgeTones: Record<Tone, string> = {
 };
 export function Badge({ tone = "grey", dot, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${badgeTones[tone]}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${badgeTones[tone]}`}
+    >
       {dot && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
       {children}
     </span>
@@ -210,7 +249,9 @@ export function Button({
   }[variant];
   const s = size === "sm" ? "h-8 px-3 text-xs" : "h-10 px-4 text-sm";
   return (
-    <button className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition-colors ${s} ${v} ${className}`}>
+    <button
+      className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition-colors ${s} ${v} ${className}`}
+    >
       {icon}
       {children}
     </button>
@@ -238,7 +279,9 @@ export function IconButton({ label, children, badge }: { label: string; children
 
 export function SearchBox({ placeholder, className = "" }: { placeholder: string; className?: string }) {
   return (
-    <label className={`flex h-10 items-center gap-2 rounded-full border-card border-edge bg-surface px-3.5 text-sm text-ink-faint ${className}`}>
+    <label
+      className={`flex h-10 items-center gap-2 rounded-full border-card border-edge bg-surface px-3.5 text-sm text-ink-faint ${className}`}
+    >
       <Search size={15} />
       <span className="truncate">{placeholder}</span>
     </label>
@@ -246,16 +289,29 @@ export function SearchBox({ placeholder, className = "" }: { placeholder: string
 }
 
 export function Th({ children, right, className = "" }: { children?: ReactNode; right?: boolean; className?: string }) {
-  return <th className={`whitespace-nowrap px-3.5 pb-3 pt-1 text-xs font-medium text-ink-faint ${right ? "text-right" : "text-left"} ${className}`}>{children}</th>;
+  return (
+    <th
+      className={`whitespace-nowrap px-3.5 pb-3 pt-1 text-xs font-medium text-ink-faint ${right ? "text-right" : "text-left"} ${className}`}
+    >
+      {children}
+    </th>
+  );
 }
 export function Td({ children, right, className = "" }: { children?: ReactNode; right?: boolean; className?: string }) {
-  return <td className={`whitespace-nowrap px-3.5 py-4 text-sm ${right ? "text-right" : ""} ${className}`}>{children}</td>;
+  return (
+    <td className={`whitespace-nowrap px-3.5 py-4 text-sm ${right ? "text-right" : ""} ${className}`}>{children}</td>
+  );
 }
 
 /** An on/off switch. */
 export function Toggle({ on, label }: { on: boolean; label?: string }) {
   return (
-    <span role="switch" aria-checked={on} aria-label={label} className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 ${on ? "bg-brand" : "bg-line-strong"}`}>
+    <span
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 ${on ? "bg-brand" : "bg-line-strong"}`}
+    >
       <span className={`h-4 w-4 rounded-full bg-white shadow-sm ${on ? "translate-x-4" : ""}`} />
     </span>
   );
@@ -268,14 +324,28 @@ export function Field({ k, v, action }: { k: string; v: ReactNode; action?: stri
       <dt className="shrink-0 whitespace-nowrap text-sm text-ink-muted">{k}</dt>
       <dd className="flex min-w-0 items-start gap-2 text-right text-sm font-medium">
         <span className="[overflow-wrap:anywhere]">{v}</span>
-        {action && <button className="shrink-0 text-xs font-medium leading-[22px] text-brand hover:underline">{action}</button>}
+        {action && (
+          <button className="shrink-0 text-xs font-medium leading-[22px] text-brand hover:underline">{action}</button>
+        )}
       </dd>
     </div>
   );
 }
 
 /** A form field: a label above a bordered box. The box shows a value, or a placeholder in grey. */
-export function Input({ label, value, placeholder, suffix, className = "" }: { label?: string; value?: string; placeholder?: string; suffix?: string; className?: string }) {
+export function Input({
+  label,
+  value,
+  placeholder,
+  suffix,
+  className = "",
+}: {
+  label?: string;
+  value?: string;
+  placeholder?: string;
+  suffix?: string;
+  className?: string;
+}) {
   return (
     <label className={`block ${className}`}>
       {label && <span className="mb-1.5 block text-sm text-ink-muted">{label}</span>}
@@ -308,7 +378,9 @@ export function Choice({ options, value, label }: { options: string[]; value: st
 /** A dropdown, closed: a bordered pill with the chosen value. */
 export function Select({ label, value, className = "" }: { label?: string; value: string; className?: string }) {
   return (
-    <button className={`inline-flex h-10 items-center gap-2 rounded-full border-card border-edge bg-surface px-4 text-sm text-ink-muted hover:border-line-strong ${className}`}>
+    <button
+      className={`inline-flex h-10 items-center gap-2 rounded-full border-card border-edge bg-surface px-4 text-sm text-ink-muted hover:border-line-strong ${className}`}
+    >
       {label && <span>{label}</span>}
       <span className="font-medium text-ink">{value}</span>
       <ChevronDown size={15} className="text-ink-faint" />
@@ -348,7 +420,11 @@ export function SegmentBar({
               {dot && <span className={`h-1.5 w-1.5 rounded-full ${on ? "bg-white" : dot}`} />}
               {t.label}
               {t.count !== undefined && (
-                <span className={`rounded-full px-1.5 text-2xs font-medium ${on ? "bg-white/25 text-white" : "bg-surface-muted text-ink-muted"}`}>{t.count}</span>
+                <span
+                  className={`rounded-full px-1.5 text-2xs font-medium ${on ? "bg-white/25 text-white" : "bg-surface-muted text-ink-muted"}`}
+                >
+                  {t.count}
+                </span>
               )}
             </a>
           );
@@ -358,7 +434,6 @@ export function SegmentBar({
     </nav>
   );
 }
-
 
 /** A website's (or the security page's) sections, under its header card. */
 export function SectionTabs({ items, current }: { items: { label: string; count?: number }[]; current: string }) {

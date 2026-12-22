@@ -16,8 +16,20 @@ import Malware from "./pages/security/Malware";
 import BackupPlans from "./pages/backups/Plans";
 import Snapshots from "./pages/backups/Snapshots";
 import Destinations from "./pages/backups/Destinations";
+import Users from "./pages/Users";
+import Activity from "./pages/Activity";
+import Account from "./pages/Account";
+import Terminal from "./pages/Terminal";
+import Help from "./pages/Help";
+import { AccountStep, ClaimStep, CodesStep, Enrol, TwoStepStep, Welcome } from "./pages/auth/Setup";
 
-const pages: Record<string, () => JSX.Element> = { overview: Overview, websites: Websites, website: Website, monitoring: Monitoring, logs: Logs, alerts: Alerts,
+const pages: Record<string, () => JSX.Element> = {
+  overview: Overview,
+  websites: Websites,
+  website: Website,
+  monitoring: Monitoring,
+  logs: Logs,
+  alerts: Alerts,
   updates: Updates,
   security: SecurityScore,
   "security-firewall": Firewall,
@@ -27,6 +39,22 @@ const pages: Record<string, () => JSX.Element> = { overview: Overview, websites:
   backups: BackupPlans,
   "backups-snapshots": Snapshots,
   "backups-destinations": Destinations,
+  users: Users,
+  activity: Activity,
+  account: Account,
+  terminal: Terminal,
+  help: Help,
+};
+
+/** Screens shown without the sidebar: sign in, first-time setup and account recovery. */
+const bare: Record<string, () => JSX.Element> = {
+  signin: SignIn,
+  "setup-1": ClaimStep,
+  "setup-2": AccountStep,
+  "setup-3": TwoStepStep,
+  "setup-4": CodesStep,
+  welcome: Welcome,
+  enrol: Enrol,
 };
 
 /** The starting theme: ?theme= in the address (for screenshots), then the saved choice, then the system's. */
@@ -76,10 +104,17 @@ export default function App() {
       /* storage blocked: the choice lasts for this visit */
     }
   }, [open]);
-  if (page === "signin") return <SignIn />;
+  const Bare = bare[page];
+  if (Bare) return <Bare />;
   const Page = pages[page] ?? Overview;
   return (
-    <Shell page={page === "website" ? "websites" : page.split("-")[0]} theme={theme} onTheme={setTheme} open={open} onOpen={setOpen}>
+    <Shell
+      page={page === "website" ? "websites" : page.split("-")[0]}
+      theme={theme}
+      onTheme={setTheme}
+      open={open}
+      onOpen={setOpen}
+    >
       <Page />
     </Shell>
   );

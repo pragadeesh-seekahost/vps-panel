@@ -48,53 +48,53 @@ export function AreaChart({
   const m = marker ? pts[marker.index] : undefined;
   return (
     <div ref={box}>
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img" aria-label="Chart">
-      <defs>
-        <linearGradient id={`${id}g`} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor={c} stopOpacity="0.28" />
-          <stop offset="1" stopColor={c} stopOpacity="0.02" />
-        </linearGradient>
-        <pattern id={`${id}h`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="6" stroke={c} strokeOpacity="0.12" strokeWidth="2" />
-        </pattern>
-      </defs>
-      {ticks.map((t) => (
-        <g key={t}>
-          <line x1={left} x2={W} y1={y(t)} y2={y(t)} stroke="rgb(var(--line))" strokeDasharray="3 4" />
-          <text x={0} y={y(t) + 4} fontSize="11" fill="rgb(var(--ink-faint))">
-            {Math.round(t)}
-            {unit}
-          </text>
-        </g>
-      ))}
-      <path d={area} fill={`url(#${id}g)`} />
-      <path d={area} fill={`url(#${id}h)`} />
-      <path d={line} fill="none" stroke={c} strokeWidth="2" strokeLinejoin="round" />
-      {labels.map((l, i) => (
-        <text
-          key={l + i}
-          x={left + (i * (W - left)) / (labels.length - 1)}
-          y={H - 6}
-          fontSize="11"
-          fill="rgb(var(--ink-faint))"
-          textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"}
-        >
-          {l}
-        </text>
-      ))}
-      {m && marker && (
-        <g>
-          <line x1={m[0]} x2={m[0]} y1={top} y2={H - bottom} stroke={c} strokeOpacity="0.35" strokeDasharray="3 3" />
-          <circle cx={m[0]} cy={m[1]} r="5" fill="rgb(var(--surface))" stroke={c} strokeWidth="2.5" />
-          <g transform={`translate(${Math.min(m[0] - 70, W - 150)},${Math.max(m[1] - 46, 2)})`}>
-            <rect width="150" height="30" rx="15" fill="rgb(var(--tip))" />
-            <text x="75" y="19" fontSize="12" fontWeight="500" fill="rgb(var(--tip-ink))" textAnchor="middle">
-              {marker.text}
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img" aria-label="Chart">
+        <defs>
+          <linearGradient id={`${id}g`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" stopColor={c} stopOpacity="0.28" />
+            <stop offset="1" stopColor={c} stopOpacity="0.02" />
+          </linearGradient>
+          <pattern id={`${id}h`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" stroke={c} strokeOpacity="0.12" strokeWidth="2" />
+          </pattern>
+        </defs>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={left} x2={W} y1={y(t)} y2={y(t)} stroke="rgb(var(--line))" strokeDasharray="3 4" />
+            <text x={0} y={y(t) + 4} fontSize="11" fill="rgb(var(--ink-faint))">
+              {Math.round(t)}
+              {unit}
             </text>
           </g>
-        </g>
-      )}
-    </svg>
+        ))}
+        <path d={area} fill={`url(#${id}g)`} />
+        <path d={area} fill={`url(#${id}h)`} />
+        <path d={line} fill="none" stroke={c} strokeWidth="2" strokeLinejoin="round" />
+        {labels.map((l, i) => (
+          <text
+            key={l + i}
+            x={left + (i * (W - left)) / (labels.length - 1)}
+            y={H - 6}
+            fontSize="11"
+            fill="rgb(var(--ink-faint))"
+            textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"}
+          >
+            {l}
+          </text>
+        ))}
+        {m && marker && (
+          <g>
+            <line x1={m[0]} x2={m[0]} y1={top} y2={H - bottom} stroke={c} strokeOpacity="0.35" strokeDasharray="3 3" />
+            <circle cx={m[0]} cy={m[1]} r="5" fill="rgb(var(--surface))" stroke={c} strokeWidth="2.5" />
+            <g transform={`translate(${Math.min(m[0] - 70, W - 150)},${Math.max(m[1] - 46, 2)})`}>
+              <rect width="150" height="30" rx="15" fill="rgb(var(--tip))" />
+              <text x="75" y="19" fontSize="12" fontWeight="500" fill="rgb(var(--tip-ink))" textAnchor="middle">
+                {marker.text}
+              </text>
+            </g>
+          </g>
+        )}
+      </svg>
     </div>
   );
 }
@@ -112,15 +112,36 @@ export function Dial({ value, label }: { value: number; label: string }) {
   };
   const v = value / 100;
   return (
-    <svg viewBox="0 0 200 110" className="mx-auto h-auto w-full max-w-[240px]" role="img" aria-label={`${label}: ${value} out of 100`}>
+    <svg
+      viewBox="0 0 200 110"
+      className="mx-auto h-auto w-full max-w-[240px]"
+      role="img"
+      aria-label={`${label}: ${value} out of 100`}
+    >
       <path d={arc(0, 1)} stroke="rgb(var(--line))" strokeWidth="12" fill="none" strokeLinecap="round" />
-      <path d={arc(0, Math.min(v, 0.5))} stroke="rgb(var(--brand))" strokeWidth="12" fill="none" strokeLinecap="round" />
+      <path
+        d={arc(0, Math.min(v, 0.5))}
+        stroke="rgb(var(--brand))"
+        strokeWidth="12"
+        fill="none"
+        strokeLinecap="round"
+      />
       {v > 0.5 && <path d={arc(0.5, Math.min(v, 0.8))} stroke="rgb(var(--green))" strokeWidth="12" fill="none" />}
-      {v > 0.8 && <path d={arc(0.8, v)} stroke="rgb(var(--violet))" strokeWidth="12" fill="none" strokeLinecap="round" />}
+      {v > 0.8 && (
+        <path d={arc(0.8, v)} stroke="rgb(var(--violet))" strokeWidth="12" fill="none" strokeLinecap="round" />
+      )}
       <text x={cx} y={cy - 40} textAnchor="middle" fontSize="11" fill="rgb(var(--ink-muted))">
         {label}
       </text>
-      <text x={cx} y={cy - 2} textAnchor="middle" fontSize="34" fontWeight="500" fill="rgb(var(--ink))" letterSpacing="-1">
+      <text
+        x={cx}
+        y={cy - 2}
+        textAnchor="middle"
+        fontSize="34"
+        fontWeight="500"
+        fill="rgb(var(--ink))"
+        letterSpacing="-1"
+      >
         {value}
         <tspan fontSize="13" fill="rgb(var(--ink-muted))" dx="2">
           /100
@@ -131,7 +152,15 @@ export function Dial({ value, label }: { value: number; label: string }) {
 }
 
 /** Thin vertical bars, newest in solid blue, older hatched: the reference's progress-bar look. */
-export function Bars({ values, height = 120, labels }: { values: number[]; height?: number; labels?: [string, string] }) {
+export function Bars({
+  values,
+  height = 120,
+  labels,
+}: {
+  values: number[];
+  height?: number;
+  labels?: [string, string];
+}) {
   const id = useId();
   const max = Math.max(...values) * 1.15;
   const w = 600;
@@ -149,7 +178,17 @@ export function Bars({ values, height = 120, labels }: { values: number[]; heigh
         {values.map((v, i) => {
           const h = (v / max) * height;
           const last = i === values.length - 1;
-          return <rect key={i} x={i * (bw + gap)} y={height - h} width={bw} height={h} rx="4" fill={last ? "rgb(var(--brand))" : `url(#${id})`} />;
+          return (
+            <rect
+              key={i}
+              x={i * (bw + gap)}
+              y={height - h}
+              width={bw}
+              height={h}
+              rx="4"
+              fill={last ? "rgb(var(--brand))" : `url(#${id})`}
+            />
+          );
         })}
       </svg>
       {labels && (
@@ -163,18 +202,37 @@ export function Bars({ values, height = 120, labels }: { values: number[]; heigh
 }
 
 /** A tiny trend line for table rows and number tiles. */
-export function Spark({ values, color = "brand" }: { values: number[]; color?: "brand" | "green" | "amber" | "violet" }) {
+export function Spark({
+  values,
+  color = "brand",
+}: {
+  values: number[];
+  color?: "brand" | "green" | "amber" | "violet";
+}) {
   const max = Math.max(...values);
   const min = Math.min(...values);
-  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${28 - ((v - min) / (max - min || 1)) * 24}`).join(" ");
+  const pts = values
+    .map((v, i) => `${(i / (values.length - 1)) * 100},${28 - ((v - min) / (max - min || 1)) * 24}`)
+    .join(" ");
   return (
     <svg viewBox="0 0 100 30" className="h-7 w-24" aria-hidden preserveAspectRatio="none">
-      <polyline points={pts} fill="none" stroke={`rgb(var(--${color}))`} strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <polyline
+        points={pts}
+        fill="none"
+        stroke={`rgb(var(--${color}))`}
+        strokeWidth="2"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
     </svg>
   );
 }
 
-export type Line = { label: string; color: "brand" | "green" | "amber" | "red" | "violet" | "pink" | "ink-faint"; values: number[] };
+export type Line = {
+  label: string;
+  color: "brand" | "green" | "amber" | "red" | "violet" | "pink" | "ink-faint";
+  values: number[];
+};
 
 /**
  * Several lines over one time axis, with a legend above. The first line gets the soft area
@@ -216,7 +274,14 @@ export function LineChart({
         ))}
       </div>
       <div ref={box}>
-        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img" aria-label={lines.map((l) => l.label).join(", ")}>
+        <svg
+          width={W}
+          height={H}
+          viewBox={`0 0 ${W} ${H}`}
+          className="block"
+          role="img"
+          aria-label={lines.map((l) => l.label).join(", ")}
+        >
           <defs>
             <linearGradient id={`${id}g`} x1="0" x2="0" y1="0" y2="1">
               <stop offset="0" stopColor={c0} stopOpacity="0.22" />
@@ -236,7 +301,14 @@ export function LineChart({
             .slice()
             .reverse()
             .map((l) => (
-              <path key={l.label} d={path(l.values)} fill="none" stroke={`rgb(var(--${l.color}))`} strokeWidth={l === lines[0] ? 2 : 1.5} strokeLinejoin="round" />
+              <path
+                key={l.label}
+                d={path(l.values)}
+                fill="none"
+                stroke={`rgb(var(--${l.color}))`}
+                strokeWidth={l === lines[0] ? 2 : 1.5}
+                strokeLinejoin="round"
+              />
             ))}
           {labels.map((l, i) => (
             <text

@@ -5,7 +5,12 @@ import { SecurityTop } from "./common";
 const jails = [
   { name: "SSH logins", watches: "Wrong passwords or keys over SSH and SFTP", now: 3, total: 412 },
   { name: "Panel sign-ins", watches: "Failed sign-ins to this panel", now: 0, total: 6 },
-  { name: "WordPress logins", watches: "Failed wp-login.php logins and XML-RPC abuse on every site", now: 1, total: 58 },
+  {
+    name: "WordPress logins",
+    watches: "Failed wp-login.php logins and XML-RPC abuse on every site",
+    now: 1,
+    total: 58,
+  },
   { name: "Repeat offenders", watches: "Addresses banned again and again get a week-long ban", now: 1, total: 9 },
 ];
 
@@ -50,10 +55,20 @@ export default function Fail2ban() {
             ))}
           </ul>
         </Card>
-        <Card className="xl:col-span-5" follow wash="warm" title="Banned now" icon={<Ban />} actions={<Badge tone="red">{banned.length}</Badge>}>
+        <Card
+          className="xl:col-span-5"
+          follow
+          wash="warm"
+          title="Banned now"
+          icon={<Ban />}
+          actions={<Badge tone="red">{banned.length}</Badge>}
+        >
           <ul className="space-y-3">
             {banned.map((b) => (
-              <li key={b.ip} className="flex items-center gap-3 rounded-xl border-card border-edge bg-surface px-4 py-3">
+              <li
+                key={b.ip}
+                className="flex items-center gap-3 rounded-xl border-card border-edge bg-surface px-4 py-3"
+              >
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium tabular-nums">{b.ip}</div>
                   <div className="text-xs text-ink-faint">

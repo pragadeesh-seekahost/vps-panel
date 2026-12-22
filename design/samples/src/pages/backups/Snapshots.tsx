@@ -25,7 +25,12 @@ export default function Snapshots() {
     <>
       <BackupsTop current="Snapshots" trailing={<Select label="Destination" value="Backblaze B2" />} />
       <Row className="xl:grid-cols-12">
-        <Card className="xl:col-span-8" title="Snapshots" icon={<ArchiveRestore />} actions={<span className="text-sm text-ink-faint">Newest first</span>}>
+        <Card
+          className="xl:col-span-8"
+          title="Snapshots"
+          icon={<ArchiveRestore />}
+          actions={<span className="text-sm text-ink-faint">Newest first</span>}
+        >
           <div className="-mx-3.5 overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-line">
@@ -64,7 +69,14 @@ export default function Snapshots() {
             </table>
           </div>
         </Card>
-        <Card className="xl:col-span-4" follow wash="brand" title="Restore" icon={<ArchiveRestore />} bodyClass="flex flex-col">
+        <Card
+          className="xl:col-span-4"
+          follow
+          wash="brand"
+          title="Restore"
+          icon={<ArchiveRestore />}
+          bodyClass="flex flex-col"
+        >
           <div className="text-md font-medium">seekahost-demo.example</div>
           <p className="text-sm text-ink-muted">From today at 03:24</p>
           <ul className="mt-5 space-y-2.5" role="radiogroup" aria-label="What to restore">

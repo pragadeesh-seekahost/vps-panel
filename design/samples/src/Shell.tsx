@@ -99,13 +99,21 @@ function NavItem({ item, current, open }: { item: Item; current: boolean; open: 
         current ? "bg-brand font-medium text-white" : "text-ink-muted hover:bg-surface-muted hover:text-ink"
       }`}
     >
-      <Icon size={18} strokeWidth={1.75} className={`shrink-0 ${current ? "" : "text-ink-faint group-hover:text-ink"}`} />
+      <Icon
+        size={18}
+        strokeWidth={1.75}
+        className={`shrink-0 ${current ? "" : "text-ink-faint group-hover:text-ink"}`}
+      />
       {open && <span className="flex-1 truncate">{item.label}</span>}
       {item.count !== undefined &&
         (open ? (
           <span
             className={`rounded-full px-1.5 text-2xs font-medium ${
-              current ? "bg-white/25 text-white" : item.alert ? "bg-red text-white" : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-line"
+              current
+                ? "bg-white/25 text-white"
+                : item.alert
+                  ? "bg-red text-white"
+                  : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-line"
             }`}
           >
             {item.count}
@@ -135,7 +143,11 @@ function ThemeSwitch({ theme, onChange, open }: { theme: Theme; onChange: (t: Th
     );
   }
   return (
-    <div className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-surface-muted p-1 ring-1 ring-inset ring-line" role="radiogroup" aria-label="Theme">
+    <div
+      className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-surface-muted p-1 ring-1 ring-inset ring-line"
+      role="radiogroup"
+      aria-label="Theme"
+    >
       {(
         [
           ["light", "Light", Sun],
@@ -179,7 +191,11 @@ function Account({ open }: { open: boolean }) {
         <div className="truncate text-sm font-medium">priya@seekahost.example</div>
         <div className="text-xs text-ink-muted">Owner</div>
       </div>
-      <button className="rounded-full p-1.5 text-ink-faint hover:bg-surface-muted hover:text-ink" aria-label="Sign out" title="Sign out">
+      <button
+        className="rounded-full p-1.5 text-ink-faint hover:bg-surface-muted hover:text-ink"
+        aria-label="Sign out"
+        title="Sign out"
+      >
         <LogOut size={16} />
       </button>
     </div>
@@ -215,7 +231,9 @@ export default function Shell({
   );
   return (
     <div className="min-h-screen lg:flex">
-      <aside className={`hidden shrink-0 border-r border-edge bg-surface transition-[width] duration-200 lg:block ${open ? "w-[256px]" : "w-[76px]"}`}>
+      <aside
+        className={`hidden shrink-0 border-r border-edge bg-surface transition-[width] duration-200 lg:block ${open ? "w-[256px]" : "w-[76px]"}`}
+      >
         <div className={`sticky top-0 flex h-screen flex-col py-6 ${open ? "px-4" : "items-center px-3"}`}>
           {open ? (
             <div className="flex items-center justify-between pl-2">
@@ -235,14 +253,23 @@ export default function Shell({
               <kbd className="rounded-md bg-surface px-1.5 text-2xs text-ink-muted ring-1 ring-line">/</kbd>
             </label>
           ) : (
-            <button title="Search the guides" aria-label="Search the guides" className="mt-4 flex h-10 w-10 items-center justify-center rounded-full text-ink-muted ring-1 ring-inset ring-line hover:text-ink">
+            <button
+              title="Search the guides"
+              aria-label="Search the guides"
+              className="mt-4 flex h-10 w-10 items-center justify-center rounded-full text-ink-muted ring-1 ring-inset ring-line hover:text-ink"
+            >
               <Search size={17} />
             </button>
           )}
-          <nav className={`mt-5 min-h-0 flex-1 overflow-y-auto ${open ? "-mx-1 px-1" : "flex flex-col items-center"}`} aria-label="Menu">
+          <nav
+            className={`mt-5 min-h-0 flex-1 overflow-y-auto ${open ? "-mx-1 px-1" : "flex flex-col items-center"}`}
+            aria-label="Menu"
+          >
             {groups.map((g, i) => (
               <div key={i} className={i ? (open ? "mt-5" : "mt-3 border-t border-line pt-3") : ""}>
-                {open && g.heading && <div className="mb-1.5 px-3.5 text-xs font-medium text-ink-faint">{g.heading}</div>}
+                {open && g.heading && (
+                  <div className="mb-1.5 px-3.5 text-xs font-medium text-ink-faint">{g.heading}</div>
+                )}
                 <div className="flex flex-col gap-0.5">
                   {g.items.map((m) => (
                     <NavItem key={m.id} item={m} current={m.id === page} open={open} />

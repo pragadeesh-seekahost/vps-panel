@@ -1,16 +1,5 @@
 import { CircleAlert, ListFilter, Play } from "lucide-react";
-import {
-  Badge,
-  Button,
-  Card,
-  Meter,
-  PageHeader,
-  Row,
-  SearchBox,
-  SegmentBar,
-  Select,
-  Tone,
-} from "../ui";
+import { Badge, Button, Card, Meter, PageHeader, Row, SearchBox, SegmentBar, Select, Tone } from "../ui";
 
 type Level = "error" | "warn" | "info";
 const levelTone: Record<Level, Tone> = {
@@ -115,10 +104,7 @@ const lines: { time: string; level: Level; source: string; text: string }[] = [
 const errors = lines.filter((l) => l.level === "error");
 const warnings = lines.filter((l) => l.level === "warn").length;
 const bySource = Object.entries(
-  lines.reduce<Record<string, number>>(
-    (m, l) => ({ ...m, [l.source]: (m[l.source] ?? 0) + 1 }),
-    {},
-  ),
+  lines.reduce<Record<string, number>>((m, l) => ({ ...m, [l.source]: (m[l.source] ?? 0) + 1 }), {}),
 ).sort((a, b) => b[1] - a[1]);
 
 export default function Logs() {
@@ -141,12 +127,7 @@ export default function Logs() {
           { label: "Info and above" },
           { label: "Everything" },
         ]}
-        trailing={
-          <SearchBox
-            placeholder="Search, e.g. failed password"
-            className="w-72"
-          />
-        }
+        trailing={<SearchBox placeholder="Search, e.g. failed password" className="w-72" />}
       />
       <Row className="xl:grid-cols-12">
         <Card className="xl:col-span-8">
@@ -155,26 +136,18 @@ export default function Logs() {
               <Select label="Source" value="All system logs" />
               <Select label="Time" value="Last hour" />
             </div>
-            <span className="text-sm text-ink-faint">
-              Newest first, 14 lines
-            </span>
+            <span className="text-sm text-ink-faint">Newest first, 14 lines</span>
           </div>
           <div className="-mx-6 overflow-x-auto border-t border-line">
             <table className="w-full">
               <tbody className="divide-y divide-line">
                 {lines.map((l, i) => (
                   <tr key={i} className="align-top hover:bg-surface-muted">
-                    <td className="whitespace-nowrap py-3 pl-6 pr-4 text-sm tabular-nums text-ink-faint">
-                      {l.time}
-                    </td>
+                    <td className="whitespace-nowrap py-3 pl-6 pr-4 text-sm tabular-nums text-ink-faint">{l.time}</td>
                     <td className="whitespace-nowrap px-2 py-3">
-                      <Badge tone={levelTone[l.level]}>
-                        {levelName[l.level]}
-                      </Badge>
+                      <Badge tone={levelTone[l.level]}>{levelName[l.level]}</Badge>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-sm text-brand-strong">
-                      {l.source}
-                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-sm text-brand-strong">{l.source}</td>
                     <td className="w-full py-3 pl-2 pr-6 font-mono text-[13px] leading-[22px] text-ink [overflow-wrap:anywhere]">
                       {l.text}
                     </td>
@@ -193,33 +166,20 @@ export default function Logs() {
           >
             <ul className="space-y-4">
               {errors.map((l) => (
-                <li
-                  key={l.time}
-                  className="rounded-xl border-card border-edge bg-surface p-4"
-                >
+                <li key={l.time} className="rounded-xl border-card border-edge bg-surface p-4">
                   <div className="flex items-center justify-between gap-3 text-sm">
-                    <span className="font-medium text-brand-strong">
-                      {l.source}
-                    </span>
-                    <span className="tabular-nums text-ink-faint">
-                      {l.time}
-                    </span>
+                    <span className="font-medium text-brand-strong">{l.source}</span>
+                    <span className="tabular-nums text-ink-faint">{l.time}</span>
                   </div>
                   <p className="mt-1.5 text-sm text-ink">{l.text}</p>
                 </li>
               ))}
             </ul>
             <p className="mt-4 text-sm text-ink-muted">
-              Also {warnings} warnings: 2 failed SSH passwords and redis-server
-              being stopped.
+              Also {warnings} warnings: 2 failed SSH passwords and redis-server being stopped.
             </p>
           </Card>
-          <Card
-            className="xl:flex-1"
-            follow
-            title="Lines by source"
-            icon={<ListFilter />}
-          >
+          <Card className="xl:flex-1" follow title="Lines by source" icon={<ListFilter />}>
             <ul className="space-y-3.5">
               {bySource.map(([src, n]) => (
                 <li key={src}>

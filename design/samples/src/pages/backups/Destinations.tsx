@@ -3,8 +3,20 @@ import { Badge, Button, Card, Row } from "../../ui";
 import { BackupsTop } from "./common";
 
 const destinations = [
-  { name: "Backblaze B2", kind: "S3-compatible", where: "s3.eu-central-003.backblazeb2.com / seekadock-web-lon-1", plans: 1, checked: "1 hour ago" },
-  { name: "Backup server", kind: "SFTP server", where: "backup@203.0.113.20:server1", plans: 1, checked: "Sunday 04:06" },
+  {
+    name: "Backblaze B2",
+    kind: "S3-compatible",
+    where: "s3.eu-central-003.backblazeb2.com / seekadock-web-lon-1",
+    plans: 1,
+    checked: "1 hour ago",
+  },
+  {
+    name: "Backup server",
+    kind: "SFTP server",
+    where: "backup@203.0.113.20:server1",
+    plans: 1,
+    checked: "Sunday 04:06",
+  },
   { name: "This server", kind: "This server", where: "/var/backups/skpanel", plans: 0, checked: "Mon 11:42" },
 ];
 
@@ -19,7 +31,12 @@ export default function Destinations() {
     <>
       <BackupsTop current="Destinations" />
       <Row className="xl:grid-cols-12">
-        <Card className="xl:col-span-8" title="Destinations" icon={<HardDrive />} actions={<span className="text-sm text-ink-faint">Encrypted before they leave</span>}>
+        <Card
+          className="xl:col-span-8"
+          title="Destinations"
+          icon={<HardDrive />}
+          actions={<span className="text-sm text-ink-faint">Encrypted before they leave</span>}
+        >
           <ul className="space-y-3">
             {destinations.map((d) => (
               <li key={d.name} className="flex flex-wrap items-center gap-4 rounded-xl border-card border-edge p-5">
@@ -46,7 +63,14 @@ export default function Destinations() {
             ))}
           </ul>
         </Card>
-        <Card className="xl:col-span-4" follow wash="brand" title="Add a destination" icon={<Plus />} bodyClass="flex flex-col">
+        <Card
+          className="xl:col-span-4"
+          follow
+          wash="brand"
+          title="Add a destination"
+          icon={<Plus />}
+          bodyClass="flex flex-col"
+        >
           <ul className="space-y-3">
             {kinds.map(({ title, text }) => (
               <li key={title}>

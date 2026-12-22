@@ -2,7 +2,13 @@ import { Plus, ShieldPlus, Trash2, Waypoints } from "lucide-react";
 import { Badge, Button, Card, Choice, Input, Row, Select, Td, Th } from "../../ui";
 import { SecurityTop } from "./common";
 
-const rules: { port: string; proto: string; from: string; action: "Allow" | "Allow, rate-limited" | "Block"; note: string }[] = [
+const rules: {
+  port: string;
+  proto: string;
+  from: string;
+  action: "Allow" | "Allow, rate-limited" | "Block";
+  note: string;
+}[] = [
   { port: "22", proto: "TCP", from: "Anywhere", action: "Allow, rate-limited", note: "SSH" },
   { port: "80, 443", proto: "TCP", from: "Anywhere", action: "Allow", note: "Websites" },
   { port: "8443", proto: "TCP", from: "Anywhere", action: "Allow", note: "This panel" },
@@ -25,7 +31,13 @@ export default function Firewall() {
         }
       />
       <Row className="xl:grid-cols-12">
-        <Card className="xl:col-span-8" follow title="Rules" icon={<Waypoints />} actions={<span className="text-sm text-ink-faint">In force now</span>}>
+        <Card
+          className="xl:col-span-8"
+          follow
+          title="Rules"
+          icon={<Waypoints />}
+          actions={<span className="text-sm text-ink-faint">In force now</span>}
+        >
           <div className="-mx-3.5 overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-line">
@@ -51,7 +63,10 @@ export default function Firewall() {
                     </Td>
                     <Td className="text-ink-muted">{r.note}</Td>
                     <Td right>
-                      <button className="rounded-full p-1.5 text-ink-faint hover:bg-red-soft hover:text-red" aria-label={`Remove the rule for ${r.note}`}>
+                      <button
+                        className="rounded-full p-1.5 text-ink-faint hover:bg-red-soft hover:text-red"
+                        aria-label={`Remove the rule for ${r.note}`}
+                      >
                         <Trash2 size={16} />
                       </button>
                     </Td>
@@ -79,7 +94,10 @@ export default function Firewall() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm text-ink-muted">Quick add</span>
               {["FTP (21)", "Mail (25)"].map((q) => (
-                <button key={q} className="rounded-full border-card border-edge bg-surface px-3 py-1 text-xs text-ink-muted hover:text-ink">
+                <button
+                  key={q}
+                  className="rounded-full border-card border-edge bg-surface px-3 py-1 text-xs text-ink-muted hover:text-ink"
+                >
                   {q}
                 </button>
               ))}

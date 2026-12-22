@@ -47,17 +47,28 @@ export default function Websites() {
                 <Th>Type</Th>
                 <Th>Status</Th>
                 <Th>HTTPS</Th>
-                <Th right className="hidden min-[1400px]:table-cell">Disk</Th>
+                <Th right className="hidden min-[1400px]:table-cell">
+                  Disk
+                </Th>
                 <Th right>Visitors today</Th>
                 <Th />
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {sites.map((s) => (
-                <tr key={s.domain} className={s.statusTone === "red" ? "bg-gradient-to-r from-red-soft/80 via-red-soft/20 to-transparent" : "hover:bg-surface-muted/60"}>
+                <tr
+                  key={s.domain}
+                  className={
+                    s.statusTone === "red"
+                      ? "bg-gradient-to-r from-red-soft/80 via-red-soft/20 to-transparent"
+                      : "hover:bg-surface-muted/60"
+                  }
+                >
                   <Td>
                     <div className="flex items-center gap-3">
-                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-medium ${kindColor[s.kind]}`}>
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-medium ${kindColor[s.kind]}`}
+                      >
                         {kindLetter[s.kind]}
                       </span>
                       <span className="font-medium text-ink">{s.domain}</span>
@@ -71,7 +82,17 @@ export default function Websites() {
                     </Badge>
                   </Td>
                   <Td>
-                    <span className={s.httpsTone === "green" ? "text-ink-muted" : s.httpsTone === "red" ? "font-medium text-red" : s.httpsTone === "amber" ? "font-medium text-amber" : "text-ink-faint"}>
+                    <span
+                      className={
+                        s.httpsTone === "green"
+                          ? "text-ink-muted"
+                          : s.httpsTone === "red"
+                            ? "font-medium text-red"
+                            : s.httpsTone === "amber"
+                              ? "font-medium text-amber"
+                              : "text-ink-faint"
+                      }
+                    >
                       {s.https}
                     </span>
                   </Td>
@@ -83,10 +104,18 @@ export default function Websites() {
                   </Td>
                   <Td right>
                     <div className="flex justify-end gap-1 text-ink-faint">
-                      <button className="rounded-full p-1.5 hover:bg-surface hover:text-ink" aria-label="Visit website" title="Visit website">
+                      <button
+                        className="rounded-full p-1.5 hover:bg-surface hover:text-ink"
+                        aria-label="Visit website"
+                        title="Visit website"
+                      >
                         <ExternalLink size={16} />
                       </button>
-                      <button className="rounded-full p-1.5 hover:bg-surface hover:text-ink" aria-label="More actions" title="More actions">
+                      <button
+                        className="rounded-full p-1.5 hover:bg-surface hover:text-ink"
+                        aria-label="More actions"
+                        title="More actions"
+                      >
                         <MoreHorizontal size={16} />
                       </button>
                     </div>

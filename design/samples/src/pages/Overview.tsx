@@ -18,10 +18,25 @@ import { sites } from "../data";
 const load = [22, 19, 18, 24, 31, 28, 26, 35, 62, 48, 33, 29, 27, 25, 30, 34, 29, 26, 24, 27, 31, 28, 26, 35];
 
 const attention: { tone: "red" | "amber" | "brand"; title: string; detail: string; when: string }[] = [
-  { tone: "red", title: "HTTPS failed for blog.example", detail: "The domain does not point here yet.", when: "12 min ago" },
+  {
+    tone: "red",
+    title: "HTTPS failed for blog.example",
+    detail: "The domain does not point here yet.",
+    when: "12 min ago",
+  },
   { tone: "red", title: "3 security updates are waiting", detail: "7 updates in total.", when: "Today" },
-  { tone: "amber", title: "Boot partition is 87% full", detail: "Old kernels can be removed to free space.", when: "2 h ago" },
-  { tone: "amber", title: "shop.example certificate expires in 9 days", detail: "Renewal failed twice.", when: "Yesterday" },
+  {
+    tone: "amber",
+    title: "Boot partition is 87% full",
+    detail: "Old kernels can be removed to free space.",
+    when: "2 h ago",
+  },
+  {
+    tone: "amber",
+    title: "shop.example certificate expires in 9 days",
+    detail: "Renewal failed twice.",
+    when: "Yesterday",
+  },
   { tone: "amber", title: "SSH still accepts passwords", detail: "Switch to keys only.", when: "3 days ago" },
   { tone: "brand", title: "Panel update 1.0.1 is ready", detail: "Installs tonight at 03:00.", when: "2 days ago" },
 ];
@@ -50,7 +65,11 @@ const activity: { tag: string; tone: Tone; text: string; when: string }[] = [
 export default function Overview() {
   return (
     <>
-      <PageHeader title="Overview" subtitle="web-lon-1, Ubuntu 24.04, up 9 days" actions={<Button icon={<Plus size={16} />}>Add website</Button>} />
+      <PageHeader
+        title="Overview"
+        subtitle="web-lon-1, Ubuntu 24.04, up 9 days"
+        actions={<Button icon={<Plus size={16} />}>Add website</Button>}
+      />
 
       <div className="grid grid-cols-2 gap-6 xl:grid-cols-4">
         <Kpi label="CPU load" value="0.42" unit="of 2 cores">
@@ -84,7 +103,10 @@ export default function Overview() {
           actions={
             <div className="flex rounded-full bg-track p-0.5 text-xs font-medium">
               {["1 hour", "24 hours", "7 days"].map((r) => (
-                <span key={r} className={`whitespace-nowrap rounded-full px-3 py-1 ${r === "24 hours" ? "bg-raised text-brand-strong shadow-card ring-1 ring-line" : "text-ink-muted"}`}>
+                <span
+                  key={r}
+                  className={`whitespace-nowrap rounded-full px-3 py-1 ${r === "24 hours" ? "bg-raised text-brand-strong shadow-card ring-1 ring-line" : "text-ink-muted"}`}
+                >
                   {r}
                 </span>
               ))}
@@ -100,13 +122,26 @@ export default function Overview() {
             />
           </div>
           <div className="mt-5">
-            <Insight action={<Button size="sm" variant="secondary" icon={<Activity size={14} />}>Monitoring</Button>}>
+            <Insight
+              action={
+                <Button size="sm" variant="secondary" icon={<Activity size={14} />}>
+                  Monitoring
+                </Button>
+              }
+            >
               CPU peaked at 62% at 03:10 during the nightly backup.
             </Insight>
           </div>
         </Card>
 
-        <Card title="Needs attention" icon={<BellRing />} follow wash="warm" className="xl:col-span-4" actions={<Badge tone="red">{attention.length}</Badge>}>
+        <Card
+          title="Needs attention"
+          icon={<BellRing />}
+          follow
+          wash="warm"
+          className="xl:col-span-4"
+          actions={<Badge tone="red">{attention.length}</Badge>}
+        >
           <ul className="-mx-2 space-y-1">
             {attention.map((a) => (
               <li key={a.title}>
@@ -127,7 +162,16 @@ export default function Overview() {
 
       {/* Protection sets the height; services and activity fit it and scroll. */}
       <Row className="xl:grid-cols-3">
-        <Card title="Services" icon={<Server />} follow actions={<Badge tone="green" dot>7 of 7 running</Badge>}>
+        <Card
+          title="Services"
+          icon={<Server />}
+          follow
+          actions={
+            <Badge tone="green" dot>
+              7 of 7 running
+            </Badge>
+          }
+        >
           <ul className="divide-y divide-line">
             {services.map((s) => (
               <li key={s.unit} className="flex items-center gap-3 py-3">
@@ -136,7 +180,10 @@ export default function Overview() {
                   <div className="truncate text-sm font-medium">{s.unit}</div>
                   <div className="truncate text-xs text-ink-muted">{s.desc}</div>
                 </div>
-                <button className="rounded-full p-1.5 text-ink-faint hover:bg-surface-muted hover:text-ink" aria-label={`Restart ${s.unit}`}>
+                <button
+                  className="rounded-full p-1.5 text-ink-faint hover:bg-surface-muted hover:text-ink"
+                  aria-label={`Restart ${s.unit}`}
+                >
                   <RotateCw size={15} />
                 </button>
               </li>
@@ -184,7 +231,16 @@ export default function Overview() {
 
       {/* The table sets the height; the backup list fits it and scrolls. */}
       <Row className="xl:grid-cols-12">
-        <Card title="Busiest websites" icon={<Globe />} className="xl:col-span-8" actions={<Button variant="ghost" size="sm">All websites</Button>}>
+        <Card
+          title="Busiest websites"
+          icon={<Globe />}
+          className="xl:col-span-8"
+          actions={
+            <Button variant="ghost" size="sm">
+              All websites
+            </Button>
+          }
+        >
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-line">
@@ -220,7 +276,13 @@ export default function Overview() {
             </table>
           </div>
         </Card>
-        <Card title="Backups" icon={<ArchiveRestore />} follow className="xl:col-span-4" actions={<Badge tone="green">On schedule</Badge>}>
+        <Card
+          title="Backups"
+          icon={<ArchiveRestore />}
+          follow
+          className="xl:col-span-4"
+          actions={<Badge tone="green">On schedule</Badge>}
+        >
           <div className="rounded-xl bg-surface-muted p-4 ring-1 ring-inset ring-line">
             <div className="text-xs text-ink-muted">Next backup</div>
             <div className="mt-1 text-md font-medium">Tonight at 03:00</div>

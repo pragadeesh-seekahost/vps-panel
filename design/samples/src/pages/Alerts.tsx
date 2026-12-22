@@ -2,8 +2,18 @@ import { BellRing, CheckCircle2, Hash, ListChecks, Mail, Plus, Send, Siren } fro
 import { Badge, Button, Card, PageHeader, Row, Td, Th, Toggle } from "../ui";
 
 const active = [
-  { rule: "Disk almost full", subject: "Boot partition (/boot) is 87% full, above 85%", since: "Started 2 hours ago", tone: "amber" as const },
-  { rule: "Running out of inodes", subject: "Main disk (/) has used 91% of its inodes, above 90%", since: "Started 40 minutes ago", tone: "amber" as const },
+  {
+    rule: "Disk almost full",
+    subject: "Boot partition (/boot) is 87% full, above 85%",
+    since: "Started 2 hours ago",
+    tone: "amber" as const,
+  },
+  {
+    rule: "Running out of inodes",
+    subject: "Main disk (/) has used 91% of its inodes, above 90%",
+    since: "Started 40 minutes ago",
+    tone: "amber" as const,
+  },
 ];
 
 const resolved = [
@@ -42,11 +52,18 @@ function Num({ value, unit }: { value: string; unit: string }) {
 export default function Alerts() {
   return (
     <>
-      <PageHeader title="Alerts" subtitle="Checked every 30 seconds" actions={<Button icon={<Plus size={16} />}>Add channel</Button>} />
+      <PageHeader
+        title="Alerts"
+        subtitle="Checked every 30 seconds"
+        actions={<Button icon={<Plus size={16} />}>Add channel</Button>}
+      />
       <Card title="Active alerts" icon={<Siren />} actions={<Badge tone="amber">2</Badge>}>
         <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {active.map((a) => (
-            <li key={a.rule} className="flex gap-4 rounded-xl border-card border-amber/25 bg-gradient-to-br from-amber-soft/70 via-surface to-surface p-4">
+            <li
+              key={a.rule}
+              className="flex gap-4 rounded-xl border-card border-amber/25 bg-gradient-to-br from-amber-soft/70 via-surface to-surface p-4"
+            >
               <span className="w-[3px] shrink-0 rounded-full bg-amber" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -115,7 +132,9 @@ export default function Alerts() {
             <ul className="divide-y divide-line">
               {channels.map((c) => (
                 <li key={c.kind} className="flex items-center gap-3 py-3.5 first:pt-0 last:pb-0">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-strong">{c.icon}</span>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-strong">
+                    {c.icon}
+                  </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">{c.name}</div>
                     <div className="text-xs text-ink-faint">{c.kind}</div>

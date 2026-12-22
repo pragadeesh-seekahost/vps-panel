@@ -20,8 +20,26 @@ export default function SSH() {
       <Row className="xl:grid-cols-12">
         <Card className="xl:col-span-7" title="SSH settings" icon={<TerminalSquare />} bodyClass="flex flex-col">
           <dl className="divide-y divide-line">
-            <Field k="Root can log in with" v={<Choice label="Root can log in with" options={["Keys only", "Password or key", "Not allowed"]} value="Keys only" />} />
-            <Field k="Other accounts" v={<Choice label="Password login for other accounts" options={["Keys only", "Password or key"]} value="Password or key" />} />
+            <Field
+              k="Root can log in with"
+              v={
+                <Choice
+                  label="Root can log in with"
+                  options={["Keys only", "Password or key", "Not allowed"]}
+                  value="Keys only"
+                />
+              }
+            />
+            <Field
+              k="Other accounts"
+              v={
+                <Choice
+                  label="Password login for other accounts"
+                  options={["Keys only", "Password or key"]}
+                  value="Password or key"
+                />
+              }
+            />
             <Field k="Port" v="22" action="Change" />
             <Field k="Keys for root" v="2 keys" action="Manage" />
           </dl>
@@ -29,11 +47,23 @@ export default function SSH() {
             <Button variant="secondary">Save SSH settings</Button>
           </div>
         </Card>
-        <Card className="xl:col-span-5" wash="warm" title="Passwords still work" icon={<ShieldAlert />} bodyClass="flex flex-col">
-          <p className="text-sm text-ink-muted">Every account except root can still log in with a password. Root logs in with these keys, so you will not be locked out.</p>
+        <Card
+          className="xl:col-span-5"
+          wash="warm"
+          title="Passwords still work"
+          icon={<ShieldAlert />}
+          bodyClass="flex flex-col"
+        >
+          <p className="text-sm text-ink-muted">
+            Every account except root can still log in with a password. Root logs in with these keys, so you will not be
+            locked out.
+          </p>
           <ul className="mt-4 space-y-2">
             {keys.map((k) => (
-              <li key={k.name} className="flex items-center gap-3 rounded-xl border-card border-edge bg-surface px-3.5 py-2.5">
+              <li
+                key={k.name}
+                className="flex items-center gap-3 rounded-xl border-card border-edge bg-surface px-3.5 py-2.5"
+              >
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium">{k.name}</div>
                   <div className="truncate font-mono text-xs text-ink-faint">
@@ -49,7 +79,11 @@ export default function SSH() {
         </Card>
       </Row>
       <Row>
-        <Card title="Who is connected" icon={<MonitorSmartphone />} actions={<span className="text-sm text-ink-faint">{sessions.length} sessions</span>}>
+        <Card
+          title="Who is connected"
+          icon={<MonitorSmartphone />}
+          actions={<span className="text-sm text-ink-faint">{sessions.length} sessions</span>}
+        >
           <div className="-mx-3.5 overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-line">

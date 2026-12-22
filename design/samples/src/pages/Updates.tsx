@@ -31,10 +31,7 @@ export default function Updates() {
             <Field k="Running" v="1.0.0" />
             <Field k="Latest on Stable" v="1.0.1" />
             <Field k="Last checked" v="12 minutes ago" />
-            <Field
-              k="Channel"
-              v={<Choice label="Channel" options={["Stable", "Beta"]} value="Stable" />}
-            />
+            <Field k="Channel" v={<Choice label="Channel" options={["Stable", "Beta"]} value="Stable" />} />
           </dl>
         </Card>
         <Card className="xl:col-span-5" follow wash="brand" title="Version 1.0.1 is ready" icon={<Download />}>
@@ -89,7 +86,9 @@ export default function Updates() {
                     <Td>
                       <Badge tone={h.tone}>{h.state}</Badge>
                     </Td>
-                    <Td right className="text-ink-muted">{h.when}</Td>
+                    <Td right className="text-ink-muted">
+                      {h.when}
+                    </Td>
                   </tr>
                 ))}
               </tbody>
