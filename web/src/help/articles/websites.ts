@@ -251,7 +251,17 @@ export const websites: Article[] = [
     title: "Change a website's PHP version",
     category: "Websites",
     summary: "Move a site to a newer (or older) PHP without downtime.",
-    keywords: ["php version", "upgrade php", "php 8.3", "php 8.2", "php 8.1", "php 8.4", "change php", "end of life"],
+    keywords: [
+      "php version",
+      "upgrade php",
+      "php 8.3",
+      "php 8.2",
+      "php 8.1",
+      "php 8.4",
+      "php 8.5",
+      "change php",
+      "end of life",
+    ],
     body: [
       {
         steps: [

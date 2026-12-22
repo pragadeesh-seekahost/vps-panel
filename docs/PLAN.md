@@ -22,7 +22,7 @@ Hard constraints from the brief:
 
 - **Fully self-contained.** The panel runs on the customer's VPS. It has no runtime dependency on SeekaHost, Virtualizor or WHMCS.
 - **Only one piece of central infrastructure:** a small update server that delivers **signed** updates, with automatic **rollback**.
-- **Target OS:** Ubuntu 22.04 LTS and 24.04 LTS.
+- **Target OS:** Ubuntu 22.04 LTS, 24.04 LTS and 26.04 LTS.
 - **Smallest plan:** 2 vCPU / 4 GB RAM.
 - **Users:** one owner/admin, plus optional site users with roles and a site scope.
 - **Backend:** Go. The repo is empty (greenfield) on branch `claude/nifty-albattani-9ndggj`.

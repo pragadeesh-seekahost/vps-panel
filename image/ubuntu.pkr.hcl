@@ -16,7 +16,7 @@ packer {
 variable "ubuntu" {
   type        = string
   default     = "24.04"
-  description = "Ubuntu release: 22.04 or 24.04"
+  description = "Ubuntu release: 22.04, 24.04 or 26.04"
 }
 
 variable "panel_tarball" {
@@ -30,7 +30,7 @@ variable "disk_size" {
 }
 
 locals {
-  codename = { "22.04" = "jammy", "24.04" = "noble" }[var.ubuntu]
+  codename = { "22.04" = "jammy", "24.04" = "noble", "26.04" = "resolute" }[var.ubuntu]
   base_url = "https://cloud-images.ubuntu.com/releases/${var.ubuntu}/release"
 }
 

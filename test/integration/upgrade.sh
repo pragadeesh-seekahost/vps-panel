@@ -61,7 +61,7 @@ if out=$("$WORK/install-new/skpanel_${NEW_VERSION}_linux_${ARCH}/install.sh" 2>&
 fi
 umount /etc/os-release
 case "$out" in
-*"Rocky Linux 9.4"*"Ubuntu 22.04 LTS and Ubuntu 24.04 LTS"* | *"Ubuntu 22.04 LTS and Ubuntu 24.04 LTS"*"Rocky Linux 9.4"*) ;;
+*"Rocky Linux 9.4"*"Ubuntu 22.04 LTS, Ubuntu 24.04 LTS and Ubuntu 26.04 LTS"* | *"Ubuntu 22.04 LTS, Ubuntu 24.04 LTS and Ubuntu 26.04 LTS"*"Rocky Linux 9.4"*) ;;
 *) fail "the installer's refusal does not say why: $out" ;;
 esac
 [ ! -e /opt/skpanel ] || fail "the refused install left /opt/skpanel behind"

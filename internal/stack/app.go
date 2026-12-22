@@ -99,7 +99,7 @@ var PythonReleases = map[string]PythonRelease{
 const DefaultPython = "3.13"
 
 // ServerPython is the Version of Python apps made before a version could be chosen: they use the
-// server's own python3 (3.10 on Ubuntu 22.04, 3.12 on 24.04) until their owner picks a version.
+// server's own python3 (3.10 on Ubuntu 22.04, 3.12 on 24.04, 3.14 on 26.04) until their owner picks a version.
 const ServerPython = ""
 
 func PythonVersions() []string {

@@ -142,6 +142,7 @@ func (e *UnsupportedError) Error() string {
 var supported = []Profile{
 	ubuntu("22.04", "Ubuntu 22.04 LTS", "8.1", "14"),
 	ubuntu("24.04", "Ubuntu 24.04 LTS", "8.3", "16"),
+	ubuntu("26.04", "Ubuntu 26.04 LTS", "8.5", "18"),
 }
 
 func Detect(root string) (*Profile, error) {

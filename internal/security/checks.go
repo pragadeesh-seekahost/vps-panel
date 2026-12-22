@@ -18,6 +18,7 @@ var PHPEndOfLife = map[string]time.Time{
 	"8.2": time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC),
 	"8.3": time.Date(2027, 12, 31, 0, 0, 0, 0, time.UTC),
 	"8.4": time.Date(2028, 12, 31, 0, 0, 0, 0, time.UTC),
+	"8.5": time.Date(2029, 12, 31, 0, 0, 0, 0, time.UTC),
 }
 
 type facts struct {

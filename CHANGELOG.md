@@ -4,6 +4,16 @@
 
 ### Added
 
+- **Ubuntu 26.04 LTS:** the panel installs and runs on Ubuntu 26.04, as on
+  22.04 and 24.04, from the same download. Websites use the PHP 8.5 that
+  comes with it, or PHP 8.1 to 8.4 from the ondrej/php packages; databases
+  use its MariaDB 11.8 and PostgreSQL 18. Moving an existing server from
+  24.04 to 26.04 with an Ubuntu release upgrade is not tested: install the
+  panel on a fresh 26.04 server.
+
+- **PHP 8.5** for websites, on every Ubuntu the panel supports. phpMyAdmin
+  keeps running on PHP 8.4 or older until its release supports 8.5.
+
 - **Python version for apps:** a Python app can now choose Python 3.12, 3.13
   or 3.14 (3.13 for new apps), from the official standalone builds, pinned
   and checked against their published checksums, the same on every Ubuntu.

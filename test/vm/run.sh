@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016 # single-quoted commands are expanded inside the VM
-# usage: test/vm/run.sh <jammy|noble> <panel tarball> <apiclient binary>
+# usage: test/vm/run.sh <jammy|noble|resolute> <panel tarball> <apiclient binary>
 # VM_MEMORY_MB sets the VM's memory: 4096 (the default) or 1024 for the smallest VPS plans.
 set -euo pipefail
 

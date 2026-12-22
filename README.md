@@ -66,7 +66,7 @@ The panel runs entirely on the customer's server. It needs no SeekaHost, Virtual
 - **Panel users:** admins, site managers and viewers, each limited to chosen sites; temporary passwords that must be changed at first sign-in.
 - **Interface:** light sage-green design that works on desktop and phone; pages load on demand (87 KB on the first visit).
 
-Every push installs the panel on real Ubuntu 22.04 and 24.04 VMs in CI and runs claim, sign-in, service control, web stack install, site isolation, certificates (against a local ACME server), databases, cron, file manager, SFTP chroot, site-scoped users, WordPress, firewall with automatic undo, Fail2ban, SSH port change, malware detection and quarantine, backup and restore, update, rollback and forced-upgrade checks (`test/integration/run.sh`).
+Every push installs the panel on real Ubuntu 22.04, 24.04 and 26.04 VMs in CI and runs claim, sign-in, service control, web stack install, site isolation, certificates (against a local ACME server), databases, cron, file manager, SFTP chroot, site-scoped users, WordPress, firewall with automatic undo, Fail2ban, SSH port change, malware detection and quarantine, backup and restore, update, rollback and forced-upgrade checks (`test/integration/run.sh`).
 
 ## Layout
 
@@ -77,7 +77,7 @@ internal/             one package per area; see docs/architecture.md (Code layou
 web/                  React + TypeScript + Vite UI, embedded via go:embed
 packaging/            install.sh, systemd units, SSH login message
 image/                Packer template for the Virtualizor OS image
-test/integration/     real-server tests (CI runs them on Ubuntu 22.04 and 24.04)
+test/integration/     real-server tests (CI runs them on Ubuntu 22.04, 24.04 and 26.04)
 test/vm/              reboot, full-disk and out-of-memory tests in a real VM
 scripts/              install a build on a disposable test VPS
 docs/runbooks/        testing on a real VPS; running the update server
@@ -104,7 +104,7 @@ cd web && npm run dev     # optional: Vite dev server with hot reload, proxies /
 
 ## Installing a test build
 
-Use an Ubuntu 22.04 or 24.04 test VPS:
+Use an Ubuntu 22.04, 24.04 or 26.04 test VPS:
 
 ```sh
 make dist VERSION=1.0.0-beta.1

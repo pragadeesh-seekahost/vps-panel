@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/config"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 )
 
 func fakeEnv(t *testing.T, cmds map[string]string) Env {
@@ -40,7 +41,7 @@ func TestOSAndUnits(t *testing.T) {
 		t.Fatalf("os: %+v", r)
 	}
 	os.WriteFile(filepath.Join(e.Root, "etc/os-release"), []byte("ID=ubuntu\nVERSION_ID=\"20.04\"\nPRETTY_NAME=\"Ubuntu 20.04.6 LTS\"\n"), 0o644)
-	if r := checkOS(context.Background(), e); r.Level != Fail || !strings.Contains(r.Fix, "Ubuntu 22.04 LTS and Ubuntu 24.04 LTS") {
+	if r := checkOS(context.Background(), e); r.Level != Fail || !strings.Contains(r.Fix, platform.SupportedNames()) {
 		t.Fatalf("unsupported os: %+v", r)
 	}
 	os.WriteFile(filepath.Join(e.Root, "etc/os-release"), []byte("ID=ubuntu\nVERSION_ID=\"24.04\"\nPRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n"), 0o644)

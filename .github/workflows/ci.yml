@@ -150,7 +150,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04]
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -191,6 +191,7 @@ jobs:
   # site user, then upgrades with install.sh as customers do. From 0.9.32
   # the upgrade must be refused and leave 0.9.32 running; from 1.0.0-beta.1
   # and 1.0.0-beta.2 (the release on the test server) it must keep everything.
+  # Not on Ubuntu 26.04: no earlier release installs there.
   upgrade:
     needs: [web, changes]
     if: needs.changes.outputs.server == 'true'
@@ -244,7 +245,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04]
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -269,7 +270,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04-arm, ubuntu-24.04-arm]
+        os: [ubuntu-22.04-arm, ubuntu-24.04-arm, ubuntu-26.04-arm]
         test: [integration, frameworks]
     runs-on: ${{ matrix.os }}
     steps:
@@ -308,7 +309,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04]
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
         attempt: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     runs-on: ${{ matrix.os }}
     steps:
@@ -336,11 +337,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04]
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
         set:
           - { node: "22", python: "3.12", php: "8.2" }
           - { node: "24", python: "3.13", php: "8.3" }
           - { node: "26", python: "3.14", php: "8.4" }
+          - { node: "26", python: "3.14", php: "8.5" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -368,7 +370,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        codename: [jammy, noble]
+        codename: [jammy, noble, resolute]
         # MB: the usual small plan, and the smallest 1 GB VPS (no swap).
         memory: [4096, 1024]
     runs-on: ubuntu-24.04

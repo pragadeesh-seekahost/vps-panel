@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-var phpVersions = []string{"8.1", "8.2", "8.3", "8.4"}
+var phpVersions = []string{"8.1", "8.2", "8.3", "8.4", "8.5"}
 
 func phpDomain(v, base string) string {
 	return "php" + strings.ReplaceAll(v, ".", "") + "." + base

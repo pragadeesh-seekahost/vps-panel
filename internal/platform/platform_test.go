@@ -52,6 +52,10 @@ func TestDetect(t *testing.T) {
 	if err != nil || p.Key != "ubuntu-22.04" || p.PHP.Native != "8.1" {
 		t.Fatalf("%+v %v", p, err)
 	}
+	p, err = Detect(writeOS(t, "ID=ubuntu\nVERSION_ID=\"26.04\"\nVERSION_CODENAME=resolute\n"))
+	if err != nil || p.Key != "ubuntu-26.04" || p.PHP.Native != "8.5" || p.Postgres.Version != "18" {
+		t.Fatalf("%+v %v", p, err)
+	}
 	for _, unsupported := range []string{
 		"ID=ubuntu\nVERSION_ID=\"20.04\"\nPRETTY_NAME=\"Ubuntu 20.04.6 LTS\"\n",
 		"ID=debian\nVERSION_ID=\"12\"\nPRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\n",
@@ -59,7 +63,7 @@ func TestDetect(t *testing.T) {
 	} {
 		_, err := Detect(writeOS(t, unsupported))
 		var ue *UnsupportedError
-		if !errors.As(err, &ue) || !strings.Contains(err.Error(), "Ubuntu 22.04 LTS and Ubuntu 24.04 LTS") {
+		if !errors.As(err, &ue) || !strings.Contains(err.Error(), "Ubuntu 22.04 LTS, Ubuntu 24.04 LTS and Ubuntu 26.04 LTS") {
 			t.Fatalf("%q: %v", unsupported, err)
 		}
 	}

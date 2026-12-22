@@ -48,7 +48,7 @@ func repair(c *client, domain string) error {
 	vhost := "/etc/nginx/skpanel/sites/" + s.Slug + ".conf"
 	pool := "/etc/php/" + s.PHP + "/fpm/pool.d/skp-" + s.Slug + ".conf"
 	stray := ""
-	for _, v := range []string{"8.1", "8.2", "8.3", "8.4"} {
+	for _, v := range []string{"8.1", "8.2", "8.3", "8.4", "8.5"} {
 		if v != s.PHP && fileExists("/etc/php/"+v+"/fpm") {
 			stray = "/etc/php/" + v + "/fpm/pool.d/skp-" + s.Slug + ".conf"
 			break

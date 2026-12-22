@@ -164,7 +164,7 @@ func planFromEnv() fwPlan {
 	if v := os.Getenv("FW_PHP"); v != "" {
 		// Composer installs packages for the PHP they were installed with, so a PHP project only
 		// moves up; on the newest PHP, the move keeps it.
-		php := []string{"8.2", "8.3", "8.4"}
+		php := []string{"8.2", "8.3", "8.4", "8.5"}
 		i := slices.Index(php, v)
 		expect(i >= 0, "unknown PHP %s, choose %v", v, php)
 		p.phpFrom, p.phpTo = v, php[min(i+1, len(php)-1)]
