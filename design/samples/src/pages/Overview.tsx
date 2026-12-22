@@ -19,6 +19,7 @@ const load = [22, 19, 18, 24, 31, 28, 26, 35, 62, 48, 33, 29, 27, 25, 30, 34, 29
 
 const attention: { tone: "red" | "amber" | "brand"; title: string; detail: string; when: string }[] = [
   { tone: "red", title: "HTTPS failed for blog.example", detail: "The domain does not point here yet.", when: "12 min ago" },
+  { tone: "red", title: "3 security updates are waiting", detail: "7 updates in total.", when: "Today" },
   { tone: "amber", title: "Boot partition is 87% full", detail: "Old kernels can be removed to free space.", when: "2 h ago" },
   { tone: "amber", title: "shop.example certificate expires in 9 days", detail: "Renewal failed twice.", when: "Yesterday" },
   { tone: "amber", title: "SSH still accepts passwords", detail: "Switch to keys only.", when: "3 days ago" },
@@ -105,7 +106,7 @@ export default function Overview() {
           </div>
         </Card>
 
-        <Card title="Needs attention" icon={<BellRing />} follow wash="warm" className="xl:col-span-4" actions={<Badge tone="red">5</Badge>}>
+        <Card title="Needs attention" icon={<BellRing />} follow wash="warm" className="xl:col-span-4" actions={<Badge tone="red">{attention.length}</Badge>}>
           <ul className="-mx-2 space-y-1">
             {attention.map((a) => (
               <li key={a.title}>
@@ -144,7 +145,7 @@ export default function Overview() {
         </Card>
 
         <Card title="Protection" icon={<ShieldCheck />}>
-          <Dial value={86} label="Security score" />
+          <Dial value={88} label="Security score" />
           <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4">
             {[
               ["bg-brand", "Firewall", "On, 4 ports open"],
@@ -162,7 +163,7 @@ export default function Overview() {
             ))}
           </div>
           <div className="mt-5">
-            <Insight>Turn off SSH passwords to reach 94.</Insight>
+            <Insight>Install the 3 security updates to reach 93.</Insight>
           </div>
         </Card>
 

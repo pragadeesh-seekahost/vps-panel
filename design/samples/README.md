@@ -7,7 +7,7 @@ page by page before each page is rebuilt in `web/`. Not shipped with the panel.
     node shoot.mjs shots overview,websites [light|dark] [open|closed]   # screenshots (uses the browser tests' Playwright)
     node measure.mjs overview,website           # empty space left in cards, at 1280, 1440 and 1920 wide
 
-Pages: `#signin`, `#overview`, `#websites`, `#website`, `#monitoring`, `#logs`, `#alerts`, `#updates`.
+Pages: `#signin`, `#overview`, `#websites`, `#website`, `#monitoring`, `#logs`, `#alerts`, `#updates`, `#security` (and `-firewall`, `-fail2ban`, `-ssh`, `-malware`), `#backups` (and `-snapshots`, `-destinations`).
 
 ## Rules the owner set
 

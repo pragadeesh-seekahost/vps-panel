@@ -1,5 +1,5 @@
 import { Clock3, Download, History, RefreshCw, RotateCcw, Settings2, Sparkles, Zap } from "lucide-react";
-import { Badge, Button, Card, Field, Input, PageHeader, Row, Td, Th, Toggle, Tone } from "../ui";
+import { Badge, Button, Card, Choice, Field, Input, PageHeader, Row, Td, Th, Toggle, Tone } from "../ui";
 
 const history: { version: string; from: string; state: string; tone: Tone; when: string }[] = [
   { version: "1.0.0", from: "1.0.0-beta.3", state: "Updated", tone: "green", when: "3 Dec, 03:02" },
@@ -33,12 +33,7 @@ export default function Updates() {
             <Field k="Last checked" v="12 minutes ago" />
             <Field
               k="Channel"
-              v={
-                <span className="inline-flex gap-1.5">
-                  <span className="rounded-full bg-brand px-3 py-0.5 text-xs font-medium text-white">Stable</span>
-                  <span className="rounded-full border-card border-edge px-3 py-0.5 text-xs text-ink-muted">Beta</span>
-                </span>
-              }
+              v={<Choice label="Channel" options={["Stable", "Beta"]} value="Stable" />}
             />
           </dl>
         </Card>

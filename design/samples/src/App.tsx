@@ -8,8 +8,26 @@ import Monitoring from "./pages/Monitoring";
 import Logs from "./pages/Logs";
 import Alerts from "./pages/Alerts";
 import Updates from "./pages/Updates";
+import SecurityScore from "./pages/security/Score";
+import Firewall from "./pages/security/Firewall";
+import Fail2ban from "./pages/security/Fail2ban";
+import SSH from "./pages/security/SSH";
+import Malware from "./pages/security/Malware";
+import BackupPlans from "./pages/backups/Plans";
+import Snapshots from "./pages/backups/Snapshots";
+import Destinations from "./pages/backups/Destinations";
 
-const pages: Record<string, () => JSX.Element> = { overview: Overview, websites: Websites, website: Website, monitoring: Monitoring, logs: Logs, alerts: Alerts, updates: Updates };
+const pages: Record<string, () => JSX.Element> = { overview: Overview, websites: Websites, website: Website, monitoring: Monitoring, logs: Logs, alerts: Alerts,
+  updates: Updates,
+  security: SecurityScore,
+  "security-firewall": Firewall,
+  "security-fail2ban": Fail2ban,
+  "security-ssh": SSH,
+  "security-malware": Malware,
+  backups: BackupPlans,
+  "backups-snapshots": Snapshots,
+  "backups-destinations": Destinations,
+};
 
 /** The starting theme: ?theme= in the address (for screenshots), then the saved choice, then the system's. */
 function initialTheme(): Theme {
@@ -61,7 +79,7 @@ export default function App() {
   if (page === "signin") return <SignIn />;
   const Page = pages[page] ?? Overview;
   return (
-    <Shell page={page === "website" ? "websites" : page} theme={theme} onTheme={setTheme} open={open} onOpen={setOpen}>
+    <Shell page={page === "website" ? "websites" : page.split("-")[0]} theme={theme} onTheme={setTheme} open={open} onOpen={setOpen}>
       <Page />
     </Shell>
   );

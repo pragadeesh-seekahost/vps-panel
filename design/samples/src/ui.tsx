@@ -287,11 +287,30 @@ export function Input({ label, value, placeholder, suffix, className = "" }: { l
   );
 }
 
+/** A small choice between a few options: pills, the chosen one filled blue. */
+export function Choice({ options, value, label }: { options: string[]; value: string; label: string }) {
+  return (
+    <span className="inline-flex flex-wrap gap-1.5" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <span
+          key={o}
+          role="radio"
+          aria-checked={o === value}
+          className={`rounded-full px-3 py-1 text-xs ${o === value ? "bg-brand font-medium text-white" : "border-card border-edge text-ink-muted"}`}
+        >
+          {o}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** A dropdown, closed: a bordered pill with the chosen value. */
-export function Select({ label, value, className = "" }: { label: string; value: string; className?: string }) {
+export function Select({ label, value, className = "" }: { label?: string; value: string; className?: string }) {
   return (
     <button className={`inline-flex h-10 items-center gap-2 rounded-full border-card border-edge bg-surface px-4 text-sm text-ink-muted hover:border-line-strong ${className}`}>
-      {label} <span className="font-medium text-ink">{value}</span>
+      {label && <span>{label}</span>}
+      <span className="font-medium text-ink">{value}</span>
       <ChevronDown size={15} className="text-ink-faint" />
     </button>
   );
