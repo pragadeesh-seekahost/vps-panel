@@ -241,10 +241,9 @@ export function Filter({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function SearchBox({ placeholder, onBrand = false, className = "" }: { placeholder: string; onBrand?: boolean; className?: string }) {
-  const look = onBrand ? "h-10 rounded-full bg-white/15 text-white/80" : "h-9 rounded-control border border-line bg-surface text-ink-faint";
+export function SearchBox({ placeholder, className = "" }: { placeholder: string; className?: string }) {
   return (
-    <label className={`flex items-center gap-2 px-3 text-sm ${look} ${className}`}>
+    <label className={`flex h-10 items-center gap-2 rounded-full border-card border-edge bg-surface px-3.5 text-sm text-ink-faint ${className}`}>
       <Search size={15} />
       <span className="truncate">{placeholder}</span>
     </label>
@@ -279,58 +278,54 @@ export function Pager({ shown, total, pages = 1 }: { shown: string; total: numbe
 }
 
 /**
- * The blue bar that marks the most important control on a page: a website's sections,
- * or the status filter on a list. The chosen item is white with blue text, so it is
- * found at a glance.
- * `stretch` shares the width evenly; `trailing` puts something (a search box) at the end.
+ * The row of pills that marks the most important control on a page: a website's sections,
+ * or the status filter on a list. Each choice is its own bordered pill; the chosen one is
+ * filled blue, so it is found at a glance. On a narrow screen the pills wrap to a second line.
  */
 export function SegmentBar({
   items,
   current,
-  stretch = false,
   trailing,
   label,
 }: {
   items: { label: string; count?: number; tone?: "red" | "amber" }[];
   current: string;
-  stretch?: boolean;
   trailing?: ReactNode;
   label: string;
 }) {
   return (
-    <nav className="flex items-center gap-2 overflow-x-auto rounded-full bg-brand p-1.5" aria-label={label}>
-      <div className={`flex ${stretch ? "w-max min-w-full" : "shrink-0"}`}>
+    <nav className="flex items-start gap-3" aria-label={label}>
+      <div className="flex flex-wrap gap-2">
         {items.map((t) => {
           const on = t.label === current;
-          const dot = t.tone === "red" ? "bg-[#ff8a8a]" : t.tone === "amber" ? "bg-[#ffc46b]" : "";
+          const dot = t.tone === "red" ? "bg-red" : t.tone === "amber" ? "bg-amber" : "";
           return (
             <a
               key={t.label}
               href="#"
               aria-current={on ? "page" : undefined}
-              className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-colors ${
-                stretch ? "flex-1 px-2.5" : "px-3.5"
-              } ${on ? "bg-white text-tab-ink shadow-sm" : "text-white/85 hover:bg-white/10 hover:text-white"}`}
+              className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border-card px-4 text-sm transition-colors ${on ? "border-brand bg-brand font-medium text-white" : "border-edge bg-surface text-ink-muted hover:border-line-strong hover:text-ink"}`}
             >
-              {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />}
+              {dot && <span className={`h-1.5 w-1.5 rounded-full ${on ? "bg-white" : dot}`} />}
               {t.label}
               {t.count !== undefined && (
-                <span className={`rounded-full px-1.5 text-2xs font-medium ${on ? "bg-brand text-white" : "bg-white/20 text-white"}`}>{t.count}</span>
+                <span className={`rounded-full px-1.5 text-2xs font-medium ${on ? "bg-white/25 text-white" : "bg-surface-muted text-ink-muted"}`}>{t.count}</span>
               )}
             </a>
           );
         })}
       </div>
-      {trailing && <div className="ml-auto shrink-0 pr-1">{trailing}</div>}
+      {trailing && <div className="ml-auto shrink-0">{trailing}</div>}
     </nav>
   );
 }
+
 
 /** A website's (or the security page's) sections, under its header card. */
 export function SectionTabs({ items, current }: { items: { label: string; count?: number }[]; current: string }) {
   return (
     <div className="mt-5">
-      <SegmentBar items={items} current={current} stretch label="Sections" />
+      <SegmentBar items={items} current={current} label="Sections" />
     </div>
   );
 }
