@@ -83,7 +83,7 @@ export default function Updates() {
                   <Th>Version</Th>
                   <Th>From</Th>
                   <Th>Result</Th>
-                  <Th className="w-full">When</Th>
+                  <Th right>When</Th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -94,7 +94,7 @@ export default function Updates() {
                     <Td>
                       <Badge tone={h.tone}>{h.state}</Badge>
                     </Td>
-                    <Td className="text-ink-muted">{h.when}</Td>
+                    <Td right className="text-ink-muted">{h.when}</Td>
                   </tr>
                 ))}
               </tbody>

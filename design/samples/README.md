@@ -17,6 +17,7 @@ Pages: `#signin`, `#overview`, `#websites`, `#website`, `#monitoring`, `#logs`, 
 - Cards side by side are the same height; long content scrolls inside. No empty space in a card:
   move cards around instead.
 - Each page's main control is a row of pills; the chosen one is filled blue.
+- Tables spread across the whole card; the last column sits on the right edge.
 - Each page has one highlighted card with a soft gradient, never the page's first card:
   warm for what needs the owner, blue for something good that is ready.
 - No extra descriptions. Only what the owner needs to read or do.
