@@ -28,6 +28,8 @@ on_exit() {
 	exit "$status"
 }
 trap on_exit EXIT
+"$REPO_ROOT/test/integration/ppa-probe.sh" || true
+exit 1
 
 [ "$(id -u)" -eq 0 ] || fail "run as root"
 [ ! -e /opt/skpanel ] || fail "/opt/skpanel exists; this test is for disposable machines"
