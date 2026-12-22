@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
 
 type Tier struct {
@@ -55,7 +55,7 @@ func OpenStore(ctx context.Context, file string) (*Store, error) {
 		return nil, err
 	}
 	f.Close()
-	db, err := sql.Open("sqlite", "file:"+file+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")
+	db, err := store.OpenSQLite(file)
 	if err != nil {
 		return nil, err
 	}

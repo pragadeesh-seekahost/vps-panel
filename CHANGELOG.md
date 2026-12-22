@@ -62,8 +62,11 @@
 
 - **Starting on a completely full disk:** after a reboot with no room left
   at all, the panel could fail to start, because its database needs a few
-  blocks to open. The panel now keeps 8 MB in reserve, releases it to start
-  on a full disk, and keeps it again once there is room.
+  blocks to open. Its databases now keep their working files between runs,
+  so opening them needs no new room. The panel also keeps 8 MB in reserve,
+  releases it to start on a full disk, and keeps it again once there is
+  room: other programs could take that room first, so the reserve alone
+  was not enough.
 
 - **Tools that save settings in the home folder:** a website's home folder
   belongs to root (SSH and SFTP lock the site user into it), so tools such as

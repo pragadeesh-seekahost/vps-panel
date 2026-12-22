@@ -38,8 +38,7 @@ func Open(ctx context.Context, file string) (*DB, error) {
 	if err := os.Chmod(file, 0o600); err != nil {
 		return nil, err
 	}
-	dsn := "file:" + file + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)"
-	sqldb, err := sql.Open("sqlite", dsn)
+	sqldb, err := OpenSQLite(file, "foreign_keys(ON)")
 	if err != nil {
 		return nil, err
 	}
