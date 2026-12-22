@@ -1,0 +1,35 @@
+@import "@fontsource-variable/inter";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --canvas: 243 245 247;
+  --surface: 255 255 255;
+  --surface-muted: 248 249 251;
+  --line: 234 236 240;
+  --line-strong: 216 220 226;
+  --ink: 17 24 39;
+  --ink-muted: 91 99 112;
+  --ink-faint: 128 135 147;
+  --brand: 5 112 227;
+  --brand-strong: 4 92 189;
+  --brand-soft: 230 240 253;
+  --brand-tint: 242 247 255;
+  --green: 21 128 61;
+  --green-soft: 220 245 228;
+  --amber: 180 83 9;
+  --amber-soft: 254 238 214;
+  --red: 207 34 46;
+  --red-soft: 253 228 228;
+  --pink: 192 38 211;
+  --pink-soft: 250 225 252;
+  --violet: 109 74 222;
+  --violet-soft: 237 233 254;
+}
+
+@layer base {
+  html { @apply bg-canvas font-sans text-sm text-ink antialiased; font-feature-settings: "cv11", "ss01"; }
+  :focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+  * { scrollbar-width: thin; scrollbar-color: rgb(var(--line-strong)) transparent; }
+}
