@@ -34,7 +34,7 @@ export function Card({
   wash?: "warm" | "brand";
 }) {
   const body = useRef<HTMLDivElement>(null);
-  const more = useMoreBelow(body, follow);
+  const { scrolls, more } = useOverflow(body, follow);
   return (
     <div className={`min-w-0 ${follow ? "xl:relative xl:min-h-[260px]" : ""} ${className}`}>
       <section
@@ -57,6 +57,8 @@ export function Card({
         )}
         <div
           ref={body}
+          // A body that scrolls can be reached and scrolled with the keyboard.
+          tabIndex={scrolls ? 0 : undefined}
           className={`min-h-0 flex-1 px-6 pb-6 ${follow ? "xl:overflow-y-auto" : ""} ${more ? "fade-bottom" : ""} ${title || actions ? "pt-4" : "pt-6"} ${bodyClass}`}
         >
           {children}
@@ -73,12 +75,18 @@ const washes = {
 };
 
 /** True while a scrolling card body has more content below what is shown. */
-function useMoreBelow(ref: RefObject<HTMLDivElement>, on: boolean) {
-  const [more, setMore] = useState(false);
+/** Whether a follow card's body scrolls, and whether more of it is hidden below. */
+function useOverflow(ref: RefObject<HTMLDivElement>, on: boolean) {
+  const [state, setState] = useState({ scrolls: false, more: false });
   useEffect(() => {
     const el = ref.current;
     if (!on || !el || typeof ResizeObserver === "undefined") return;
-    const check = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 2);
+    const check = () => {
+      const hidden = el.scrollHeight - el.clientHeight;
+      const scrolls = hidden > 2;
+      const more = hidden - el.scrollTop > 2;
+      setState((s) => (s.scrolls === scrolls && s.more === more ? s : { scrolls, more }));
+    };
     const ro = new ResizeObserver(check);
     ro.observe(el);
     for (const child of el.children) ro.observe(child);
@@ -88,7 +96,7 @@ function useMoreBelow(ref: RefObject<HTMLDivElement>, on: boolean) {
       el.removeEventListener("scroll", check);
     };
   }, [ref, on]);
-  return more;
+  return state;
 }
 
 /** A row of cards. On wide screens it takes the grid columns given; below that, one card per line. */
@@ -332,7 +340,7 @@ export function TableScroll({
       role="region"
       aria-label={label}
       tabIndex={0}
-      className={`${bleed ? "-mx-6" : "-mx-3.5"} overflow-x-auto ${className}`}
+      className={`relative ${bleed ? "-mx-6" : "-mx-3.5"} overflow-x-auto ${className}`}
     >
       {children}
     </div>
