@@ -4,9 +4,8 @@ import Overview from "./pages/Overview";
 import Websites from "./pages/Websites";
 import Website from "./pages/Website";
 import SignIn from "./pages/SignIn";
-import TabOptions from "./pages/TabOptions";
 
-const pages: Record<string, () => JSX.Element> = { overview: Overview, websites: Websites, website: Website, tabs: TabOptions };
+const pages: Record<string, () => JSX.Element> = { overview: Overview, websites: Websites, website: Website };
 
 /** The starting theme: ?theme= in the address (for screenshots), then the saved choice, then the system's. */
 function initialTheme(): Theme {
@@ -40,7 +39,7 @@ export default function App() {
   if (page === "signin") return <SignIn />;
   const Page = pages[page] ?? Overview;
   return (
-    <Shell page={page === "website" || page === "tabs" ? "websites" : page} theme={theme} onTheme={setTheme}>
+    <Shell page={page === "website" ? "websites" : page} theme={theme} onTheme={setTheme}>
       <Page />
     </Shell>
   );

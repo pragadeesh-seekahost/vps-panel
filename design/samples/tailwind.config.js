@@ -26,8 +26,10 @@ export default {
         red: { DEFAULT: token("red"), soft: token("red-soft") },
         pink: { DEFAULT: token("pink"), soft: token("pink-soft") },
         violet: { DEFAULT: token("violet"), soft: token("violet-soft") },
+        track: token("track"),
+        raised: token("raised"),
       },
-      fontFamily: { sans: ['"Inter Variable"', "system-ui", "sans-serif"], mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"] },
+      fontFamily: { sans: ['"DM Sans Variable"', "system-ui", "sans-serif"], mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"] },
       borderRadius: { card: "16px", control: "10px" },
       boxShadow: {
         card: "0 1px 2px rgb(16 24 40 / 0.04)",

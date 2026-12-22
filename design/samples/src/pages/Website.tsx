@@ -1,14 +1,5 @@
 import {
   ArchiveRestore,
-  BarChart3,
-  Clock,
-  CornerUpRight,
-  Database,
-  Folder,
-  HardDrive,
-  KeyRound,
-  LayoutGrid,
-  SquareTerminal,
   Boxes,
   ChevronLeft,
   ExternalLink,
@@ -17,7 +8,7 @@ import {
   Users,
 } from "lucide-react";
 import { AreaChart } from "../charts";
-import { Badge, Button, Card, Delta, Insight, Kpi, Meter, Row, SectionTabs, TabStyle } from "../ui";
+import { Badge, Button, Card, Delta, Insight, Kpi, Meter, Row, SectionTabs } from "../ui";
 
 const tabs = [
   { label: "Overview" },
@@ -33,19 +24,6 @@ const tabs = [
   { label: "Backups" },
 ];
 
-const tabIcons = [
-  <LayoutGrid key="o" />,
-  <Boxes key="w" />,
-  <BarChart3 key="s" />,
-  <HardDrive key="d" />,
-  <Folder key="f" />,
-  <Database key="db" />,
-  <CornerUpRight key="r" />,
-  <Clock key="c" />,
-  <KeyRound key="k" />,
-  <SquareTerminal key="t" />,
-  <ArchiveRestore key="b" />,
-];
 
 function Toggle({ on }: { on: boolean }) {
   return (
@@ -57,18 +35,18 @@ function Toggle({ on }: { on: boolean }) {
 
 function Field({ k, v, action }: { k: string; v: React.ReactNode; action?: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 py-3">
-      <dt className="text-sm text-ink-muted">{k}</dt>
-      <dd className="flex min-w-0 items-center gap-2 text-sm font-medium">
-        <span className="truncate">{v}</span>
-        {action && <button className="text-xs font-medium text-brand hover:underline">{action}</button>}
+    <div className="flex items-start justify-between gap-4 py-3">
+      <dt className="shrink-0 whitespace-nowrap text-sm text-ink-muted">{k}</dt>
+      <dd className="flex min-w-0 items-start gap-2 text-right text-sm font-medium">
+        <span className="[overflow-wrap:anywhere]">{v}</span>
+        {action && <button className="shrink-0 text-xs font-medium leading-[22px] text-brand hover:underline">{action}</button>}
       </dd>
     </div>
   );
 }
 
-/** The site's header card: who it is, what to do, and its sections. */
-export function SiteHeader({ look = "underline", icons = false }: { look?: TabStyle; icons?: boolean }) {
+/** The site's header card: who it is and what to do with it. */
+function SiteHeader() {
   return (
     <section className="rounded-card border border-line bg-surface shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-6 p-6">
@@ -94,7 +72,6 @@ export function SiteHeader({ look = "underline", icons = false }: { look?: TabSt
           <Button icon={<ArchiveRestore size={16} />}>Back up now</Button>
         </div>
       </div>
-      <SectionTabs items={icons ? tabs.map((t, i) => ({ ...t, icon: tabIcons[i] })) : tabs} current="Overview" look={look} />
     </section>
   );
 }
@@ -107,6 +84,7 @@ export default function Website() {
       </a>
 
       <SiteHeader />
+      <SectionTabs items={tabs} current="Overview" />
 
       <div className="mt-8 grid grid-cols-2 gap-6 xl:grid-cols-4">
         <Kpi label="Visitors today" value="5,912" delta={<Delta value="+9%" note="vs last Tue" />} />

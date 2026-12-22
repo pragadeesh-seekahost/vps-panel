@@ -1,4 +1,4 @@
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/dm-sans";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -28,6 +28,8 @@
   --violet-soft: 237 233 254;
   --tip: 17 24 39;
   --tip-ink: 255 255 255;
+  --track: 229 232 237;
+  --raised: 255 255 255;
   color-scheme: light;
 }
 /* Dark: the same roles on a deep blue-grey. Text stays readable on every surface,
@@ -58,11 +60,13 @@
   --violet-soft: 42 34 76;
   --tip: 232 236 242;
   --tip-ink: 17 24 39;
+  --track: 27 33 44;
+  --raised: 46 55 71;
   color-scheme: dark;
 }
 
 @layer base {
-  html { @apply bg-canvas font-sans text-sm text-ink antialiased; font-feature-settings: "cv11", "ss01"; }
+  html { @apply bg-canvas font-sans text-sm text-ink antialiased;  }
   :focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
   * { scrollbar-width: thin; scrollbar-color: rgb(var(--line-strong)) transparent; }
 }
