@@ -88,12 +88,25 @@ function useOverflow(ref: RefObject<HTMLDivElement>, on: boolean) {
       const more = hidden - el.scrollTop > 2;
       setState((s) => (s.scrolls === scrolls && s.more === more ? s : { scrolls, more }));
     };
+    // The body's size changes with the row; its content changes as data arrives. Watch both,
+    // and watch each new child's size too.
     const ro = new ResizeObserver(check);
-    ro.observe(el);
-    for (const child of el.children) ro.observe(child);
+    const watch = () => {
+      ro.disconnect();
+      ro.observe(el);
+      for (const child of el.children) ro.observe(child);
+    };
+    const mo = new MutationObserver(() => {
+      watch();
+      check();
+    });
+    watch();
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
     el.addEventListener("scroll", check, { passive: true });
+    check();
     return () => {
       ro.disconnect();
+      mo.disconnect();
       el.removeEventListener("scroll", check);
     };
   }, [ref, on]);
