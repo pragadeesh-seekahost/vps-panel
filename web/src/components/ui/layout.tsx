@@ -49,7 +49,8 @@ export function Card({
                     {icon}
                   </span>
                 )}
-                <span className="min-w-0">{title}</span>
+                {/* Titles can hold what people typed, such as a job's name: long words wrap. */}
+                <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
               </h2>
             )}
             {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}

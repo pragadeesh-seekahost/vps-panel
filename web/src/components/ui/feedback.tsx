@@ -144,7 +144,7 @@ export function Modal({
         className={`max-h-[90vh] w-full overflow-auto rounded-[20px] border-card border-edge bg-surface p-7 shadow-pop ${wide ? "max-w-3xl" : "max-w-lg"}`}
       >
         <div className="flex items-start justify-between gap-4">
-          <h2 id={id} className="text-lg font-medium">
+          <h2 id={id} className="min-w-0 text-lg font-medium [overflow-wrap:anywhere]">
             {title}
           </h2>
           <button
@@ -156,7 +156,7 @@ export function Modal({
             <X size={18} aria-hidden />
           </button>
         </div>
-        {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
+        {description && <p className="mt-1 text-sm text-ink-muted [overflow-wrap:anywhere]">{description}</p>}
         <div className="mt-5">{children}</div>
       </div>
     </div>,
