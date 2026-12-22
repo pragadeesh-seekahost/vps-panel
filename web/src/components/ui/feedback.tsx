@@ -4,7 +4,7 @@ import { Info } from "lucide-react";
 
 const alertTones = {
   error: "border-bad/25 bg-bad/[0.07] text-bad-ink",
-  info: "border-line bg-white/70 text-ink",
+  info: "border-line bg-surface text-ink",
   success: "border-good/25 bg-good/[0.08] text-good-ink",
   warning: "border-warn/30 bg-warn/[0.09] text-warn-ink",
 };
@@ -75,14 +75,14 @@ export function Badge({
   children: ReactNode;
 }) {
   const styles = {
-    neutral: "bg-surface-sunken text-ink-muted border-line",
-    accent: "bg-accent-soft text-accent-strong border-accent/20",
-    good: "bg-good/[0.12] text-good-ink border-good/20",
-    warn: "bg-warn/[0.13] text-warn-ink border-warn/25",
-    bad: "bg-bad/[0.10] text-bad-ink border-bad/20",
+    neutral: "bg-surface-sunken text-ink-muted border-transparent",
+    accent: "bg-accent-soft text-accent-strong border-transparent",
+    good: "bg-good/[0.10] text-good-ink border-transparent",
+    warn: "bg-warn/[0.12] text-warn-ink border-transparent",
+    bad: "bg-bad/[0.09] text-bad-ink border-transparent",
   }[tone];
   return (
-    <span className={`inline-flex items-center gap-1 rounded-pill border px-2.5 py-0.5 text-xs font-medium ${styles}`}>
+    <span className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-xs font-medium ${styles}`}>
       {children}
     </span>
   );
@@ -119,17 +119,17 @@ export function Modal({
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [onClose]);
-  // On the page itself: a card's blur would otherwise trap the fixed overlay inside the card.
+  // On the page itself, outside any card, so no card can clip or stack over the overlay.
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/25 p-4 backdrop-blur-sm sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/30 p-4 sm:items-center"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
-        className={`page-enter max-h-[90vh] w-full overflow-auto rounded-card border border-white bg-white p-7 shadow-pop ${wide ? "max-w-3xl" : "max-w-lg"}`}
+        className={`page-enter max-h-[90vh] w-full overflow-auto rounded-card border border-line bg-surface p-7 shadow-pop ${wide ? "max-w-3xl" : "max-w-lg"}`}
       >
         <h2 id={id} className="text-xl font-semibold tracking-[-0.01em]">
           {title}
@@ -139,5 +139,29 @@ export function Modal({
       </div>
     </div>,
     document.body,
+  );
+}
+
+const chipTones = {
+  accent: "bg-accent-soft text-accent-strong",
+  sea: "bg-sea-soft text-sea",
+  plum: "bg-plum-soft text-plum",
+  sun: "bg-sun-soft text-sun",
+  coral: "bg-coral-soft text-coral",
+  good: "bg-good/[0.12] text-good-ink",
+  warn: "bg-warn/[0.14] text-warn-ink",
+  bad: "bg-bad/[0.10] text-bad-ink",
+};
+export type ChipTone = keyof typeof chipTones;
+
+/** A section's icon on a soft patch of its colour. */
+export function IconChip({ tone = "accent", children }: { tone?: ChipTone; children: ReactNode }) {
+  return (
+    <span
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] [&>svg]:h-[17px] [&>svg]:w-[17px] ${chipTones[tone]}`}
+      aria-hidden
+    >
+      {children}
+    </span>
   );
 }

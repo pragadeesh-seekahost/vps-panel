@@ -11,15 +11,11 @@ function BrandMark({ size = 36 }: { size?: number }) {
   );
 }
 
-export function Brand() {
+export function Brand({ size = 28 }: { size?: number }) {
   return (
-    <span
-      className="inline-flex select-none items-center gap-2.5 rounded-pill bg-white/80 py-1.5 pl-1.5 pr-4 shadow-card ring-1 ring-white"
-      role="img"
-      aria-label="SeekaDock"
-    >
-      <BrandMark size={32} />
-      <Wordmark height={13} />
+    <span className="inline-flex select-none items-center gap-2.5" role="img" aria-label="SeekaDock">
+      <BrandMark size={size} />
+      <Wordmark height={Math.round(size * 0.46)} />
     </span>
   );
 }

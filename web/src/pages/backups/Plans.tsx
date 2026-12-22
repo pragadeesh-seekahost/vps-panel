@@ -36,7 +36,7 @@ function PlanCard({
     { n: p.keep_monthly, label: "monthly" },
   ].filter((k) => k.n > 0);
   return (
-    <article className="flex min-w-0 flex-col rounded-tile border border-white bg-white/90 p-5 shadow-card">
+    <article className="flex min-w-0 flex-col rounded-tile border border-line bg-surface p-5">
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="truncate text-lg font-semibold tracking-[-0.01em] text-ink">{p.name}</h3>
@@ -65,7 +65,7 @@ function PlanCard({
       </header>
 
       <div className="mt-6 grid grid-cols-[auto_1fr] items-end gap-x-8 gap-y-1">
-        <div className="text-4xl font-light tabular-nums leading-none text-ink">{hourLabel(p.hour)}</div>
+        <div className="text-4xl tabular-nums leading-none text-ink">{hourLabel(p.hour)}</div>
         <div className="text-right">
           <div className="text-xs text-ink-faint">Next run</div>
           <div className="text-sm font-medium text-ink">
