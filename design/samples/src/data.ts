@@ -17,7 +17,7 @@ export interface SampleSite {
 
 export const sites: SampleSite[] = [
   { domain: "seekahost-demo.example", type: "WordPress, PHP 8.3", kind: "wordpress", status: "Running", statusTone: "green", https: "Valid until 14 Mar", httpsTone: "green", disk: "4.2 GB", visitors: "5,912", trend: [5, 6, 6, 7, 6, 8, 9], created: "8 Oct 2026", tag: { text: "Staging", tone: "violet" } },
-  { domain: "shop.example", type: "Node.js 22", kind: "node", status: "Running", statusTone: "green", https: "Expires in 9 days", httpsTone: "amber", disk: "1.8 GB", visitors: "3,240", trend: [3, 4, 3, 5, 6, 5, 7], created: "21 Dec 2026", tag: { text: "New", tone: "brand" } },
+  { domain: "shop.example", type: "Node.js 22", kind: "node", status: "Running", statusTone: "green", https: "Expires in 9 days", httpsTone: "amber", disk: "1.8 GB", visitors: "3,240", trend: [3, 4, 3, 5, 6, 5, 7], created: "21 Dec 2026" },
   { domain: "docs.example", type: "Static site", kind: "static", status: "Running", statusTone: "green", https: "Valid until 2 Feb", httpsTone: "green", disk: "320 MB", visitors: "1,806", trend: [4, 4, 5, 4, 4, 5, 5], created: "2 Sep 2026" },
   { domain: "api.example", type: "Python 3.12, FastAPI", kind: "python", status: "Running", statusTone: "green", https: "Valid until 20 Feb", httpsTone: "green", disk: "640 MB", visitors: "1,102", trend: [2, 3, 3, 2, 4, 3, 3], created: "17 Nov 2026" },
   { domain: "blog.example", type: "WordPress, PHP 8.3", kind: "wordpress", status: "HTTPS failed", statusTone: "red", https: "Not set up", httpsTone: "red", disk: "1.1 GB", visitors: "420", trend: [6, 5, 4, 3, 3, 2, 2], created: "19 Dec 2026" },

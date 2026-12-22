@@ -98,7 +98,7 @@ function NavItem({ item, current }: { item: Item; current: boolean }) {
       <span className="flex-1">{item.label}</span>
       {item.count !== undefined && (
         <span
-          className={`rounded-full px-1.5 text-2xs font-semibold ${
+          className={`rounded-full px-1.5 text-2xs font-medium ${
             current ? "bg-white/25 text-white" : item.alert ? "bg-red text-white" : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-line"
           }`}
         >
@@ -127,7 +127,7 @@ function ThemeSwitch({ theme, onChange }: { theme: Theme; onChange: (t: Theme) =
           aria-checked={theme === id}
           onClick={() => onChange(id)}
           className={`flex h-8 items-center justify-center gap-1.5 rounded-full text-xs font-medium ${
-            theme === id ? "bg-surface text-ink shadow-card ring-1 ring-line" : "text-ink-muted hover:text-ink"
+            theme === id ? "bg-raised text-ink shadow-card ring-1 ring-line" : "text-ink-muted hover:text-ink"
           }`}
         >
           <Icon size={14} />
@@ -170,7 +170,7 @@ export default function Shell({ page, theme, onTheme, children }: { page: string
           </nav>
           <ThemeSwitch theme={theme} onChange={onTheme} />
           <div className="mt-3 flex items-center gap-3 rounded-2xl bg-brand-tint px-3 py-3 ring-1 ring-inset ring-brand-soft">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-white">PR</span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-medium text-white">PR</span>
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium">priya@seekahost.example</div>
               <div className="text-xs font-medium text-brand-strong">Owner</div>

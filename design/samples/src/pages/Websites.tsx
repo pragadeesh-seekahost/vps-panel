@@ -1,5 +1,5 @@
 import { ExternalLink, MoreHorizontal, Plus, Wrench } from "lucide-react";
-import { Badge, Button, Card, Filter, PageHeader, SearchBox, Td, Th } from "../ui";
+import { Badge, Button, Card, PageHeader, SearchBox, SegmentBar, Td, Th } from "../ui";
 import { sites, SampleSite } from "../data";
 
 const kindColor: Record<SampleSite["kind"], string> = {
@@ -26,15 +26,19 @@ export default function Websites() {
           </>
         }
       />
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-          <div className="flex flex-wrap items-center gap-1">
-            <Filter label="Type" value="All" />
-            <Filter label="Status" value="All" />
-            <Filter label="Sort by" value="Newest" />
-          </div>
-          <SearchBox placeholder="Search websites" className="w-full sm:w-64" />
-        </div>
+      {/* The status filter is the page's main control: it sits on its own, above the list. */}
+      <SegmentBar
+        label="Show"
+        current="All"
+        items={[
+          { label: "All", count: 8 },
+          { label: "Running", count: 5 },
+          { label: "Has a problem", count: 1, tone: "red" },
+          { label: "Stopped", count: 1 },
+        ]}
+        trailing={<SearchBox placeholder="Search websites" className="w-56 rounded-full border-0 bg-raised" />}
+      />
+      <Card className="mt-6">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="border-b border-line">
@@ -53,7 +57,7 @@ export default function Websites() {
                 <tr key={s.domain} className="hover:bg-surface-muted/60">
                   <Td>
                     <div className="flex items-center gap-3">
-                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-semibold ${kindColor[s.kind]}`}>
+                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-medium ${kindColor[s.kind]}`}>
                         {kindLetter[s.kind]}
                       </span>
                       <span className="font-medium text-ink">{s.domain}</span>

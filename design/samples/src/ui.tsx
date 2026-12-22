@@ -14,7 +14,8 @@ import { ChevronDown, MoreHorizontal, Search } from "lucide-react";
 export function Card({
   title,
   icon,
-  menu = true,
+  menu = false,
+  wash,
   actions,
   children,
   className = "",
@@ -29,17 +30,19 @@ export function Card({
   className?: string;
   bodyClass?: string;
   follow?: boolean;
+  /** A soft colour wash from the top: "warm" for what needs the owner now, "brand" for the page's main item. */
+  wash?: "warm" | "brand";
 }) {
   const body = useRef<HTMLDivElement>(null);
   const more = useMoreBelow(body, follow);
   return (
     <div className={`min-w-0 ${follow ? "xl:relative" : ""} ${className}`}>
       <section
-        className={`flex flex-col rounded-card border border-line bg-surface shadow-card ${follow ? "xl:absolute xl:inset-0" : "h-full"}`}
+        className={`flex flex-col rounded-card border ${washes[wash ?? "none"]} ${follow ? "xl:absolute xl:inset-0" : "h-full"}`}
       >
         {title && (
           <header className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5">
-            <h2 className="flex items-center gap-2.5 text-md font-semibold text-ink">
+            <h2 className="flex items-center gap-2.5 text-md font-medium text-ink">
               {icon && <span className="text-ink-muted [&>svg]:h-[18px] [&>svg]:w-[18px]">{icon}</span>}
               {title}
             </h2>
@@ -63,6 +66,12 @@ export function Card({
     </div>
   );
 }
+
+const washes = {
+  none: "border-line bg-surface",
+  warm: "border-amber/25 bg-gradient-to-b from-amber-soft/70 via-surface to-surface",
+  brand: "border-brand/20 bg-gradient-to-br from-brand-tint via-surface to-surface",
+};
 
 /** True while a scrolling card body has more content below what is shown. */
 function useMoreBelow(ref: React.RefObject<HTMLDivElement>, on: boolean) {
@@ -91,7 +100,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   return (
     <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold text-ink">{title}</h1>
+        <h1 className="text-xl font-medium text-ink">{title}</h1>
         {subtitle && <p className="mt-1.5 text-sm text-ink-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
@@ -110,7 +119,7 @@ export function Delta({ value, tone = "green", note }: { value: string; tone?: "
   };
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-ink-faint">
-      <span className={`rounded-full px-1.5 py-px text-2xs font-semibold ${tones[tone]}`}>{value}</span>
+      <span className={`rounded-full px-1.5 py-px text-2xs font-medium ${tones[tone]}`}>{value}</span>
       {note}
     </span>
   );
@@ -118,10 +127,10 @@ export function Delta({ value, tone = "green", note }: { value: string; tone?: "
 
 export function Kpi({ label, value, unit, delta, children }: { label: string; value: string; unit?: string; delta?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col rounded-card border border-line bg-surface p-6 shadow-card">
+    <div className="flex min-w-0 flex-col rounded-card border border-line bg-surface p-6">
       <div className="text-sm text-ink-muted">{label}</div>
       <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
-        <div className="text-2xl font-semibold tabular-nums text-ink">
+        <div className="text-2xl font-medium tabular-nums text-ink">
           {value}
           {unit && <span className="ml-1 text-sm font-medium text-ink-muted">{unit}</span>}
         </div>
@@ -214,7 +223,7 @@ export function IconButton({ label, children, badge }: { label: string; children
     >
       {children}
       {badge ? (
-        <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red px-1 text-2xs font-semibold text-white ring-2 ring-surface">
+        <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red px-1 text-2xs font-medium text-white ring-2 ring-surface">
           {badge}
         </span>
       ) : null}
@@ -270,33 +279,57 @@ export function Pager({ shown, total, pages = 1 }: { shown: string; total: numbe
 }
 
 /**
- * The sections of one item (a website, the security page): a grey track on its own
- * under the item's header card, with the open section raised in it in blue text.
- * Sections share the width evenly and stay on one line.
+ * The grey track that marks the most important control on a page: a website's sections,
+ * or the status filter on a list. The chosen item is raised in it, in blue text.
+ * `stretch` shares the width evenly; `trailing` puts something (a search box) at the end.
  */
-export function SectionTabs({ items, current }: { items: { label: string; count?: number }[]; current: string }) {
+export function SegmentBar({
+  items,
+  current,
+  stretch = false,
+  trailing,
+  label,
+}: {
+  items: { label: string; count?: number; tone?: "red" | "amber" }[];
+  current: string;
+  stretch?: boolean;
+  trailing?: ReactNode;
+  label: string;
+}) {
   return (
-    <nav className="mt-5 overflow-x-auto rounded-full bg-track p-1.5" aria-label="Sections">
-      <div className="flex w-max min-w-full">
+    <nav className="flex items-center gap-2 overflow-x-auto rounded-full bg-track p-1.5" aria-label={label}>
+      <div className={`flex ${stretch ? "w-max min-w-full" : "shrink-0"}`}>
         {items.map((t) => {
           const on = t.label === current;
+          const dot = t.tone === "red" ? "bg-red" : t.tone === "amber" ? "bg-amber" : "";
           return (
             <a
               key={t.label}
-              href="#website"
+              href="#"
               aria-current={on ? "page" : undefined}
-              className={`inline-flex h-10 flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-2.5 text-sm font-medium transition-colors ${
-                on ? "bg-raised text-brand-strong shadow-card ring-1 ring-line" : "text-ink-muted hover:text-ink"
-              }`}
+              className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-colors ${
+                stretch ? "flex-1 px-2.5" : "px-3.5"
+              } ${on ? "bg-raised text-brand-strong shadow-card ring-1 ring-line" : "text-ink-muted hover:text-ink"}`}
             >
+              {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />}
               {t.label}
               {t.count !== undefined && (
-                <span className={`rounded-full px-1.5 text-2xs font-semibold ${on ? "bg-brand text-white" : "bg-raised/70 text-ink-muted"}`}>{t.count}</span>
+                <span className={`rounded-full px-1.5 text-2xs font-medium ${on ? "bg-brand text-white" : "bg-raised/70 text-ink-muted"}`}>{t.count}</span>
               )}
             </a>
           );
         })}
       </div>
+      {trailing && <div className="ml-auto shrink-0 pr-1">{trailing}</div>}
     </nav>
+  );
+}
+
+/** A website's (or the security page's) sections, under its header card. */
+export function SectionTabs({ items, current }: { items: { label: string; count?: number }[]; current: string }) {
+  return (
+    <div className="mt-5">
+      <SegmentBar items={items} current={current} stretch label="Sections" />
+    </div>
   );
 }

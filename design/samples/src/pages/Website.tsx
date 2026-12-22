@@ -48,13 +48,13 @@ function Field({ k, v, action }: { k: string; v: React.ReactNode; action?: strin
 /** The site's header card: who it is and what to do with it. */
 function SiteHeader() {
   return (
-    <section className="rounded-card border border-line bg-surface shadow-card">
+    <section className="rounded-card border border-brand/20 bg-gradient-to-br from-brand-tint via-surface to-surface">
       <div className="flex flex-wrap items-center justify-between gap-6 p-6">
         <div className="flex min-w-0 items-center gap-4">
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-lg font-semibold text-brand-strong">W</span>
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-lg font-medium text-brand-strong">W</span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="truncate text-xl font-semibold">seekahost-demo.example</h1>
+              <h1 className="truncate text-xl font-medium">seekahost-demo.example</h1>
               <Badge tone="green" dot>
                 Running
               </Badge>
@@ -89,8 +89,8 @@ export default function Website() {
       <div className="mt-8 grid grid-cols-2 gap-6 xl:grid-cols-4">
         <Kpi label="Visitors today" value="5,912" delta={<Delta value="+9%" note="vs last Tue" />} />
         <Kpi label="Page views today" value="18,340" delta={<Delta value="+4%" note="vs last Tue" />} />
-        <Kpi label="Data sent today" value="1.9" unit="GB" delta={<Delta value="-2%" tone="grey" note="vs last Tue" />} />
-        <Kpi label="Disk used" value="4.2" unit="GB" delta={<span className="text-xs text-ink-faint">files 3.6, database 0.6</span>}>
+        <Kpi label="Data sent today" value="1.9" unit="GB" />
+        <Kpi label="Disk used" value="4.2" unit="GB">
           <div className="mt-3">
             <Meter value={42} tone="amber" />
           </div>
@@ -103,17 +103,16 @@ export default function Website() {
             values={[3900, 4200, 4100, 4800, 5200, 4900, 5600, 5300, 5800, 5400, 6100, 5912]}
             max={8000}
             unit=""
-            height={226}
+            height={196}
             labels={["12 Dec", "14 Dec", "16 Dec", "18 Dec", "20 Dec", "Today"]}
             marker={{ index: 10, text: "6,100 on Sunday" }}
           />
           <div className="mt-5">
-            <Insight>Visitors grew 24% over the last 12 days. Most arrive between 19:00 and 22:00.</Insight>
+            <Insight>Up 24% in 12 days. Busiest between 19:00 and 22:00.</Insight>
           </div>
         </Card>
         <Card title="Details" icon={<Settings2 />} follow className="xl:col-span-4">
           <dl className="divide-y divide-line">
-            <Field k="Domain" v="seekahost-demo.example" />
             <Field k="Also answers to" v="www (redirects)" action="Change" />
             <Field k="Web folder" v="/public_html" />
             <Field k="PHP version" v="8.3" action="Change" />
@@ -127,18 +126,18 @@ export default function Website() {
       {/* WordPress sets the height; HTTPS and backups fit it. */}
       <Row className="xl:grid-cols-3">
         <Card title="HTTPS" icon={<Lock />} follow actions={<Badge tone="green">Valid</Badge>}>
-          <div className="rounded-xl bg-green-soft/60 px-4 py-3 text-sm">
-            <div className="font-medium text-green">Let's Encrypt certificate</div>
-            <div className="mt-0.5 text-xs text-ink-muted">Valid until 14 March 2027. Renews by itself 30 days before.</div>
-          </div>
-          <div className="mt-2 divide-y divide-line">
+          <dl className="divide-y divide-line">
+            <Field k="Certificate" v="Let's Encrypt" />
+            <Field k="Valid until" v="14 March 2027" />
             <div className="flex items-center justify-between py-3 text-sm">
-              Always use HTTPS <Toggle on />
+              <dt className="text-ink-muted">Always use HTTPS</dt>
+              <Toggle on />
             </div>
             <div className="flex items-center justify-between py-3 text-sm">
-              Covers www too <Toggle on />
+              <dt className="text-ink-muted">Covers www too</dt>
+              <Toggle on />
             </div>
-          </div>
+          </dl>
         </Card>
         <Card title="WordPress" icon={<Boxes />} actions={<Badge tone="amber">2 updates</Badge>}>
           <dl className="divide-y divide-line">

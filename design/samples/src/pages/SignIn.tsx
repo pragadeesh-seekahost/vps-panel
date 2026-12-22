@@ -22,8 +22,8 @@ export default function SignIn() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12">
       <Brand />
-      <section className="mt-10 w-full max-w-[440px] rounded-[20px] border border-line bg-surface px-6 py-10 shadow-card sm:px-10">
-        <h1 className="text-xl font-semibold">Sign in</h1>
+      <section className="mt-10 w-full max-w-[440px] rounded-[20px] border border-line bg-surface px-6 py-10 sm:px-10">
+        <h1 className="text-xl font-medium">Sign in</h1>
         <p className="mt-1.5 text-sm text-ink-muted">to manage web-lon-1</p>
         <form className="mt-8 space-y-6">
           <Input label="Email" value="priya@seekahost.example" focus />

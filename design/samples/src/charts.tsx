@@ -88,7 +88,7 @@ export function AreaChart({
           <circle cx={m[0]} cy={m[1]} r="5" fill="rgb(var(--surface))" stroke={c} strokeWidth="2.5" />
           <g transform={`translate(${Math.min(m[0] - 70, W - 150)},${Math.max(m[1] - 46, 2)})`}>
             <rect width="150" height="30" rx="15" fill="rgb(var(--tip))" />
-            <text x="75" y="19" fontSize="12" fontWeight="600" fill="rgb(var(--tip-ink))" textAnchor="middle">
+            <text x="75" y="19" fontSize="12" fontWeight="500" fill="rgb(var(--tip-ink))" textAnchor="middle">
               {marker.text}
             </text>
           </g>
@@ -120,7 +120,7 @@ export function Dial({ value, label }: { value: number; label: string }) {
       <text x={cx} y={cy - 40} textAnchor="middle" fontSize="11" fill="rgb(var(--ink-muted))">
         {label}
       </text>
-      <text x={cx} y={cy - 2} textAnchor="middle" fontSize="34" fontWeight="600" fill="rgb(var(--ink))" letterSpacing="-1">
+      <text x={cx} y={cy - 2} textAnchor="middle" fontSize="34" fontWeight="500" fill="rgb(var(--ink))" letterSpacing="-1">
         {value}
         <tspan fontSize="13" fill="rgb(var(--ink-muted))" dx="2">
           /100

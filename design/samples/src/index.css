@@ -4,10 +4,10 @@
 @tailwind utilities;
 
 :root {
-  --canvas: 243 245 247;
+  --canvas: 255 255 255;
   --surface: 255 255 255;
   --surface-muted: 248 249 251;
-  --line: 234 236 240;
+  --line: 229 231 236;
   --line-strong: 216 220 226;
   --ink: 17 24 39;
   --ink-muted: 91 99 112;
@@ -28,7 +28,7 @@
   --violet-soft: 237 233 254;
   --tip: 17 24 39;
   --tip-ink: 255 255 255;
-  --track: 229 232 237;
+  --track: 241 243 246;
   --raised: 255 255 255;
   color-scheme: light;
 }
@@ -36,10 +36,10 @@
    the blue is a touch lighter so it carries on the dark page, and soft tints become
    low, dim washes of their colour. */
 :root[data-theme="dark"] {
-  --canvas: 12 16 23;
-  --surface: 21 26 35;
-  --surface-muted: 27 33 44;
-  --line: 38 45 58;
+  --canvas: 16 20 27;
+  --surface: 16 20 27;
+  --surface-muted: 24 29 38;
+  --line: 38 45 57;
   --line-strong: 55 64 80;
   --ink: 232 236 242;
   --ink-muted: 163 171 184;
@@ -60,8 +60,8 @@
   --violet-soft: 42 34 76;
   --tip: 232 236 242;
   --tip-ink: 17 24 39;
-  --track: 27 33 44;
-  --raised: 46 55 71;
+  --track: 26 31 41;
+  --raised: 44 52 67;
   color-scheme: dark;
 }
 
