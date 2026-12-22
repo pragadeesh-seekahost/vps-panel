@@ -28,7 +28,6 @@ on_exit() {
 	exit "$status"
 }
 trap on_exit EXIT
-"$REPO_ROOT/test/integration/sandbox-probe.sh" || true
 
 [ "$(id -u)" -eq 0 ] || fail "run as root"
 [ ! -e /opt/skpanel ] || fail "/opt/skpanel exists; this test is for disposable machines"
