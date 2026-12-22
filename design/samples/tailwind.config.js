@@ -29,6 +29,7 @@ export default {
         violet: { DEFAULT: token("violet"), soft: token("violet-soft") },
         track: token("track"),
         raised: token("raised"),
+        "tab-ink": token("tab-ink"),
       },
       fontFamily: { sans: ['"DM Sans Variable"', "system-ui", "sans-serif"], mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"] },
       borderRadius: { card: "16px", control: "10px" },

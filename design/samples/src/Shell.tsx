@@ -10,6 +10,8 @@ import {
   LogOut,
   Moon,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
   ScrollText,
   Search,
@@ -84,35 +86,54 @@ const tools: Item[] = [
   { id: "account", label: "Account security", icon: Settings },
 ];
 
-function NavItem({ item, current }: { item: Item; current: boolean }) {
+/** One menu line. Closed, it is just the icon, with its name as a tooltip and its count as a dot. */
+function NavItem({ item, current, open }: { item: Item; current: boolean; open: boolean }) {
   const Icon = item.icon;
   return (
     <a
       href={`#${item.id}`}
+      title={open ? undefined : item.label}
+      aria-label={open ? undefined : item.label}
       aria-current={current ? "page" : undefined}
-      className={`group flex h-9 items-center gap-3 rounded-full px-3.5 text-sm transition-colors ${
+      className={`group relative flex h-10 items-center rounded-full text-sm transition-colors ${open ? "gap-3 px-3.5" : "w-10 justify-center"} ${
         current ? "bg-brand font-medium text-white" : "text-ink-muted hover:bg-surface-muted hover:text-ink"
       }`}
     >
-      <Icon size={18} strokeWidth={1.75} className={current ? "" : "text-ink-faint group-hover:text-ink"} />
-      <span className="flex-1">{item.label}</span>
-      {item.count !== undefined && (
-        <span
-          className={`rounded-full px-1.5 text-2xs font-medium ${
-            current ? "bg-white/25 text-white" : item.alert ? "bg-red text-white" : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-line"
-          }`}
-        >
-          {item.count}
-        </span>
-      )}
+      <Icon size={18} strokeWidth={1.75} className={`shrink-0 ${current ? "" : "text-ink-faint group-hover:text-ink"}`} />
+      {open && <span className="flex-1 truncate">{item.label}</span>}
+      {item.count !== undefined &&
+        (open ? (
+          <span
+            className={`rounded-full px-1.5 text-2xs font-medium ${
+              current ? "bg-white/25 text-white" : item.alert ? "bg-red text-white" : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-line"
+            }`}
+          >
+            {item.count}
+          </span>
+        ) : (
+          item.alert && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red ring-2 ring-surface" />
+        ))}
     </a>
   );
 }
 
 export type Theme = "light" | "dark";
 
-/** Light or dark, side by side; the chosen one is a raised white (or lifted grey) pill. */
-function ThemeSwitch({ theme, onChange }: { theme: Theme; onChange: (t: Theme) => void }) {
+/** Light or dark. Open: both, side by side. Closed: one button that swaps them. */
+function ThemeSwitch({ theme, onChange, open }: { theme: Theme; onChange: (t: Theme) => void; open: boolean }) {
+  if (!open) {
+    const Next = theme === "light" ? Moon : Sun;
+    return (
+      <button
+        onClick={() => onChange(theme === "light" ? "dark" : "light")}
+        title={theme === "light" ? "Dark theme" : "Light theme"}
+        aria-label={theme === "light" ? "Dark theme" : "Light theme"}
+        className="mt-3 flex h-10 w-10 items-center justify-center rounded-full text-ink-muted ring-1 ring-inset ring-line hover:text-ink"
+      >
+        <Next size={17} />
+      </button>
+    );
+  }
   return (
     <div className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-surface-muted p-1 ring-1 ring-inset ring-line" role="radiogroup" aria-label="Theme">
       {(
@@ -138,47 +159,105 @@ function ThemeSwitch({ theme, onChange }: { theme: Theme; onChange: (t: Theme) =
   );
 }
 
-export default function Shell({ page, theme, onTheme, children }: { page: string; theme: Theme; onTheme: (t: Theme) => void; children: ReactNode }) {
+/** Who is signed in. A plain bordered card: a coloured initials disc, the email, the role, and sign out. */
+function Account({ open }: { open: boolean }) {
+  const disc = (
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand to-violet text-xs font-medium text-white">
+      PR
+    </span>
+  );
+  if (!open)
+    return (
+      <button className="mt-3" title="priya@seekahost.example, Owner" aria-label="Account">
+        {disc}
+      </button>
+    );
+  return (
+    <div className="mt-3 flex items-center gap-3 rounded-2xl border border-edge px-3 py-2.5">
+      {disc}
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-medium">priya@seekahost.example</div>
+        <div className="text-xs text-ink-muted">Owner</div>
+      </div>
+      <button className="rounded-full p-1.5 text-ink-faint hover:bg-surface-muted hover:text-ink" aria-label="Sign out" title="Sign out">
+        <LogOut size={16} />
+      </button>
+    </div>
+  );
+}
+
+export default function Shell({
+  page,
+  theme,
+  onTheme,
+  open,
+  onOpen,
+  children,
+}: {
+  page: string;
+  theme: Theme;
+  onTheme: (t: Theme) => void;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  const Toggle = open ? PanelLeftClose : PanelLeftOpen;
+  const toggle = (
+    <button
+      onClick={() => onOpen(!open)}
+      title={open ? "Close the menu" : "Open the menu"}
+      aria-label={open ? "Close the menu" : "Open the menu"}
+      aria-expanded={open}
+      className="flex h-9 w-9 items-center justify-center rounded-full text-ink-faint hover:bg-surface-muted hover:text-ink"
+    >
+      <Toggle size={18} />
+    </button>
+  );
   return (
     <div className="min-h-screen lg:flex">
-      <aside className="hidden w-[256px] shrink-0 border-r border-edge bg-surface lg:block">
-        <div className="sticky top-0 flex h-screen flex-col px-4 py-6">
-          <div className="px-2">
-            <Brand />
-          </div>
-          <label className="mt-7 flex h-10 items-center gap-2 rounded-full bg-surface-muted px-3.5 text-sm text-ink-faint ring-1 ring-inset ring-line">
-            <Search size={16} />
-            <span className="flex-1">Search the guides</span>
-            <kbd className="rounded-md bg-surface px-1.5 text-2xs text-ink-muted ring-1 ring-line">/</kbd>
-          </label>
-          <nav className="-mx-1 mt-5 min-h-0 flex-1 overflow-y-auto px-1" aria-label="Menu">
+      <aside className={`hidden shrink-0 border-r border-edge bg-surface transition-[width] duration-200 lg:block ${open ? "w-[256px]" : "w-[76px]"}`}>
+        <div className={`sticky top-0 flex h-screen flex-col py-6 ${open ? "px-4" : "items-center px-3"}`}>
+          {open ? (
+            <div className="flex items-center justify-between pl-2">
+              <Brand />
+              {toggle}
+            </div>
+          ) : (
+            <>
+              <BrandMark />
+              <div className="mt-4">{toggle}</div>
+            </>
+          )}
+          {open ? (
+            <label className="mt-6 flex h-10 items-center gap-2 rounded-full bg-surface-muted px-3.5 text-sm text-ink-faint ring-1 ring-inset ring-line">
+              <Search size={16} />
+              <span className="flex-1">Search the guides</span>
+              <kbd className="rounded-md bg-surface px-1.5 text-2xs text-ink-muted ring-1 ring-line">/</kbd>
+            </label>
+          ) : (
+            <button title="Search the guides" aria-label="Search the guides" className="mt-4 flex h-10 w-10 items-center justify-center rounded-full text-ink-muted ring-1 ring-inset ring-line hover:text-ink">
+              <Search size={17} />
+            </button>
+          )}
+          <nav className={`mt-5 min-h-0 flex-1 overflow-y-auto ${open ? "-mx-1 px-1" : "flex flex-col items-center"}`} aria-label="Menu">
             {groups.map((g, i) => (
-              <div key={i} className={i ? "mt-5" : ""}>
-                {g.heading && <div className="mb-1.5 px-3.5 text-xs font-medium text-ink-faint">{g.heading}</div>}
+              <div key={i} className={i ? (open ? "mt-5" : "mt-3 border-t border-line pt-3") : ""}>
+                {open && g.heading && <div className="mb-1.5 px-3.5 text-xs font-medium text-ink-faint">{g.heading}</div>}
                 <div className="flex flex-col gap-0.5">
                   {g.items.map((m) => (
-                    <NavItem key={m.id} item={m} current={m.id === page} />
+                    <NavItem key={m.id} item={m} current={m.id === page} open={open} />
                   ))}
                 </div>
               </div>
             ))}
           </nav>
-          <nav className="mt-4 flex flex-col gap-0.5 border-t border-line pt-4">
+          <nav className={`mt-4 flex flex-col gap-0.5 border-t border-line pt-4 ${open ? "" : "items-center"}`}>
             {tools.map((m) => (
-              <NavItem key={m.id} item={m} current={m.id === page} />
+              <NavItem key={m.id} item={m} current={m.id === page} open={open} />
             ))}
           </nav>
-          <ThemeSwitch theme={theme} onChange={onTheme} />
-          <div className="mt-3 flex items-center gap-3 rounded-2xl bg-brand-tint px-3 py-3 ring-1 ring-inset ring-brand-soft">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-medium text-white">PR</span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">priya@seekahost.example</div>
-              <div className="text-xs font-medium text-brand-strong">Owner</div>
-            </div>
-            <button className="rounded-full p-1.5 text-ink-faint hover:bg-surface hover:text-ink" aria-label="Sign out" title="Sign out">
-              <LogOut size={16} />
-            </button>
-          </div>
+          <ThemeSwitch theme={theme} onChange={onTheme} open={open} />
+          <Account open={open} />
         </div>
       </aside>
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-edge bg-surface px-4 lg:hidden">

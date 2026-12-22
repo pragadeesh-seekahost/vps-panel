@@ -241,9 +241,10 @@ export function Filter({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function SearchBox({ placeholder, className = "" }: { placeholder: string; className?: string }) {
+export function SearchBox({ placeholder, onBrand = false, className = "" }: { placeholder: string; onBrand?: boolean; className?: string }) {
+  const look = onBrand ? "h-10 rounded-full bg-white/15 text-white/80" : "h-9 rounded-control border border-line bg-surface text-ink-faint";
   return (
-    <label className={`flex h-9 items-center gap-2 rounded-control border border-line bg-surface px-3 text-sm text-ink-faint ${className}`}>
+    <label className={`flex items-center gap-2 px-3 text-sm ${look} ${className}`}>
       <Search size={15} />
       <span className="truncate">{placeholder}</span>
     </label>
@@ -278,8 +279,9 @@ export function Pager({ shown, total, pages = 1 }: { shown: string; total: numbe
 }
 
 /**
- * The grey track that marks the most important control on a page: a website's sections,
- * or the status filter on a list. The chosen item is raised in it, in blue text.
+ * The blue bar that marks the most important control on a page: a website's sections,
+ * or the status filter on a list. The chosen item is white with blue text, so it is
+ * found at a glance.
  * `stretch` shares the width evenly; `trailing` puts something (a search box) at the end.
  */
 export function SegmentBar({
@@ -296,11 +298,11 @@ export function SegmentBar({
   label: string;
 }) {
   return (
-    <nav className="flex items-center gap-2 overflow-x-auto rounded-full bg-track p-1.5" aria-label={label}>
+    <nav className="flex items-center gap-2 overflow-x-auto rounded-full bg-brand p-1.5" aria-label={label}>
       <div className={`flex ${stretch ? "w-max min-w-full" : "shrink-0"}`}>
         {items.map((t) => {
           const on = t.label === current;
-          const dot = t.tone === "red" ? "bg-red" : t.tone === "amber" ? "bg-amber" : "";
+          const dot = t.tone === "red" ? "bg-[#ff8a8a]" : t.tone === "amber" ? "bg-[#ffc46b]" : "";
           return (
             <a
               key={t.label}
@@ -308,12 +310,12 @@ export function SegmentBar({
               aria-current={on ? "page" : undefined}
               className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-colors ${
                 stretch ? "flex-1 px-2.5" : "px-3.5"
-              } ${on ? "bg-raised text-brand-strong shadow-card ring-1 ring-line" : "text-ink-muted hover:text-ink"}`}
+              } ${on ? "bg-white text-tab-ink shadow-sm" : "text-white/85 hover:bg-white/10 hover:text-white"}`}
             >
               {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />}
               {t.label}
               {t.count !== undefined && (
-                <span className={`rounded-full px-1.5 text-2xs font-medium ${on ? "bg-brand text-white" : "bg-raised/70 text-ink-muted"}`}>{t.count}</span>
+                <span className={`rounded-full px-1.5 text-2xs font-medium ${on ? "bg-brand text-white" : "bg-white/20 text-white"}`}>{t.count}</span>
               )}
             </a>
           );

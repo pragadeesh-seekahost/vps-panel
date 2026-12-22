@@ -36,7 +36,7 @@ export default function Websites() {
           { label: "Has a problem", count: 1, tone: "red" },
           { label: "Stopped", count: 1 },
         ]}
-        trailing={<SearchBox placeholder="Search websites" className="w-56 rounded-full border-0 bg-raised" />}
+        trailing={<SearchBox placeholder="Search websites" onBrand className="w-56" />}
       />
       <Card className="mt-6">
         <div className="overflow-x-auto">

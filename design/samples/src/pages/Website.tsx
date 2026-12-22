@@ -139,7 +139,7 @@ export default function Website() {
             </div>
           </dl>
         </Card>
-        <Card title="WordPress" icon={<Boxes />} actions={<Badge tone="amber">2 updates</Badge>}>
+        <Card title="WordPress" icon={<Boxes />} wash="warm" actions={<Badge tone="amber">2 updates</Badge>}>
           <dl className="divide-y divide-line">
             <Field k="Version" v="6.9.1" />
             <Field k="Plugins" v="14, 2 need updates" action="Update" />

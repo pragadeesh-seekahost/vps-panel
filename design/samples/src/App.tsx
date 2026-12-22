@@ -20,9 +20,20 @@ function initialTheme(): Theme {
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+/** Whether the sidebar starts open: ?nav=closed in the address (for screenshots), then the saved choice. */
+function initialOpen(): boolean {
+  if (new URLSearchParams(location.search).get("nav") === "closed") return false;
+  try {
+    return localStorage.getItem("nav") !== "closed";
+  } catch {
+    return true;
+  }
+}
+
 export default function App() {
   const [page, setPage] = useState(location.hash.slice(1) || "overview");
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [open, setOpen] = useState(initialOpen);
   useEffect(() => {
     const on = () => setPage(location.hash.slice(1) || "overview");
     addEventListener("hashchange", on);
@@ -36,10 +47,17 @@ export default function App() {
       /* storage blocked: the choice lasts for this visit */
     }
   }, [theme]);
+  useEffect(() => {
+    try {
+      localStorage.setItem("nav", open ? "open" : "closed");
+    } catch {
+      /* storage blocked: the choice lasts for this visit */
+    }
+  }, [open]);
   if (page === "signin") return <SignIn />;
   const Page = pages[page] ?? Overview;
   return (
-    <Shell page={page === "website" ? "websites" : page} theme={theme} onTheme={setTheme}>
+    <Shell page={page === "website" ? "websites" : page} theme={theme} onTheme={setTheme} open={open} onOpen={setOpen}>
       <Page />
     </Shell>
   );

@@ -31,6 +31,7 @@
   --tip-ink: 255 255 255;
   --track: 241 243 246;
   --raised: 255 255 255;
+  --tab-ink: 4 92 189;
   color-scheme: light;
 }
 /* Dark: the same roles on a deep blue-grey. Text stays readable on every surface,
@@ -64,6 +65,7 @@
   --tip-ink: 17 24 39;
   --track: 26 31 41;
   --raised: 44 52 67;
+  --tab-ink: 4 92 189;
   color-scheme: dark;
 }
 
