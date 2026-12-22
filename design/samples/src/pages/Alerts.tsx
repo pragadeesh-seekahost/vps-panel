@@ -46,7 +46,7 @@ export default function Alerts() {
       <Card title="Active alerts" icon={<Siren />} actions={<Badge tone="amber">2</Badge>}>
         <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {active.map((a) => (
-            <li key={a.rule} className="flex gap-4 rounded-xl border-card border-edge p-4">
+            <li key={a.rule} className="flex gap-4 rounded-xl border-card border-amber/25 bg-gradient-to-br from-amber-soft/70 via-surface to-surface p-4">
               <span className="w-[3px] shrink-0 rounded-full bg-amber" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">

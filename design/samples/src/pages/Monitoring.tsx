@@ -22,7 +22,7 @@ const load15 = load5.map((v, i) => +((v + (load5[i - 1] ?? v) + (load5[i - 2] ??
 
 const mb = (v: number) => (v === 0 ? "0" : `${v.toFixed(v < 1 ? 1 : 0)} MB/s`);
 
-const charts: { title: string; icon: JSX.Element; lines: Line[]; max: number; format?: (v: number) => string }[] = [
+const charts: { title: string; icon: JSX.Element; lines: Line[]; max: number; format?: (v: number) => string; wash?: "warm"; note?: JSX.Element }[] = [
   {
     title: "CPU",
     icon: <Cpu />,
@@ -46,9 +46,11 @@ const charts: { title: string; icon: JSX.Element; lines: Line[]; max: number; fo
     title: "Disk space",
     icon: <HardDrive />,
     max: 100,
+    wash: "warm",
+    note: <Badge tone="amber">/boot 87% full</Badge>,
     lines: [
       { label: "Main disk (/)", color: "brand", values: diskRoot },
-      { label: "Boot partition (/boot)", color: "green", values: diskBoot },
+      { label: "Boot partition (/boot)", color: "amber", values: diskBoot },
     ],
   },
   {
@@ -118,7 +120,7 @@ export default function Monitoring() {
       </div>
       <Row className="xl:grid-cols-2">
         {charts.map((c) => (
-          <Card key={c.title} title={c.title} icon={c.icon}>
+          <Card key={c.title} title={c.title} icon={c.icon} wash={c.wash} actions={c.note}>
             <LineChart lines={c.lines} max={c.max} labels={axis} format={c.format} />
           </Card>
         ))}

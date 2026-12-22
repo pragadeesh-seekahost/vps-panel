@@ -30,8 +30,11 @@ export function Card({
   className?: string;
   bodyClass?: string;
   follow?: boolean;
-  /** A soft warm wash from the top, for what needs the owner now. Never on a page's first card. */
-  wash?: "warm";
+  /**
+   * The page's one highlighted card, never its first: a warm wash for what needs the owner,
+   * a blue wash for something good that is ready to act on.
+   */
+  wash?: "warm" | "brand";
 }) {
   const body = useRef<HTMLDivElement>(null);
   const more = useMoreBelow(body, follow);
@@ -70,6 +73,7 @@ export function Card({
 const washes = {
   none: "border-edge bg-surface",
   warm: "border-amber/25 bg-gradient-to-b from-amber-soft/70 via-surface to-surface",
+  brand: "border-brand/25 bg-gradient-to-b from-brand-soft/80 via-surface to-surface",
 };
 
 /** True while a scrolling card body has more content below what is shown. */

@@ -54,7 +54,7 @@ export default function Websites() {
             </thead>
             <tbody className="divide-y divide-line">
               {sites.map((s) => (
-                <tr key={s.domain} className="hover:bg-surface-muted/60">
+                <tr key={s.domain} className={s.statusTone === "red" ? "bg-gradient-to-r from-red-soft/80 via-red-soft/20 to-transparent" : "hover:bg-surface-muted/60"}>
                   <Td>
                     <div className="flex items-center gap-3">
                       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-medium ${kindColor[s.kind]}`}>

@@ -1,11 +1,11 @@
 import { Download, History, RefreshCw, Settings2, Sparkles } from "lucide-react";
 import { Badge, Button, Card, Field, Input, PageHeader, Row, Td, Th, Toggle, Tone } from "../ui";
 
-const history: { version: string; from: string; state: string; tone: Tone; when: string; note: string }[] = [
-  { version: "1.0.0", from: "1.0.0-beta.3", state: "Updated", tone: "green", when: "3 Dec, 03:02", note: "Installed in the night window" },
-  { version: "1.0.0-beta.3", from: "1.0.0-beta.2", state: "Rolled back", tone: "amber", when: "28 Nov, 03:01", note: "Did not start in time, the old version was put back" },
-  { version: "1.0.0-beta.3", from: "1.0.0-beta.2", state: "Updated", tone: "green", when: "28 Nov, 09:40", note: "Installed by priya@seekahost.example" },
-  { version: "1.0.0-beta.2", from: "1.0.0-beta.1", state: "Updated", tone: "green", when: "19 Nov, 03:04", note: "Installed in the night window" },
+const history: { version: string; from: string; state: string; tone: Tone; when: string }[] = [
+  { version: "1.0.0", from: "1.0.0-beta.3", state: "Updated", tone: "green", when: "3 Dec, 03:02" },
+  { version: "1.0.0-beta.3", from: "1.0.0-beta.2", state: "Rolled back", tone: "amber", when: "28 Nov, 03:01" },
+  { version: "1.0.0-beta.3", from: "1.0.0-beta.2", state: "Updated", tone: "green", when: "28 Nov, 09:40" },
+  { version: "1.0.0-beta.2", from: "1.0.0-beta.1", state: "Updated", tone: "green", when: "19 Nov, 03:04" },
 ];
 
 export default function Updates() {
@@ -20,59 +20,60 @@ export default function Updates() {
         }
       />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <Card className="xl:col-span-7" title="Panel version" icon={<Sparkles />} actions={<span className="text-sm text-ink-faint">Checked 12 min ago</span>}>
-          <div className="grid grid-cols-3 gap-4">
-            <div className="rounded-xl bg-surface-muted p-4">
-              <div className="text-sm text-ink-muted">Running</div>
-              <div className="mt-2 text-xl font-medium tabular-nums">1.0.0</div>
-            </div>
-            <div className="rounded-xl bg-surface-muted p-4">
-              <div className="text-sm text-ink-muted">Latest on Stable</div>
-              <div className="mt-2 text-xl font-medium tabular-nums">1.0.1</div>
-            </div>
-            <div className="rounded-xl bg-surface-muted p-4">
-              <div className="text-sm text-ink-muted">State</div>
-              <div className="mt-3">
-                <Badge tone="brand">Ready to install</Badge>
-              </div>
-            </div>
-          </div>
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-gradient-to-r from-brand-tint to-brand-soft/60 px-5 py-4">
-            <div className="min-w-0 flex-1 basis-64">
-              <div className="text-md font-medium">Version 1.0.1 is ready</div>
-              <p className="mt-0.5 text-sm text-ink-muted">The panel restarts for a few seconds. If anything goes wrong it puts 1.0.0 back by itself.</p>
-            </div>
-            <Button icon={<Download size={16} />}>Install now</Button>
-          </div>
-        </Card>
-        <Card className="xl:col-span-5" follow title="Update settings" icon={<Settings2 />}>
+        <Card className="xl:col-span-7" title="Panel version" icon={<Sparkles />}>
           <dl className="divide-y divide-line">
+            <Field k="Running" v="1.0.0" />
+            <Field k="Latest on Stable" v="1.0.1" />
+            <Field k="Last checked" v="12 minutes ago" />
             <Field
               k="Channel"
               v={
                 <span className="inline-flex gap-1.5">
-                  <span className="rounded-full bg-brand px-3 py-1 text-xs font-medium text-white">Stable</span>
-                  <span className="rounded-full border-card border-edge px-3 py-1 text-xs text-ink-muted">Beta</span>
+                  <span className="rounded-full bg-brand px-3 py-0.5 text-xs font-medium text-white">Stable</span>
+                  <span className="rounded-full border-card border-edge px-3 py-0.5 text-xs text-ink-muted">Beta</span>
                 </span>
               }
             />
-            <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="text-sm text-ink-muted">Install updates by themselves</dt>
-              <Toggle on label="Install updates by themselves" />
-            </div>
           </dl>
-          <div className="mt-2 grid grid-cols-2 gap-4">
-            <Input label="Window starts" value="03:00" />
-            <Input label="Window ends" value="05:00" />
-          </div>
-          <div className="mt-5 flex items-center justify-between gap-4">
-            <p className="text-xs text-ink-faint">Required security fixes install at once.</p>
-            <Button variant="secondary">Save</Button>
+        </Card>
+        <Card className="xl:col-span-5" follow wash="brand" title="Version 1.0.1 is ready" icon={<Download />}>
+          <div className="flex h-full flex-col">
+            <ul className="space-y-3 text-sm text-ink-muted">
+              <li className="flex gap-3">
+                <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+                The panel restarts for a few seconds. Websites keep running.
+              </li>
+              <li className="flex gap-3">
+                <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+                If anything goes wrong it puts 1.0.0 back by itself.
+              </li>
+              <li className="flex gap-3">
+                <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+                Left alone, it installs tonight between 03:00 and 05:00.
+              </li>
+            </ul>
+            <div className="mt-auto pt-6">
+              <Button icon={<Download size={16} />}>Install now</Button>
+            </div>
           </div>
         </Card>
       </div>
-      <Row>
-        <Card title="History" icon={<History />}>
+      <Row className="xl:grid-cols-12">
+        <Card className="xl:col-span-4" title="Install updates" icon={<Settings2 />}>
+          <div className="flex items-center justify-between gap-4 pb-4">
+            <span className="text-sm text-ink-muted">By themselves</span>
+            <Toggle on label="Install updates by themselves" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="From" value="03:00" />
+            <Input label="Until" value="05:00" />
+          </div>
+          <p className="mt-4 text-xs text-ink-faint">Required security fixes install at once.</p>
+          <Button variant="secondary" className="mt-4">
+            Save
+          </Button>
+        </Card>
+        <Card className="xl:col-span-8" follow title="History" icon={<History />}>
           <div className="-mx-3.5 overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-line">
@@ -80,8 +81,7 @@ export default function Updates() {
                   <Th>Version</Th>
                   <Th>From</Th>
                   <Th>Result</Th>
-                  <Th>When</Th>
-                  <Th className="w-full">Note</Th>
+                  <Th className="w-full">When</Th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -93,7 +93,6 @@ export default function Updates() {
                       <Badge tone={h.tone}>{h.state}</Badge>
                     </Td>
                     <Td className="text-ink-muted">{h.when}</Td>
-                    <Td className="text-ink-muted">{h.note}</Td>
                   </tr>
                 ))}
               </tbody>
