@@ -8,7 +8,7 @@ import {
   Users,
 } from "lucide-react";
 import { AreaChart } from "../charts";
-import { Badge, Button, Card, Delta, Insight, Kpi, Meter, Row, SectionTabs } from "../ui";
+import { Badge, Button, Card, Delta, Field, Insight, Kpi, Meter, Row, SectionTabs, Toggle } from "../ui";
 
 const tabs = [
   { label: "Overview" },
@@ -24,26 +24,6 @@ const tabs = [
   { label: "Backups" },
 ];
 
-
-function Toggle({ on }: { on: boolean }) {
-  return (
-    <span className={`flex h-5 w-9 items-center rounded-full p-0.5 ${on ? "bg-brand" : "bg-line-strong"}`}>
-      <span className={`h-4 w-4 rounded-full bg-white shadow-sm ${on ? "translate-x-4" : ""}`} />
-    </span>
-  );
-}
-
-function Field({ k, v, action }: { k: string; v: React.ReactNode; action?: string }) {
-  return (
-    <div className="flex items-start justify-between gap-4 py-3">
-      <dt className="shrink-0 whitespace-nowrap text-sm text-ink-muted">{k}</dt>
-      <dd className="flex min-w-0 items-start gap-2 text-right text-sm font-medium">
-        <span className="[overflow-wrap:anywhere]">{v}</span>
-        {action && <button className="shrink-0 text-xs font-medium leading-[22px] text-brand hover:underline">{action}</button>}
-      </dd>
-    </div>
-  );
-}
 
 /** The site's header card: who it is and what to do with it. */
 function SiteHeader() {

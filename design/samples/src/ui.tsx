@@ -232,15 +232,6 @@ export function IconButton({ label, children, badge }: { label: string; children
 
 /* ---------- Tables and filters ---------- */
 
-export function Filter({ label, value }: { label: string; value: string }) {
-  return (
-    <button className="inline-flex h-9 items-center gap-1.5 rounded-control px-2.5 text-sm text-ink-muted hover:bg-surface-muted">
-      {label}: <span className="font-medium text-ink">{value}</span>
-      <ChevronDown size={14} />
-    </button>
-  );
-}
-
 export function SearchBox({ placeholder, className = "" }: { placeholder: string; className?: string }) {
   return (
     <label className={`flex h-10 items-center gap-2 rounded-full border-card border-edge bg-surface px-3.5 text-sm text-ink-faint ${className}`}>
@@ -257,23 +248,48 @@ export function Td({ children, right, className = "" }: { children?: ReactNode; 
   return <td className={`whitespace-nowrap px-3.5 py-4 text-sm ${right ? "text-right" : ""} ${className}`}>{children}</td>;
 }
 
-export function Pager({ shown, total, pages = 1 }: { shown: string; total: number; pages?: number }) {
+/** An on/off switch. */
+export function Toggle({ on, label }: { on: boolean; label?: string }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 pt-5 text-sm text-ink-muted">
-      <span>
-        Showing {shown} of {total}
-      </span>
-      <div className="flex items-center gap-1">
-        {["‹", ...Array.from({ length: pages }, (_, i) => String(i + 1)), "›"].map((p, i) => (
-          <span key={i} className={`flex h-8 min-w-8 items-center justify-center rounded-lg px-2 ${p === "1" ? "bg-brand text-white" : "hover:bg-surface-muted"}`}>
-            {p}
-          </span>
-        ))}
-      </div>
-      <span>
-        Rows per page <span className="ml-1 font-medium text-ink">10</span>
-      </span>
+    <span role="switch" aria-checked={on} aria-label={label} className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 ${on ? "bg-brand" : "bg-line-strong"}`}>
+      <span className={`h-4 w-4 rounded-full bg-white shadow-sm ${on ? "translate-x-4" : ""}`} />
+    </span>
+  );
+}
+
+/** One line of a details list: the name on the left, the value (and an optional action) on the right. */
+export function Field({ k, v, action }: { k: string; v: ReactNode; action?: string }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-3">
+      <dt className="shrink-0 whitespace-nowrap text-sm text-ink-muted">{k}</dt>
+      <dd className="flex min-w-0 items-start gap-2 text-right text-sm font-medium">
+        <span className="[overflow-wrap:anywhere]">{v}</span>
+        {action && <button className="shrink-0 text-xs font-medium leading-[22px] text-brand hover:underline">{action}</button>}
+      </dd>
     </div>
+  );
+}
+
+/** A form field: a label above a bordered box. The box shows a value, or a placeholder in grey. */
+export function Input({ label, value, placeholder, suffix, className = "" }: { label?: string; value?: string; placeholder?: string; suffix?: string; className?: string }) {
+  return (
+    <label className={`block ${className}`}>
+      {label && <span className="mb-1.5 block text-sm text-ink-muted">{label}</span>}
+      <span className="flex h-10 items-center gap-2 rounded-control border-card border-edge bg-surface px-3 text-sm">
+        <span className={`flex-1 truncate ${value ? "text-ink" : "text-ink-faint"}`}>{value || placeholder}</span>
+        {suffix && <span className="text-ink-faint">{suffix}</span>}
+      </span>
+    </label>
+  );
+}
+
+/** A dropdown, closed: a bordered pill with the chosen value. */
+export function Select({ label, value, className = "" }: { label: string; value: string; className?: string }) {
+  return (
+    <button className={`inline-flex h-10 items-center gap-2 rounded-full border-card border-edge bg-surface px-4 text-sm text-ink-muted hover:border-line-strong ${className}`}>
+      {label} <span className="font-medium text-ink">{value}</span>
+      <ChevronDown size={15} className="text-ink-faint" />
+    </button>
   );
 }
 
@@ -315,7 +331,7 @@ export function SegmentBar({
           );
         })}
       </div>
-      {trailing && <div className="ml-auto shrink-0">{trailing}</div>}
+      {trailing && <div className="ml-auto flex h-10 shrink-0 items-center">{trailing}</div>}
     </nav>
   );
 }

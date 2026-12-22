@@ -173,3 +173,85 @@ export function Spark({ values, color = "brand" }: { values: number[]; color?: "
     </svg>
   );
 }
+
+export type Line = { label: string; color: "brand" | "green" | "amber" | "red" | "violet" | "pink" | "ink-faint"; values: number[] };
+
+/**
+ * Several lines over one time axis, with a legend above. The first line gets the soft area
+ * fill; the others are plain lines, so the main measure stays the one the eye follows.
+ */
+export function LineChart({
+  lines,
+  max,
+  height = 200,
+  labels,
+  format = (v) => `${Math.round(v)}%`,
+}: {
+  lines: Line[];
+  max: number;
+  height?: number;
+  labels: string[];
+  format?: (v: number) => string;
+}) {
+  const id = useId();
+  const [box, W] = useWidth(600);
+  const H = height;
+  const left = 52;
+  const top = 10;
+  const bottom = 26;
+  const n = lines[0].values.length;
+  const x = (i: number) => left + (i * (W - left)) / (n - 1);
+  const y = (v: number) => top + (1 - v / max) * (H - top - bottom);
+  const path = (vs: number[]) => vs.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const first = path(lines[0].values);
+  const c0 = `rgb(var(--${lines[0].color}))`;
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap gap-x-5 gap-y-1.5">
+        {lines.map((l) => (
+          <span key={l.label} className="inline-flex items-center gap-2 text-xs text-ink-muted">
+            <span className="h-2 w-2 rounded-full" style={{ background: `rgb(var(--${l.color}))` }} />
+            {l.label}
+          </span>
+        ))}
+      </div>
+      <div ref={box}>
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img" aria-label={lines.map((l) => l.label).join(", ")}>
+          <defs>
+            <linearGradient id={`${id}g`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor={c0} stopOpacity="0.22" />
+              <stop offset="1" stopColor={c0} stopOpacity="0.01" />
+            </linearGradient>
+          </defs>
+          {[0, 0.5, 1].map((f) => (
+            <g key={f}>
+              <line x1={left} x2={W} y1={y(f * max)} y2={y(f * max)} stroke="rgb(var(--line))" strokeDasharray="3 4" />
+              <text x={0} y={y(f * max) + 4} fontSize="11" fill="rgb(var(--ink-faint))">
+                {format(f * max)}
+              </text>
+            </g>
+          ))}
+          <path d={`${first} L${W},${H - bottom} L${left},${H - bottom} Z`} fill={`url(#${id}g)`} />
+          {lines
+            .slice()
+            .reverse()
+            .map((l) => (
+              <path key={l.label} d={path(l.values)} fill="none" stroke={`rgb(var(--${l.color}))`} strokeWidth={l === lines[0] ? 2 : 1.5} strokeLinejoin="round" />
+            ))}
+          {labels.map((l, i) => (
+            <text
+              key={l + i}
+              x={left + (i * (W - left)) / (labels.length - 1)}
+              y={H - 6}
+              fontSize="11"
+              fill="rgb(var(--ink-faint))"
+              textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"}
+            >
+              {l}
+            </text>
+          ))}
+        </svg>
+      </div>
+    </div>
+  );
+}

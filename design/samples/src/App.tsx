@@ -4,8 +4,12 @@ import Overview from "./pages/Overview";
 import Websites from "./pages/Websites";
 import Website from "./pages/Website";
 import SignIn from "./pages/SignIn";
+import Monitoring from "./pages/Monitoring";
+import Logs from "./pages/Logs";
+import Alerts from "./pages/Alerts";
+import Updates from "./pages/Updates";
 
-const pages: Record<string, () => JSX.Element> = { overview: Overview, websites: Websites, website: Website };
+const pages: Record<string, () => JSX.Element> = { overview: Overview, websites: Websites, website: Website, monitoring: Monitoring, logs: Logs, alerts: Alerts, updates: Updates };
 
 /** The starting theme: ?theme= in the address (for screenshots), then the saved choice, then the system's. */
 function initialTheme(): Theme {

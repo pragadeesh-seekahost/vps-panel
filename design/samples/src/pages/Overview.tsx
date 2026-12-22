@@ -19,7 +19,7 @@ const load = [22, 19, 18, 24, 31, 28, 26, 35, 62, 48, 33, 29, 27, 25, 30, 34, 29
 
 const attention: { tone: "red" | "amber" | "brand"; title: string; detail: string; when: string }[] = [
   { tone: "red", title: "HTTPS failed for blog.example", detail: "The domain does not point here yet.", when: "12 min ago" },
-  { tone: "amber", title: "3 security updates are waiting", detail: "openssl, libssl3 and sudo", when: "Today" },
+  { tone: "amber", title: "Boot partition is 87% full", detail: "Old kernels can be removed to free space.", when: "2 h ago" },
   { tone: "amber", title: "shop.example certificate expires in 9 days", detail: "Renewal failed twice.", when: "Yesterday" },
   { tone: "amber", title: "SSH still accepts passwords", detail: "Switch to keys only.", when: "3 days ago" },
   { tone: "brand", title: "Panel update 1.0.1 is ready", detail: "Installs tonight at 03:00.", when: "2 days ago" },
