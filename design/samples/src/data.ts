@@ -123,3 +123,19 @@ export const sites: SampleSite[] = [
     created: "Just now",
   },
 ];
+
+/** The coloured tile beside a site's name, one colour and letter per kind of site. */
+export const kindColor: Record<SampleSite["kind"], string> = {
+  wordpress: "bg-brand-soft text-brand-strong",
+  php: "bg-violet-soft text-violet",
+  node: "bg-green-soft text-green",
+  python: "bg-amber-soft text-amber",
+  static: "bg-pink-soft text-pink",
+};
+export const kindLetter: Record<SampleSite["kind"], string> = {
+  wordpress: "W",
+  php: "P",
+  node: "N",
+  python: "Py",
+  static: "S",
+};

@@ -381,9 +381,9 @@ export function Select({ label, value, className = "" }: { label?: string; value
     <button
       className={`inline-flex h-10 items-center gap-2 rounded-full border-card border-edge bg-surface px-4 text-sm text-ink-muted hover:border-line-strong ${className}`}
     >
-      {label && <span>{label}</span>}
-      <span className="font-medium text-ink">{value}</span>
-      <ChevronDown size={15} className="text-ink-faint" />
+      {label && <span className="shrink-0">{label}</span>}
+      <span className="min-w-0 truncate text-left font-medium text-ink">{value}</span>
+      <ChevronDown size={15} className="shrink-0 text-ink-faint" />
     </button>
   );
 }
@@ -399,23 +399,23 @@ export function SegmentBar({
   trailing,
   label,
 }: {
-  items: { label: string; count?: number; tone?: "red" | "amber" }[];
+  items: { label: string; count?: number; tone?: "red" | "amber"; href?: string }[];
   current: string;
   trailing?: ReactNode;
   label: string;
 }) {
   return (
     <nav className="flex items-start gap-3" aria-label={label}>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         {items.map((t) => {
           const on = t.label === current;
           const dot = t.tone === "red" ? "bg-red" : t.tone === "amber" ? "bg-amber" : "";
           return (
             <a
               key={t.label}
-              href="#"
+              href={t.href ?? "#"}
               aria-current={on ? "page" : undefined}
-              className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border-card px-4 text-sm transition-colors ${on ? "border-brand bg-brand font-medium text-white" : "border-edge bg-surface text-ink-muted hover:border-line-strong hover:text-ink"}`}
+              className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border-card px-3.5 text-sm transition-colors ${on ? "border-brand bg-brand font-medium text-white" : "border-edge bg-surface text-ink-muted hover:border-line-strong hover:text-ink"}`}
             >
               {dot && <span className={`h-1.5 w-1.5 rounded-full ${on ? "bg-white" : dot}`} />}
               {t.label}
@@ -436,7 +436,13 @@ export function SegmentBar({
 }
 
 /** A website's (or the security page's) sections, under its header card. */
-export function SectionTabs({ items, current }: { items: { label: string; count?: number }[]; current: string }) {
+export function SectionTabs({
+  items,
+  current,
+}: {
+  items: { label: string; count?: number; href?: string }[];
+  current: string;
+}) {
   return (
     <div className="mt-5">
       <SegmentBar items={items} current={current} label="Sections" />

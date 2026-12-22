@@ -1,15 +1,6 @@
 import { ExternalLink, MoreHorizontal, Plus, Wrench } from "lucide-react";
 import { Badge, Button, Card, PageHeader, SearchBox, SegmentBar, Td, Th } from "../ui";
-import { sites, SampleSite } from "../data";
-
-const kindColor: Record<SampleSite["kind"], string> = {
-  wordpress: "bg-brand-soft text-brand-strong",
-  php: "bg-violet-soft text-violet",
-  node: "bg-green-soft text-green",
-  python: "bg-amber-soft text-amber",
-  static: "bg-pink-soft text-pink",
-};
-const kindLetter = { wordpress: "W", php: "P", node: "N", python: "Py", static: "S" };
+import { kindColor, kindLetter, sites } from "../data";
 
 export default function Websites() {
   return (

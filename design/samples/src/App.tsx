@@ -2,7 +2,20 @@ import { useEffect, useState } from "react";
 import Shell, { Theme } from "./Shell";
 import Overview from "./pages/Overview";
 import Websites from "./pages/Websites";
-import Website from "./pages/Website";
+import WebsiteOverview from "./pages/website/Overview";
+import WebsiteApp from "./pages/website/App";
+import WebsiteWordPress from "./pages/website/WordPress";
+import WebsiteStats from "./pages/website/Stats";
+import WebsiteUsage from "./pages/website/Usage";
+import WebsiteFiles from "./pages/website/Files";
+import WebsiteDatabases from "./pages/website/Databases";
+import WebsiteRedirects from "./pages/website/Redirects";
+import WebsiteCron from "./pages/website/Cron";
+import WebsiteAccess from "./pages/website/Access";
+import WebsiteTerminal from "./pages/website/Terminal";
+import WebsiteBackups from "./pages/website/Backups";
+import WebsiteSettings from "./pages/website/Settings";
+import { AddWebsite, Creating, InstallWordPress } from "./pages/website/Add";
 import SignIn from "./pages/SignIn";
 import Monitoring from "./pages/Monitoring";
 import Logs from "./pages/Logs";
@@ -26,7 +39,22 @@ import { AccountStep, ClaimStep, CodesStep, Enrol, TwoStepStep, Welcome } from "
 const pages: Record<string, () => JSX.Element> = {
   overview: Overview,
   websites: Websites,
-  website: Website,
+  website: WebsiteOverview,
+  "website-app": WebsiteApp,
+  "website-wordpress": WebsiteWordPress,
+  "website-stats": WebsiteStats,
+  "website-usage": WebsiteUsage,
+  "website-files": WebsiteFiles,
+  "website-databases": WebsiteDatabases,
+  "website-redirects": WebsiteRedirects,
+  "website-cron": WebsiteCron,
+  "website-access": WebsiteAccess,
+  "website-terminal": WebsiteTerminal,
+  "website-backups": WebsiteBackups,
+  "website-settings": WebsiteSettings,
+  "add-website": AddWebsite,
+  "add-website-creating": Creating,
+  "add-website-wordpress": InstallWordPress,
   monitoring: Monitoring,
   logs: Logs,
   alerts: Alerts,
@@ -80,6 +108,12 @@ function initialOpen(): boolean {
   }
 }
 
+/** The sidebar entry a page belongs to: a website's tabs and the Add website steps sit under Websites. */
+function navFor(page: string): string {
+  const section = page.split("-")[0];
+  return section === "website" || section === "add" ? "websites" : section;
+}
+
 export default function App() {
   const [page, setPage] = useState(location.hash.slice(1) || "overview");
   const [theme, setTheme] = useState<Theme>(initialTheme);
@@ -108,13 +142,7 @@ export default function App() {
   if (Bare) return <Bare />;
   const Page = pages[page] ?? Overview;
   return (
-    <Shell
-      page={page === "website" ? "websites" : page.split("-")[0]}
-      theme={theme}
-      onTheme={setTheme}
-      open={open}
-      onOpen={setOpen}
-    >
+    <Shell page={navFor(page)} theme={theme} onTheme={setTheme} open={open} onOpen={setOpen}>
       <Page />
     </Shell>
   );

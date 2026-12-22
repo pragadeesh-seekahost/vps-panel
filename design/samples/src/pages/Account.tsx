@@ -68,7 +68,7 @@ export default function Account() {
             Your account needs a code from your authenticator app at every sign-in.
           </p>
           <div className="mt-5 flex items-baseline gap-2">
-            <span className="text-3xl font-medium tabular-nums">3</span>
+            <span className="text-2xl font-medium tabular-nums">3</span>
             <span className="text-sm text-ink-muted">of 10 recovery codes left</span>
           </div>
           <div className="mt-3 grid grid-cols-10 gap-1.5" aria-hidden>

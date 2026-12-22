@@ -1,63 +1,12 @@
-import { ArchiveRestore, Boxes, ChevronLeft, ExternalLink, Lock, Settings2, Users } from "lucide-react";
-import { AreaChart } from "../charts";
-import { Badge, Button, Card, Delta, Field, Insight, Kpi, Meter, Row, SectionTabs, Toggle } from "../ui";
+import { ArchiveRestore, Boxes, Lock, Settings2, Users } from "lucide-react";
+import { AreaChart } from "../../charts";
+import { Badge, Card, Delta, Field, Insight, Kpi, Meter, Row, Toggle } from "../../ui";
+import { SiteTop } from "./common";
 
-const tabs = [
-  { label: "Overview" },
-  { label: "WordPress" },
-  { label: "Stats" },
-  { label: "Disk usage" },
-  { label: "Files" },
-  { label: "Databases", count: 1 },
-  { label: "Redirects", count: 3 },
-  { label: "Cron jobs", count: 2 },
-  { label: "SSH & SFTP" },
-  { label: "Terminal" },
-  { label: "Backups" },
-];
-
-/** The site's header card: who it is and what to do with it. */
-function SiteHeader() {
-  return (
-    <section className="rounded-card border-card border-edge bg-surface">
-      <div className="flex flex-wrap items-center justify-between gap-6 p-6">
-        <div className="flex min-w-0 items-center gap-4">
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-lg font-medium text-brand-strong">
-            W
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="truncate text-xl font-medium">seekahost-demo.example</h1>
-              <Badge tone="green" dot>
-                Running
-              </Badge>
-            </div>
-            <p className="mt-1 text-sm text-ink-muted">WordPress on PHP 8.3, created 8 October 2026</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" icon={<ExternalLink size={16} />}>
-            Visit website
-          </Button>
-          <Button variant="secondary" icon={<Boxes size={16} />}>
-            WordPress admin
-          </Button>
-          <Button icon={<ArchiveRestore size={16} />}>Back up now</Button>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export default function Website() {
+export default function Overview() {
   return (
     <>
-      <a href="#websites" className="mb-5 inline-flex items-center gap-1 text-sm text-ink-muted hover:text-ink">
-        <ChevronLeft size={16} /> Websites
-      </a>
-
-      <SiteHeader />
-      <SectionTabs items={tabs} current="Overview" />
+      <SiteTop current="Overview" />
 
       <div className="mt-8 grid grid-cols-2 gap-6 xl:grid-cols-4">
         <Kpi label="Visitors today" value="5,912" delta={<Delta value="+9%" note="vs last Tue" />} />
@@ -87,7 +36,7 @@ export default function Website() {
         <Card title="Details" icon={<Settings2 />} follow className="xl:col-span-4">
           <dl className="divide-y divide-line">
             <Field k="Also answers to" v="www (redirects)" action="Change" />
-            <Field k="Web folder" v="/public_html" />
+            <Field k="Files folder" v="public" />
             <Field k="PHP version" v="8.3" action="Change" />
             <Field k="System user" v="s_seekahost_demo" />
             <Field k="Server address" v="203.0.113.10" />
