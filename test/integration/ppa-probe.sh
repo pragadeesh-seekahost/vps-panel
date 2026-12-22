@@ -2,12 +2,9 @@
 # TEMPORARY: what ondrej/php publishes for this Ubuntu release.
 set -u
 . /etc/os-release
-for arch in amd64 arm64; do
-	B=https://ppa.launchpadcontent.net/ondrej/php/ubuntu/dists/$VERSION_CODENAME
-	echo "ppa-probe $VERSION_CODENAME Release: $(curl -s $B/Release | grep -m1 '^Date:')"
-	curl -s $B/main/binary-$arch/Packages.xz | xz -dc 2>/dev/null > /tmp/ppa-$arch || curl -s $B/main/binary-$arch/Packages.gz | gzip -dc > /tmp/ppa-$arch
-	for v in 8.2 8.3 8.4; do
-		echo "ppa-probe $arch $v: $(awk -v v="php$v-" '/^Package: /{if (index($2,v)==1) print substr($2,length(v)+1)}' /tmp/ppa-$arch | sort -u | tr '\n' ' ')"
-	done
-	echo "ppa-probe $arch php8.3-fpm: $(awk '/^Package: php8.3-fpm$/{f=1} f&&/^(Version|Depends):/{print} f&&/^$/{exit}' /tmp/ppa-$arch | tr '\n' ' ')"
-done
+B=https://ppa.launchpadcontent.net/ondrej/php/ubuntu/dists/$VERSION_CODENAME
+curl -s $B/Release | grep "^Date:\|main/binary-amd64/Packages" | sed 's/^/ppa-probe release: /' | head -12
+for f in Packages.xz Packages.gz Packages; do echo "ppa-probe $f: $(curl -s -o /tmp/p -w '%{http_code} %{size_download}' $B/main/binary-amd64/$f)"; done
+curl -s $B/main/binary-amd64/Packages.gz | gzip -dc 2>/dev/null | grep '^Package:' | sort -u | head -40 | sed 's/^/ppa-probe pkg: /'
+ls /etc/apt/sources.list.d/ | sed 's/^/ppa-probe src: /'
+apt-cache policy php8.3-fpm php8.3-cli php8.3-gd 2>&1 | sed 's/^/ppa-probe policy: /' | head -30
