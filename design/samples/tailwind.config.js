@@ -19,6 +19,7 @@ export default {
         canvas: token("canvas"),
         surface: { DEFAULT: token("surface"), muted: token("surface-muted") },
         line: { DEFAULT: token("line"), strong: token("line-strong") },
+        edge: token("edge"),
         ink: { DEFAULT: token("ink"), muted: token("ink-muted"), faint: token("ink-faint") },
         brand: { DEFAULT: token("brand"), strong: token("brand-strong"), soft: token("brand-soft"), tint: token("brand-tint") },
         green: { DEFAULT: token("green"), soft: token("green-soft") },
@@ -31,6 +32,7 @@ export default {
       },
       fontFamily: { sans: ['"DM Sans Variable"', "system-ui", "sans-serif"], mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"] },
       borderRadius: { card: "16px", control: "10px" },
+      borderWidth: { card: "1.5px" },
       boxShadow: {
         card: "0 1px 2px rgb(16 24 40 / 0.04)",
         pop: "0 8px 24px -6px rgb(16 24 40 / 0.14), 0 2px 4px rgb(16 24 40 / 0.04)",

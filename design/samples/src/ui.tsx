@@ -30,15 +30,15 @@ export function Card({
   className?: string;
   bodyClass?: string;
   follow?: boolean;
-  /** A soft colour wash from the top: "warm" for what needs the owner now, "brand" for the page's main item. */
-  wash?: "warm" | "brand";
+  /** A soft warm wash from the top, for what needs the owner now. Never on a page's first card. */
+  wash?: "warm";
 }) {
   const body = useRef<HTMLDivElement>(null);
   const more = useMoreBelow(body, follow);
   return (
     <div className={`min-w-0 ${follow ? "xl:relative" : ""} ${className}`}>
       <section
-        className={`flex flex-col rounded-card border ${washes[wash ?? "none"]} ${follow ? "xl:absolute xl:inset-0" : "h-full"}`}
+        className={`flex flex-col rounded-card border-card ${washes[wash ?? "none"]} ${follow ? "xl:absolute xl:inset-0" : "h-full"}`}
       >
         {title && (
           <header className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5">
@@ -68,9 +68,8 @@ export function Card({
 }
 
 const washes = {
-  none: "border-line bg-surface",
+  none: "border-edge bg-surface",
   warm: "border-amber/25 bg-gradient-to-b from-amber-soft/70 via-surface to-surface",
-  brand: "border-brand/20 bg-gradient-to-br from-brand-tint via-surface to-surface",
 };
 
 /** True while a scrolling card body has more content below what is shown. */
@@ -127,7 +126,7 @@ export function Delta({ value, tone = "green", note }: { value: string; tone?: "
 
 export function Kpi({ label, value, unit, delta, children }: { label: string; value: string; unit?: string; delta?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col rounded-card border border-line bg-surface p-6">
+    <div className="flex min-w-0 flex-col rounded-card border-card border-edge bg-surface p-6">
       <div className="text-sm text-ink-muted">{label}</div>
       <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
         <div className="text-2xl font-medium tabular-nums text-ink">

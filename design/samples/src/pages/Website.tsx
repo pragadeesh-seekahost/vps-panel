@@ -48,7 +48,7 @@ function Field({ k, v, action }: { k: string; v: React.ReactNode; action?: strin
 /** The site's header card: who it is and what to do with it. */
 function SiteHeader() {
   return (
-    <section className="rounded-card border border-brand/20 bg-gradient-to-br from-brand-tint via-surface to-surface">
+    <section className="rounded-card border-card border-edge bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-6 p-6">
         <div className="flex min-w-0 items-center gap-4">
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-lg font-medium text-brand-strong">W</span>

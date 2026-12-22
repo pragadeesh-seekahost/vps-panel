@@ -141,7 +141,7 @@ function ThemeSwitch({ theme, onChange }: { theme: Theme; onChange: (t: Theme) =
 export default function Shell({ page, theme, onTheme, children }: { page: string; theme: Theme; onTheme: (t: Theme) => void; children: ReactNode }) {
   return (
     <div className="min-h-screen lg:flex">
-      <aside className="hidden w-[256px] shrink-0 border-r border-line bg-surface lg:block">
+      <aside className="hidden w-[256px] shrink-0 border-r border-edge bg-surface lg:block">
         <div className="sticky top-0 flex h-screen flex-col px-4 py-6">
           <div className="px-2">
             <Brand />
@@ -181,7 +181,7 @@ export default function Shell({ page, theme, onTheme, children }: { page: string
           </div>
         </div>
       </aside>
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-surface px-4 lg:hidden">
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-edge bg-surface px-4 lg:hidden">
         <Brand />
         <div className="flex items-center gap-1 text-ink-muted">
           <span className="relative p-2">

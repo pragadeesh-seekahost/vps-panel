@@ -7,7 +7,8 @@
   --canvas: 255 255 255;
   --surface: 255 255 255;
   --surface-muted: 248 249 251;
-  --line: 229 231 236;
+  --line: 238 240 243;
+  --edge: 220 224 230;
   --line-strong: 216 220 226;
   --ink: 17 24 39;
   --ink-muted: 91 99 112;
@@ -39,7 +40,8 @@
   --canvas: 16 20 27;
   --surface: 16 20 27;
   --surface-muted: 24 29 38;
-  --line: 38 45 57;
+  --line: 31 37 48;
+  --edge: 50 59 74;
   --line-strong: 55 64 80;
   --ink: 232 236 242;
   --ink-muted: 163 171 184;
