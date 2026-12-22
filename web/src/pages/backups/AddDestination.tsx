@@ -2,30 +2,39 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { Copy } from "lucide-react";
 import { api, DestinationInput, DestinationKind, errorMessage } from "../../api";
-import { Alert, Button, Checkbox, copyText, Field, Modal, Segmented, Tile } from "../../components/ui";
+import { Alert, Button, Checkbox, Choice, copyText, Field, Modal, Tile } from "../../components/ui";
 import { emptyDest } from "./common";
 
+const defaultName: Record<DestinationKind, string> = {
+  local: "This server",
+  s3: "Offsite storage",
+  sftp: "Backup server",
+};
+
+const fresh = (k: DestinationKind): DestinationInput => ({
+  ...emptyDest,
+  kind: k,
+  name: defaultName[k],
+  path: k === "local" ? "/var/backups/skpanel" : k === "sftp" ? "/backups/" : "",
+});
+
 export function AddDestination({
+  kind = "local",
   onClose,
   onCreated,
 }: {
+  kind?: DestinationKind;
   onClose: () => void;
   onCreated: (name: string, password: string, created: boolean) => void;
 }) {
-  const [d, setD] = useState<DestinationInput>({ ...emptyDest, name: "This server" });
+  const [d, setD] = useState<DestinationInput>(() => fresh(kind));
   const [existing, setExisting] = useState(false);
   const key = useQuery({ queryKey: ["backup-ssh-key"], queryFn: api.backupSSHKey, enabled: d.kind === "sftp" });
   const create = useMutation({
     mutationFn: () => api.createBackupDestination({ ...d, password: existing ? d.password : "" }),
     onSuccess: (r) => onCreated(r.destination.name, r.password, r.created),
   });
-  const setKind = (k: DestinationKind) =>
-    setD({
-      ...emptyDest,
-      kind: k,
-      name: k === "local" ? "This server" : k === "s3" ? "Offsite storage" : "Backup server",
-      path: k === "local" ? "/var/backups/skpanel" : k === "sftp" ? "/backups/" : "",
-    });
+  const setKind = (k: DestinationKind) => setD(fresh(k));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     create.mutate();
@@ -38,7 +47,7 @@ export function AddDestination({
       wide
     >
       <form onSubmit={submit} className="space-y-5">
-        <Segmented
+        <Choice
           label="Destination type"
           value={d.kind}
           onChange={setKind}

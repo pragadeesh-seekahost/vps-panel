@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ReactNode, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, MinusCircle, ShieldAlert, XCircle } from "lucide-react";
+import { ReactElement, ReactNode, useEffect, useState } from "react";
+import { AlertTriangle, CheckCircle2, MinusCircle, XCircle } from "lucide-react";
 import { api, CheckStatus, errorMessage, FirewallPending, Job } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Button, Card } from "../../components/ui";
+import { securitySections } from "./sections";
+import { Alert, Button, Card, PageHeader, Row, SegmentBar } from "../../components/ui";
 
 export function statusIcon(s: CheckStatus, size = 18) {
   switch (s) {
@@ -43,10 +44,13 @@ export function PendingChange({ pending }: { pending: FirewallPending }) {
     },
   });
   return (
-    <div className="rounded-card border border-amber/40 bg-amber/10 p-5" role="alert">
+    <div
+      className="mt-6 rounded-card border-card border-amber/30 bg-gradient-to-br from-amber-soft via-surface to-surface p-5"
+      role="alert"
+    >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
-          <ShieldAlert size={22} className="mt-0.5 shrink-0 text-amber" aria-hidden />
+          <span className="w-[3px] shrink-0 self-stretch rounded-full bg-amber" aria-hidden />
           <div>
             <div className="font-medium text-ink">{pending.summary}. Keep this change?</div>
             <p className="mt-1 text-sm text-ink-muted">
@@ -77,7 +81,7 @@ export function ToolInstall({
   tool: "ufw" | "fail2ban" | "clamav";
   title: string;
   children: ReactNode;
-  icon: ReactNode;
+  icon: ReactElement;
 }) {
   const qc = useQueryClient();
   const [job, setJob] = useState<Job>();
@@ -89,26 +93,25 @@ export function ToolInstall({
     void qc.invalidateQueries({ queryKey: ["malware"] });
   };
   return (
-    <Card>
-      <div className="flex flex-col items-center gap-4 py-8 text-center">
-        <span className="flex h-12 w-12 items-center justify-center rounded-card bg-brand/15 text-brand-strong">
-          {icon}
-        </span>
-        <div className="text-base font-medium">{title}</div>
-        <div className="max-w-lg text-sm text-ink-muted">{children}</div>
-        {!job && (
-          <Button disabled={install.isPending} onClick={() => install.mutate()}>
+    <Row>
+      <Card title={title} icon={icon} wash="brand">
+        <p className="max-w-2xl text-sm text-ink-muted">{children}</p>
+        {install.isError && (
+          <div className="mt-4">
+            <Alert>{errorMessage(install.error)}</Alert>
+          </div>
+        )}
+        {job ? (
+          <div className="mt-5">
+            <JobProgress jobId={job.id} onFinished={done} />
+          </div>
+        ) : (
+          <Button className="mt-5" disabled={install.isPending} onClick={() => install.mutate()}>
             {install.isPending ? "Starting…" : "Install now"}
           </Button>
         )}
-        {install.isError && <Alert>{errorMessage(install.error)}</Alert>}
-      </div>
-      {job && (
-        <div className="mx-auto max-w-2xl pb-4">
-          <JobProgress jobId={job.id} onFinished={done} />
-        </div>
-      )}
-    </Card>
+      </Card>
+    </Row>
   );
 }
 
@@ -127,4 +130,22 @@ export function durationLabel(seconds: number): string {
   if (seconds % 86400 === 0) return seconds === 86400 ? "1 day" : `${seconds / 86400} days`;
   if (seconds % 3600 === 0) return seconds === 3600 ? "1 hour" : `${seconds / 3600} hours`;
   return `${Math.round(seconds / 60)} minutes`;
+}
+
+/** The Security header and its section pills, shared by every Security page. */
+export function SecurityTop({
+  current,
+  actions,
+  status,
+}: {
+  current: string;
+  actions?: ReactNode;
+  status?: ReactNode;
+}) {
+  return (
+    <>
+      <PageHeader title="Security" actions={actions} />
+      <SegmentBar label="Security sections" items={securitySections} current={current} trailing={status} />
+    </>
+  );
 }

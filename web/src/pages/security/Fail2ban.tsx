@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Ban, ShieldCheck } from "lucide-react";
-import { api, errorMessage, Fail2banJail, Fail2banSettings } from "../../api";
-import { Alert, Badge, Button, Card, Checkbox, Field, Select, TextArea, Tile } from "../../components/ui";
-import { durationLabel, ToolInstall } from "./common";
+import { Ban, Eye, Settings2 } from "lucide-react";
+import { api, errorMessage, Fail2banSettings, Fail2banStatus } from "../../api";
+import { Alert, Badge, Button, Card, Field, LinkButton, Row, Select, TextArea, Toggle } from "../../components/ui";
+import { durationLabel, SecurityTop, ToolInstall } from "./common";
 
 const jailInfo: Record<string, { title: string; what: string }> = {
   sshd: {
@@ -24,68 +24,105 @@ const jailInfo: Record<string, { title: string; what: string }> = {
 const banTimes = [600, 3600, 6 * 3600, 86400, 604800];
 const findTimes = [600, 1800, 3600, 86400];
 
-function JailCard({
-  jail,
-  serviceRunning,
-  onUnban,
-  busy,
-}: {
-  jail: Fail2banJail;
-  serviceRunning: boolean;
-  onUnban: (ip: string) => void;
-  busy: boolean;
-}) {
-  const info = jailInfo[jail.name] ?? {
-    title: jail.name,
-    what: "A jail set up outside the panel",
-  };
+const titleOf = (name: string) => jailInfo[name]?.title ?? name;
+
+function Watching({ st, onSaved }: { st: Fail2banStatus; onSaved: () => void }) {
+  const toggle = useMutation({
+    mutationFn: ({ name, on }: { name: string; on: boolean }) =>
+      api.fail2banApply({ ...st.settings, jails: { ...st.settings.jails, [name]: on } }),
+    onSuccess: onSaved,
+  });
+  const names = [...Object.keys(jailInfo), ...st.jails.map((j) => j.name).filter((n) => !jailInfo[n])];
   return (
-    <Tile className="space-y-3">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="text-sm font-medium">{info.title}</div>
-          <div className="text-xs text-ink-muted">{info.what}</div>
-        </div>
-        <span className="shrink-0 whitespace-nowrap">
-          {jail.running ? (
-            <Badge tone="green">Watching</Badge>
-          ) : !jail.enabled ? (
-            <Badge>Off</Badge>
-          ) : serviceRunning ? (
-            <Badge tone="amber">No log yet</Badge>
-          ) : (
-            <Badge>Not running</Badge>
-          )}
-        </span>
-      </div>
-      {jail.running && (
-        <div className="grid grid-cols-2 gap-2 text-center">
-          <div className="rounded-control border border-line bg-surface px-2 py-2">
-            <div className="text-lg font-medium tabular-nums">{jail.currently_banned}</div>
-            <div className="text-xs text-ink-faint">banned now</div>
-          </div>
-          <div className="rounded-control border border-line bg-surface px-2 py-2">
-            <div className="text-lg font-medium tabular-nums">{jail.total_failed}</div>
-            <div className="text-xs text-ink-faint">failures seen</div>
-          </div>
+    <Card className="xl:col-span-7" title="Watching" icon={<Eye />}>
+      {toggle.isError && (
+        <div className="mb-4">
+          <Alert>{errorMessage(toggle.error)}</Alert>
         </div>
       )}
-      {jail.banned.length > 0 && (
-        <ul className="space-y-1.5">
-          {jail.banned.map((ip) => (
+      <ul className="divide-y divide-line">
+        {names.map((name) => {
+          const j = st.jails.find((x) => x.name === name);
+          const known = name in jailInfo;
+          const on = known ? !!st.settings.jails[name] : !!j?.enabled;
+          return (
+            <li key={name} className="flex flex-wrap items-center gap-4 py-4 first:pt-0 last:pb-0">
+              <div className="min-w-0 flex-1 basis-56">
+                <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  {titleOf(name)}
+                  {on && st.running && !j?.running && <Badge tone="amber">No log yet</Badge>}
+                </div>
+                <div className="mt-0.5 text-sm text-ink-muted">
+                  {jailInfo[name]?.what ?? "A jail set up outside the panel"}
+                </div>
+              </div>
+              <div className="w-20 shrink-0 text-right">
+                <div className={`text-md font-medium tabular-nums ${j?.currently_banned ? "text-red" : "text-ink"}`}>
+                  {j?.running ? j.currently_banned : "–"}
+                </div>
+                <div className="text-xs text-ink-faint">banned now</div>
+              </div>
+              <div className="w-20 shrink-0 text-right">
+                <div className="text-md font-medium tabular-nums">{j?.running ? j.total_banned : "–"}</div>
+                <div className="text-xs text-ink-faint">in total</div>
+              </div>
+              {known && (
+                <Toggle
+                  label={`Watch ${titleOf(name)}`}
+                  checked={on}
+                  disabled={toggle.isPending}
+                  onChange={(v) => toggle.mutate({ name, on: v })}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+function Banned({ st, onUnbanned }: { st: Fail2banStatus; onUnbanned: () => void }) {
+  const unban = useMutation({
+    mutationFn: ({ jail, ip }: { jail: string; ip: string }) => api.fail2banUnban(jail, ip),
+    onSuccess: onUnbanned,
+  });
+  const banned = st.jails.flatMap((j) => j.banned.map((ip) => ({ ip, jail: j.name })));
+  return (
+    <Card
+      className="xl:col-span-5"
+      follow
+      wash={banned.length ? "warm" : undefined}
+      title="Banned now"
+      icon={<Ban />}
+      actions={<Badge tone={banned.length ? "red" : "green"}>{banned.length || "None"}</Badge>}
+    >
+      {unban.isError && (
+        <div className="mb-4">
+          <Alert>{errorMessage(unban.error)}</Alert>
+        </div>
+      )}
+      {banned.length === 0 ? (
+        <p className="text-sm text-ink-muted">No address is banned right now.</p>
+      ) : (
+        <ul className="space-y-3">
+          {banned.map((b) => (
             <li
-              key={ip}
-              className="flex items-center justify-between gap-2 rounded-control border border-line bg-surface px-3 py-1.5"
+              key={b.jail + b.ip}
+              className="flex items-center gap-3 rounded-xl border-card border-edge bg-surface px-4 py-3"
             >
-              <span className="font-mono text-xs">{ip}</span>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => onUnban(ip)}>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-medium tabular-nums">{b.ip}</div>
+                <div className="text-xs text-ink-faint">{titleOf(b.jail)}</div>
+              </div>
+              <Button size="sm" variant="secondary" disabled={unban.isPending} onClick={() => unban.mutate(b)}>
                 Unban
               </Button>
             </li>
           ))}
         </ul>
       )}
-    </Tile>
+    </Card>
   );
 }
 
@@ -100,6 +137,7 @@ function SettingsForm({ settings, onSaved }: { settings: Fail2banSettings; onSav
     mutationFn: () =>
       api.fail2banApply({
         ...s,
+        jails: settings.jails,
         ignore_ip: ignore
           .split(/[\s,]+/)
           .map((x) => x.trim())
@@ -112,8 +150,8 @@ function SettingsForm({ settings, onSaved }: { settings: Fail2banSettings; onSav
   const listed = ignore.split(/[\s,]+/).includes(myIP ?? "");
   const opt = (v: number) => ({ value: String(v), label: durationLabel(v) });
   return (
-    <Card title="Settings" info="An address that fails this many times within the window is banned for the ban time.">
-      <div className="grid gap-4 md:grid-cols-3">
+    <Card title="Settings" icon={<Settings2 />}>
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
         <Field
           label="Failed attempts before a ban"
           type="number"
@@ -134,52 +172,35 @@ function SettingsForm({ settings, onSaved }: { settings: Fail2banSettings; onSav
           onChange={(v) => setS({ ...s, ban_time: Number(v) })}
           options={[...new Set([...banTimes, s.ban_time])].sort((a, b) => a - b).map(opt)}
         />
-      </div>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div className="space-y-2">
+        <div>
           <TextArea
             label="Never ban"
-            rows={4}
+            rows={2}
             value={ignore}
             onChange={setIgnore}
             placeholder={"203.0.113.7\n198.51.100.0/24"}
-            hint="Your office or home address, one per line. This server itself is never banned."
+            hint="One per line. This server itself is never banned."
           />
           {myIP && !listed && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setIgnore((v) => (v.trim() ? v.trimEnd() + "\n" : "") + myIP)}
-            >
+            <LinkButton className="mt-2" onClick={() => setIgnore((v) => (v.trim() ? v.trimEnd() + "\n" : "") + myIP)}>
               Add my address ({myIP})
-            </Button>
+            </LinkButton>
           )}
-        </div>
-        <div className="space-y-2.5">
-          <div className="text-sm font-medium">Watch</div>
-          {Object.keys(jailInfo).map((j) => (
-            <Checkbox
-              key={j}
-              label={jailInfo[j]!.title}
-              checked={!!s.jails[j]}
-              onChange={(v) => setS({ ...s, jails: { ...s.jails, [j]: v } })}
-            />
-          ))}
         </div>
       </div>
       {save.isError && (
-        <div className="mt-4">
+        <div className="mt-5">
           <Alert>{errorMessage(save.error)}</Alert>
         </div>
       )}
       {save.isSuccess && (
-        <div className="mt-4">
+        <div className="mt-5">
           <Alert tone="success">Saved. Fail2ban reloaded with the new settings.</Alert>
         </div>
       )}
-      <div className="mt-4 flex justify-end">
-        <Button disabled={save.isPending} onClick={() => save.mutate()}>
-          {save.isPending ? "Saving…" : "Save settings"}
+      <div className="mt-5">
+        <Button variant="secondary" disabled={save.isPending} onClick={() => save.mutate()}>
+          {save.isPending ? "Saving…" : "Save"}
         </Button>
       </div>
     </Card>
@@ -188,73 +209,75 @@ function SettingsForm({ settings, onSaved }: { settings: Fail2banSettings; onSav
 
 export default function Fail2ban() {
   const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ["fail2ban"],
-    queryFn: api.fail2ban,
-    refetchInterval: 15000,
-  });
+  const q = useQuery({ queryKey: ["fail2ban"], queryFn: api.fail2ban, refetchInterval: 15000 });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["fail2ban"] });
     void qc.invalidateQueries({ queryKey: ["security"] });
   };
-  const unban = useMutation({
-    mutationFn: ({ jail, ip }: { jail: string; ip: string }) => api.fail2banUnban(jail, ip),
-    onSuccess: refresh,
-  });
-  const setup = useMutation({
-    mutationFn: (s: Fail2banSettings) => api.fail2banApply(s),
-    onSuccess: refresh,
-  });
-
-  if (q.isError) return <Alert>{errorMessage(q.error)}</Alert>;
+  const setup = useMutation({ mutationFn: (s: Fail2banSettings) => api.fail2banApply(s), onSuccess: refresh });
   const st = q.data;
-  if (!st) return <p className="text-sm text-ink-muted">Loading…</p>;
+
+  const top = (
+    <SecurityTop
+      current="fail2ban"
+      actions={
+        st?.installed &&
+        (!st.running || !st.configured) && (
+          <Button disabled={setup.isPending} onClick={() => setup.mutate(st.settings)}>
+            {setup.isPending ? "Starting…" : "Set up and start"}
+          </Button>
+        )
+      }
+      status={
+        st?.installed &&
+        (st.running ? (
+          <Badge tone="green" dot>
+            Running
+          </Badge>
+        ) : (
+          <Badge tone="red" dot>
+            Stopped
+          </Badge>
+        ))
+      }
+    />
+  );
+  if (q.isError)
+    return (
+      <>
+        {top}
+        <Row>
+          <Alert>{errorMessage(q.error)}</Alert>
+        </Row>
+      </>
+    );
+  if (!st) return top;
   if (!st.installed) {
     return (
-      <ToolInstall tool="fail2ban" title="Install Fail2ban" icon={<Ban size={22} aria-hidden />}>
-        Fail2ban watches the logs for failed logins to SSH, this panel and your WordPress sites, and bans the addresses
-        that keep trying. It is set up with safe defaults right after installing.
-      </ToolInstall>
+      <>
+        {top}
+        <ToolInstall tool="fail2ban" title="Install Fail2ban" icon={<Ban />}>
+          Fail2ban watches the logs for failed logins to SSH, this panel and your WordPress sites, and bans the
+          addresses that keep trying. It is set up with safe defaults right after installing.
+        </ToolInstall>
+      </>
     );
   }
-  const banned = st.jails.reduce((n, j) => n + j.currently_banned, 0);
-
   return (
-    <div className="space-y-6">
-      <Card
-        title={
-          <span className="flex items-center gap-2">
-            Fail2ban {st.running ? <Badge tone="green">Running</Badge> : <Badge tone="red">Stopped</Badge>}
-          </span>
-        }
-        description={
-          st.running
-            ? `${banned} address${banned === 1 ? " is" : "es are"} banned right now.`
-            : "Fail2ban is installed but not protecting anything yet."
-        }
-        actions={
-          (!st.running || !st.configured) && (
-            <Button disabled={setup.isPending} onClick={() => setup.mutate(st.settings)}>
-              <ShieldCheck size={16} aria-hidden /> {setup.isPending ? "Starting…" : "Set up and start"}
-            </Button>
-          )
-        }
-      >
-        {setup.isError && <Alert>{errorMessage(setup.error)}</Alert>}
-        {unban.isError && <Alert>{errorMessage(unban.error)}</Alert>}
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {st.jails.map((j) => (
-            <JailCard
-              key={j.name}
-              jail={j}
-              serviceRunning={st.running}
-              busy={unban.isPending}
-              onUnban={(ip) => unban.mutate({ jail: j.name, ip })}
-            />
-          ))}
-        </div>
-      </Card>
-      <SettingsForm settings={st.settings} onSaved={refresh} />
-    </div>
+    <>
+      {top}
+      {setup.isError && (
+        <Row>
+          <Alert>{errorMessage(setup.error)}</Alert>
+        </Row>
+      )}
+      <Row className="xl:grid-cols-12">
+        <Watching st={st} onSaved={refresh} />
+        <Banned st={st} onUnbanned={refresh} />
+      </Row>
+      <Row>
+        <SettingsForm settings={st.settings} onSaved={refresh} />
+      </Row>
+    </>
   );
 }

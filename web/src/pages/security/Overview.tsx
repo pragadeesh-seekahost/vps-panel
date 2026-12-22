@@ -1,163 +1,38 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ReactNode, useState } from "react";
-import { Bug, ChevronRight, Flame, Lock, RefreshCw, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { ListChecks, RefreshCw, Wrench } from "lucide-react";
 import { api, errorMessage, FixResult, SecurityCheck } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Button, Card } from "../../components/ui";
+import { Dial } from "../../components/chart";
+import { Alert, Button, Card, Row } from "../../components/ui";
 import { timeAgo } from "../../format";
 import { navigate } from "../../router";
-import { PendingChange, statusIcon } from "./common";
+import { PendingChange, SecurityTop, statusIcon } from "./common";
 
 const order = { fail: 0, warn: 1, pass: 2, na: 3 };
 
-function scoreLabel(score: number): { text: string; tone: "good" | "accent" | "warn" | "bad"; color: string } {
-  if (score >= 90) return { text: "Excellent", tone: "good", color: "rgb(var(--green))" };
-  if (score >= 75) return { text: "Good", tone: "accent", color: "rgb(var(--brand))" };
-  if (score >= 50) return { text: "Needs work", tone: "warn", color: "rgb(var(--amber))" };
-  return { text: "At risk", tone: "bad", color: "rgb(var(--red))" };
+function scoreLabel(score: number): string {
+  if (score >= 90) return "Excellent";
+  if (score >= 75) return "Good";
+  if (score >= 50) return "Needs work";
+  return "At risk";
 }
 
-function ScoreRing({ score }: { score: number }) {
-  const r = 58;
-  const c = 2 * Math.PI * r;
-  const { color } = scoreLabel(score);
-  return (
-    <svg
-      viewBox="0 0 144 144"
-      className="h-36 w-36 shrink-0"
-      role="img"
-      aria-label={`Security score ${score} out of 100`}
-    >
-      <circle cx="72" cy="72" r={r} fill="none" stroke="rgb(var(--surface-sunken))" strokeWidth="14" />
-      <circle
-        cx="72"
-        cy="72"
-        r={r}
-        fill="none"
-        stroke={color}
-        strokeWidth="14"
-        strokeLinecap="round"
-        strokeDasharray={`${(c * score) / 100} ${c}`}
-        transform="rotate(-90 72 72)"
-        style={{ transition: "stroke-dasharray 700ms cubic-bezier(0.2, 0.8, 0.2, 1)" }}
-      />
-      <text
-        x="72"
-        y="78"
-        textAnchor="middle"
-        className="fill-ink"
-        style={{ fontSize: 44, fontWeight: 300, letterSpacing: "-0.03em" }}
-      >
-        {score}
-      </text>
-      <text x="72" y="100" textAnchor="middle" className="fill-ink-faint" style={{ fontSize: 12 }}>
-        out of 100
-      </text>
-    </svg>
-  );
-}
-
-type Tone = "good" | "warn" | "bad" | "neutral";
-const toneIcon: Record<Tone, string> = {
-  good: "bg-green/[0.12] text-green",
-  warn: "bg-amber/[0.13] text-amber",
-  bad: "bg-red/[0.10] text-red",
-  neutral: "bg-surface-muted text-ink-faint",
-};
-const toneChip: Record<Tone, string> = {
-  good: "bg-green/[0.12] text-green",
-  warn: "bg-amber/[0.13] text-amber",
-  bad: "bg-red/[0.10] text-red",
-  neutral: "bg-surface-muted text-ink-muted",
-};
-
-function ProtectionTile({
-  icon,
-  label,
-  state,
-  value,
-  tone,
-  to,
-  action,
-}: {
-  icon: ReactNode;
-  label: string;
-  state: string;
-  value: string;
-  tone: Tone;
-  to?: string;
-  action?: { label: string; run: () => void };
-}) {
-  const go = to ? () => navigate(to) : action?.run;
-  const goLabel = to ? `Open ${label.toLowerCase()}` : action?.label;
-  const body = (
-    <>
-      <div className="flex items-start justify-between gap-3">
-        <span className={`flex h-11 w-11 items-center justify-center rounded-full ${toneIcon[tone]}`}>{icon}</span>
-        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${toneChip[tone]}`}>{state}</span>
-      </div>
-      <div className="mt-5">
-        <div className="text-sm text-ink-muted">{label}</div>
-        <div className="mt-0.5 text-lg font-medium tracking-[-0.01em] text-ink">{value}</div>
-      </div>
-      {go && (
-        <span className="mt-auto inline-flex items-center gap-1 pt-4 text-xs font-medium text-ink-muted transition-colors group-hover:text-ink">
-          {goLabel} <ChevronRight size={14} className="transition-transform group-hover:translate-x-0.5" aria-hidden />
-        </span>
-      )}
-    </>
-  );
-  const cls = "glass flex flex-col rounded-xl p-5 text-left";
-  return go ? (
-    <button
-      type="button"
-      onClick={go}
-      className={`group ${cls} transition-transform duration-200 hover:-translate-y-0.5`}
-    >
-      {body}
-    </button>
-  ) : (
-    <div className={cls}>{body}</div>
-  );
-}
-
-function CheckRow({ check, onFix, busy }: { check: SecurityCheck; onFix: (id: string) => void; busy: boolean }) {
-  const title = check.link ? (
-    <button
-      type="button"
-      onClick={() => navigate(check.link!)}
-      className="group inline-flex items-center gap-1 text-left text-sm font-medium text-ink hover:text-brand-strong"
+function CheckTitle({ check }: { check: SecurityCheck }) {
+  const cls = `text-sm font-medium ${check.status === "na" ? "text-ink-muted" : "text-ink"}`;
+  return check.link ? (
+    <a
+      href={check.link}
+      onClick={(e) => {
+        e.preventDefault();
+        navigate(check.link!);
+      }}
+      className={`${cls} hover:text-brand-strong hover:underline`}
     >
       {check.title}
-      <ChevronRight
-        size={14}
-        className="shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-brand-strong"
-        aria-hidden
-      />
-    </button>
+    </a>
   ) : (
-    <div className={`text-sm font-medium ${check.status === "na" ? "text-ink-muted" : "text-ink"}`}>{check.title}</div>
-  );
-  return (
-    <li className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 border-t border-line px-6 py-4 first:border-t-0 sm:grid-cols-[auto_1fr_auto]">
-      <span className="self-start pt-0.5">{statusIcon(check.status)}</span>
-      <div className="min-w-0">
-        {title}
-        <p className="mt-0.5 text-sm text-ink-muted">{check.detail}</p>
-      </div>
-      {check.fix && (
-        <div className="col-start-2 sm:col-start-3">
-          <Button
-            size="sm"
-            variant={check.status === "pass" ? "secondary" : "primary"}
-            disabled={busy}
-            onClick={() => onFix(check.fix!)}
-          >
-            {check.fix_label}
-          </Button>
-        </div>
-      )}
-    </li>
+    <div className={cls}>{check.title}</div>
   );
 }
 
@@ -182,171 +57,165 @@ export default function SecurityOverview() {
     },
   });
 
-  if (q.isError) return <Alert>{errorMessage(q.error)}</Alert>;
-  if (!q.data) {
+  const top = (
+    <SecurityTop
+      current="overview"
+      actions={
+        <Button variant="secondary" disabled={!q.data || q.isFetching} onClick={refresh}>
+          <RefreshCw size={16} className={q.isFetching ? "animate-spin" : ""} aria-hidden />{" "}
+          {q.isFetching ? "Checking…" : "Check again"}
+        </Button>
+      }
+    />
+  );
+  if (q.isError)
     return (
-      <Card>
-        <p className="text-sm text-ink-muted">Checking the server… this takes a few seconds.</p>
-      </Card>
+      <>
+        {top}
+        <Row>
+          <Alert>{errorMessage(q.error)}</Alert>
+        </Row>
+      </>
     );
-  }
-  const { score, checks, audit, malware } = q.data;
-  const label = scoreLabel(score);
+  if (!q.data)
+    return (
+      <>
+        {top}
+        <p className="mt-6 text-sm text-ink-muted">Checking the server… this takes a few seconds.</p>
+      </>
+    );
+
+  const { score, checks } = q.data;
   const sorted = [...checks].sort((a, b) => order[a.status] - order[b.status] || b.weight - a.weight);
+  const toFix = sorted.filter((c) => c.status === "fail" || c.status === "warn");
   const counts = { pass: 0, warn: 0, fail: 0 };
   for (const c of checks) if (c.status !== "na") counts[c.status]++;
 
   return (
-    <div className="space-y-6">
+    <>
+      {top}
       {fw.data?.pending && <PendingChange pending={fw.data.pending} />}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,440px)_1fr]">
-        <section className="glass flex flex-col rounded-card p-6">
-          <div className="flex flex-wrap items-center gap-6">
-            <ScoreRing score={score} />
-            <div className="min-w-[170px] flex-1">
-              <div className="text-sm text-ink-muted">Security score</div>
-              <div className="mt-0.5 text-2xl font-normal" style={{ color: label.color }}>
-                {label.text}
-              </div>
-              <p className="mt-2 text-sm text-ink-muted">
-                {counts.fail === 0 && counts.warn === 0
-                  ? "Every check passes."
-                  : "Fix the red checks below to raise it."}
-              </p>
+      {(fix.isError || (result?.added?.length ?? 0) > 0 || result?.job) && (
+        <Row>
+          {fix.isError && <Alert>{errorMessage(fix.error)}</Alert>}
+          {result?.added && result.added.length > 0 && (
+            <Alert tone="info">
+              Before turning the firewall on, these ports were opened so you keep access: {result.added.join(", ")}.
+            </Alert>
+          )}
+          {result?.job && (
+            <Card
+              title={result.job.title}
+              actions={
+                <Button variant="ghost" size="sm" onClick={() => setResult(undefined)}>
+                  Close
+                </Button>
+              }
+            >
+              <JobProgress jobId={result.job.id} onFinished={refresh} />
+            </Card>
+          )}
+        </Row>
+      )}
+
+      <Row className="xl:grid-cols-12">
+        <Card
+          className="xl:col-span-4"
+          title="Security score"
+          icon={<ListChecks />}
+          actions={<span className="text-sm text-ink-faint">{timeAgo(q.data.checked)}</span>}
+        >
+          <div className="pt-2">
+            <Dial value={score} label={scoreLabel(score)} />
+          </div>
+          <div className="mt-6 grid grid-cols-3 gap-3 text-center">
+            <div className="rounded-xl bg-green-soft px-2 py-3">
+              <div className="text-xl font-medium text-green">{counts.pass}</div>
+              <div className="text-xs text-green">Passing</div>
+            </div>
+            <div className="rounded-xl bg-amber-soft px-2 py-3">
+              <div className="text-xl font-medium text-amber">{counts.warn}</div>
+              <div className="text-xs text-amber">To improve</div>
+            </div>
+            <div className="rounded-xl bg-red-soft px-2 py-3">
+              <div className="text-xl font-medium text-red">{counts.fail}</div>
+              <div className="text-xs text-red">To fix</div>
             </div>
           </div>
-          <div className="mt-6 flex h-2 gap-1" aria-hidden>
-            {(["fail", "warn", "pass"] as const).map(
-              (k) =>
-                counts[k] > 0 && (
-                  <span
-                    key={k}
-                    className={`rounded-full ${k === "fail" ? "bg-red" : k === "warn" ? "bg-amber" : "bg-green"}`}
-                    style={{ flexGrow: counts[k] }}
-                  />
-                ),
-            )}
-          </div>
-          <ul className="mb-6 mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-ink-muted">
-            <li className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-red" aria-hidden /> {counts.fail} to fix
-            </li>
-            <li className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-amber" aria-hidden /> {counts.warn} to look at
-            </li>
-            <li className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-green" aria-hidden /> {counts.pass} passing
-            </li>
-          </ul>
-          <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-4">
-            <span className="text-xs text-ink-faint">Checked {timeAgo(q.data.checked)}</span>
-            <Button variant="secondary" size="sm" disabled={q.isFetching} onClick={refresh}>
-              <RefreshCw size={14} className={q.isFetching ? "animate-spin" : ""} aria-hidden />{" "}
-              {q.isFetching ? "Checking…" : "Check again"}
-            </Button>
-          </div>
-        </section>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <ProtectionTile
-            icon={<Flame size={20} aria-hidden />}
-            label="Firewall"
-            to="/security/firewall"
-            tone={audit.firewall_active ? "good" : "bad"}
-            state={audit.firewall_active ? "On" : audit.firewall_installed ? "Off" : "Missing"}
-            value={
-              audit.firewall_active
-                ? "Only allowed ports are open"
-                : audit.firewall_installed
-                  ? "Turned off"
-                  : "Not installed"
-            }
-          />
-          <ProtectionTile
-            icon={<ShieldCheck size={20} aria-hidden />}
-            label="Fail2ban"
-            to="/security/fail2ban"
-            tone={audit.fail2ban_running ? "good" : "bad"}
-            state={audit.fail2ban_running ? "On" : audit.fail2ban_installed ? "Stopped" : "Missing"}
-            value={
-              audit.fail2ban_running ? "Blocking attackers" : audit.fail2ban_installed ? "Not running" : "Not installed"
-            }
-          />
-          <ProtectionTile
-            icon={<Lock size={20} aria-hidden />}
-            label="System updates"
-            action={
-              audit.pending_updates > 0
-                ? {
-                    label: "See the check",
-                    run: () =>
-                      document
-                        .getElementById("security-checks")
-                        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-                  }
-                : undefined
-            }
-            tone={audit.pending_updates === 0 ? "good" : audit.security_updates > 0 ? "warn" : "neutral"}
-            state={audit.pending_updates === 0 ? "Current" : "Waiting"}
-            value={
-              audit.pending_updates === 0
-                ? "Up to date"
-                : `${audit.pending_updates} waiting, ${audit.security_updates} for security`
-            }
-          />
-          <ProtectionTile
-            icon={<Bug size={20} aria-hidden />}
-            label="Malware"
-            to="/security/malware"
-            tone={!audit.clamav_installed ? "warn" : malware.open > 0 ? "bad" : malware.last_scan ? "good" : "neutral"}
-            state={
-              !audit.clamav_installed
-                ? "Missing"
-                : malware.open > 0
-                  ? "Found"
-                  : malware.last_scan
-                    ? "Clean"
-                    : "Not scanned"
-            }
-            value={
-              !audit.clamav_installed
-                ? "Scanner not installed"
-                : malware.open > 0
-                  ? `${malware.open} suspicious file${malware.open === 1 ? "" : "s"}`
-                  : malware.last_scan
-                    ? `Scanned ${timeAgo(malware.last_scan)}`
-                    : "No scan yet"
-            }
-          />
-        </div>
-      </div>
-
-      {fix.isError && <Alert>{errorMessage(fix.error)}</Alert>}
-      {result?.added && result.added.length > 0 && (
-        <Alert tone="info">
-          Before turning the firewall on, these ports were opened so you keep access: {result.added.join(", ")}.
-        </Alert>
-      )}
-      {result?.job && (
-        <Card
-          title={result.job.title}
-          actions={
-            <Button variant="ghost" size="sm" onClick={() => setResult(undefined)}>
-              Close
-            </Button>
-          }
-        >
-          <JobProgress jobId={result.job.id} onFinished={refresh} />
         </Card>
-      )}
+        {toFix.length > 0 ? (
+          <Card
+            className="xl:col-span-8"
+            follow
+            wash="warm"
+            title="Fix these first"
+            icon={<Wrench />}
+            bodyClass="flex flex-col"
+          >
+            <ul className="flex flex-1 flex-col justify-between gap-3">
+              {toFix.map((c) => (
+                <li
+                  key={c.id}
+                  className="flex flex-wrap items-center gap-4 rounded-xl border-card border-edge bg-surface px-4 py-3"
+                >
+                  <span className="shrink-0">{statusIcon(c.status)}</span>
+                  <div className="min-w-0 flex-1 basis-60">
+                    <div className="text-sm font-medium">{c.title}</div>
+                    <div className="mt-0.5 text-sm text-ink-muted">{c.detail}</div>
+                  </div>
+                  {c.fix ? (
+                    <Button size="sm" disabled={fix.isPending} onClick={() => fix.mutate(c.fix!)}>
+                      {c.fix_label}
+                    </Button>
+                  ) : (
+                    c.link && (
+                      <Button size="sm" variant="secondary" onClick={() => navigate(c.link!)}>
+                        Open
+                      </Button>
+                    )
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : (
+          <Card className="xl:col-span-8" follow wash="brand" title="Nothing to fix" icon={<Wrench />}>
+            <p className="text-sm text-ink-muted">
+              Every check passes. The panel checks again whenever you open this page.
+            </p>
+          </Card>
+        )}
+      </Row>
 
-      <div id="security-checks" className="scroll-mt-6" />
-      <Card title="Checks" info="Fix the red ones first; they are ordered by how much they matter." padded={false}>
-        <ul>
-          {sorted.map((c) => (
-            <CheckRow key={c.id} check={c} busy={fix.isPending} onFix={(id) => fix.mutate(id)} />
-          ))}
-        </ul>
-      </Card>
-    </div>
+      <Row>
+        <Card
+          title="Every check"
+          icon={<ListChecks />}
+          actions={<span className="text-sm text-ink-faint">{checks.length} checks</span>}
+        >
+          <ul className="grid grid-cols-1 gap-x-10 lg:grid-cols-2">
+            {sorted.map((c) => (
+              <li key={c.id} className="flex gap-3 border-b border-line py-3.5">
+                <span className="mt-0.5 shrink-0">{statusIcon(c.status)}</span>
+                <div className="min-w-0 flex-1">
+                  <CheckTitle check={c} />
+                  <div className="mt-0.5 text-sm text-ink-muted">{c.detail}</div>
+                </div>
+                {c.fix && c.status === "pass" && (
+                  <button
+                    type="button"
+                    disabled={fix.isPending}
+                    onClick={() => fix.mutate(c.fix!)}
+                    className="shrink-0 self-center text-xs font-medium text-brand-strong hover:underline disabled:opacity-45"
+                  >
+                    {c.fix_label}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </Row>
+    </>
   );
 }

@@ -156,7 +156,7 @@ export function OptionBoxes<T extends string>({
             aria-checked={on}
             disabled={o.disabled}
             onClick={() => onChange(o.value)}
-            className={`rounded-xl border-card p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${on ? "border-brand ring-2 ring-inset ring-brand/40" : "border-line hover:border-line-strong"}`}
+            className={`rounded-xl border-card bg-surface p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${on ? "border-brand ring-2 ring-inset ring-brand/40" : "border-line hover:border-line-strong"}`}
           >
             <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
               {o.label}

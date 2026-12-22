@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Cloud, KeyRound, Server } from "lucide-react";
 import { api, BackupRun, DestinationInput } from "../../api";
-import { Badge } from "../../components/ui";
+import { ReactNode } from "react";
+import { Badge, PageHeader, SegmentBar } from "../../components/ui";
+import { backupSections } from "./sections";
 
 export const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 export const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00`;
-export const kindIcon = { local: Server, s3: Cloud, sftp: KeyRound };
 export const kindLabel = { local: "Folder on this server", s3: "S3-compatible storage", sftp: "SFTP server" };
 
 export function runBadge(r: BackupRun) {
@@ -15,24 +15,11 @@ export function runBadge(r: BackupRun) {
     case "done":
       return <Badge tone="green">Done</Badge>;
     case "partial":
-      return <Badge tone="amber">Partly failed</Badge>;
+      return <Badge tone="amber">Partly done</Badge>;
     default:
       return <Badge tone="red">Failed</Badge>;
   }
 }
-
-export const lastRunText: Record<BackupRun["state"], string> = {
-  running: "Backing up now",
-  done: "Last backup finished",
-  partial: "Last backup partly failed",
-  failed: "Last backup failed",
-};
-export const lastRunDot: Record<BackupRun["state"], string> = {
-  running: "bg-brand animate-pulse",
-  done: "bg-green",
-  partial: "bg-amber",
-  failed: "bg-red",
-};
 
 export function useBackups() {
   return useQuery({
@@ -56,3 +43,31 @@ export const emptyDest: DestinationInput = {
   user: "",
   password: "",
 };
+
+/** The Backups header and its section pills, shared by every Backups page. */
+export function BackupsTop({
+  current,
+  actions,
+  trailing,
+}: {
+  current: string;
+  actions?: ReactNode;
+  trailing?: ReactNode;
+}) {
+  const q = useBackups();
+  const count: Record<string, number | undefined> = {
+    plans: q.data?.plans.length,
+    destinations: q.data?.destinations.length,
+  };
+  return (
+    <>
+      <PageHeader title="Backups" actions={actions} />
+      <SegmentBar
+        label="Backup sections"
+        items={backupSections.map((s) => ({ ...s, count: count[s.id] || undefined }))}
+        current={current}
+        trailing={trailing}
+      />
+    </>
+  );
+}

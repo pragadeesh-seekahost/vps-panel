@@ -350,8 +350,22 @@ export function Th({ children, right, className = "" }: { children?: ReactNode; 
   );
 }
 
-export function Td({ children, right, className = "" }: { children?: ReactNode; right?: boolean; className?: string }) {
-  return <td className={`px-3.5 py-4 text-sm ${right ? "text-right" : ""} ${className}`}>{children}</td>;
+export function Td({
+  children,
+  right,
+  colSpan,
+  className = "",
+}: {
+  children?: ReactNode;
+  right?: boolean;
+  colSpan?: number;
+  className?: string;
+}) {
+  return (
+    <td colSpan={colSpan} className={`px-3.5 py-4 text-sm ${right ? "text-right" : ""} ${className}`}>
+      {children}
+    </td>
+  );
 }
 
 /** A table row with a light divider under it. */

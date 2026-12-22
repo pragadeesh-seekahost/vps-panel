@@ -1,129 +1,32 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ArchiveRestore, CalendarClock, Pause, Pencil, Play, Plus, Server, Trash2 } from "lucide-react";
+import { CalendarClock, HardDrive, History, Play, Plus, Timer } from "lucide-react";
 import { api, BackupPlan, errorMessage, Job } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Button, Card, EmptyState, IconButton, Modal, TableScroll } from "../../components/ui";
-import { formatBytes, formatDateTime, timeAgo, timeUntil } from "../../format";
+import { Alert, Badge, Button, Card, LinkButton, Modal, Row, TableScroll, Td, Th, Toggle } from "../../components/ui";
+import { formatBytes, formatDateTime, formatDuration, timeUntil } from "../../format";
 import { navigate } from "../../router";
-import { hourLabel, lastRunDot, lastRunText, runBadge, useBackups, weekdays } from "./common";
+import { BackupsTop, hourLabel, runBadge, useBackups, weekdays } from "./common";
 import { PlanForm } from "./PlanForm";
 
-function PlanCard({
-  plan: p,
-  tz,
-  sites,
-  busy,
-  toggling,
-  onRun,
-  onEdit,
-  onToggle,
-  onDelete,
-}: {
-  plan: BackupPlan;
-  tz: string;
-  sites: string;
-  busy: boolean;
-  toggling: boolean;
-  onRun: () => void;
-  onEdit: () => void;
-  onToggle: () => void;
-  onDelete: () => void;
-}) {
-  const keeps = [
-    { n: p.keep_daily, label: "daily" },
-    { n: p.keep_weekly, label: "weekly" },
-    { n: p.keep_monthly, label: "monthly" },
-  ].filter((k) => k.n > 0);
+function keepsText(p: BackupPlan): string {
+  const parts = [
+    p.keep_daily && `${p.keep_daily} daily`,
+    p.keep_weekly && `${p.keep_weekly} weekly`,
+    p.keep_monthly && `${p.keep_monthly} monthly`,
+  ].filter(Boolean);
+  return parts.join(", ") || "Only the newest";
+}
+
+const whenText = (p: BackupPlan) =>
+  `${p.frequency === "daily" ? "Every day" : `${weekdays[p.weekday]}s`} at ${hourLabel(p.hour)}`;
+
+function Fact({ k, v }: { k: string; v: string }) {
   return (
-    <article className="flex min-w-0 flex-col rounded-xl border border-white bg-surface p-5 shadow-card">
-      <header className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="truncate text-lg font-medium tracking-[-0.01em] text-ink">{p.name}</h3>
-          <p className="mt-0.5 truncate text-sm text-ink-muted">
-            {sites}
-            {p.include_system && " and the panel's settings"}
-          </p>
-        </div>
-        <button
-          type="button"
-          aria-pressed={p.enabled}
-          disabled={toggling}
-          onClick={onToggle}
-          title={p.enabled ? "Pause this plan" : "Turn this plan back on"}
-          className={`inline-flex h-8 shrink-0 items-center gap-2 rounded-full pl-1 pr-3 text-xs font-medium transition-colors disabled:opacity-50 ${
-            p.enabled ? "bg-brand-soft text-brand-strong" : "bg-surface-muted text-ink-muted"
-          }`}
-        >
-          <span
-            className={`flex h-6 w-6 items-center justify-center rounded-full ${p.enabled ? "bg-brand text-white" : "bg-surface text-ink-faint"}`}
-          >
-            {p.enabled ? <Play size={11} fill="currentColor" aria-hidden /> : <Pause size={11} aria-hidden />}
-          </span>
-          {p.enabled ? "On" : "Paused"}
-        </button>
-      </header>
-
-      <div className="mt-6 grid grid-cols-[auto_1fr] items-end gap-x-8 gap-y-1">
-        <div className="text-2xl font-normal tabular-nums leading-none text-ink">{hourLabel(p.hour)}</div>
-        <div className="text-right">
-          <div className="text-xs text-ink-faint">Next run</div>
-          <div className="text-sm font-medium text-ink">
-            {p.enabled && p.next_run ? timeUntil(p.next_run) : "Paused"}
-          </div>
-        </div>
-        <div className="text-sm text-ink-muted">
-          {p.frequency === "daily" ? "Every day" : `Every ${weekdays[p.weekday]}`}, {tz}
-        </div>
-        <div className="text-right text-xs text-ink-faint">
-          {p.enabled && p.next_run ? formatDateTime(p.next_run) : ""}
-        </div>
-      </div>
-
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-xs text-ink-faint">Keeps</span>
-        {keeps.map((k) => (
-          <span
-            key={k.label}
-            className="inline-flex items-baseline gap-1 rounded-full bg-surface-muted px-3 py-1 text-xs text-ink-muted"
-          >
-            <span className="text-sm font-medium tabular-nums text-ink">{k.n}</span> {k.label}
-          </span>
-        ))}
-        <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-ink-muted">
-          <Server size={13} aria-hidden /> {p.destination}
-        </span>
-      </div>
-
-      <div className="mt-5 flex items-center gap-2.5 rounded-control bg-surface-muted px-3.5 py-2.5 text-sm">
-        {p.last_run ? (
-          <>
-            <span className={`h-2 w-2 shrink-0 rounded-full ${lastRunDot[p.last_run.state]}`} aria-hidden />
-            <span className="text-ink">{lastRunText[p.last_run.state]}</span>
-            <span className="ml-auto text-xs text-ink-muted">{timeAgo(p.last_run.started_at)}</span>
-          </>
-        ) : (
-          <>
-            <span className="h-2 w-2 shrink-0 rounded-full bg-line-strong" aria-hidden />
-            <span className="text-ink-muted">No backup yet</span>
-          </>
-        )}
-      </div>
-
-      <footer className="mt-5 flex items-center gap-2">
-        <Button size="sm" disabled={busy} onClick={onRun}>
-          <Play size={13} fill="currentColor" aria-hidden /> Run now
-        </Button>
-        <div className="ml-auto flex gap-1.5">
-          <IconButton label="Edit plan" className="h-9 w-9" onClick={onEdit}>
-            <Pencil size={15} aria-hidden />
-          </IconButton>
-          <IconButton label="Delete plan" className="h-9 w-9 hover:!text-red" onClick={onDelete}>
-            <Trash2 size={15} aria-hidden />
-          </IconButton>
-        </div>
-      </footer>
-    </article>
+    <div className="rounded-xl bg-surface px-4 py-3 ring-1 ring-inset ring-line">
+      <dt className="text-xs text-ink-faint">{k}</dt>
+      <dd className="mt-0.5 text-md font-medium tabular-nums">{v}</dd>
+    </div>
   );
 }
 
@@ -147,135 +50,224 @@ export function Plans() {
     onSettled: refresh,
   });
 
-  if (q.isError) return <Alert>{errorMessage(q.error)}</Alert>;
-  if (!q.data) return <p className="text-sm text-ink-muted">Loading…</p>;
+  const top = (
+    <BackupsTop
+      current="plans"
+      actions={
+        q.data &&
+        q.data.destinations.length > 0 && (
+          <Button onClick={() => setEditing("new")}>
+            <Plus size={16} aria-hidden /> New plan
+          </Button>
+        )
+      }
+    />
+  );
+  if (q.isError)
+    return (
+      <>
+        {top}
+        <Row>
+          <Alert>{errorMessage(q.error)}</Alert>
+        </Row>
+      </>
+    );
+  if (!q.data) return top;
   const { destinations, plans, runs, time_zone: tz } = q.data;
   const running = runs.find((r) => r.state === "running");
   const siteName = (id: number) => sites.data?.sites.find((s) => s.id === id)?.display_domain ?? `site ${id}`;
+  const what = (p: BackupPlan) =>
+    `${p.all_sites ? "Every website" : p.site_ids.length ? p.site_ids.map(siteName).join(", ") : "No websites"}${p.include_system ? " and the panel's settings" : ""}`;
+  const next = plans.filter((p) => p.enabled && p.next_run).sort((a, b) => a.next_run!.localeCompare(b.next_run!))[0];
+  const last = next?.last_run;
+  const took =
+    last?.finished_at &&
+    formatDuration(
+      Math.max(1, Math.round((new Date(last.finished_at).getTime() - new Date(last.started_at).getTime()) / 1000)),
+    );
 
   if (destinations.length === 0) {
     return (
-      <Card>
-        <EmptyState icon={<ArchiveRestore size={22} aria-hidden />} title="Choose where backups go">
-          Backups can stay on this server, or better, go to separate storage (an S3-compatible bucket or an SFTP server)
-          so they survive if this server is lost.
-          <div className="mt-4">
-            <Button onClick={() => navigate("/backups/destinations")}>
+      <>
+        {top}
+        <Row>
+          <Card title="Choose where backups go" icon={<HardDrive />} wash="brand">
+            <p className="max-w-2xl text-sm text-ink-muted">
+              Backups can stay on this server, or better, go to separate storage (an S3-compatible bucket or an SFTP
+              server) so they survive if this server is lost.
+            </p>
+            <Button className="mt-5" onClick={() => navigate("/backups/destinations")}>
               <Plus size={16} aria-hidden /> Add a destination
             </Button>
-          </div>
-        </EmptyState>
-      </Card>
+          </Card>
+        </Row>
+      </>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {(job || running?.job_id) && (
-        <Card
-          title={job?.title ?? running?.title}
-          actions={
-            job && (
-              <Button variant="ghost" size="sm" onClick={() => setJob(undefined)}>
-                Close
-              </Button>
-            )
-          }
-        >
-          <JobProgress key={job?.id ?? running?.job_id} jobId={(job?.id ?? running?.job_id)!} onFinished={refresh} />
-        </Card>
-      )}
-      {run.isError && <Alert>{errorMessage(run.error)}</Alert>}
-      <Card
-        title="Backup plans"
-        info="Plans back up on a schedule and remove old backups by their retention."
-        actions={
-          <Button onClick={() => setEditing("new")}>
-            <Plus size={16} aria-hidden /> New plan
-          </Button>
-        }
-        padded={plans.length > 0}
-      >
-        {plans.length === 0 ? (
-          <div className="px-5 pb-5">
-            <EmptyState icon={<CalendarClock size={22} aria-hidden />} title="No plan yet">
-              Create a plan so backups happen on their own, every night for example.
-            </EmptyState>
-          </div>
-        ) : (
-          <div className="grid gap-4 xl:grid-cols-2">
-            {plans.map((p) => (
-              <PlanCard
-                key={p.id}
-                plan={p}
-                tz={tz}
-                sites={
-                  p.all_sites
-                    ? "Every website"
-                    : p.site_ids.length
-                      ? p.site_ids.map(siteName).join(", ")
-                      : "No websites"
-                }
-                busy={run.isPending || !!running}
-                toggling={toggle.isPending}
-                onRun={() => run.mutate(p.id)}
-                onEdit={() => setEditing(p)}
-                onToggle={() => toggle.mutate(p)}
-                onDelete={() => setDeleting(p)}
+    <>
+      {top}
+      {(job || running?.job_id || run.isError) && (
+        <Row>
+          {run.isError && <Alert>{errorMessage(run.error)}</Alert>}
+          {(job || running?.job_id) && (
+            <Card
+              title={job?.title ?? running?.title}
+              actions={
+                job && (
+                  <Button variant="ghost" size="sm" onClick={() => setJob(undefined)}>
+                    Close
+                  </Button>
+                )
+              }
+            >
+              <JobProgress
+                key={job?.id ?? running?.job_id}
+                jobId={(job?.id ?? running?.job_id)!}
+                onFinished={refresh}
               />
-            ))}
-          </div>
-        )}
-      </Card>
+            </Card>
+          )}
+        </Row>
+      )}
 
-      <Card title="Recent backups" padded={false}>
-        {runs.length === 0 ? (
-          <p className="px-5 pb-5 text-sm text-ink-muted">Nothing has been backed up yet.</p>
-        ) : (
-          <TableScroll label="Recent backup runs">
-            <table className="w-full min-w-[680px] text-left text-sm">
-              <thead className="bg-surface-muted text-xs font-medium text-ink-muted">
-                <tr>
-                  <th className="px-5 py-3 font-medium">What</th>
-                  <th className="px-5 py-3 font-medium">When</th>
-                  <th className="px-5 py-3 font-medium">Result</th>
-                  <th className="px-5 py-3 font-medium">New data</th>
-                  <th className="px-5 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {runs.map((r) => (
-                  <tr key={r.id} className="border-t border-line align-top">
-                    <td className="px-5 py-3">
-                      <div>{r.title}</div>
-                      <div className="text-xs text-ink-faint">
-                        {r.destination}
-                        {r.origin === "schedule" && " · scheduled"}
-                        {r.origin === "pre_restore" && " · before a restore"}
+      <Row className="xl:grid-cols-12">
+        <Card className="xl:col-span-8" title="Plans" icon={<CalendarClock />}>
+          {plans.length === 0 ? (
+            <p className="text-sm text-ink-muted">
+              No plan yet. Create one so backups happen on their own, every night for example.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {plans.map((p) => (
+                <li key={p.id} className="rounded-xl border-card border-edge p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="truncate text-md font-medium">{p.name}</span>
+                      {!p.enabled && <Badge>Paused</Badge>}
+                      {p.last_run && p.last_run.state !== "done" && runBadge(p.last_run)}
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <LinkButton disabled={run.isPending || !!running} onClick={() => run.mutate(p.id)}>
+                        Run now
+                      </LinkButton>
+                      <LinkButton onClick={() => setEditing(p)}>Edit</LinkButton>
+                      <LinkButton tone="red" onClick={() => setDeleting(p)}>
+                        Delete
+                      </LinkButton>
+                      <Toggle
+                        label={`${p.name} on`}
+                        checked={p.enabled}
+                        disabled={toggle.isPending}
+                        onChange={() => toggle.mutate(p)}
+                      />
+                    </div>
+                  </div>
+                  <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
+                    {[
+                      ["What", what(p)],
+                      ["When", `${whenText(p)} (${tz})`],
+                      ["Keeps", keepsText(p)],
+                      ["Where", p.destination],
+                    ].map(([k, v]) => (
+                      <div key={k} className="min-w-0">
+                        <dt className="text-xs text-ink-faint">{k}</dt>
+                        <dd className="mt-0.5 text-sm [overflow-wrap:anywhere]">{v}</dd>
                       </div>
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-3 text-ink-muted">{formatDateTime(r.started_at)}</td>
-                    <td className="px-5 py-3">
-                      {runBadge(r)}
-                      {r.error && <div className="mt-1 max-w-xs text-xs text-red">{r.error}</div>}
-                    </td>
-                    <td className="px-5 py-3 tabular-nums text-ink-muted">
-                      {r.state === "running" ? "…" : formatBytes(r.added)}
-                    </td>
-                    <td className="px-5 py-3 text-right">
-                      {r.job_id && (
-                        <Button size="sm" variant="ghost" onClick={() => setShowJob(r.job_id)}>
-                          Details
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
+                    ))}
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        {next ? (
+          <Card
+            className="xl:col-span-4"
+            follow
+            wash="brand"
+            title="Next backup"
+            icon={<Timer />}
+            bodyClass="flex flex-col"
+          >
+            <div className="text-xl font-medium" title={formatDateTime(next.next_run!)}>
+              {timeUntil(next.next_run!)}
+            </div>
+            <p className="mt-1 text-sm text-ink-muted">
+              {next.name}, to {next.destination}
+            </p>
+            {last && (
+              <dl className="mt-5 grid grid-cols-2 gap-3">
+                <Fact k="Last one" v={formatBytes(last.bytes)} />
+                <Fact k="New data" v={formatBytes(last.added)} />
+                <Fact k="Took" v={took || "–"} />
+                <Fact k="Snapshots" v={String(last.snapshots)} />
+              </dl>
+            )}
+            <div className="mt-auto pt-5">
+              <Button disabled={run.isPending || !!running} onClick={() => run.mutate(next.id)}>
+                <Play size={16} aria-hidden /> Back up now
+              </Button>
+            </div>
+          </Card>
+        ) : (
+          <Card className="xl:col-span-4" follow wash="warm" title="Nothing scheduled" icon={<Timer />}>
+            <p className="text-sm text-ink-muted">
+              {plans.length ? "Every plan is paused, so no backup will run by itself." : "Create a plan to start."}
+            </p>
+          </Card>
         )}
-      </Card>
+      </Row>
+
+      <Row>
+        <Card title="Recent backups" icon={<History />}>
+          {runs.length === 0 ? (
+            <p className="text-sm text-ink-muted">Nothing has been backed up yet.</p>
+          ) : (
+            <TableScroll label="Recent backup runs">
+              <table className="w-full">
+                <thead className="border-b border-line">
+                  <tr>
+                    <Th>When</Th>
+                    <Th>What</Th>
+                    <Th>Where</Th>
+                    <Th>Result</Th>
+                    <Th right>New data</Th>
+                    <Th right>Size</Th>
+                    <Th right>
+                      <span className="sr-only">Details</span>
+                    </Th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {runs.map((r) => (
+                    <tr key={r.id} className="align-top">
+                      <Td className="whitespace-nowrap">{formatDateTime(r.started_at)}</Td>
+                      <Td className="text-ink-muted">
+                        {r.title}
+                        {r.origin === "pre_restore" && <span className="text-ink-faint">, before a restore</span>}
+                      </Td>
+                      <Td className="text-ink-muted">{r.destination}</Td>
+                      <Td>
+                        {runBadge(r)}
+                        {r.error && <div className="mt-1 max-w-xs text-xs text-red">{r.error}</div>}
+                      </Td>
+                      <Td right className="whitespace-nowrap tabular-nums text-ink-muted">
+                        {r.state === "running" ? "…" : formatBytes(r.added)}
+                      </Td>
+                      <Td right className="whitespace-nowrap tabular-nums">
+                        {r.state === "running" ? "…" : formatBytes(r.bytes)}
+                      </Td>
+                      <Td right>{r.job_id && <LinkButton onClick={() => setShowJob(r.job_id)}>Details</LinkButton>}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+        </Card>
+      </Row>
 
       {editing && (
         <PlanForm
@@ -309,6 +301,6 @@ export function Plans() {
           <JobProgress jobId={showJob} />
         </Modal>
       )}
-    </div>
+    </>
   );
 }

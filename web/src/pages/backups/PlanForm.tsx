@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { api, BackupDestination, BackupPlan, BackupPlanInput, errorMessage } from "../../api";
-import { Alert, Button, Checkbox, Field, Modal, Segmented, Select } from "../../components/ui";
+import { Alert, Button, Checkbox, Choice, Field, Modal, Select } from "../../components/ui";
 import { hourLabel, weekdays } from "./common";
 
 export function PlanForm({
@@ -59,9 +59,9 @@ export function PlanForm({
           />
         </div>
         <div className="space-y-2">
-          <div className="text-sm font-medium">What to back up</div>
-          <Segmented
-            label="Websites"
+          <Choice
+            showLabel
+            label="What to back up"
             value={p.all_sites ? "all" : "some"}
             onChange={(v) => setP({ ...p, all_sites: v === "all" })}
             options={[
@@ -70,7 +70,7 @@ export function PlanForm({
             ]}
           />
           {!p.all_sites && (
-            <div className="grid gap-2 rounded-control border border-line bg-surface-muted p-3 sm:grid-cols-2">
+            <div className="grid gap-2 rounded-xl bg-surface-muted p-3 ring-1 ring-inset ring-line sm:grid-cols-2">
               {(sites.data?.sites ?? []).map((s) => (
                 <Checkbox
                   key={s.id}
@@ -119,7 +119,7 @@ export function PlanForm({
           />
         </div>
         <div>
-          <div className="text-sm font-medium">Keep</div>
+          <div className="text-sm text-ink-muted">Keep</div>
           <p className="mb-2 text-xs text-ink-faint">
             The newest backup of each day, week and month is kept this many times; older ones are removed.
           </p>

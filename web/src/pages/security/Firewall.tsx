@@ -1,23 +1,33 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
-import { Flame, Plus, Trash2 } from "lucide-react";
+import { Flame, Plus, ShieldPlus, Waypoints } from "lucide-react";
 import { api, errorMessage, FirewallChange, FirewallRule, FirewallRuleSpec } from "../../api";
-import { Alert, Badge, Button, Card, Field, Modal, Select, TableScroll } from "../../components/ui";
-import { PendingChange, ToolInstall } from "./common";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Choice,
+  Field,
+  LinkButton,
+  Modal,
+  Row,
+  Select,
+  TableScroll,
+  Td,
+  Th,
+  Tone,
+} from "../../components/ui";
+import { PendingChange, SecurityTop, ToolInstall } from "./common";
 
-const actionTone: Partial<Record<FirewallRule["action"], "good" | "accent" | "bad">> = {
-  allow: "good",
-  limit: "accent",
-  deny: "bad",
-  reject: "bad",
-} as const;
+const actions: Record<FirewallRule["action"], { label: string; tone: Tone }> = {
+  allow: { label: "Allow", tone: "green" },
+  limit: { label: "Allow, rate-limited", tone: "brand" },
+  deny: { label: "Block", tone: "red" },
+  reject: { label: "Reject", tone: "red" },
+};
 
-function describePort(r: FirewallRule): string {
-  if (r.app) return r.app;
-  if (!r.port) return "Every port";
-  const proto = r.proto === "any" ? "" : `/${r.proto}`;
-  return `${r.port}${proto}`;
-}
+const protoName = (p: string) => (p === "tcp" ? "TCP" : p === "udp" ? "UDP" : "TCP and UDP");
 
 const presets: { label: string; rules: FirewallRuleSpec[] }[] = [
   {
@@ -40,7 +50,7 @@ const presets: { label: string; rules: FirewallRuleSpec[] }[] = [
     ],
   },
   {
-    label: "Mail (SMTP 25)",
+    label: "Mail (25)",
     rules: [
       {
         action: "allow",
@@ -66,22 +76,14 @@ const presets: { label: string; rules: FirewallRuleSpec[] }[] = [
 ];
 
 function AddRule({ onAdded, locked }: { onAdded: () => void; locked: boolean }) {
-  const empty: FirewallRuleSpec = {
-    action: "allow",
-    port: "",
-    proto: "tcp",
-    from: "any",
-    comment: "",
-  };
+  const empty: FirewallRuleSpec = { action: "allow", port: "", proto: "tcp", from: "", comment: "" };
   const [rule, setRule] = useState<FirewallRuleSpec>(empty);
-  const [source, setSource] = useState<"any" | "ip">("any");
   const add = useMutation({
     mutationFn: async (rules: FirewallRuleSpec[]) => {
       for (const r of rules) await api.firewallChange({ action: "add", rule: r });
     },
     onSuccess: () => {
       setRule(empty);
-      setSource("any");
       onAdded();
     },
   });
@@ -90,41 +92,46 @@ function AddRule({ onAdded, locked }: { onAdded: () => void; locked: boolean }) 
     add.mutate([
       {
         ...rule,
-        from: source === "any" ? "any" : rule.from.trim(),
+        from: rule.from.trim() || "any",
         port: rule.port.trim(),
         comment: rule.comment?.trim(),
       },
     ]);
   };
   return (
-    <Card
-      title="Add a rule"
-      info="Rules apply to incoming connections. Allow what should be reachable; everything else stays closed. A block goes before every allow, so it always wins; while the firewall is on, you confirm it like turning the firewall on."
-    >
-      {locked && (
-        <p className="mb-4 text-sm text-ink-muted">
-          Confirm the change above first (or let it undo itself), then add rules.
-        </p>
-      )}
-      <div className="mb-4 flex flex-wrap gap-2">
-        <span className="self-center text-xs text-ink-faint">Quick add:</span>
-        {presets.map((p) => (
-          <Button
-            key={p.label}
-            size="sm"
-            variant="secondary"
-            disabled={add.isPending || locked}
-            onClick={() => add.mutate(p.rules)}
-          >
-            <Plus size={14} aria-hidden /> {p.label}
-          </Button>
-        ))}
-      </div>
-      <form onSubmit={submit} className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
-        <Select
+    <Card className="xl:col-span-4" wash="brand" title="Add a rule" icon={<ShieldPlus />}>
+      {locked && <p className="mb-4 text-sm text-ink-muted">Confirm the change above first, or let it undo itself.</p>}
+      <form onSubmit={submit} className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <Field
+            label="Port"
+            placeholder="e.g. 21 or 6000:6010"
+            value={rule.port}
+            onChange={(e) => setRule({ ...rule, port: e.target.value })}
+          />
+          <Select
+            label="Protocol"
+            value={rule.proto}
+            onChange={(v) => setRule({ ...rule, proto: v as FirewallRuleSpec["proto"] })}
+            options={[
+              { value: "tcp", label: "TCP" },
+              { value: "udp", label: "UDP" },
+              { value: "any", label: "TCP and UDP" },
+            ]}
+          />
+        </div>
+        <Field
+          label="From"
+          placeholder="Anywhere"
+          value={rule.from}
+          onChange={(e) => setRule({ ...rule, from: e.target.value })}
+          hint="An address or network such as 203.0.113.0/24. Empty means anywhere; an empty port then needs one."
+        />
+        <Choice
+          showLabel
           label="Action"
           value={rule.action}
-          onChange={(v) => setRule({ ...rule, action: v as FirewallRuleSpec["action"] })}
+          onChange={(v) => setRule({ ...rule, action: v })}
           options={[
             { value: "allow", label: "Allow" },
             { value: "limit", label: "Allow, rate-limited" },
@@ -132,67 +139,30 @@ function AddRule({ onAdded, locked }: { onAdded: () => void; locked: boolean }) 
           ]}
         />
         <Field
-          label="Port"
-          placeholder="e.g. 3306 or 6000:6010"
-          value={rule.port}
-          onChange={(e) => setRule({ ...rule, port: e.target.value })}
-          hint="Empty means every port (needs a source address)."
+          label="Note"
+          placeholder="Optional"
+          value={rule.comment}
+          onChange={(e) => setRule({ ...rule, comment: e.target.value })}
         />
-        <Select
-          label="Protocol"
-          value={rule.proto}
-          onChange={(v) => setRule({ ...rule, proto: v as FirewallRuleSpec["proto"] })}
-          options={[
-            { value: "tcp", label: "TCP" },
-            { value: "udp", label: "UDP" },
-            { value: "any", label: "TCP and UDP" },
-          ]}
-        />
-        <Select
-          label="From"
-          value={source}
-          onChange={(v) => setSource(v as "any" | "ip")}
-          options={[
-            { value: "any", label: "Anywhere" },
-            { value: "ip", label: "One address or network" },
-          ]}
-        />
-        {source === "ip" ? (
-          <Field
-            label="Address"
-            placeholder="203.0.113.7 or 203.0.113.0/24"
-            value={rule.from === "any" ? "" : rule.from}
-            onChange={(e) => setRule({ ...rule, from: e.target.value })}
-          />
-        ) : (
-          <Field
-            label="Note (optional)"
-            placeholder="what this is for"
-            value={rule.comment}
-            onChange={(e) => setRule({ ...rule, comment: e.target.value })}
-          />
-        )}
-        <div className="flex items-end">
-          <Button type="submit" className="w-full" disabled={add.isPending || locked}>
-            {add.isPending ? "Adding…" : "Add rule"}
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-ink-muted">Quick add</span>
+          {presets.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              disabled={add.isPending || locked}
+              onClick={() => add.mutate(p.rules)}
+              className="rounded-full border-card border-edge bg-surface px-3 py-1 text-xs text-ink-muted hover:text-ink disabled:opacity-45"
+            >
+              {p.label}
+            </button>
+          ))}
         </div>
-        {source === "ip" && (
-          <div className="md:col-span-2">
-            <Field
-              label="Note (optional)"
-              placeholder="what this is for"
-              value={rule.comment}
-              onChange={(e) => setRule({ ...rule, comment: e.target.value })}
-            />
-          </div>
-        )}
+        {add.isError && <Alert>{errorMessage(add.error)}</Alert>}
+        <Button type="submit" disabled={add.isPending || locked}>
+          <Plus size={16} aria-hidden /> {add.isPending ? "Adding…" : "Add rule"}
+        </Button>
       </form>
-      {add.isError && (
-        <div className="mt-4">
-          <Alert>{errorMessage(add.error)}</Alert>
-        </div>
-      )}
     </Card>
   );
 }
@@ -219,140 +189,158 @@ export default function Firewall() {
     },
   });
 
-  if (q.isError) return <Alert>{errorMessage(q.error)}</Alert>;
   const st = q.data;
-  if (!st) return <p className="text-sm text-ink-muted">Loading…</p>;
+  const top = (
+    <SecurityTop
+      current="firewall"
+      actions={
+        st?.installed &&
+        (st.active ? (
+          <Button variant="secondary" disabled={change.isPending} onClick={() => change.mutate({ action: "disable" })}>
+            Turn off
+          </Button>
+        ) : (
+          <Button disabled={change.isPending || !!st.pending} onClick={() => change.mutate({ action: "enable" })}>
+            {change.isPending ? "Turning on…" : "Turn on"}
+          </Button>
+        ))
+      }
+      status={
+        st?.installed &&
+        (st.active ? (
+          <Badge tone="green" dot>
+            Firewall on
+          </Badge>
+        ) : (
+          <Badge tone="red" dot>
+            Firewall off
+          </Badge>
+        ))
+      }
+    />
+  );
+  if (q.isError)
+    return (
+      <>
+        {top}
+        <Row>
+          <Alert>{errorMessage(q.error)}</Alert>
+        </Row>
+      </>
+    );
+  if (!st) return top;
   if (!st.installed) {
     return (
-      <ToolInstall tool="ufw" title="Install the firewall" icon={<Flame size={22} aria-hidden />}>
-        Once the firewall is on, only the ports you allow can be reached from the internet. SSH (port {st.ssh_port}) and
-        this panel (port {st.panel_port}) always stay open.
-      </ToolInstall>
+      <>
+        {top}
+        <ToolInstall tool="ufw" title="Install the firewall" icon={<Flame />}>
+          Once the firewall is on, only the ports you allow can be reached from the internet. SSH (port {st.ssh_port})
+          and this panel (port {st.panel_port}) always stay open.
+        </ToolInstall>
+      </>
     );
   }
   const ask = (r: FirewallRule) =>
     r.protects ? setConfirmDelete(r) : change.mutate({ action: "delete", rule_id: r.id });
+  const notes = [
+    !st.active &&
+      `Every service on this server can be reached from the internet. Turning the firewall on keeps SSH (port ${st.ssh_port}), this panel (port ${st.panel_port}) and websites (80 and 443) open; you then have 60 seconds to confirm, or it switches back off by itself.`,
+  ].filter(Boolean);
 
   return (
-    <div className="space-y-6">
+    <>
+      {top}
       {st.pending && <PendingChange pending={st.pending} />}
-      <Card
-        title={
-          <span className="flex items-center gap-2">
-            Firewall {st.active ? <Badge tone="green">On</Badge> : <Badge tone="red">Off</Badge>}
-          </span>
-        }
-        description={
-          st.active
-            ? `Incoming connections are ${st.default_incoming === "allow" ? "allowed" : "blocked"} unless a rule says otherwise; outgoing ones are ${st.default_outgoing === "allow" ? "allowed" : "blocked"}.`
-            : "Every service on this server can be reached from the internet. Turn the firewall on to allow only what you choose."
-        }
-        actions={
-          st.active ? (
-            <Button
-              variant="secondary"
-              disabled={change.isPending}
-              onClick={() => change.mutate({ action: "disable" })}
-            >
-              Turn off
-            </Button>
+      {(notes.length > 0 || (added && added.length > 0) || change.isError) && (
+        <Row>
+          {notes.map((n) => (
+            <Alert key={String(n)} tone="info">
+              {n}
+            </Alert>
+          ))}
+          {added && added.length > 0 && <Alert tone="info">Opened to keep your access: {added.join(", ")}.</Alert>}
+          {change.isError && <Alert>{errorMessage(change.error)}</Alert>}
+        </Row>
+      )}
+
+      <Row className="xl:grid-cols-12">
+        <Card
+          className="xl:col-span-8"
+          follow
+          title="Rules"
+          icon={<Waypoints />}
+          actions={<span className="text-sm text-ink-faint">{st.active ? "In force now" : "Apply once it is on"}</span>}
+        >
+          {st.rules.length === 0 ? (
+            <p className="text-sm text-ink-muted">
+              No rules yet. Turning the firewall on adds the ones you need to keep access.
+            </p>
           ) : (
-            <Button disabled={change.isPending || !!st.pending} onClick={() => change.mutate({ action: "enable" })}>
-              {change.isPending ? "Turning on…" : "Turn on"}
-            </Button>
-          )
-        }
-      >
-        {!st.active && (
-          <Alert tone="info">
-            Turning it on keeps SSH (port {st.ssh_port}), this panel (port {st.panel_port}) and, if the web server is
-            installed, websites (80 and 443) open. You then have 60 seconds to confirm; if the panel stops answering, it
-            switches back off by itself.
-          </Alert>
-        )}
-        {added && added.length > 0 && (
-          <div className="mt-3">
-            <Alert tone="info">Opened to keep your access: {added.join(", ")}.</Alert>
-          </div>
-        )}
-        {change.isError && (
-          <div className="mt-3">
-            <Alert>{errorMessage(change.error)}</Alert>
-          </div>
-        )}
-      </Card>
-
-      <Card
-        title="Rules"
-        description={st.active ? "These rules are in force now." : "These rules apply once the firewall is on."}
-        padded={false}
-      >
-        {st.rules.length === 0 ? (
-          <p className="px-5 pb-5 text-sm text-ink-muted">
-            No rules yet. Turning the firewall on adds the ones you need to keep access.
-          </p>
-        ) : (
-          <TableScroll label="Firewall rules">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="bg-surface-muted text-xs font-medium text-ink-muted">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Action</th>
-                  <th className="px-5 py-3 font-medium">Port</th>
-                  <th className="px-5 py-3 font-medium">From</th>
-                  <th className="px-5 py-3 font-medium">Note</th>
-                  <th className="px-5 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {st.rules.map((r) => (
-                  <tr key={r.id} className="border-t border-line">
-                    {r.supported ? (
-                      <>
-                        <td className="px-5 py-3">
-                          <Badge tone={actionTone[r.action] ?? "neutral"}>
-                            {r.action === "limit" ? "allow (limited)" : r.action}
-                          </Badge>
-                          {r.direction === "out" && <span className="ml-2 text-xs text-ink-faint">outgoing</span>}
-                        </td>
-                        <td className="px-5 py-3 font-mono text-xs">{describePort(r)}</td>
-                        <td className="px-5 py-3 font-mono text-xs text-ink-muted">
-                          {r.from === "any" ? "Anywhere" : r.from}
-                        </td>
-                      </>
-                    ) : (
-                      <td colSpan={3} className="px-5 py-3">
-                        <span className="font-mono text-xs">ufw {r.id}</span>
-                        <span className="ml-2 text-xs text-ink-faint">(set up outside the panel)</span>
-                      </td>
-                    )}
-                    <td className="px-5 py-3 text-ink-muted">
-                      {r.comment}
-                      {r.protects && (
-                        <span className="ml-2">
-                          <Badge tone="brand">Keeps {r.protects === "ssh" ? "SSH" : "the panel"} reachable</Badge>
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3 text-right">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Remove rule ${r.id}`}
-                        disabled={change.isPending || !!st.pending}
-                        onClick={() => ask(r)}
-                      >
-                        <Trash2 size={15} aria-hidden />
-                      </Button>
-                    </td>
+            <TableScroll label="Firewall rules">
+              <table className="w-full">
+                <thead className="border-b border-line">
+                  <tr>
+                    <Th>Port</Th>
+                    <Th>Protocol</Th>
+                    <Th>From</Th>
+                    <Th>Action</Th>
+                    <Th>Note</Th>
+                    <Th right>
+                      <span className="sr-only">Remove</span>
+                    </Th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
-        )}
-      </Card>
-
-      <AddRule onAdded={refresh} locked={!!st.pending} />
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {st.rules.map((r) => (
+                    <tr key={r.id}>
+                      {r.supported ? (
+                        <>
+                          <Td className="whitespace-nowrap font-medium tabular-nums">
+                            {r.app || r.port || "Every port"}
+                          </Td>
+                          <Td className="whitespace-nowrap text-ink-muted">{r.app ? "" : protoName(r.proto)}</Td>
+                          <Td className="whitespace-nowrap tabular-nums text-ink-muted">
+                            {r.from === "any" ? "Anywhere" : r.from}
+                          </Td>
+                          <Td>
+                            <span className="flex flex-wrap items-center gap-2">
+                              <Badge tone={actions[r.action].tone}>{actions[r.action].label}</Badge>
+                              {r.direction === "out" && <span className="text-xs text-ink-faint">Outgoing</span>}
+                            </span>
+                          </Td>
+                        </>
+                      ) : (
+                        <Td className="text-ink-muted" colSpan={4}>
+                          <span className="font-mono text-xs">ufw {r.id}</span>, set up outside the panel
+                        </Td>
+                      )}
+                      <Td className="text-ink-muted">
+                        <span className="flex flex-wrap items-center gap-2">
+                          {r.comment}
+                          {r.protects && (
+                            <Badge tone="brand">Keeps {r.protects === "ssh" ? "SSH" : "the panel"} reachable</Badge>
+                          )}
+                        </span>
+                      </Td>
+                      <Td right>
+                        <LinkButton
+                          tone="red"
+                          aria-label={`Remove rule ${r.id}`}
+                          disabled={change.isPending || !!st.pending}
+                          onClick={() => ask(r)}
+                        >
+                          Remove
+                        </LinkButton>
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+        </Card>
+        <AddRule onAdded={refresh} locked={!!st.pending} />
+      </Row>
 
       {confirmDelete && (
         <Modal title="Remove this rule?" onClose={() => setConfirmDelete(undefined)}>
@@ -384,6 +372,6 @@ export default function Firewall() {
           </div>
         </Modal>
       )}
-    </div>
+    </>
   );
 }
