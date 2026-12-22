@@ -39,7 +39,7 @@ for (const viewport of [desktop, phone]) {
 const { ctx, page } = await openAs(browser, cfg, "owner", desktop);
 await visit(cfg, page, "/");
 await ctx.clearCookies();
-await page.getByRole("button", { name: "Websites" }).first().click();
+await page.getByRole("link", { name: "Websites" }).first().click();
 await page.waitForTimeout(1500);
 await settled(page);
 await check("session ended 1440px", page, true);

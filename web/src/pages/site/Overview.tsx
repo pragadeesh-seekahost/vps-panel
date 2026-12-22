@@ -2,15 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { ArchiveRestore, Boxes, Cpu, FileCheck2, Lock, Settings2, Users } from "lucide-react";
 import { api, Site } from "../../api";
 import { Badge, Card, Detail, Details, Kpi, LinkButton, Row } from "../../components/ui";
-import { formatBytes, formatDateTime, timeAgo } from "../../format";
+import { formatBytes, formatDate, formatDateTime, timeAgo } from "../../format";
 import { navigate } from "../../router";
 import { useCanEdit } from "../../session";
 import { httpsSummary, serverAddress } from "./common";
 import { Bars } from "./Stats";
 
 const nf = new Intl.NumberFormat();
-const longDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 
 function wwwText(s: Site): string {
   if (s.www === "off") return "Only this name";
@@ -153,7 +151,7 @@ function HTTPSCard({ site }: { site: Site }) {
         <Detail k="Certificate">
           {!has ? "None yet" : site.ssl_source === "custom" ? "Your own" : "Let's Encrypt"}
         </Detail>
-        {has && <Detail k="Valid until">{longDate(site.ssl_expires!)}</Detail>}
+        {has && <Detail k="Valid until">{formatDate(site.ssl_expires!)}</Detail>}
         {has && <Detail k="Always use HTTPS">{site.force_https ? "On" : "Off"}</Detail>}
         {has && (
           <Detail k="Covers">

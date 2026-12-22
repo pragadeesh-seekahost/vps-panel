@@ -75,7 +75,7 @@ export function UserEditor({
         </fieldset>
         {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button disabled={(!user && !name) || save.isPending} onClick={() => save.mutate()}>

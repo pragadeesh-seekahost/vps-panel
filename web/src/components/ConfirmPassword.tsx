@@ -67,7 +67,7 @@ export default function ConfirmPassword() {
           onChange={(e) => setPassword(e.target.value)}
         />
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={() => finish(false)}>
+          <Button type="button" variant="secondary" onClick={() => finish(false)}>
             Cancel
           </Button>
           <Button type="submit" disabled={!password || busy}>

@@ -1,5 +1,5 @@
 import { Fragment, ReactNode, useContext, useEffect, useRef } from "react";
-import { AlertTriangle, ArrowLeft, BookOpen, Lightbulb, X } from "lucide-react";
+import { ArrowLeft, BookOpen, X } from "lucide-react";
 import { navigate } from "../router";
 import { type Article, type Block } from "./types";
 import { HelpContext } from "./Help";
@@ -87,8 +87,7 @@ function BlockView({ b }: { b: Block }) {
     );
   if ("tip" in b)
     return (
-      <div className="flex gap-3 rounded-control border border-brand/25 bg-brand/10 p-3.5 text-ink">
-        <Lightbulb size={18} className="mt-0.5 shrink-0 text-brand-strong" aria-hidden />
+      <div className="rounded-xl bg-brand-tint px-4 py-3 text-ink">
         <p>
           <Inline text={b.tip} />
         </p>
@@ -96,8 +95,7 @@ function BlockView({ b }: { b: Block }) {
     );
   if ("warn" in b)
     return (
-      <div className="flex gap-3 rounded-control border border-amber/30 bg-amber/10 p-3.5 text-ink">
-        <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber" aria-hidden />
+      <div className="rounded-xl bg-amber-soft px-4 py-3 text-ink">
         <p>
           <Inline text={b.warn} />
         </p>

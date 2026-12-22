@@ -48,7 +48,7 @@ export function PromptDialog({
         />
         {error && <Alert>{error}</Alert>}
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" disabled={!value.trim() || busy}>

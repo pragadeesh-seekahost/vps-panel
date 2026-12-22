@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArchiveRestore, Cpu, Globe, History, Plus, ShieldCheck } from "lucide-react";
-import { api, errorMessage, Me } from "../api";
+import { api, CheckStatus, errorMessage, Me } from "../api";
 import LineChart from "../components/LineChart";
 import { Dial } from "../components/chart";
 import {
@@ -197,7 +197,7 @@ function ServerLoad({ className }: { className: string }) {
 function Protection() {
   const sec = useQuery({ queryKey: ["security"], queryFn: api.security, staleTime: 5 * 60_000 });
   const s = sec.data;
-  const dot = { pass: "bg-green", warn: "bg-amber", fail: "bg-red", info: "bg-brand" } as const;
+  const dot: Record<CheckStatus, string> = { pass: "bg-green", warn: "bg-amber", fail: "bg-red", na: "bg-ink-faint" };
   const top = s ? [...s.checks].sort((a, b) => b.weight - a.weight).slice(0, 4) : [];
   const next = s?.checks
     .filter((c) => c.status === "fail" || c.status === "warn")
@@ -219,9 +219,7 @@ function Protection() {
           <div className="mt-5 grid grid-cols-2 gap-4">
             {top.map((c) => (
               <div key={c.id} className="flex gap-2">
-                <span
-                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dot[c.status as keyof typeof dot] ?? "bg-ink-faint"}`}
-                />
+                <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dot[c.status]}`} />
                 <div className="min-w-0">
                   <div className="truncate text-sm font-medium" title={c.title}>
                     {c.title}

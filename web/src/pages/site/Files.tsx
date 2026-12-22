@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, useCallback, useRef, useState } from "react";
-import { Archive, Copy, Download, FilePlus, FolderInput, FolderPlus, RefreshCw, Trash2, Upload } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { api, ApiError, errorMessage, type FileEntry, type Site } from "../../api";
-import { Alert, Button } from "../../components/ui";
+import { Alert, Button, Card, LinkButton, Row } from "../../components/ui";
 import { useCanEdit } from "../../session";
 import { Breadcrumbs } from "./files/Breadcrumbs";
 import { type UploadItem, UploadQueue } from "./files/UploadQueue";
@@ -93,127 +93,142 @@ export default function Files({ site }: { site: Site }) {
     fn().catch((e: unknown) => setError(errorMessage(e)));
   };
 
+  const bar = "text-ink-muted hover:text-ink";
   return (
-    <div
-      className={`relative rounded-card border bg-surface shadow-card transition-colors ${dragging ? "border-brand" : "border-line"}`}
-      onDragOver={(e) => {
-        e.preventDefault();
-        if (canEdit) setDragging(true);
-      }}
-      onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
-      onDrop={onDrop}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
-        <Breadcrumbs path={cwd} onNavigate={navigate} />
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={input}
-            type="file"
-            multiple
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files?.length) void addUploads(e.target.files);
-              e.target.value = "";
-            }}
+    <>
+      <Row>
+        <div
+          className="relative"
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (canEdit) setDragging(true);
+          }}
+          onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
+          onDrop={onDrop}
+        >
+          <Card
+            title={<Breadcrumbs path={cwd} onNavigate={navigate} />}
+            icon={<FolderOpen />}
+            actions={
+              <>
+                <input
+                  ref={input}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files?.length) void addUploads(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+                <LinkButton className="mr-2" onClick={refresh} disabled={q.isFetching}>
+                  {q.isFetching ? "Refreshing…" : "Refresh"}
+                </LinkButton>
+                {canEdit && (
+                  <>
+                    <Button size="sm" onClick={() => input.current?.click()}>
+                      Upload
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "mkdir" })}>
+                      Folder
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "newfile" })}>
+                      File
+                    </Button>
+                  </>
+                )}
+              </>
+            }
+          >
+            {selected.size > 0 && (
+              <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-brand-tint px-4 py-2.5 text-sm">
+                <span className="font-medium">{selected.size} selected</span>
+                <a href={api.zipDownloadURL(site.id, selPaths)} className={bar}>
+                  Download zip
+                </a>
+                {canEdit && (
+                  <>
+                    <button
+                      type="button"
+                      className={bar}
+                      onClick={() => setDialog({ kind: "move", paths: selPaths, copy: false })}
+                    >
+                      Move
+                    </button>
+                    <button
+                      type="button"
+                      className={bar}
+                      onClick={() => setDialog({ kind: "move", paths: selPaths, copy: true })}
+                    >
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      className={bar}
+                      onClick={() => setDialog({ kind: "compress", paths: selPaths })}
+                    >
+                      Compress
+                    </button>
+                    <button
+                      type="button"
+                      className="text-red hover:underline"
+                      onClick={() => setDialog({ kind: "delete", paths: selPaths })}
+                    >
+                      Delete
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="ml-auto text-ink-faint hover:text-ink"
+                  onClick={() => setSelected(new Set())}
+                >
+                  Clear selection
+                </button>
+              </div>
+            )}
+            {(error || q.isError || q.data?.truncated) && (
+              <div className="mb-3 space-y-3">
+                {error && <Alert>{error}</Alert>}
+                {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
+                {q.data?.truncated && (
+                  <Alert tone="warning">This folder has more items than can be shown. Use SFTP to manage it.</Alert>
+                )}
+              </div>
+            )}
+            <FileTable
+              site={site}
+              cwd={cwd}
+              entries={entries}
+              selected={selected}
+              setSelected={setSelected}
+              canEdit={canEdit}
+              loaded={!!q.data}
+              loading={!q.data && !q.isError}
+              navigate={navigate}
+              open={open}
+              setDialog={setDialog}
+            />
+          </Card>
+          {dragging && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-card border-card border-brand bg-brand-tint/70">
+              <div className="rounded-full bg-surface px-4 py-2 text-sm font-medium">
+                Drop to upload to {cwd || "Home"}
+              </div>
+            </div>
+          )}
+        </div>
+      </Row>
+      {uploads.length > 0 && (
+        <Row>
+          <UploadQueue
+            items={uploads}
+            onRetry={(i) => void runUpload(i, false)}
+            onReplace={(i) => void runUpload(i, true)}
+            onClear={() => setUploads([])}
           />
-          {canEdit && (
-            <>
-              <Button size="sm" onClick={() => input.current?.click()}>
-                <Upload size={14} aria-hidden /> Upload
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "mkdir" })}>
-                <FolderPlus size={14} aria-hidden /> Folder
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "newfile" })}>
-                <FilePlus size={14} aria-hidden /> File
-              </Button>
-            </>
-          )}
-          <Button size="sm" variant="ghost" aria-label="Refresh" title="Refresh" onClick={refresh}>
-            <RefreshCw size={14} className={q.isFetching ? "animate-spin" : ""} aria-hidden />
-          </Button>
-        </div>
-      </div>
-
-      {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-brand/5 px-5 py-2.5 text-sm">
-          <span className="mr-2 font-medium">{selected.size} selected</span>
-          <a
-            href={api.zipDownloadURL(site.id, selPaths)}
-            className="inline-flex h-8 items-center gap-2 rounded-control border border-line bg-surface-muted px-3 text-xs font-medium hover:border-line-strong"
-          >
-            <Download size={14} aria-hidden /> Download zip
-          </a>
-          {canEdit && (
-            <>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setDialog({ kind: "move", paths: selPaths, copy: false })}
-              >
-                <FolderInput size={14} aria-hidden /> Move
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setDialog({ kind: "move", paths: selPaths, copy: true })}
-              >
-                <Copy size={14} aria-hidden /> Copy
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "compress", paths: selPaths })}>
-                <Archive size={14} aria-hidden /> Compress
-              </Button>
-              <Button size="sm" variant="danger" onClick={() => setDialog({ kind: "delete", paths: selPaths })}>
-                <Trash2 size={14} aria-hidden /> Delete
-              </Button>
-            </>
-          )}
-          <button
-            type="button"
-            className="ml-auto text-xs text-ink-muted hover:text-ink"
-            onClick={() => setSelected(new Set())}
-          >
-            Clear selection
-          </button>
-        </div>
+        </Row>
       )}
-
-      <div className="space-y-3 px-5 pt-4">
-        {error && <Alert>{error}</Alert>}
-        {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-        {q.data?.truncated && (
-          <Alert tone="warning">This folder has more items than can be shown. Use SFTP to manage it.</Alert>
-        )}
-        <UploadQueue
-          items={uploads}
-          onRetry={(i) => void runUpload(i, false)}
-          onReplace={(i) => void runUpload(i, true)}
-          onClear={() => setUploads([])}
-        />
-      </div>
-
-      <FileTable
-        site={site}
-        cwd={cwd}
-        entries={entries}
-        selected={selected}
-        setSelected={setSelected}
-        canEdit={canEdit}
-        loaded={!!q.data}
-        loading={!q.data && !q.isError}
-        navigate={navigate}
-        open={open}
-        setDialog={setDialog}
-      />
-
-      {dragging && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-card bg-brand/10 backdrop-blur-[1px]">
-          <div className="flex items-center gap-2 rounded-control bg-surface-muted px-4 py-3 text-sm font-medium shadow-card">
-            <Upload size={16} className="text-brand-strong" aria-hidden /> Drop to upload to {cwd || "Home"}
-          </div>
-        </div>
-      )}
-
       <FileDialogs
         dialog={dialog}
         site={site}
@@ -225,6 +240,6 @@ export default function Files({ site }: { site: Site }) {
         refresh={refresh}
         tryOp={tryOp}
       />
-    </div>
+    </>
   );
 }

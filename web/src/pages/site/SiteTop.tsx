@@ -4,9 +4,7 @@ import { Alert, Badge, BackLink, Button, SegmentBar } from "../../components/ui"
 import { useCanEdit } from "../../session";
 import { canonical, siteKindLabel, siteStateBadge, SiteTile } from "./common";
 import { siteSections } from "./sections";
-
-const created = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+import { formatDate } from "../../format";
 
 /** The top of every website page: the way back, the site's header card and its sections. */
 export function SiteTop({ site, tab, onJob }: { site: Site; tab: string; onJob: (id: string) => void }) {
@@ -62,7 +60,7 @@ export function SiteTop({ site, tab, onJob }: { site: Site; tab: string; onJob: 
                 {site.staging_of ? <Badge tone="amber">Staging copy</Badge> : null}
               </div>
               <p className="mt-1 text-sm text-ink-muted">
-                {siteKindLabel(site)}, created {created(site.created_at)}
+                {siteKindLabel(site)}, created {formatDate(site.created_at)}
               </p>
             </div>
           </div>

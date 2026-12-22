@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ArchiveRestore, History, ShieldCheck } from "lucide-react";
+import { ArchiveRestore, History } from "lucide-react";
 import { api, BackupSnapshot, errorMessage, Job, Site } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Badge, Button, Card, EmptyState, Select, TableScroll } from "../../components/ui";
+import { Alert, Badge, Button, Card, LinkButton, Row, Select, TableScroll, Td, Th } from "../../components/ui";
 import { formatBytes, formatDateTime, timeAgo } from "../../format";
 import { navigate } from "../../router";
 import { useCanEdit, useIsAdmin } from "../../session";
@@ -50,117 +50,115 @@ export default function SiteBackups({ site }: { site: Site }) {
   };
 
   if (dests.isError) return <Alert>{errorMessage(dests.error)}</Alert>;
-  if (dests.data && dests.data.destinations.length === 0) {
+  const list = dests.data?.destinations ?? [];
+  if (dests.data && list.length === 0) {
     return (
-      <Card>
-        <EmptyState icon={<ArchiveRestore size={22} aria-hidden />} title="No backup destination yet">
-          {isAdmin ? (
-            <>
-              Add a place to keep backups first.{" "}
-              <button
-                type="button"
-                className="font-medium text-brand-strong underline"
-                onClick={() => navigate("/backups/destinations")}
-              >
-                Set up backups
-              </button>
-            </>
-          ) : (
-            "Ask the server's owner to set up backups."
+      <Row>
+        <Card wash="brand" title="No backup destination yet" icon={<ArchiveRestore />}>
+          <p className="text-sm text-ink-muted">
+            {isAdmin ? "Add a place to keep backups first." : "Ask the server's owner to set up backups."}
+          </p>
+          {isAdmin && (
+            <Button className="mt-5" onClick={() => navigate("/backups/destinations")}>
+              Set up backups
+            </Button>
           )}
-        </EmptyState>
-      </Card>
+        </Card>
+      </Row>
     );
   }
+  const destName = list.find((d) => d.id === dest)?.name;
+  const shots = snaps.data?.snapshots ?? [];
 
   return (
-    <div className="space-y-6">
-      <Card
-        title="Backups of this website"
-        info="Each backup holds the website's files and its databases. Restoring always takes a safety backup first."
-        actions={
-          canEdit && (
-            <Button disabled={!dest || backupNow.isPending || !!active} onClick={() => backupNow.mutate()}>
-              <ShieldCheck size={16} aria-hidden /> {active ? "Working…" : "Back up now"}
-            </Button>
-          )
-        }
-      >
-        <div className="max-w-sm">
-          <Select
-            label="Destination"
-            value={String(dest)}
-            onChange={(v) => setDest(Number(v))}
-            options={(dests.data?.destinations ?? []).map((d) => ({ value: String(d.id), label: d.name }))}
-          />
-        </div>
-        {backupNow.isError && (
-          <div className="mt-4">
-            <Alert>{errorMessage(backupNow.error)}</Alert>
-          </div>
-        )}
-        {active && (
-          <div className="mt-4">
-            <JobProgress key={active.id} jobId={active.id} onFinished={done} />
-          </div>
-        )}
-      </Card>
-
-      <Card title="Snapshots" padded={false}>
-        {snaps.isError && (
-          <div className="px-5 pb-5">
-            <Alert>{errorMessage(snaps.error)}</Alert>
-          </div>
-        )}
-        {snaps.isLoading && <p className="px-5 pb-5 text-sm text-ink-muted">Reading the destination…</p>}
-        {snaps.data && snaps.data.snapshots.length === 0 && (
-          <div className="px-5 pb-5">
-            <EmptyState icon={<History size={22} aria-hidden />} title="No backups of this website here yet">
-              {canEdit ? "Click “Back up now” to make the first one." : undefined}
-            </EmptyState>
-          </div>
-        )}
-        {snaps.data && snaps.data.snapshots.length > 0 && (
-          <TableScroll label="Backups">
-            <table className="w-full min-w-[560px] text-left text-sm">
-              <thead className="bg-surface-muted text-xs font-medium text-ink-muted">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Taken</th>
-                  <th className="px-5 py-3 font-medium">Files</th>
-                  <th className="px-5 py-3 font-medium">Size</th>
-                  <th className="px-5 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {snaps.data.snapshots.map((s) => (
-                  <tr key={s.id} className="border-t border-line">
-                    <td className="px-5 py-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span>{formatDateTime(s.time)}</span>
-                        {s.safety && <Badge tone="brand">Safety backup</Badge>}
-                      </div>
-                      <div className="text-xs text-ink-faint">
-                        {timeAgo(s.time)} · <span className="font-mono">{s.id.slice(0, 8)}</span>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3 tabular-nums text-ink-muted">
-                      {s.files ? s.files.toLocaleString() : "—"}
-                    </td>
-                    <td className="px-5 py-3 tabular-nums text-ink-muted">{s.bytes ? formatBytes(s.bytes) : "—"}</td>
-                    <td className="px-5 py-3 text-right">
-                      {canEdit && (
-                        <Button size="sm" variant="secondary" disabled={!!active} onClick={() => setRestoreFrom(s)}>
-                          Restore…
-                        </Button>
-                      )}
-                    </td>
+    <>
+      <Row>
+        <Card
+          title="Snapshots"
+          icon={<History />}
+          actions={destName && <span className="text-sm text-ink-faint">On {destName}</span>}
+        >
+          {snaps.isError && <Alert>{errorMessage(snaps.error)}</Alert>}
+          {snaps.isLoading && <p className="text-sm text-ink-muted">Reading the destination…</p>}
+          {snaps.data && shots.length === 0 && (
+            <p className="text-sm text-ink-muted">
+              No backups of this website here yet.{canEdit && " Use Back up now below to make the first one."}
+            </p>
+          )}
+          {shots.length > 0 && (
+            <TableScroll label="Backups" bleed>
+              <table className="w-full min-w-[560px]">
+                <thead className="border-b border-line">
+                  <tr>
+                    <Th>Taken</Th>
+                    <Th>Files</Th>
+                    <Th>Size</Th>
+                    <Th right>Action</Th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
-        )}
-      </Card>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {shots.map((s) => (
+                    <tr key={s.id}>
+                      <Td>
+                        <span className="flex flex-wrap items-center gap-2.5">
+                          <span title={timeAgo(s.time)}>{formatDateTime(s.time)}</span>
+                          {s.safety && <Badge tone="brand">Safety backup</Badge>}
+                        </span>
+                      </Td>
+                      <Td className="tabular-nums text-ink-muted">{s.files ? s.files.toLocaleString() : "–"}</Td>
+                      <Td className="tabular-nums text-ink-muted">{s.bytes ? formatBytes(s.bytes) : "–"}</Td>
+                      <Td right>
+                        {canEdit && (
+                          <LinkButton disabled={!!active} onClick={() => setRestoreFrom(s)}>
+                            Restore
+                          </LinkButton>
+                        )}
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+        </Card>
+      </Row>
+
+      <Row>
+        <Card wash="brand" title="Back up this website" icon={<ArchiveRestore />}>
+          <div className="flex flex-wrap items-end justify-between gap-6">
+            <p className="max-w-md text-sm text-ink-muted">
+              Each backup holds the website&apos;s files and its databases. Restoring always takes a safety backup
+              first.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              {list.length > 1 && (
+                <Select
+                  inline
+                  label="Destination"
+                  value={String(dest)}
+                  onChange={(v) => setDest(Number(v))}
+                  options={list.map((d) => ({ value: String(d.id), label: d.name }))}
+                />
+              )}
+              {canEdit && (
+                <Button disabled={!dest || backupNow.isPending || !!active} onClick={() => backupNow.mutate()}>
+                  {active ? "Working…" : "Back up now"}
+                </Button>
+              )}
+            </div>
+          </div>
+          {backupNow.isError && (
+            <div className="mt-4">
+              <Alert>{errorMessage(backupNow.error)}</Alert>
+            </div>
+          )}
+          {active && (
+            <div className="mt-5">
+              <JobProgress key={active.id} jobId={active.id} onFinished={done} />
+            </div>
+          )}
+        </Card>
+      </Row>
 
       {restoreFrom && (
         <RestoreDialog
@@ -174,6 +172,6 @@ export default function SiteBackups({ site }: { site: Site }) {
           }}
         />
       )}
-    </div>
+    </>
   );
 }

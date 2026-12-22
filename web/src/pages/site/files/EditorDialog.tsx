@@ -1,9 +1,9 @@
 import { createPortal } from "react-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { FileCode, Save, X } from "lucide-react";
+import { X } from "lucide-react";
 import { api, ApiError, errorMessage, type Site } from "../../../api";
-import { Alert, Badge, Button } from "../../../components/ui";
+import { Alert, Badge, Button, IconButton } from "../../../components/ui";
 
 const CodeEditor = lazy(() => import("../../../components/CodeEditor"));
 
@@ -64,10 +64,9 @@ export function EditorDialog({
       aria-modal="true"
       aria-label={`Edit ${path}`}
     >
-      <div className="flex min-h-0 flex-1 flex-col rounded-card border border-line bg-surface shadow-card">
+      <div className="flex min-h-0 flex-1 flex-col rounded-card border-card border-edge bg-surface">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
           <div className="flex min-w-0 items-center gap-2">
-            <FileCode size={18} className="shrink-0 text-brand-strong" aria-hidden />
             <span className="truncate font-mono text-sm">{path}</span>
             {dirty && <Badge tone="amber">Unsaved</Badge>}
             {saved && !dirty && <Badge tone="green">Saved</Badge>}
@@ -75,15 +74,15 @@ export function EditorDialog({
           <div className="flex items-center gap-2">
             <span className="hidden text-xs text-ink-faint sm:inline">Ctrl+S to save</span>
             <Button size="sm" disabled={!dirty || save.isPending} onClick={doSave}>
-              <Save size={14} aria-hidden /> Save
+              Save
             </Button>
-            <Button size="sm" variant="ghost" aria-label="Close editor" onClick={close}>
+            <IconButton label="Close editor" onClick={close}>
               <X size={16} aria-hidden />
-            </Button>
+            </IconButton>
           </div>
         </header>
         {conflict && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-amber/10 px-5 py-2 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-amber-soft/60 px-5 py-2 text-sm">
             <span>This file changed on the server since you opened it.</span>
             <div className="flex gap-2">
               <Button size="sm" variant="secondary" onClick={() => window.location.reload()}>

@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useContext, useRef, useState } from "react";
-import { Upload } from "lucide-react";
 import { api, errorMessage, Site } from "../../../api";
 import { Alert, Button, Checkbox, Field, Modal, ShownSecrets } from "../../../components/ui";
 import { formatBytes } from "../../../format";
@@ -63,7 +62,7 @@ export function CreateDatabase({
         />
         {create.isError && <Alert>{errorMessage(create.error)}</Alert>}
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" disabled={!name || create.isPending}>
@@ -108,9 +107,8 @@ export function ImportDatabase({ site, db, onClose }: { site: Site; db: string; 
           type="button"
           disabled={run.isPending}
           onClick={() => input.current?.click()}
-          className="flex w-full flex-col items-center gap-2 rounded-control border border-dashed border-line-strong bg-surface-muted px-4 py-8 text-sm text-ink-muted hover:border-brand hover:text-ink disabled:opacity-50"
+          className="flex w-full flex-col items-center gap-2 rounded-xl border-card border-dashed border-edge bg-surface px-4 py-8 text-sm text-ink-muted hover:border-brand hover:text-ink disabled:opacity-50"
         >
-          <Upload size={20} aria-hidden />
           {file ? (
             <span>
               <span className="font-medium text-ink">{file.name}</span> · {formatBytes(file.size)}
@@ -144,12 +142,12 @@ export function ImportDatabase({ site, db, onClose }: { site: Site; db: string; 
         )}
         <Alert tone="warning">Tables in the file replace tables with the same name in {db}.</Alert>
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" disabled={run.isPending} onClick={onClose}>
+          <Button variant="secondary" disabled={run.isPending} onClick={onClose}>
             {run.isSuccess ? "Close" : "Cancel"}
           </Button>
           {!run.isSuccess && (
             <Button disabled={!file || run.isPending} onClick={() => file && run.mutate(file)}>
-              <Upload size={16} aria-hidden /> Import
+              Import
             </Button>
           )}
         </div>
@@ -185,7 +183,7 @@ export function DropDatabase({ site, db, onClose }: { site: Site; db: string; on
         />
         {drop.isError && <Alert>{errorMessage(drop.error)}</Alert>}
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button variant="danger" disabled={confirm !== db || drop.isPending} onClick={() => drop.mutate()}>

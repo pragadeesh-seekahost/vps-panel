@@ -4,6 +4,7 @@ import { Lock } from "lucide-react";
 import { api, errorMessage, Site } from "../../../api";
 import { Alert, Badge, Button, Card, Checkbox, Detail, Details, Modal, Toggle } from "../../../components/ui";
 import { allHosts, canonical, httpsSummary } from "../common";
+import { formatDate } from "../../../format";
 
 export function HTTPS({ site, onJob, readOnly }: { site: Site; onJob: (id: string) => void; readOnly: boolean }) {
   const issue = useMutation({ mutationFn: () => api.issueCert(site.id), onSuccess: (r) => onJob(r.job.id) });
@@ -19,9 +20,7 @@ export function HTTPS({ site, onJob, readOnly }: { site: Site; onJob: (id: strin
   const days = site.ssl_expires ? Math.round((new Date(site.ssl_expires).getTime() - Date.now()) / 86_400_000) : 0;
 
   const h = httpsSummary(site);
-  const until = site.ssl_expires
-    ? new Date(site.ssl_expires).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })
-    : "";
+  const until = site.ssl_expires ? formatDate(site.ssl_expires) : "";
   const alerts = !!site.ssl_error || uncovered.length > 0 || (custom && days <= 30) || issue.isError || force.isError;
 
   return (

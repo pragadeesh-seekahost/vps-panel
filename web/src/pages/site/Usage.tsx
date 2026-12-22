@@ -16,8 +16,6 @@ const parts = [
   { key: "backups_here", label: "Backups on this server", color: "rgb(var(--ink-faint))" },
 ] as const;
 
-type PartKey = (typeof parts)[number]["key"];
-
 function dayLabel(day: string, long = false): string {
   const [y, m, d] = day.split("-").map(Number);
   return new Date(y!, m! - 1, d).toLocaleDateString(

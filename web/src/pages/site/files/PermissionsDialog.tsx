@@ -62,14 +62,14 @@ export function PermissionsDialog({
             ))}
           </tbody>
         </table>
-        <div className="flex items-center justify-between rounded-control border border-line bg-surface-muted px-3 py-2 text-sm">
+        <div className="flex items-center justify-between rounded-xl bg-surface-muted px-3 py-2 text-sm">
           <span className="text-ink-muted">Numeric</span>
           <span className="font-mono">{octal}</span>
         </div>
         {(mode & 0o002) !== 0 && <Alert tone="warning">Letting everyone write is rarely needed and unsafe.</Alert>}
         {error && <Alert>{error}</Alert>}
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button onClick={() => void save()}>Save</Button>

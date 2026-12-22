@@ -120,7 +120,6 @@ function Pairs<T>({
   empty,
   first,
   second,
-  onChange,
   onRemove,
 }: {
   label: string;

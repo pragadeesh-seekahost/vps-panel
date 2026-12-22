@@ -1,4 +1,3 @@
-import { Archive, File, FileCode, FileImage, FileText, Folder, Link2 } from "lucide-react";
 import { type FileEntry } from "../../../api";
 
 export const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
@@ -9,17 +8,6 @@ const textExt =
   /\.(php|phtml|html?|css|scss|js|mjs|cjs|jsx|ts|tsx|json|xml|svg|md|markdown|txt|ini|conf|env|htaccess|yml|yaml|sql|py|sh|log|csv|twig|blade\.php|lock|gitignore)$/i;
 export const isProbablyText = (e: FileEntry) =>
   e.type === "file" && (textExt.test(e.name) || !e.name.includes(".") || e.name.startsWith("."));
-
-export function fileIcon(e: FileEntry) {
-  if (e.type === "dir") return <Folder size={17} className="text-brand-strong" aria-hidden />;
-  if (e.type === "symlink") return <Link2 size={17} aria-hidden />;
-  if (/\.(png|jpe?g|gif|webp|svg|ico|avif)$/i.test(e.name)) return <FileImage size={17} aria-hidden />;
-  if (isArchive(e.name)) return <Archive size={17} aria-hidden />;
-  if (/\.(php|js|ts|tsx|jsx|css|scss|html?|json|xml|py|sh|sql)$/i.test(e.name))
-    return <FileCode size={17} aria-hidden />;
-  if (textExt.test(e.name)) return <FileText size={17} aria-hidden />;
-  return <File size={17} aria-hidden />;
-}
 
 export function formatMtime(ns: string): string {
   const d = new Date(Number(ns) / 1e6);

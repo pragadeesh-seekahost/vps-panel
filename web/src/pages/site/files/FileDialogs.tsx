@@ -154,7 +154,7 @@ export function FileDialogs({
           description="Folders are deleted with everything inside. This cannot be undone."
           onClose={close}
         >
-          <ul className="mb-4 max-h-40 overflow-auto rounded-control border border-line bg-surface-muted p-3 font-mono text-xs text-ink-muted">
+          <ul className="mb-4 max-h-40 overflow-auto rounded-xl bg-surface-muted p-3 font-mono text-xs text-ink-muted">
             {dialog.paths.map((p) => (
               <li key={p} className="truncate">
                 {p}
@@ -162,7 +162,7 @@ export function FileDialogs({
             ))}
           </ul>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={close}>
+            <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button

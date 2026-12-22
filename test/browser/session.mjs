@@ -25,6 +25,7 @@ const siteTabs = [
   "access",
   "terminal",
   "backups",
+  "settings",
 ];
 
 export const brokenText = /\bundefined\b|\bNaN\b|\[object Object\]|Invalid Date/;

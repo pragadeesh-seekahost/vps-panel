@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { Table2 } from "lucide-react";
 import { api, errorMessage, Job, Site } from "../../../api";
 import JobProgress from "../../../components/JobProgress";
-import { Alert, Button, Card } from "../../../components/ui";
+import { Alert, Badge, Button, Card } from "../../../components/ui";
 import { useIsAdmin } from "../../../session";
 
 // The tab opens at once: browsers block tabs opened after a network request.
@@ -50,6 +50,7 @@ export function PhpMyAdminCard({ pma }: { pma: ReturnType<typeof usePhpMyAdmin> 
   const st = q.data;
 
   let body;
+  let action = null;
   if (q.isError) {
     body = <Alert>{errorMessage(q.error)}</Alert>;
   } else if (!st) {
@@ -58,53 +59,63 @@ export function PhpMyAdminCard({ pma }: { pma: ReturnType<typeof usePhpMyAdmin> 
     body = <JobProgress jobId={job} onFinished={finished} compact />;
   } else if (st.ready) {
     body = (
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-xl text-sm text-ink">Browse tables, run SQL and edit rows in your browser.</p>
-        <Button disabled={pma.opening} onClick={() => void pma.open()}>
-          <ExternalLink size={16} aria-hidden /> {pma.opening ? "Opening…" : "Open phpMyAdmin"}
-        </Button>
-      </div>
+      <p className="text-sm text-ink-muted">
+        Browse tables, run SQL and edit rows in your browser, signed in with a temporary login for this site&apos;s
+        databases only.
+      </p>
+    );
+    action = (
+      <Button disabled={pma.opening} onClick={() => void pma.open()}>
+        {pma.opening ? "Opening…" : "Open phpMyAdmin"}
+      </Button>
     );
   } else if (st.busy) {
     body = <p className="text-sm text-ink-muted">phpMyAdmin is being set up. This takes about a minute.</p>;
   } else if (isAdmin) {
     body = (
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-xl text-sm text-ink-muted">
-          {st.installed
-            ? `phpMyAdmin needs a repair: ${st.problem}.`
-            : `phpMyAdmin ${st.latest} is not set up yet. The panel downloads the official release, checks its fingerprint and runs it in its own locked-down PHP pool. Your websites are not touched.`}
-        </p>
-        <Button
-          variant="secondary"
-          disabled={install.isPending}
-          onClick={() => {
-            setSetupError(undefined);
-            install.mutate();
-          }}
-        >
-          {st.installed ? "Repair phpMyAdmin" : "Set up phpMyAdmin"}
-        </Button>
-      </div>
+      <p className="text-sm text-ink-muted">
+        {st.installed
+          ? `phpMyAdmin needs a repair: ${st.problem}.`
+          : `phpMyAdmin ${st.latest} is not set up yet. The panel downloads the official release, checks its fingerprint and runs it in its own locked-down PHP pool.`}
+      </p>
+    );
+    action = (
+      <Button
+        disabled={install.isPending}
+        onClick={() => {
+          setSetupError(undefined);
+          install.mutate();
+        }}
+      >
+        {st.installed ? "Repair phpMyAdmin" : "Set up phpMyAdmin"}
+      </Button>
     );
   } else {
     body = (
       <p className="text-sm text-ink-muted">
-        phpMyAdmin is not set up on this server yet. Ask the server's owner or an admin to set it up.
+        phpMyAdmin is not set up on this server yet. Ask the server&apos;s owner or an admin to set it up.
       </p>
     );
   }
 
   return (
     <Card
+      className="xl:col-span-4"
+      follow
+      wash="brand"
+      bodyClass="flex flex-col"
       title="phpMyAdmin"
-      info="A full database manager, one click away. You are signed in automatically with a temporary login that can reach only this site's databases; it is removed when you sign out."
+      icon={<Table2 />}
+      actions={st?.ready && <Badge tone="green">Ready</Badge>}
     >
-      <div className="space-y-3">
-        {setupError && <Alert>{setupError}</Alert>}
-        {pma.error && <Alert>{pma.error}</Alert>}
-        {body}
-      </div>
+      {(setupError || pma.error) && (
+        <div className="mb-4 space-y-3">
+          {setupError && <Alert>{setupError}</Alert>}
+          {pma.error && <Alert>{pma.error}</Alert>}
+        </div>
+      )}
+      {body}
+      {action && <div className="mt-auto pt-5">{action}</div>}
     </Card>
   );
 }
