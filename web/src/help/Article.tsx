@@ -14,13 +14,13 @@ export function Inline({ text }: { text: string }) {
     if (m.index > last) parts.push(text.slice(last, m.index));
     if (m[1])
       parts.push(
-        <strong key={m.index} className="font-semibold text-ink">
+        <strong key={m.index} className="font-medium text-ink">
           {m[1]}
         </strong>,
       );
     else if (m[2])
       parts.push(
-        <code key={m.index} className="rounded-md bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-ink">
+        <code key={m.index} className="rounded-md bg-surface-muted px-1.5 py-0.5 font-mono text-xs text-ink">
           {m[2]}
         </code>,
       );
@@ -30,7 +30,7 @@ export function Inline({ text }: { text: string }) {
         <button
           key={m.index}
           type="button"
-          className="font-medium text-accent-strong hover:underline"
+          className="font-medium text-brand-strong hover:underline"
           onClick={() => (to.startsWith("#") ? help?.open(to.slice(1)) : navigate(to))}
         >
           {m[3]}
@@ -56,13 +56,13 @@ function BlockView({ b }: { b: Block }) {
         <Inline text={b.p} />
       </p>
     );
-  if ("h" in b) return <h3 className="pt-2 text-sm font-semibold text-ink">{b.h}</h3>;
+  if ("h" in b) return <h3 className="pt-2 text-sm font-medium text-ink">{b.h}</h3>;
   if ("steps" in b)
     return (
       <ol className="space-y-3">
         {b.steps.map((s, i) => (
           <li key={i} className="flex gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-accent-strong">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand/15 text-xs font-medium text-brand-strong">
               {i + 1}
             </span>
             <span className="pt-0.5">
@@ -87,8 +87,8 @@ function BlockView({ b }: { b: Block }) {
     );
   if ("tip" in b)
     return (
-      <div className="flex gap-3 rounded-control border border-accent/25 bg-accent/10 p-3.5 text-ink">
-        <Lightbulb size={18} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden />
+      <div className="flex gap-3 rounded-control border border-brand/25 bg-brand/10 p-3.5 text-ink">
+        <Lightbulb size={18} className="mt-0.5 shrink-0 text-brand-strong" aria-hidden />
         <p>
           <Inline text={b.tip} />
         </p>
@@ -96,15 +96,15 @@ function BlockView({ b }: { b: Block }) {
     );
   if ("warn" in b)
     return (
-      <div className="flex gap-3 rounded-control border border-warn/30 bg-warn/10 p-3.5 text-ink">
-        <AlertTriangle size={18} className="mt-0.5 shrink-0 text-warn" aria-hidden />
+      <div className="flex gap-3 rounded-control border border-amber/30 bg-amber/10 p-3.5 text-ink">
+        <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber" aria-hidden />
         <p>
           <Inline text={b.warn} />
         </p>
       </div>
     );
   return (
-    <pre className="overflow-x-auto rounded-control border border-line bg-surface-sunken px-3.5 py-3 font-mono text-xs text-ink">
+    <pre className="overflow-x-auto rounded-control border border-line bg-surface-muted px-3.5 py-3 font-mono text-xs text-ink">
       {b.code}
     </pre>
   );
@@ -150,7 +150,7 @@ export function ArticlePanel({
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-1.5 rounded-control px-2 py-1 font-medium hover:bg-surface-raised hover:text-ink"
+              className="inline-flex items-center gap-1.5 rounded-control px-2 py-1 font-medium hover:bg-surface-muted hover:text-ink"
             >
               <ArrowLeft size={14} aria-hidden /> Back
             </button>
@@ -164,13 +164,13 @@ export function ArticlePanel({
           type="button"
           onClick={onClose}
           aria-label="Close the article"
-          className="flex h-9 w-9 items-center justify-center rounded-control text-ink-muted hover:bg-surface-raised hover:text-ink"
+          className="flex h-9 w-9 items-center justify-center rounded-control text-ink-muted hover:bg-surface-muted hover:text-ink"
         >
           <X size={18} aria-hidden />
         </button>
       </header>
       <div ref={scroller} className="flex-1 overflow-y-auto px-6 pb-10 pt-5">
-        <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold text-ink outline-none">
+        <h2 ref={heading} tabIndex={-1} className="text-xl font-medium text-ink outline-none">
           {article.title}
         </h2>
         <p className="mt-2 text-sm text-ink-muted">{article.summary}</p>
@@ -181,14 +181,14 @@ export function ArticlePanel({
         </div>
         {related.length > 0 && (
           <div className="mt-8 border-t border-line pt-5">
-            <h3 className="text-sm font-semibold text-ink">Read next</h3>
+            <h3 className="text-sm font-medium text-ink">Read next</h3>
             <ul className="mt-3 space-y-1">
               {related.map((r) => (
                 <li key={r.id}>
                   <button
                     type="button"
                     onClick={() => onOpen(r.id)}
-                    className="w-full rounded-control px-3 py-2 text-left text-sm text-accent-strong hover:bg-surface-raised"
+                    className="w-full rounded-control px-3 py-2 text-left text-sm text-brand-strong hover:bg-surface-muted"
                   >
                     {r.title}
                   </button>

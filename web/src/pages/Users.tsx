@@ -40,9 +40,9 @@ function RolePicker({
           role="radio"
           aria-checked={value === r}
           onClick={() => onChange(r)}
-          className={`w-full rounded-control border p-3 text-left transition-colors ${value === r ? "border-accent/60 bg-accent/10" : "border-line bg-surface-sunken hover:border-line-strong"}`}
+          className={`w-full rounded-control border p-3 text-left transition-colors ${value === r ? "border-brand/60 bg-brand/10" : "border-line bg-surface-muted hover:border-line-strong"}`}
         >
-          <div className={`text-sm font-medium ${value === r ? "text-accent-strong" : ""}`}>{roleInfo[r].label}</div>
+          <div className={`text-sm font-medium ${value === r ? "text-brand-strong" : ""}`}>{roleInfo[r].label}</div>
           <div className="mt-0.5 text-xs text-ink-muted">{roleInfo[r].text}</div>
         </button>
       ))}
@@ -219,11 +219,11 @@ export default function Users() {
                   <span className="truncate">{u.email}</span>
                   <Badge tone={roleInfo[u.role].tone}>{roleInfo[u.role].label}</Badge>
                   {u.id === me.user.id && <Badge>You</Badge>}
-                  {u.must_change_password && <Badge tone="warn">Hasn't signed in yet</Badge>}
+                  {u.must_change_password && <Badge tone="amber">Hasn't signed in yet</Badge>}
                   {!u.totp_enabled && (u.role === "owner" || u.role === "admin") && (
-                    <Badge tone="warn">No two-step login</Badge>
+                    <Badge tone="amber">No two-step login</Badge>
                   )}
-                  {u.totp_enabled && <Badge tone="good">Two-step login</Badge>}
+                  {u.totp_enabled && <Badge tone="green">Two-step login</Badge>}
                 </div>
                 <div className="mt-1 text-xs text-ink-muted">
                   {u.role === "site_manager" || u.role === "viewer"

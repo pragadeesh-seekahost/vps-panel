@@ -86,7 +86,7 @@ export function InstallForm({
           A strong admin password is generated for you and shown once when the installation starts.
         </p>
         {files.length > 0 && (
-          <div className="space-y-3 rounded-control border border-warn/30 bg-warn/10 p-4">
+          <div className="space-y-3 rounded-control border border-amber/30 bg-amber/10 p-4">
             <p className="text-sm">
               The public folder already has files: <span className="font-mono">{files.slice(0, 5).join(", ")}</span>
               {files.length > 5 && ` and ${files.length - 5} more`}.

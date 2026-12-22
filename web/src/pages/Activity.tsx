@@ -1,14 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { api, AuditEntry, errorMessage } from "../api";
+import { api, errorMessage } from "../api";
 import { Alert, Badge, Button, Card, TableScroll } from "../components/ui";
-import { formatDateTime } from "../format";
-
-function describe(e: AuditEntry): string {
-  if (e.action.startsWith("service.")) return `${e.action.slice(8)[0]!.toUpperCase()}${e.action.slice(9)} ${e.target}`;
-  if (e.action === "auth.login" && e.result === "failed") return `Failed sign-in${e.target ? ` as ${e.target}` : ""}`;
-  if (e.action === "panel.claim_code" && e.result === "failed") return "Wrong claim code entered";
-  return e.label ?? e.action;
-}
+import { describeAudit, formatDateTime } from "../format";
 
 export default function Activity() {
   const verify = useQuery({ queryKey: ["audit-verify"], queryFn: api.auditVerify });
@@ -27,16 +20,16 @@ export default function Activity() {
       actions={
         verify.data &&
         (verify.data.ok ? (
-          <Badge tone="good">Log intact · {verify.data.entries} entries checked</Badge>
+          <Badge tone="green">Log intact · {verify.data.entries} entries checked</Badge>
         ) : (
-          <Badge tone="bad">Tampering detected at entry #{verify.data.broken_at}</Badge>
+          <Badge tone="red">Tampering detected at entry #{verify.data.broken_at}</Badge>
         ))
       }
     >
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
       <TableScroll label="Activity log" className="rounded-control border border-line">
         <table className="w-full text-left text-sm">
-          <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
+          <thead className="bg-surface-muted text-xs font-medium text-ink-muted">
             <tr>
               <th className="px-4 py-3 font-medium">When</th>
               <th className="px-4 py-3 font-medium">What</th>
@@ -49,7 +42,7 @@ export default function Activity() {
               <tr key={e.id} className="border-t border-line">
                 <td className="whitespace-nowrap px-4 py-3 text-ink-muted">{formatDateTime(e.time)}</td>
                 <td className="px-4 py-3">
-                  <span className={e.result === "failed" ? "text-bad-ink" : ""}>{describe(e)}</span>
+                  <span className={e.result === "failed" ? "text-red" : ""}>{describeAudit(e)}</span>
                   {e.result === "failed" && e.details?.reason && (
                     <span className="ml-2 text-xs text-ink-faint">({e.details.reason.replace(/_/g, " ")})</span>
                   )}

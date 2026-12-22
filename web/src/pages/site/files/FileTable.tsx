@@ -47,7 +47,7 @@ export function FileTable({
               <input
                 type="checkbox"
                 aria-label="Select all"
-                className="h-4 w-4 accent-accent"
+                className="h-4 w-4 accent-brand"
                 checked={allSelected}
                 onChange={() => setSelected(allSelected ? new Set() : new Set(entries.map((e) => e.name)))}
               />
@@ -62,7 +62,7 @@ export function FileTable({
         <tbody>
           {cwd && (
             <tr
-              className="cursor-pointer rounded-control hover:bg-surface-raised/50"
+              className="cursor-pointer rounded-control hover:bg-surface-muted/50"
               onClick={() => navigate(parentOf(cwd))}
             >
               <td className="px-3 py-2" />
@@ -79,14 +79,14 @@ export function FileTable({
             return (
               <tr
                 key={e.name}
-                className={`group cursor-default border-t border-line/60 ${sel ? "bg-accent/10" : "hover:bg-surface-raised/50"}`}
+                className={`group cursor-default border-t border-line/60 ${sel ? "bg-brand/10" : "hover:bg-surface-muted/50"}`}
                 onDoubleClick={() => open(e)}
               >
                 <td className="px-3 py-2">
                   <input
                     type="checkbox"
                     aria-label={`Select ${e.name}`}
-                    className="h-4 w-4 accent-accent"
+                    className="h-4 w-4 accent-brand"
                     checked={sel}
                     onChange={() => toggle(e.name)}
                   />
@@ -95,7 +95,7 @@ export function FileTable({
                   <button
                     type="button"
                     onClick={() => open(e)}
-                    className="flex min-w-0 max-w-full items-center gap-2.5 text-left hover:text-accent-strong"
+                    className="flex min-w-0 max-w-full items-center gap-2.5 text-left hover:text-brand-strong"
                   >
                     <span className="shrink-0 text-ink-muted">{fileIcon(e)}</span>
                     <span className="truncate">{e.name}</span>

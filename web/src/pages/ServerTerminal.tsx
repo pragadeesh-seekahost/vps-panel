@@ -34,8 +34,8 @@ export default function ServerTerminal() {
         </Suspense>
       ) : (
         <div className="space-y-4">
-          <div className="flex gap-3 rounded-control border border-warn/30 bg-warn/10 p-4 text-sm text-ink">
-            <ShieldAlert size={20} className="mt-0.5 shrink-0 text-warn" aria-hidden />
+          <div className="flex gap-3 rounded-control border border-amber/30 bg-amber/10 p-4 text-sm text-ink">
+            <ShieldAlert size={20} className="mt-0.5 shrink-0 text-amber" aria-hidden />
             <p>
               Commands run here can change or delete anything on the server, including every website. Opening the
               terminal asks for your password, and each session is recorded in the activity log. For work on one

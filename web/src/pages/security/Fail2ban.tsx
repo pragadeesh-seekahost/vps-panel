@@ -48,11 +48,11 @@ function JailCard({
         </div>
         <span className="shrink-0 whitespace-nowrap">
           {jail.running ? (
-            <Badge tone="good">Watching</Badge>
+            <Badge tone="green">Watching</Badge>
           ) : !jail.enabled ? (
             <Badge>Off</Badge>
           ) : serviceRunning ? (
-            <Badge tone="warn">No log yet</Badge>
+            <Badge tone="amber">No log yet</Badge>
           ) : (
             <Badge>Not running</Badge>
           )}
@@ -61,11 +61,11 @@ function JailCard({
       {jail.running && (
         <div className="grid grid-cols-2 gap-2 text-center">
           <div className="rounded-control border border-line bg-surface px-2 py-2">
-            <div className="text-lg font-semibold tabular-nums">{jail.currently_banned}</div>
+            <div className="text-lg font-medium tabular-nums">{jail.currently_banned}</div>
             <div className="text-xs text-ink-faint">banned now</div>
           </div>
           <div className="rounded-control border border-line bg-surface px-2 py-2">
-            <div className="text-lg font-semibold tabular-nums">{jail.total_failed}</div>
+            <div className="text-lg font-medium tabular-nums">{jail.total_failed}</div>
             <div className="text-xs text-ink-faint">failures seen</div>
           </div>
         </div>
@@ -224,7 +224,7 @@ export default function Fail2ban() {
       <Card
         title={
           <span className="flex items-center gap-2">
-            Fail2ban {st.running ? <Badge tone="good">Running</Badge> : <Badge tone="bad">Stopped</Badge>}
+            Fail2ban {st.running ? <Badge tone="green">Running</Badge> : <Badge tone="red">Stopped</Badge>}
           </span>
         }
         description={

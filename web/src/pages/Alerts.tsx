@@ -1,58 +1,139 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
-import { BellRing, CheckCircle2, Mail, MessageSquare, Plus, Send, Trash2, Webhook } from "lucide-react";
-import { AlertChannel, AlertRule, api, ChannelConfig, ChannelKind, errorMessage } from "../api";
-import { Alert, Badge, Button, Card, Checkbox, Field } from "../components/ui";
+import { BellRing, CheckCircle2, ListChecks, Plus, Siren } from "lucide-react";
+import { AlertChannel, AlertEvent, AlertRule, api, ChannelConfig, ChannelKind, errorMessage } from "../api";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Choice,
+  Field,
+  LinkButton,
+  Modal,
+  PageHeader,
+  Row,
+  Select,
+  TableScroll,
+  Td,
+  Th,
+  Toggle,
+} from "../components/ui";
 import { formatDateTime, formatDuration, timeAgo } from "../format";
+
+const severityTone = (s: AlertEvent["severity"]) => (s === "critical" ? "red" : "amber");
+const severityName = (s: AlertEvent["severity"]) => (s === "critical" ? "Critical" : "Warning");
 
 function ActiveAlerts() {
   const q = useQuery({ queryKey: ["alerts"], queryFn: api.alerts, refetchInterval: 30_000 });
   const active = q.data?.active ?? [];
-  const recent = (q.data?.recent ?? []).filter((e) => e.state === "resolved").slice(0, 10);
   return (
-    <Card title="Active alerts" info="Checked every 30 seconds against live data.">
+    <Card
+      title="Active alerts"
+      icon={<Siren />}
+      actions={
+        q.data && (
+          <Badge tone={active.length ? (active.some((e) => e.severity === "critical") ? "red" : "amber") : "green"}>
+            {active.length || "None"}
+          </Badge>
+        )
+      }
+    >
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-      {q.data && active.length === 0 && (
-        <p className="flex items-center gap-2 text-sm text-ink-muted">
-          <CheckCircle2 size={16} className="text-good" aria-hidden /> Nothing needs attention.
-        </p>
+      {q.data && active.length === 0 && <p className="text-sm text-ink-muted">Nothing needs attention.</p>}
+      {active.length > 0 && (
+        <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {active.map((e) => {
+            const red = e.severity === "critical";
+            return (
+              <li
+                key={e.id}
+                className={`flex gap-4 rounded-xl border-card bg-gradient-to-br via-surface to-surface p-4 ${red ? "border-red/25 from-red-soft/70" : "border-amber/25 from-amber-soft/70"}`}
+              >
+                <span className={`w-[3px] shrink-0 rounded-full ${red ? "bg-red" : "bg-amber"}`} aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-md font-medium">{e.rule}</span>
+                    <Badge tone={severityTone(e.severity)}>{severityName(e.severity)}</Badge>
+                  </div>
+                  <p className="mt-1 text-sm text-ink-muted [overflow-wrap:anywhere]">{e.message || e.subject}</p>
+                  <p className="mt-2 text-xs text-ink-faint" title={formatDateTime(e.started_at)}>
+                    Started {timeAgo(e.started_at)}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
-      <ul className="space-y-2">
-        {active.map((e) => (
-          <li
-            key={e.id}
-            className={`rounded-control border px-4 py-3 ${e.severity === "critical" ? "border-bad/40 bg-bad/10" : "border-warn/40 bg-warn/10"}`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <BellRing size={16} className={e.severity === "critical" ? "text-bad" : "text-warn"} aria-hidden />
-                {e.rule}
-                {e.subject && <span className="text-ink-muted">· {e.subject}</span>}
-              </div>
-              <Badge tone={e.severity === "critical" ? "bad" : "warn"}>{e.severity}</Badge>
+    </Card>
+  );
+}
+
+function Resolved() {
+  const q = useQuery({ queryKey: ["alerts"], queryFn: api.alerts, refetchInterval: 30_000 });
+  const recent = (q.data?.recent ?? []).filter((e) => e.state === "resolved").slice(0, 12);
+  return (
+    <Card className="xl:flex-1" follow title="Recently resolved" icon={<CheckCircle2 />}>
+      {q.data && recent.length === 0 && <p className="text-sm text-ink-muted">No alerts yet.</p>}
+      <ul className="divide-y divide-line">
+        {recent.map((e) => (
+          <li key={e.id} className="flex items-start justify-between gap-4 py-3 first:pt-0">
+            <div className="min-w-0">
+              <div className="text-sm font-medium">{e.rule}</div>
+              {e.subject && <div className="truncate text-sm text-ink-muted">{e.subject}</div>}
             </div>
-            <div className="mt-1 text-sm text-ink-muted">{e.message}</div>
-            <div className="mt-1 text-xs text-ink-faint">Since {formatDateTime(e.started_at)}</div>
+            <div className="shrink-0 text-right">
+              <div className="text-sm text-ink-muted">{e.resolved_at ? timeAgo(e.resolved_at) : ""}</div>
+              {e.resolved_at && (
+                <div className="text-xs text-ink-faint">
+                  lasted{" "}
+                  {formatDuration(
+                    Math.max(
+                      1,
+                      Math.round((new Date(e.resolved_at).getTime() - new Date(e.started_at).getTime()) / 1000),
+                    ),
+                  )}
+                </div>
+              )}
+            </div>
           </li>
         ))}
       </ul>
-      {recent.length > 0 && (
-        <div className="mt-5">
-          <div className="mb-2 text-xs font-medium text-ink-faint">Recently resolved</div>
-          <ul className="space-y-1 text-sm">
-            {recent.map((e) => (
-              <li key={e.id} className="flex flex-wrap justify-between gap-2 text-ink-muted">
-                <span>
-                  {e.rule}
-                  {e.subject && ` · ${e.subject}`}
-                </span>
-                <span className="text-xs text-ink-faint">resolved {e.resolved_at ? timeAgo(e.resolved_at) : ""}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </Card>
+  );
+}
+
+/** A small bordered number box with its unit. */
+function Num({
+  label,
+  value,
+  unit,
+  onChange,
+  max,
+  step,
+}: {
+  label: string;
+  value: string;
+  unit: string;
+  onChange: (v: string) => void;
+  max: number;
+  step?: string;
+}) {
+  return (
+    <span className="inline-flex h-8 items-center gap-1.5 rounded-control border-card border-edge px-2.5 text-sm tabular-nums focus-within:border-brand">
+      <input
+        aria-label={label}
+        type="number"
+        min={0}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-10 bg-transparent text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+      />
+      <span className="text-ink-faint">{unit}</span>
+    </span>
   );
 }
 
@@ -70,87 +151,82 @@ function RuleRow({ rule }: { rule: AlertRule }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["alert-rules"] }),
   });
   const dirty = Number(threshold) !== rule.threshold || Math.round(Number(minutes) * 60) !== rule.for_seconds;
-  const inputClass =
-    "h-9 w-20 rounded-control border border-line bg-surface-sunken px-2 text-sm tabular-nums text-ink focus:border-accent focus:outline-none";
   return (
-    <li className="rounded-control border border-line bg-surface-sunken px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-sm font-medium">
-            {rule.name} <Badge tone={rule.severity === "critical" ? "bad" : "warn"}>{rule.severity}</Badge>
-          </div>
-          <div className="text-xs text-ink-muted">
-            {rule.kind === "service" ? "A service set to start at boot is not running" : `Above ${rule.threshold}%`} for{" "}
-            {formatDuration(rule.for_seconds)}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {rule.kind === "metric" && (
-            <label className="flex items-center gap-1 text-xs text-ink-muted">
-              <input
-                aria-label={`${rule.name} threshold`}
-                className={inputClass}
-                type="number"
-                min={1}
-                max={100}
-                value={threshold}
-                onChange={(e) => setThreshold(e.target.value)}
-              />
-              %
-            </label>
+    <tr className="align-middle">
+      <Td className="font-medium">{rule.name}</Td>
+      <Td className="py-3">
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-ink-muted">
+          {rule.kind === "metric" ? (
+            <>
+              <span>Above</span>
+              <Num label={`${rule.name} threshold`} value={threshold} unit="%" onChange={setThreshold} max={100} />
+            </>
+          ) : (
+            <span>A service stops</span>
           )}
-          <label className="flex items-center gap-1 text-xs text-ink-muted">
-            for
-            <input
-              aria-label={`${rule.name} duration in minutes`}
-              className={inputClass}
-              type="number"
-              min={0}
-              max={1440}
-              step="0.5"
-              value={minutes}
-              onChange={(e) => setMinutes(e.target.value)}
-            />
-            min
-          </label>
+          <span>for</span>
+          <Num
+            label={`${rule.name} duration in minutes`}
+            value={minutes}
+            unit="min"
+            onChange={setMinutes}
+            max={1440}
+            step="0.5"
+          />
           {dirty && (
-            <Button size="sm" disabled={save.isPending} onClick={() => save.mutate(rule.enabled)}>
+            <LinkButton disabled={save.isPending} onClick={() => save.mutate(rule.enabled)}>
               Save
-            </Button>
+            </LinkButton>
           )}
-          <Checkbox label="On" checked={rule.enabled} onChange={(v) => save.mutate(v)} />
-        </div>
-      </div>
-      {save.isError && <div className="mt-2 text-xs text-bad-ink">{errorMessage(save.error)}</div>}
-    </li>
+        </span>
+        {save.isError && <div className="mt-2 text-xs text-red">{errorMessage(save.error)}</div>}
+      </Td>
+      <Td>
+        <Badge tone={severityTone(rule.severity)}>{severityName(rule.severity)}</Badge>
+      </Td>
+      <Td right>
+        <span className="inline-flex">
+          <Toggle label={`${rule.name} on`} checked={rule.enabled} onChange={(v) => save.mutate(v)} />
+        </span>
+      </Td>
+    </tr>
   );
 }
 
 function Rules() {
   const q = useQuery({ queryKey: ["alert-rules"], queryFn: api.alertRules });
   return (
-    <Card
-      title="Alert rules"
-      info="When an alert starts or ends, every notification channel is told."
-      fill
-      className="xl:min-h-[420px] xl:[contain:size]"
-    >
+    <Card className="xl:col-span-8" title="Alert rules" icon={<ListChecks />}>
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-      <ul className="-mr-2 min-h-0 flex-1 space-y-2 overflow-y-auto pr-2">
-        {q.data?.rules.map((r) => (
-          <RuleRow key={`${r.id}-${r.threshold}-${r.for_seconds}-${r.enabled}`} rule={r} />
-        ))}
-      </ul>
+      {q.data && (
+        <TableScroll label="Alert rules">
+          <table className="w-full">
+            <thead className="border-b border-line">
+              <tr>
+                <Th>Rule</Th>
+                <Th>Alert when</Th>
+                <Th>Severity</Th>
+                <Th right>On</Th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {q.data.rules.map((r) => (
+                <RuleRow key={`${r.id}-${r.threshold}-${r.for_seconds}-${r.enabled}`} rule={r} />
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      )}
     </Card>
   );
 }
 
-const KINDS: { value: ChannelKind; label: string; icon: React.ReactNode }[] = [
-  { value: "email", label: "Email", icon: <Mail size={16} aria-hidden /> },
-  { value: "telegram", label: "Telegram", icon: <Send size={16} aria-hidden /> },
-  { value: "slack", label: "Slack", icon: <MessageSquare size={16} aria-hidden /> },
-  { value: "discord", label: "Discord", icon: <MessageSquare size={16} aria-hidden /> },
-  { value: "webhook", label: "Webhook", icon: <Webhook size={16} aria-hidden /> },
+const KINDS: { value: ChannelKind; label: string }[] = [
+  { value: "email", label: "Email" },
+  { value: "telegram", label: "Telegram" },
+  { value: "slack", label: "Slack" },
+  { value: "discord", label: "Discord" },
+  { value: "webhook", label: "Webhook" },
 ];
 
 function AddChannel({ onDone }: { onDone: () => void }) {
@@ -175,19 +251,8 @@ function AddChannel({ onDone }: { onDone: () => void }) {
     add.mutate();
   };
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-control border border-line bg-surface-sunken p-4">
-      <div className="flex flex-wrap gap-2">
-        {KINDS.map((k) => (
-          <Button
-            key={k.value}
-            size="sm"
-            variant={k.value === kind ? "primary" : "secondary"}
-            onClick={() => setKind(k.value)}
-          >
-            {k.icon} {k.label}
-          </Button>
-        ))}
-      </div>
+    <form onSubmit={submit} className="space-y-4">
+      <Choice label="Channel type" value={kind} onChange={setKind} options={KINDS} />
       <Field label="Name" placeholder="e.g. My email" value={name} onChange={(e) => setName(e.target.value)} />
       {kind === "email" && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -206,18 +271,16 @@ function AddChannel({ onDone }: { onDone: () => void }) {
               value={c.port ?? 587}
               onChange={(e) => set({ port: Number(e.target.value) })}
             />
-            <label className="space-y-1.5">
-              <span className="block text-sm font-medium">Security</span>
-              <select
-                className="h-11 w-full rounded-control border border-line bg-surface-sunken px-3 text-sm"
-                value={c.security}
-                onChange={(e) => set({ security: e.target.value })}
-              >
-                <option value="starttls">STARTTLS (587)</option>
-                <option value="tls">TLS (465)</option>
-                <option value="none">None</option>
-              </select>
-            </label>
+            <Select
+              label="Security"
+              value={c.security ?? "starttls"}
+              onChange={(v) => set({ security: v })}
+              options={[
+                { value: "starttls", label: "STARTTLS (587)" },
+                { value: "tls", label: "TLS (465)" },
+                { value: "none", label: "None" },
+              ]}
+            />
           </div>
           <Field
             label="Username"
@@ -288,11 +351,11 @@ function AddChannel({ onDone }: { onDone: () => void }) {
         </div>
       )}
       {add.isError && <Alert>{errorMessage(add.error)}</Alert>}
-      <div className="flex gap-2">
+      <div className="flex gap-2 pt-1">
         <Button type="submit" disabled={add.isPending}>
           {add.isPending ? "Saving…" : "Add channel"}
         </Button>
-        <Button variant="ghost" onClick={onDone}>
+        <Button variant="secondary" onClick={onDone}>
           Cancel
         </Button>
       </div>
@@ -314,36 +377,35 @@ function ChannelRow({ ch }: { ch: AlertChannel }) {
     ch.kind === "email"
       ? ch.config.to?.join(", ")
       : ch.kind === "telegram"
-        ? `chat ${ch.config.chat_id}`
+        ? `Chat ${ch.config.chat_id}`
         : ch.config.url;
+  const kind = KINDS.find((k) => k.value === ch.kind)?.label ?? ch.kind;
   return (
-    <li className="rounded-control border border-line bg-surface-sunken px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-sm font-medium">
-            {ch.name} <span className="text-xs font-normal capitalize text-ink-muted">· {ch.kind}</span>
+    <li className="py-3.5 first:pt-0 last:pb-0">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-medium">{ch.name}</div>
+          <div className="truncate text-xs text-ink-faint">
+            {kind}
+            {target && target !== ch.name ? `, ${target}` : ""}
           </div>
-          <div className="truncate text-xs text-ink-muted">{target}</div>
         </div>
-        <div className="flex gap-2">
-          <Button size="sm" variant="secondary" disabled={test.isPending} onClick={() => test.mutate()}>
-            {test.isPending ? "Sending…" : "Send test"}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={`Delete ${ch.name}`}
-            disabled={del.isPending}
-            onClick={() => confirm(`Delete "${ch.name}"?`) && del.mutate()}
-          >
-            <Trash2 size={15} aria-hidden />
-          </Button>
-        </div>
+        <LinkButton disabled={test.isPending} onClick={() => test.mutate()}>
+          {test.isPending ? "Sending…" : "Send test"}
+        </LinkButton>
+        <LinkButton
+          tone="red"
+          disabled={del.isPending}
+          onClick={() => confirm(`Delete "${ch.name}"?`) && del.mutate()}
+          aria-label={`Delete ${ch.name}`}
+        >
+          Delete
+        </LinkButton>
       </div>
-      {test.isSuccess && <div className="mt-2 text-xs text-good-ink">Test sent. Check that it arrived.</div>}
-      {test.isError && <div className="mt-2 text-xs text-bad-ink">{errorMessage(test.error)}</div>}
+      {test.isSuccess && <div className="mt-2 text-xs text-green">Test sent. Check that it arrived.</div>}
+      {test.isError && <div className="mt-2 text-xs text-red">{errorMessage(test.error)}</div>}
       {!test.isError && ch.last_error && (
-        <div className="mt-2 text-xs text-bad-ink">Last delivery failed: {ch.last_error}</div>
+        <div className="mt-2 text-xs text-red [overflow-wrap:anywhere]">Last delivery failed: {ch.last_error}</div>
       )}
     </li>
   );
@@ -351,45 +413,54 @@ function ChannelRow({ ch }: { ch: AlertChannel }) {
 
 function Channels() {
   const q = useQuery({ queryKey: ["alert-channels"], queryFn: api.alertChannels });
-  const [adding, setAdding] = useState(false);
   return (
-    <Card
-      title="Notification channels"
-      info="Where alerts are sent. Passwords and tokens are stored encrypted."
-      actions={
-        !adding && (
-          <Button size="sm" onClick={() => setAdding(true)}>
-            <Plus size={15} aria-hidden /> Add channel
-          </Button>
-        )
-      }
-    >
-      <div className="space-y-3">
-        {adding && <AddChannel onDone={() => setAdding(false)} />}
-        {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-        {q.data && q.data.notifiers.length === 0 && !adding && (
-          <p className="text-sm text-ink-muted">
-            No channels yet. Alerts still show here and on the bell, but nobody is notified.
-          </p>
-        )}
-        <ul className="space-y-2">
-          {q.data?.notifiers.map((ch) => (
-            <ChannelRow key={ch.id} ch={ch} />
-          ))}
-        </ul>
-      </div>
+    <Card title="Send alerts to" icon={<BellRing />}>
+      {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
+      {q.data && q.data.notifiers.length === 0 && (
+        <p className="text-sm text-ink-muted">
+          No channels yet. Alerts still show here and in the menu, but nobody is told.
+        </p>
+      )}
+      <ul className="divide-y divide-line">
+        {q.data?.notifiers.map((ch) => (
+          <ChannelRow key={ch.id} ch={ch} />
+        ))}
+      </ul>
     </Card>
   );
 }
 
 export default function Alerts() {
+  const [adding, setAdding] = useState(false);
   return (
-    <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-      <div className="space-y-5">
-        <ActiveAlerts />
-        <Channels />
-      </div>
-      <Rules />
-    </div>
+    <>
+      <PageHeader
+        title="Alerts"
+        subtitle="Checked every 30 seconds"
+        actions={
+          <Button onClick={() => setAdding(true)}>
+            <Plus size={16} aria-hidden /> Add channel
+          </Button>
+        }
+      />
+      {adding && (
+        <Modal
+          title="Add a channel"
+          description="Passwords and tokens are stored encrypted."
+          onClose={() => setAdding(false)}
+          wide
+        >
+          <AddChannel onDone={() => setAdding(false)} />
+        </Modal>
+      )}
+      <ActiveAlerts />
+      <Row className="xl:grid-cols-12">
+        <Rules />
+        <div className="flex flex-col gap-6 xl:col-span-4">
+          <Channels />
+          <Resolved />
+        </div>
+      </Row>
+    </>
   );
 }

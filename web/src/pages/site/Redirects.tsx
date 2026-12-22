@@ -6,7 +6,7 @@ import { Alert, Button, Card, EmptyState } from "../../components/ui";
 import { useCanEdit } from "../../session";
 
 const inputClass =
-  "block h-10 w-full min-w-0 rounded-control border border-line bg-white px-3 text-sm text-ink placeholder:text-ink-faint transition-colors hover:border-line-strong focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15";
+  "block h-10 w-full min-w-0 rounded-control border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-faint transition-colors hover:border-line-strong focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15";
 
 type Row = Redirect & { key: number };
 
@@ -66,7 +66,7 @@ export default function Redirects({ site, onJob }: { site: Site; onJob: (id: str
           {rows.map((r, i) => (
             <div
               key={r.key}
-              className="grid gap-2 rounded-control border border-line bg-surface-sunken p-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_11rem_2.5rem] md:border-0 md:bg-transparent md:p-0"
+              className="grid gap-2 rounded-control border border-line bg-surface-muted p-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_11rem_2.5rem] md:border-0 md:bg-transparent md:p-0"
             >
               <input
                 className={inputClass}
@@ -97,7 +97,7 @@ export default function Redirects({ site, onJob }: { site: Site; onJob: (id: str
               {canEdit && (
                 <button
                   type="button"
-                  className="flex h-10 w-10 items-center justify-center rounded-control text-ink-muted hover:bg-bad/10 hover:text-bad-ink"
+                  className="flex h-10 w-10 items-center justify-center rounded-control text-ink-muted hover:bg-red/10 hover:text-red"
                   aria-label={`Remove redirect ${i + 1}`}
                   onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
                 >

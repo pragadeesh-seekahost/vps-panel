@@ -25,7 +25,7 @@ export function UploadQueue({
   if (items.length === 0) return null;
   const active = items.some((i) => i.state === "uploading" || i.state === "queued");
   return (
-    <div className="rounded-control border border-line bg-surface-sunken p-3">
+    <div className="rounded-control border border-line bg-surface-muted p-3">
       <div className="mb-2 flex items-center justify-between text-xs text-ink-muted">
         <span>{active ? "Uploading…" : "Uploads"}</span>
         {!active && (
@@ -44,32 +44,32 @@ export function UploadQueue({
                 {i.state === "uploading" && `${Math.round(i.progress * 100)}%`}
                 {i.state === "queued" && "Waiting"}
                 {i.state === "error" && (
-                  <button type="button" className="text-bad-ink hover:underline" onClick={() => onRetry(i)}>
+                  <button type="button" className="text-red hover:underline" onClick={() => onRetry(i)}>
                     Retry
                   </button>
                 )}
                 {i.state === "blocked" && (
-                  <span className="inline-flex items-center gap-1 font-medium text-bad-ink">
+                  <span className="inline-flex items-center gap-1 font-medium text-red">
                     <ShieldAlert size={13} aria-hidden /> Blocked: malware
                   </span>
                 )}
                 {i.state === "exists" && (
-                  <button type="button" className="text-warn-ink hover:underline" onClick={() => onReplace(i)}>
+                  <button type="button" className="text-amber hover:underline" onClick={() => onReplace(i)}>
                     Exists · Replace
                   </button>
                 )}
               </span>
             </div>
             {i.state === "uploading" && (
-              <div className="mt-1 h-1 overflow-hidden rounded-pill bg-surface-raised">
+              <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-muted">
                 <div
-                  className="h-full rounded-pill bg-accent transition-[width]"
+                  className="h-full rounded-full bg-brand transition-[width]"
                   style={{ width: `${i.progress * 100}%` }}
                 />
               </div>
             )}
             {i.error && (i.state === "error" || i.state === "blocked") && (
-              <div className="text-xs text-bad-ink">{i.error}</div>
+              <div className="text-xs text-red">{i.error}</div>
             )}
           </li>
         ))}

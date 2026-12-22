@@ -4,115 +4,106 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Light: a white page, white cards with a firm grey edge, lighter dividers inside them,
+   and one blue for what can be acted on. */
 :root {
-  color-scheme: light;
-
-  --canvas: 237 241 234;
+  --canvas: 255 255 255;
   --surface: 255 255 255;
-  --surface-sunken: 243 246 241;
-  --surface-raised: 247 249 245;
-  --line: 225 231 222;
-  --line-strong: 199 209 195;
+  --surface-muted: 248 249 251;
+  --line: 238 240 243;
+  --edge: 220 224 230;
+  --line-strong: 216 220 226;
+  --ink: 17 24 39;
+  --ink-muted: 91 99 112;
+  --ink-faint: 110 117 129;
+  --brand: 5 112 227;
+  --brand-strong: 4 92 189;
+  --brand-soft: 230 240 253;
+  --brand-tint: 242 247 255;
+  --green: 21 128 61;
+  --green-soft: 220 245 228;
+  --amber: 165 76 8;
+  --amber-soft: 254 238 214;
+  --red: 200 30 42;
+  --red-soft: 253 228 228;
+  --pink: 176 34 194;
+  --pink-soft: 250 225 252;
+  --violet: 109 74 222;
+  --violet-soft: 237 233 254;
+  --tip: 17 24 39;
+  --tip-ink: 255 255 255;
+  --code: 15 20 28;
+  --code-ink: 214 221 232;
+  --track: 241 243 246;
+  --raised: 255 255 255;
+  color-scheme: light;
+}
 
-  --ink: 23 32 27;
-  --ink-muted: 70 79 74;
-  --ink-faint: 100 109 104;
-
-  --accent: 93 154 78;
-  --accent-strong: 63 117 51;
-  --accent-soft: 221 237 213;
-  --accent-ink: 255 255 255;
-
-  --good: 58 157 93;
-  --good-ink: 31 112 62;
-  --warn: 201 138 31;
-  --warn-ink: 138 87 6;
-  --bad: 213 80 74;
-  --bad-ink: 163 44 38;
-
-  --radius-card: 28px;
-  --radius-tile: 20px;
-  --radius-control: 14px;
+/* Dark: the same roles on a deep blue-grey. The blue is a touch lighter so it carries on
+   the dark page, and soft tints become low, dim washes of their colour. */
+:root[data-theme="dark"] {
+  --canvas: 16 20 27;
+  --surface: 16 20 27;
+  --surface-muted: 24 29 38;
+  --line: 31 37 48;
+  --edge: 50 59 74;
+  --line-strong: 55 64 80;
+  --ink: 232 236 242;
+  --ink-muted: 163 171 184;
+  --ink-faint: 133 142 157;
+  --brand: 37 117 235;
+  --brand-strong: 120 172 255;
+  --brand-soft: 24 45 80;
+  --brand-tint: 19 33 57;
+  --green: 74 210 125;
+  --green-soft: 20 52 37;
+  --amber: 245 170 66;
+  --amber-soft: 60 42 18;
+  --red: 248 113 113;
+  --red-soft: 66 26 30;
+  --pink: 230 125 245;
+  --pink-soft: 58 26 64;
+  --violet: 165 140 250;
+  --violet-soft: 42 34 76;
+  --tip: 232 236 242;
+  --tip-ink: 17 24 39;
+  --code: 10 13 19;
+  --code-ink: 214 221 232;
+  --track: 26 31 41;
+  --raised: 44 52 67;
+  color-scheme: dark;
 }
 
 @layer base {
   html {
-    @apply bg-canvas text-ink antialiased;
+    @apply bg-canvas font-sans text-sm text-ink antialiased;
   }
   body {
-    @apply min-h-screen text-sm;
-    background:
-      radial-gradient(1200px 700px at 8% -10%, rgb(214 233 204 / 0.9), transparent 60%),
-      radial-gradient(900px 600px at 100% 110%, rgb(205 225 196 / 0.7), transparent 60%), rgb(var(--canvas));
-    background-attachment: fixed;
+    @apply min-h-screen bg-canvas;
   }
   ::selection {
-    background: rgb(var(--accent) / 0.25);
+    background: rgb(var(--brand) / 0.2);
   }
   :focus-visible {
-    outline: 2px solid rgb(var(--accent));
+    outline: 2px solid rgb(var(--brand));
     outline-offset: 2px;
   }
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgb(var(--accent) / 0.55) transparent;
-  }
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: rgb(var(--accent) / 0.55);
-    border-radius: 999px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: rgb(var(--accent) / 0.85);
-  }
-  ::-webkit-scrollbar-button {
-    display: none;
+    scrollbar-color: rgb(var(--line-strong)) transparent;
   }
 }
 
-@layer components {
-  .glass {
-    background: rgb(255 255 255 / 0.78);
-    border: 1px solid rgb(255 255 255 / 0.9);
-    box-shadow:
-      0 1px 2px rgb(23 32 27 / 0.04),
-      0 12px 32px -18px rgb(43 70 38 / 0.22);
-    backdrop-filter: blur(18px) saturate(1.2);
-    -webkit-backdrop-filter: blur(18px) saturate(1.2);
-  }
-}
-
-@keyframes page-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.995);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.page-enter {
-  animation: page-in 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-.page-enter-late {
-  animation: page-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) 70ms both;
+/* A card that scrolls fades out at the bottom while there is more to see. */
+.fade-bottom {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-enter,
-  .page-enter-late {
-    animation: none;
-  }
   *,
   *::before,
   *::after {
+    animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
 }

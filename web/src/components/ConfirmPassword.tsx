@@ -52,8 +52,8 @@ export default function ConfirmPassword() {
       onClose={() => finish(false)}
     >
       <form onSubmit={(e) => void submit(e)} className="space-y-4">
-        <div className="flex items-center gap-3 rounded-control border border-line bg-surface-raised px-3.5 py-3 text-sm text-ink-muted">
-          <ShieldCheck size={18} className="shrink-0 text-accent-strong" aria-hidden />
+        <div className="flex items-center gap-3 rounded-control border border-line bg-surface-muted px-3.5 py-3 text-sm text-ink-muted">
+          <ShieldCheck size={18} className="shrink-0 text-brand-strong" aria-hidden />
           This protects your server if someone else gets hold of your open browser.
         </div>
         {error && <Alert>{error}</Alert>}

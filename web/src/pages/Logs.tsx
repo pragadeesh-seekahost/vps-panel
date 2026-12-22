@@ -1,14 +1,28 @@
 import { useQuery } from "@tanstack/react-query";
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { Pause, Play, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { CircleAlert, ListFilter, Pause, Play } from "lucide-react";
 import { api, errorMessage, LogEntry } from "../api";
-import { Alert, Button, Card, TableScroll } from "../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Meter,
+  PageHeader,
+  Row,
+  SearchBox,
+  SegmentBar,
+  Select,
+  TableScroll,
+  Tone,
+} from "../components/ui";
 
 const PRIORITIES = [
-  { value: 3, label: "Errors" },
-  { value: 4, label: "Warnings and errors" },
-  { value: 6, label: "Info and above" },
-  { value: 7, label: "Everything (debug)" },
+  { id: "3", label: "Errors" },
+  { id: "4", label: "Warnings and errors" },
+  { id: "6", label: "Info and above" },
+  { id: "7", label: "Everything" },
 ];
 
 const SINCE = [
@@ -19,18 +33,25 @@ const SINCE = [
   { value: "", label: "Any time" },
 ];
 
-function levelTone(p: number) {
-  if (p <= 3) return "text-bad-ink";
-  if (p === 4) return "text-warn-ink";
-  return "text-ink-muted";
+/** journald priorities: 0–3 are errors, 4 warnings, the rest information. */
+function level(p: number): { tone: Tone; name: string } {
+  if (p <= 3) return { tone: "red", name: "Error" };
+  if (p === 4) return { tone: "amber", name: "Warning" };
+  if (p === 7) return { tone: "grey", name: "Debug" };
+  return { tone: "grey", name: "Info" };
 }
 
-function levelName(p: number) {
-  return ["emerg", "alert", "crit", "error", "warn", "notice", "info", "debug"][p] ?? "info";
-}
+const sourceOf = (e: LogEntry) => e.ident || e.unit.replace(/\.service$/, "");
 
-const selectClass =
-  "h-10 rounded-control border border-line bg-surface-sunken px-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30";
+function timeOf(e: LogEntry, withDate: boolean) {
+  if (!e.time) return "";
+  return new Date(e.time).toLocaleString(undefined, {
+    ...(withDate ? { month: "short", day: "2-digit" } : {}),
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
 
 export default function Logs() {
   const sources = useQuery({ queryKey: ["log-sources"], queryFn: api.logSources });
@@ -41,7 +62,13 @@ export default function Logs() {
   const [search, setSearch] = useState("");
   const [live, setLive] = useState(false);
   const [entries, setEntries] = useState<LogEntry[]>([]);
-  const bottom = useRef<HTMLDivElement>(null);
+  const signIns = source === "panel-auth";
+
+  // Search once typing pauses, not on every key.
+  useEffect(() => {
+    const id = setTimeout(() => setSearch(searchInput.trim()), 400);
+    return () => clearTimeout(id);
+  }, [searchInput]);
 
   const q = useQuery({
     queryKey: ["logs", source, priority, since, search],
@@ -53,7 +80,7 @@ export default function Logs() {
   }, [q.data]);
 
   useEffect(() => {
-    if (!live || source === "panel-auth") return;
+    if (!live || signIns) return;
     const id = setInterval(async () => {
       const last = entries[entries.length - 1];
       if (!last?.cursor) return;
@@ -65,124 +92,144 @@ export default function Logs() {
       }
     }, 3000);
     return () => clearInterval(id);
-  }, [live, entries, source, priority, search]);
+  }, [live, entries, source, priority, search, signIns]);
 
-  useEffect(() => {
-    if (live) bottom.current?.scrollIntoView({ block: "nearest" });
-  }, [entries, live]);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    setSearch(searchInput.trim());
-  };
+  const newestFirst = useMemo(() => [...entries].reverse(), [entries]);
+  const errors = newestFirst.filter((e) => e.priority <= 3);
+  const warnings = entries.filter((e) => e.priority === 4).length;
+  const bySource = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const e of entries) m.set(sourceOf(e), (m.get(sourceOf(e)) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  }, [entries]);
+  const withDate = since !== "15m" && since !== "1h";
 
   return (
-    <Card padded={false}>
-      <form onSubmit={submit} className="flex flex-wrap items-end gap-3 border-b border-line p-5">
-        <label className="space-y-1.5">
-          <span className="block text-xs font-medium text-ink-muted">Source</span>
-          <select className={selectClass} value={source} onChange={(e) => setSource(e.target.value)}>
-            {sources.data?.sources.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-1.5">
-          <span className="block text-xs font-medium text-ink-muted">Level</span>
-          <select
-            className={selectClass}
-            value={priority}
-            onChange={(e) => setPriority(Number(e.target.value))}
-            disabled={source === "panel-auth"}
-          >
-            {PRIORITIES.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-1.5">
-          <span className="block text-xs font-medium text-ink-muted">Time</span>
-          <select
-            className={selectClass}
-            value={since}
-            onChange={(e) => setSince(e.target.value)}
-            disabled={source === "panel-auth"}
-          >
-            {SINCE.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="min-w-[220px] flex-1 space-y-1.5">
-          <span className="block text-xs font-medium text-ink-muted">Search</span>
-          <div className="flex gap-2">
-            <input
-              className={`${selectClass} w-full`}
-              placeholder="e.g. failed password"
-              value={searchInput}
-              maxLength={100}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-            <Button type="submit" variant="secondary" aria-label="Search">
-              <Search size={16} aria-hidden />
-            </Button>
+    <>
+      <PageHeader
+        title="Logs"
+        actions={
+          <Button variant={live ? "primary" : "secondary"} onClick={() => setLive(!live)} disabled={signIns}>
+            {live ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />} {live ? "Live" : "Go live"}
+          </Button>
+        }
+      />
+      <SegmentBar
+        label="Level"
+        current={signIns ? "all" : String(priority)}
+        onSelect={(id) => setPriority(Number(id))}
+        items={signIns ? [{ id: "all", label: "Every sign-in event" }] : PRIORITIES}
+        trailing={
+          <SearchBox
+            label="Search the logs"
+            placeholder="Search, e.g. failed password"
+            value={searchInput}
+            onChange={setSearchInput}
+            className="w-72"
+          />
+        }
+      />
+
+      <Row className="xl:grid-cols-12">
+        <Card className="xl:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+            <div className="flex flex-wrap gap-2">
+              <Select
+                inline
+                label="Source"
+                value={source}
+                onChange={setSource}
+                options={(sources.data?.sources ?? [{ id: "", label: "All system logs" }]).map((s) => ({
+                  value: s.id,
+                  label: s.label,
+                }))}
+              />
+              <Select inline label="Time" value={since} onChange={setSince} options={SINCE} disabled={signIns} />
+            </div>
+            {entries.length > 0 && (
+              <span className="text-sm text-ink-faint">
+                Newest first, {entries.length} line{entries.length === 1 ? "" : "s"}
+              </span>
+            )}
           </div>
-        </label>
-        <Button
-          variant={live ? "primary" : "secondary"}
-          onClick={() => setLive(!live)}
-          disabled={source === "panel-auth"}
-        >
-          {live ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />} {live ? "Live" : "Go live"}
-        </Button>
-      </form>
-      <div className="p-5">
-        {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-        {q.isLoading && <p className="text-sm text-ink-muted">Loading logs…</p>}
-        {q.data && entries.length === 0 && <p className="text-sm text-ink-muted">No log lines match these filters.</p>}
-        {entries.length > 0 && (
-          <TableScroll
-            label="Log lines"
-            className="max-h-[65vh] overflow-y-auto rounded-control border border-line bg-surface-sunken font-mono text-xs leading-relaxed"
+          {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
+          {q.isLoading && <p className="text-sm text-ink-muted">Loading logs…</p>}
+          {q.data && entries.length === 0 && <EmptyState title="No log lines match these filters" />}
+          {entries.length > 0 && (
+            <TableScroll label="Log lines" bleed className="max-h-[70vh] overflow-y-auto border-t border-line">
+              <table className="w-full">
+                <tbody className="divide-y divide-line">
+                  {newestFirst.map((e, i) => {
+                    const lv = level(e.priority);
+                    return (
+                      <tr key={`${e.cursor}${i}`} className="align-top hover:bg-surface-muted">
+                        <td className="whitespace-nowrap py-3 pl-6 pr-4 text-sm tabular-nums text-ink-faint">
+                          {timeOf(e, withDate)}
+                        </td>
+                        <td className="whitespace-nowrap px-2 py-3">
+                          <Badge tone={lv.tone}>{lv.name}</Badge>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-sm text-brand-strong">{sourceOf(e)}</td>
+                        <td className="w-full whitespace-pre-wrap py-3 pl-2 pr-6 font-mono text-[13px] leading-[22px] text-ink [overflow-wrap:anywhere]">
+                          {e.message}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+        </Card>
+
+        <div className="flex flex-col gap-6 xl:col-span-4">
+          <Card
+            wash={errors.length ? "warm" : undefined}
+            title="Errors in these lines"
+            icon={<CircleAlert />}
+            actions={<Badge tone={errors.length ? "red" : "green"}>{errors.length || "None"}</Badge>}
           >
-            <table className="w-full">
-              <tbody>
-                {entries.map((e, i) => (
-                  <tr key={`${e.cursor}${i}`} className="align-top hover:bg-surface-raised">
-                    <td className="whitespace-nowrap px-3 py-1 text-ink-faint">
-                      {e.time
-                        ? new Date(e.time).toLocaleString(undefined, {
-                            month: "short",
-                            day: "2-digit",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            second: "2-digit",
-                          })
-                        : ""}
-                    </td>
-                    <td className={`whitespace-nowrap px-2 py-1 ${levelTone(e.priority)}`}>{levelName(e.priority)}</td>
-                    <td className="whitespace-nowrap px-2 py-1 text-accent-strong">
-                      {e.ident || e.unit.replace(/\.service$/, "")}
-                    </td>
-                    <td className="w-full whitespace-pre-wrap break-all px-3 py-1 text-ink">{e.message}</td>
-                  </tr>
+            {errors.length > 0 ? (
+              <ul className="space-y-4">
+                {errors.slice(0, 5).map((e, i) => (
+                  <li key={`${e.cursor}${i}`} className="rounded-xl border-card border-edge bg-surface p-4">
+                    <div className="flex items-center justify-between gap-3 text-sm">
+                      <span className="font-medium text-brand-strong">{sourceOf(e)}</span>
+                      <span className="tabular-nums text-ink-faint">{timeOf(e, withDate)}</span>
+                    </div>
+                    <p className="mt-1.5 line-clamp-4 text-sm text-ink [overflow-wrap:anywhere]">{e.message}</p>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-            <div ref={bottom} />
-          </TableScroll>
-        )}
-        <p className="mt-3 text-xs text-ink-faint">
-          Showing the newest {entries.length} lines. Logs come from the server's system journal; only owners and admins
-          can see them.
-        </p>
-      </div>
-    </Card>
+              </ul>
+            ) : (
+              <p className="text-sm text-ink-muted">No errors among the lines shown.</p>
+            )}
+            {(errors.length > 5 || warnings > 0) && (
+              <p className="mt-4 text-sm text-ink-muted">
+                {errors.length > 5 && `${errors.length - 5} more error${errors.length - 5 === 1 ? "" : "s"}. `}
+                {warnings > 0 && `Also ${warnings} warning${warnings === 1 ? "" : "s"}.`}
+              </p>
+            )}
+          </Card>
+          {bySource.length > 0 && (
+            <Card className="xl:flex-1" follow title="Lines by source" icon={<ListFilter />}>
+              <ul className="space-y-3.5">
+                {bySource.map(([src, n]) => (
+                  <li key={src}>
+                    <div className="flex items-center justify-between gap-3 text-sm">
+                      <span className="truncate text-ink">{src}</span>
+                      <span className="tabular-nums text-ink-muted">{n}</span>
+                    </div>
+                    <div className="mt-1.5">
+                      <Meter value={(n / bySource[0]![1]) * 100} tone="brand" label={`${src} lines`} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </div>
+      </Row>
+    </>
   );
 }

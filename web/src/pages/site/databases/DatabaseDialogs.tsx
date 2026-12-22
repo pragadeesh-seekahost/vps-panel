@@ -108,7 +108,7 @@ export function ImportDatabase({ site, db, onClose }: { site: Site; db: string; 
           type="button"
           disabled={run.isPending}
           onClick={() => input.current?.click()}
-          className="flex w-full flex-col items-center gap-2 rounded-control border border-dashed border-line-strong bg-surface-sunken px-4 py-8 text-sm text-ink-muted hover:border-accent hover:text-ink disabled:opacity-50"
+          className="flex w-full flex-col items-center gap-2 rounded-control border border-dashed border-line-strong bg-surface-muted px-4 py-8 text-sm text-ink-muted hover:border-brand hover:text-ink disabled:opacity-50"
         >
           <Upload size={20} aria-hidden />
           {file ? (
@@ -126,13 +126,13 @@ export function ImportDatabase({ site, db, onClose }: { site: Site; db: string; 
               <span className="tabular-nums">{pct}%</span>
             </div>
             <div
-              className="h-1.5 overflow-hidden rounded-pill bg-surface-raised"
+              className="h-1.5 overflow-hidden rounded-full bg-surface-muted"
               role="progressbar"
               aria-valuenow={pct}
               aria-valuemin={0}
               aria-valuemax={100}
             >
-              <div className="h-full rounded-pill bg-accent transition-[width]" style={{ width: `${pct}%` }} />
+              <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
             </div>
           </div>
         )}

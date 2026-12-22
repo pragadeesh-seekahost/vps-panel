@@ -54,7 +54,7 @@ export default function SSHServer() {
       <div className="grid gap-4 md:grid-cols-4">
         <Tile>
           <div className="text-xs text-ink-faint">Port</div>
-          <div className="mt-1 text-lg font-semibold tabular-nums">{st.port}</div>
+          <div className="mt-1 text-lg font-medium tabular-nums">{st.port}</div>
         </Tile>
         <Tile>
           <div className="text-xs text-ink-faint">Root login</div>
@@ -66,7 +66,7 @@ export default function SSHServer() {
         </Tile>
         <Tile>
           <div className="text-xs text-ink-faint">Keys for root</div>
-          <div className="mt-1 text-lg font-semibold tabular-nums">{st.root_keys}</div>
+          <div className="mt-1 text-lg font-medium tabular-nums">{st.root_keys}</div>
         </Tile>
       </div>
 
@@ -159,7 +159,7 @@ export default function SSHServer() {
                 <span className="font-medium">{x.user}</span>
                 <span className="font-mono text-xs text-ink-muted">{x.from}</span>
                 <span className="ml-auto text-xs text-ink-faint">since {x.since}</span>
-                {x.user === "root" && <Badge tone="warn">root</Badge>}
+                {x.user === "root" && <Badge tone="amber">root</Badge>}
               </li>
             ))}
           </ul>

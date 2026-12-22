@@ -77,7 +77,7 @@ export function Snapshots() {
         {snaps.data && snaps.data.snapshots.length > 0 && (
           <TableScroll label="Backups">
             <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
+              <thead className="bg-surface-muted text-xs font-medium text-ink-muted">
                 <tr>
                   <th className="px-5 py-3 font-medium">Of</th>
                   <th className="px-5 py-3 font-medium">Taken</th>
@@ -92,7 +92,7 @@ export function Snapshots() {
                     <td className="px-5 py-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{s.system ? "Panel settings" : s.site}</span>
-                        {s.safety && <Badge tone="accent">Safety backup</Badge>}
+                        {s.safety && <Badge tone="brand">Safety backup</Badge>}
                         {s.site_deleted && <Badge>Website deleted</Badge>}
                       </div>
                       <div className="font-mono text-xs text-ink-faint">{s.id.slice(0, 8)}</div>

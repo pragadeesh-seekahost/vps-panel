@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage, TOTPSetup } from "../api";
 import TOTPStep from "../components/TOTPStep";
-import { Alert, AuthLayout, Button, Checkbox, RecoveryCodes } from "../components/ui";
+import { Alert, AuthButton, AuthLayout, AuthLink, Checkbox, RecoveryCodes } from "../components/ui";
 
 export default function EnrollTOTP({ onDone, onSignOut }: { onDone: () => void; onSignOut: () => void }) {
   const [setup, setSetup] = useState<TOTPSetup | null>(null);
@@ -33,9 +33,9 @@ export default function EnrollTOTP({ onDone, onSignOut }: { onDone: () => void; 
         <div className="space-y-5">
           <RecoveryCodes codes={codes} />
           <Checkbox label="I've saved my recovery codes." checked={saved} onChange={setSaved} />
-          <Button className="w-full" disabled={!saved} onClick={onDone}>
+          <AuthButton type="button" disabled={!saved} onClick={onDone}>
             Go to the panel
-          </Button>
+          </AuthButton>
         </div>
       </AuthLayout>
     );
@@ -43,7 +43,7 @@ export default function EnrollTOTP({ onDone, onSignOut }: { onDone: () => void; 
 
   return (
     <AuthLayout
-      title="Set up two-step login"
+      title="Turn on two-step login"
       subtitle="Two-step login was reset from the server. Add your account to an authenticator app to continue."
     >
       {setup ? (
@@ -53,9 +53,11 @@ export default function EnrollTOTP({ onDone, onSignOut }: { onDone: () => void; 
       ) : (
         <p className="text-sm text-ink-muted">Loading…</p>
       )}
-      <Button variant="ghost" className="mt-3 w-full" onClick={onSignOut}>
-        Sign out
-      </Button>
+      <div className="mt-4">
+        <AuthLink muted onClick={onSignOut}>
+          Sign out
+        </AuthLink>
+      </div>
     </AuthLayout>
   );
 }

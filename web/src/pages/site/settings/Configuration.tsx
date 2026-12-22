@@ -17,7 +17,7 @@ export function Configuration({ site, onJob }: { site: Site; onJob: (id: string)
     <Card
       title="Configuration"
       info="This site's files on the server (web server, PHP or app, cron jobs, SSH access), compared with its settings in the panel."
-      actions={q.data && (broken ? <Badge tone="bad">Needs repair</Badge> : <Badge tone="good">In order</Badge>)}
+      actions={q.data && (broken ? <Badge tone="red">Needs repair</Badge> : <Badge tone="green">In order</Badge>)}
     >
       <div className="space-y-4">
         {q.isLoading || site.busy ? (

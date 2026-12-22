@@ -59,7 +59,7 @@ export default function SiteBackups({ site }: { site: Site }) {
               Add a place to keep backups first.{" "}
               <button
                 type="button"
-                className="font-medium text-accent-strong underline"
+                className="font-medium text-brand-strong underline"
                 onClick={() => navigate("/backups/destinations")}
               >
                 Set up backups
@@ -123,7 +123,7 @@ export default function SiteBackups({ site }: { site: Site }) {
         {snaps.data && snaps.data.snapshots.length > 0 && (
           <TableScroll label="Backups">
             <table className="w-full min-w-[560px] text-left text-sm">
-              <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
+              <thead className="bg-surface-muted text-xs font-medium text-ink-muted">
                 <tr>
                   <th className="px-5 py-3 font-medium">Taken</th>
                   <th className="px-5 py-3 font-medium">Files</th>
@@ -137,7 +137,7 @@ export default function SiteBackups({ site }: { site: Site }) {
                     <td className="px-5 py-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <span>{formatDateTime(s.time)}</span>
-                        {s.safety && <Badge tone="accent">Safety backup</Badge>}
+                        {s.safety && <Badge tone="brand">Safety backup</Badge>}
                       </div>
                       <div className="text-xs text-ink-faint">
                         {timeAgo(s.time)} · <span className="font-mono">{s.id.slice(0, 8)}</span>

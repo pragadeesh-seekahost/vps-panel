@@ -19,7 +19,7 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
   };
   return (
     <div className="space-y-3">
-      <ul className="grid grid-cols-2 gap-2 rounded-tile border border-line bg-surface-sunken p-4 font-mono text-sm text-ink">
+      <ul className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface-muted p-4 font-mono text-sm text-ink">
         {codes.map((c) => (
           <li key={c}>{c}</li>
         ))}
@@ -41,10 +41,10 @@ export type ShownSecrets = { title: string; items: { label: string; value: strin
 export function Secrets({ title, items, onDismiss }: ShownSecrets & { onDismiss: () => void }) {
   const all = items.map((i) => `${i.label}: ${i.value}`).join("\n");
   return (
-    <div className="rounded-tile border border-good/25 bg-good/[0.08] p-4" role="status">
+    <div className="rounded-xl border border-green/25 bg-green-soft/50 p-4" role="status">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="text-sm font-medium text-good-ink">{title}</div>
+          <div className="text-sm font-medium text-green">{title}</div>
           <p className="mt-1 text-xs text-ink-muted">
             Copy the password now. For your security it is not stored and won't be shown again.
           </p>
@@ -60,10 +60,10 @@ export function Secrets({ title, items, onDismiss }: ShownSecrets & { onDismiss:
       </div>
       <dl className="mt-3 grid gap-2 sm:grid-cols-2">
         {items.map((i) => (
-          <div key={i.label} className="rounded-control border border-line bg-white px-3 py-2">
+          <div key={i.label} className="rounded-control border border-line bg-surface px-3 py-2">
             <dt className="text-xs text-ink-faint">{i.label}</dt>
             <dd className="mt-0.5 flex items-center justify-between gap-2">
-              <span className={`break-all font-mono text-sm ${i.secret ? "text-ink" : "text-ink"}`}>{i.value}</span>
+              <span className="break-all font-mono text-sm text-ink">{i.value}</span>
               <button
                 type="button"
                 aria-label={`Copy ${i.label}`}

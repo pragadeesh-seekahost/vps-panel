@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { YAxis, nicePercent, ticks, useBoxSize } from "./chart";
 
 interface Sample {
@@ -16,6 +17,7 @@ export default function LiveBars({
   slots?: number;
   className?: string;
 }) {
+  const hatch = useId();
   const [box, { w, h }] = useBoxSize<HTMLDivElement>();
   const top = 28;
   const bottom = 26;
@@ -40,9 +42,9 @@ export default function LiveBars({
         className="absolute inset-0 h-full w-full"
       >
         <defs>
-          <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="6" height="6" fill="rgb(var(--surface-raised))" />
-            <line x1="0" y1="0" x2="0" y2="6" stroke="rgb(var(--line-strong))" strokeWidth="1.5" />
+          <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="6" height="6" fill="rgb(var(--brand-soft))" />
+            <line x1="0" y1="0" x2="0" y2="6" stroke="rgb(var(--brand))" strokeOpacity="0.25" strokeWidth="2" />
           </pattern>
         </defs>
         <YAxis
@@ -51,22 +53,12 @@ export default function LiveBars({
           left={left}
           right={w - right}
           label={(v) => `${Number.isInteger(v) ? v : v.toFixed(1)}%`}
-          fontSize={13}
+          fontSize={12}
         />
         {padded.map((s, i) => {
           const x = left + i * slotW + (slotW - barW) / 2;
           if (!s) {
-            return (
-              <rect
-                key={i}
-                x={x}
-                y={top + plotH - 6}
-                width={barW}
-                height={6}
-                rx={3}
-                fill="rgb(var(--surface-raised))"
-              />
-            );
+            return <rect key={i} x={x} y={top + plotH - 6} width={barW} height={6} rx={3} fill="rgb(var(--track))" />;
           }
           const bh = Math.max(6, (Math.min(s.value, yMax) / yMax) * plotH);
           const isLast = s === last;
@@ -77,19 +69,9 @@ export default function LiveBars({
                 y={top + plotH - bh}
                 width={barW}
                 height={bh}
-                rx={8}
-                fill={isLast ? "rgb(var(--accent))" : "url(#hatch)"}
+                rx={6}
+                fill={isLast ? "rgb(var(--brand))" : `url(#${hatch})`}
               />
-              {!isLast && (
-                <rect
-                  x={x + barW * 0.25}
-                  y={top + plotH - bh + 6}
-                  width={barW * 0.5}
-                  height={3}
-                  rx={1.5}
-                  fill="rgb(var(--accent) / 0.8)"
-                />
-              )}
               {isLast &&
                 (() => {
                   const pillW = 52;
@@ -97,22 +79,14 @@ export default function LiveBars({
                   const py = Math.max(1, top + plotH - bh - 28);
                   return (
                     <>
-                      <rect
-                        x={cx - pillW / 2}
-                        y={py}
-                        width={pillW}
-                        height={22}
-                        rx={11}
-                        fill="rgb(var(--accent) / 0.18)"
-                        stroke="rgb(var(--accent) / 0.5)"
-                      />
+                      <rect x={cx - pillW / 2} y={py} width={pillW} height={22} rx={11} fill="rgb(var(--tip))" />
                       <text
                         x={cx}
                         y={py + 16}
                         textAnchor="middle"
-                        fontSize="13"
-                        fontWeight="600"
-                        fill="rgb(var(--ink))"
+                        fontSize="12"
+                        fontWeight="500"
+                        fill="rgb(var(--tip-ink))"
                       >
                         {Math.round(s.value)}%
                       </text>
@@ -122,12 +96,12 @@ export default function LiveBars({
             </g>
           );
         })}
-        <text x={left} y={h - 6} fontSize="13" fill="rgb(var(--ink-faint))">
+        <text x={left} y={h - 6} fontSize="12" fill="rgb(var(--ink-faint))">
           {samples.length > 1
             ? `${Math.round((samples[samples.length - 1]!.t - samples[0]!.t) / 1000 / 60)} min ago`
             : ""}
         </text>
-        <text x={w} y={h - 6} textAnchor="end" fontSize="13" fill="rgb(var(--ink-faint))">
+        <text x={w} y={h - 6} textAnchor="end" fontSize="12" fill="rgb(var(--ink-faint))">
           now
         </text>
       </svg>

@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import { TOTPSetup } from "../api";
-import { Alert, Button, Field } from "./ui";
+import { Alert, AuthButton, AuthLink, Field } from "./ui";
 
 export default function TOTPStep({
   setup,
@@ -22,39 +22,36 @@ export default function TOTPStep({
     void onSubmit(code);
   };
   return (
-    <form onSubmit={submit} className="space-y-5">
-      <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-muted">
+    <form onSubmit={submit} className="space-y-6">
+      <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-muted">
         <li>
           Open an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password, Authy…).
         </li>
         <li>Scan this QR code.</li>
         <li>Enter the 6-digit code the app shows.</li>
       </ol>
-      <div className="flex justify-center">
-        <div className="rounded-card bg-white p-3">
-          <img src={setup.qr_code} alt="QR code for your authenticator app" width={184} height={184} />
+      <div className="flex flex-col items-center gap-3">
+        {/* Always dark on white: phones scan that best, in either theme. */}
+        <div className="rounded-xl bg-white p-2 ring-1 ring-inset ring-line">
+          <img src={setup.qr_code} alt="QR code for your authenticator app" width={176} height={176} />
+        </div>
+        <div className="w-full text-center text-sm">
+          {showSecret ? (
+            <div>
+              <div className="text-ink-muted">Or enter this key manually:</div>
+              <code className="mt-1 block break-all font-mono text-base tracking-wider text-ink">
+                {setup.totp_secret.replace(/(.{4})/g, "$1 ").trim()}
+              </code>
+            </div>
+          ) : (
+            <AuthLink onClick={() => setShowSecret(true)}>Can't scan? Enter a key instead</AuthLink>
+          )}
         </div>
       </div>
-      <div className="text-center text-sm">
-        {showSecret ? (
-          <div>
-            <div className="text-ink-muted">Or enter this key manually:</div>
-            <code className="mt-1 block break-all font-mono text-base tracking-wider text-ink">
-              {setup.totp_secret.replace(/(.{4})/g, "$1 ").trim()}
-            </code>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="font-medium text-accent-strong hover:underline"
-            onClick={() => setShowSecret(true)}
-          >
-            Can't scan? Enter a key instead
-          </button>
-        )}
-      </div>
       <Field
+        tall
         label="6-digit code"
+        placeholder="000 000"
         inputMode="numeric"
         autoComplete="one-time-code"
         pattern="[0-9 ]{6,7}"
@@ -64,9 +61,9 @@ export default function TOTPStep({
         onChange={(e) => setCode(e.target.value)}
       />
       {error && <Alert>{error}</Alert>}
-      <Button type="submit" className="w-full" disabled={busy || code.replace(/\s/g, "").length !== 6}>
+      <AuthButton disabled={busy || code.replace(/\s/g, "").length !== 6}>
         {busy ? "Checking…" : submitLabel}
-      </Button>
+      </AuthButton>
     </form>
   );
 }

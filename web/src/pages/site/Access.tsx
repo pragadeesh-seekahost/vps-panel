@@ -46,14 +46,14 @@ function ModePicker({ value, onChange }: { value: SSHMode; onChange: (m: SSHMode
             role="radio"
             aria-checked={active}
             onClick={() => onChange(m.id)}
-            className={`rounded-control border p-4 text-left transition-colors ${active ? "border-accent/60 bg-accent/10" : "border-line bg-surface-sunken hover:border-line-strong"}`}
+            className={`rounded-control border p-4 text-left transition-colors ${active ? "border-brand/60 bg-brand/10" : "border-line bg-surface-muted hover:border-line-strong"}`}
           >
             <div
-              className={`flex items-center gap-2 text-sm font-medium ${active ? "text-accent-strong" : "text-ink"}`}
+              className={`flex items-center gap-2 text-sm font-medium ${active ? "text-brand-strong" : "text-ink"}`}
             >
               {m.icon}
               {m.title}
-              {m.id === "sftp" && <Badge tone="accent">Recommended</Badge>}
+              {m.id === "sftp" && <Badge tone="brand">Recommended</Badge>}
             </div>
             <p className="mt-1.5 text-xs text-ink-muted">{m.text}</p>
           </button>
@@ -136,7 +136,7 @@ function AddKey({ site, onClose }: { site: Site; onClose: () => void }) {
           rows={4}
           placeholder="ssh-ed25519 AAAAC3Nza… you@laptop"
         />
-        <details className="rounded-control border border-line bg-surface-sunken p-3 text-sm">
+        <details className="rounded-control border border-line bg-surface-muted p-3 text-sm">
           <summary className="cursor-pointer text-ink-muted hover:text-ink">I don't have a key yet</summary>
           <div className="mt-3 space-y-2 text-xs text-ink-muted">
             <p>On Windows (PowerShell), macOS or Linux, run:</p>
@@ -220,7 +220,7 @@ export default function Access({ site }: { site: Site }) {
         <div className={`space-y-5 ${canEdit ? "" : "pointer-events-none opacity-70"}`} aria-disabled={!canEdit}>
           <ModePicker value={mode} onChange={(m) => setDraft({ mode: m, password: m === "none" ? false : pwOn })} />
           {mode !== "none" && (
-            <div className="rounded-control border border-line bg-surface-sunken p-4">
+            <div className="rounded-control border border-line bg-surface-muted p-4">
               <Checkbox
                 label="Also allow logging in with a password"
                 checked={pwOn}
@@ -282,7 +282,7 @@ export default function Access({ site }: { site: Site }) {
             {access.keys.map((k) => (
               <li key={k.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-surface-raised text-ink-muted">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-surface-muted text-ink-muted">
                     <KeyRound size={17} aria-hidden />
                   </span>
                   <div className="min-w-0">

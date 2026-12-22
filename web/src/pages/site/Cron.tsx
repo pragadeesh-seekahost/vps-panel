@@ -89,7 +89,7 @@ function Editor({ site, job, onClose }: { site: Site; job?: CronJob; onClose: ()
                 key={s.value}
                 type="button"
                 onClick={() => set("schedule", s.value)}
-                className={`rounded-pill border px-3 py-1 text-xs font-medium transition-colors ${form.schedule === s.value ? "border-ink bg-ink text-white" : "border-line text-ink-muted hover:border-line-strong hover:text-ink"}`}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${form.schedule === s.value ? "border-ink bg-ink text-white" : "border-line text-ink-muted hover:border-line-strong hover:text-ink"}`}
               >
                 {s.label}
               </button>
@@ -97,13 +97,13 @@ function Editor({ site, job, onClose }: { site: Site; job?: CronJob; onClose: ()
           </div>
           <input
             aria-label="Schedule"
-            className="block h-11 w-full rounded-control border border-line bg-surface-sunken px-3.5 font-mono text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+            className="block h-11 w-full rounded-control border border-line bg-surface-muted px-3.5 font-mono text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
             value={form.schedule}
             onChange={(e) => set("schedule", e.target.value)}
             spellCheck={false}
           />
           <div className="min-h-5 text-xs" aria-live="polite">
-            {p?.valid === false && <span className="text-bad-ink">{p.error}</span>}
+            {p?.valid === false && <span className="text-red">{p.error}</span>}
             {p?.valid && (
               <span className="text-ink-muted">
                 <span className="font-medium text-ink">{p.description}</span>
@@ -125,7 +125,7 @@ function Editor({ site, job, onClose }: { site: Site; job?: CronJob; onClose: ()
                 key={c.value}
                 type="button"
                 onClick={() => set("command", c.value)}
-                className="rounded-pill border border-line px-3 py-1 text-xs font-medium text-ink-muted hover:border-line-strong hover:text-ink"
+                className="rounded-full border border-line px-3 py-1 text-xs font-medium text-ink-muted hover:border-line-strong hover:text-ink"
               >
                 {c.label}
               </button>
@@ -133,7 +133,7 @@ function Editor({ site, job, onClose }: { site: Site; job?: CronJob; onClose: ()
           </div>
           <input
             id="cron-command"
-            className="block h-11 w-full rounded-control border border-line bg-surface-sunken px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+            className="block h-11 w-full rounded-control border border-line bg-surface-muted px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
             value={form.command}
             placeholder="php wp-cron.php"
             maxLength={850}
@@ -158,7 +158,7 @@ function Editor({ site, job, onClose }: { site: Site; job?: CronJob; onClose: ()
 
 function Output({ text }: { text: string }) {
   return (
-    <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-surface-sunken p-3 font-mono text-xs leading-relaxed text-ink-muted">
+    <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-surface-muted p-3 font-mono text-xs leading-relaxed text-ink-muted">
       {text || "(no output)"}
     </pre>
   );
@@ -171,7 +171,7 @@ function RunResult({ job, result, onClose }: { job: CronJob; result: CronRunResu
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {result.timed_out ? (
-            <Badge tone="bad">Stopped after 5 minutes</Badge>
+            <Badge tone="red">Stopped after 5 minutes</Badge>
           ) : (
             <Badge tone={ok ? "good" : "bad"}>Exit code {result.exit_code}</Badge>
           )}
@@ -282,7 +282,7 @@ export default function Cron({ site }: { site: Site }) {
                 className={`flex flex-wrap items-center justify-between gap-3 py-3.5 ${j.enabled ? "" : "opacity-60"}`}
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-surface-raised text-ink-muted">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-surface-muted text-ink-muted">
                     <Timer size={17} aria-hidden />
                   </span>
                   <div className="min-w-0">

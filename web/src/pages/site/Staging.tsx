@@ -87,7 +87,7 @@ function StagingCopy({ site, live, onJob }: { site: Site; live?: Site; onJob: (i
           {live ? (
             <button
               type="button"
-              className="font-medium text-accent-strong hover:underline"
+              className="font-medium text-brand-strong hover:underline"
               onClick={() => navigate(`/sites/${live.id}`)}
             >
               {live.display_domain}

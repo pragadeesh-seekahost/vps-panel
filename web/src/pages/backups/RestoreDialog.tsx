@@ -84,8 +84,8 @@ export default function RestoreDialog({
                 }}
                 className={`rounded-control border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                   mode === m.id
-                    ? "border-accent/50 bg-accent/10"
-                    : "border-line bg-surface-sunken hover:border-line-strong"
+                    ? "border-brand/50 bg-brand/10"
+                    : "border-line bg-surface-muted hover:border-line-strong"
                 }`}
               >
                 <div className="text-sm font-medium">{m.title}</div>
@@ -118,7 +118,7 @@ export default function RestoreDialog({
         {mode === "pick" && (
           <div className="space-y-2">
             <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 text-sm">
-              <button type="button" className="text-accent-strong hover:underline" onClick={() => setPath("")}>
+              <button type="button" className="text-brand-strong hover:underline" onClick={() => setPath("")}>
                 public
               </button>
               {crumbs.map((c, i) => (
@@ -126,7 +126,7 @@ export default function RestoreDialog({
                   <ChevronRight size={14} className="text-ink-faint" aria-hidden />
                   <button
                     type="button"
-                    className="text-accent-strong hover:underline"
+                    className="text-brand-strong hover:underline"
                     onClick={() => setPath(crumbs.slice(0, i + 1).join("/"))}
                   >
                     {c}
@@ -154,7 +154,7 @@ export default function RestoreDialog({
                     >
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-accent"
+                        className="h-4 w-4 accent-brand"
                         aria-label={`Restore ${full}`}
                         checked={picked.includes(full)}
                         onChange={() => toggle(full)}
@@ -162,10 +162,10 @@ export default function RestoreDialog({
                       {e.type === "dir" ? (
                         <button
                           type="button"
-                          className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-accent-strong"
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-brand-strong"
                           onClick={() => setPath(full)}
                         >
-                          <Folder size={16} className="shrink-0 text-accent-strong" aria-hidden />
+                          <Folder size={16} className="shrink-0 text-brand-strong" aria-hidden />
                           <span className="truncate">{e.name}</span>
                         </button>
                       ) : (

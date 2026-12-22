@@ -26,10 +26,10 @@ function crashed(st: AppStatus): boolean {
 
 function stateBadge(st: AppStatus) {
   if (!st.exists) return <Badge>Not set up</Badge>;
-  if (st.active === "active") return <Badge tone="good">Running</Badge>;
+  if (st.active === "active") return <Badge tone="green">Running</Badge>;
   if (!st.enabled) return <Badge>Stopped</Badge>;
-  if (crashed(st)) return <Badge tone="bad">Crashed</Badge>;
-  return <Badge tone="accent">Starting</Badge>;
+  if (crashed(st)) return <Badge tone="red">Crashed</Badge>;
+  return <Badge tone="brand">Starting</Badge>;
 }
 
 function StatusCard({ site, status }: { site: Site; status: AppStatus }) {
@@ -159,7 +159,7 @@ function SettingsCard({
     versionHint = "Saving installs the app's packages again for this Python.";
   } else if (!offered.includes(version)) {
     versionHint = (
-      <span className="text-warn-ink">
+      <span className="text-amber">
         {site.kind === "node"
           ? `Node.js ${version} no longer gets security fixes. Choose a newer version and save.`
           : "Choose a Python version and save. The app's packages are then installed again for it."}
@@ -226,14 +226,14 @@ function SettingsCard({
                 value={r.key}
                 onChange={(e) => setRow(i, { key: e.target.value })}
                 placeholder="NAME"
-                className="h-11 w-full rounded-control border border-line bg-surface-sunken px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:w-56"
+                className="h-11 w-full rounded-control border border-line bg-surface-muted px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 sm:w-56"
               />
               <input
                 aria-label={`Value of ${r.key || "the variable"}`}
                 value={r.value}
                 onChange={(e) => setRow(i, { value: e.target.value })}
                 placeholder="value"
-                className="h-11 min-w-0 flex-1 rounded-control border border-line bg-surface-sunken px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+                className="h-11 min-w-0 flex-1 rounded-control border border-line bg-surface-muted px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
               />
               <Button
                 variant="ghost"
@@ -266,14 +266,14 @@ function SettingsCard({
                 value={d.path}
                 onChange={(e) => setStatic(i, { path: e.target.value })}
                 placeholder="/static/"
-                className="h-11 w-full rounded-control border border-line bg-surface-sunken px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 sm:w-56"
+                className="h-11 w-full rounded-control border border-line bg-surface-muted px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 sm:w-56"
               />
               <input
                 aria-label={`Folder for ${d.path || "this address"}`}
                 value={d.folder}
                 onChange={(e) => setStatic(i, { folder: e.target.value })}
                 placeholder="staticfiles"
-                className="h-11 min-w-0 flex-1 rounded-control border border-line bg-surface-sunken px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+                className="h-11 min-w-0 flex-1 rounded-control border border-line bg-surface-muted px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
               />
               <Button
                 variant="ghost"
@@ -358,7 +358,7 @@ function LogCard({ site }: { site: Site }) {
             const el = e.currentTarget;
             stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
           }}
-          className="h-80 overflow-auto whitespace-pre-wrap break-all rounded-control border border-line bg-surface-sunken p-4 font-mono text-xs leading-5 text-ink"
+          className="h-80 overflow-auto whitespace-pre-wrap break-all rounded-control border border-line bg-surface-muted p-4 font-mono text-xs leading-5 text-ink"
         >
           {q.data ? (q.data.lines.length ? q.data.lines.join("\n") : "Nothing yet.") : "Loading…"}
         </pre>

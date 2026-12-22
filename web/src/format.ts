@@ -1,3 +1,5 @@
+import type { AuditEntry } from "./api";
+
 export function formatBytes(n: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
@@ -74,4 +76,12 @@ export function formatDuration(seconds: number): string {
   if (seconds < 60) return `${seconds} s`;
   if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
   return `${Math.round((seconds / 3600) * 10) / 10} h`;
+}
+
+/** One line for an activity log entry, as a person would say it. */
+export function describeAudit(e: AuditEntry): string {
+  if (e.action.startsWith("service.")) return `${e.action.slice(8)[0]!.toUpperCase()}${e.action.slice(9)} ${e.target}`;
+  if (e.action === "auth.login" && e.result === "failed") return `Failed sign-in${e.target ? ` as ${e.target}` : ""}`;
+  if (e.action === "panel.claim_code" && e.result === "failed") return "Wrong claim code entered";
+  return e.label ?? e.action;
 }

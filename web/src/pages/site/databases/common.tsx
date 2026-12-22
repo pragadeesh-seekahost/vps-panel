@@ -23,8 +23,8 @@ export function PrefixedInput({
     <div className="space-y-1.5">
       <label className="block text-sm font-medium text-ink">
         {label}
-        <div className="mt-1.5 flex h-11 overflow-hidden rounded-control border border-line bg-surface-sunken focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/30">
-          <span className="flex items-center border-r border-line bg-surface-raised px-3 font-mono text-sm text-ink-muted">
+        <div className="mt-1.5 flex h-11 overflow-hidden rounded-control border border-line bg-surface-muted focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/30">
+          <span className="flex items-center border-r border-line bg-surface-muted px-3 font-mono text-sm text-ink-muted">
             {prefix}
           </span>
           <input

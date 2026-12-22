@@ -59,10 +59,10 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate text-xl font-semibold">{site.display_domain}</h2>
+              <h2 className="truncate text-xl font-medium">{site.display_domain}</h2>
               {siteStateBadge(site)}
               {sslBadge(site)}
-              {site.staging_of ? <Badge tone="warn">Staging copy</Badge> : null}
+              {site.staging_of ? <Badge tone="amber">Staging copy</Badge> : null}
             </div>
             <div className="mt-1 text-sm text-ink-muted">
               {siteKindLabel(site)} · created {formatDateTime(site.created_at)}
@@ -72,7 +72,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
             href={`${scheme}://${canonical(site)}/`}
             target="_blank"
             rel="noreferrer noopener"
-            className="inline-flex h-10 items-center gap-2 rounded-control border border-line bg-surface-raised px-4 text-sm font-medium hover:border-line-strong"
+            className="inline-flex h-10 items-center gap-2 rounded-control border border-line bg-surface-muted px-4 text-sm font-medium hover:border-line-strong"
           >
             Visit site <ExternalLink size={14} aria-hidden />
           </a>

@@ -22,10 +22,10 @@ function Sessions() {
         {q.data?.sessions.map((s) => (
           <li
             key={s.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-surface-muted px-4 py-3"
           >
             <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-control bg-surface-raised text-ink-muted">
+              <span className="flex h-9 w-9 items-center justify-center rounded-control bg-surface-muted text-ink-muted">
                 {/Android|iPhone|iPad/.test(s.user_agent) ? (
                   <Smartphone size={17} aria-hidden />
                 ) : (
@@ -35,7 +35,7 @@ function Sessions() {
               <div>
                 <div className="flex items-center gap-2 text-sm font-medium">
                   {describeBrowser(s.user_agent)}
-                  {s.id === q.data.current && <Badge tone="accent">This device</Badge>}
+                  {s.id === q.data.current && <Badge tone="brand">This device</Badge>}
                 </div>
                 <div className="text-xs text-ink-muted">
                   {s.ip} · signed in {formatDateTime(s.created_at)} · active {timeAgo(s.last_seen)}

@@ -239,7 +239,7 @@ export default function Firewall() {
       <Card
         title={
           <span className="flex items-center gap-2">
-            Firewall {st.active ? <Badge tone="good">On</Badge> : <Badge tone="bad">Off</Badge>}
+            Firewall {st.active ? <Badge tone="green">On</Badge> : <Badge tone="red">Off</Badge>}
           </span>
         }
         description={
@@ -294,7 +294,7 @@ export default function Firewall() {
         ) : (
           <TableScroll label="Firewall rules">
             <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
+              <thead className="bg-surface-muted text-xs font-medium text-ink-muted">
                 <tr>
                   <th className="px-5 py-3 font-medium">Action</th>
                   <th className="px-5 py-3 font-medium">Port</th>
@@ -329,7 +329,7 @@ export default function Firewall() {
                       {r.comment}
                       {r.protects && (
                         <span className="ml-2">
-                          <Badge tone="accent">Keeps {r.protects === "ssh" ? "SSH" : "the panel"} reachable</Badge>
+                          <Badge tone="brand">Keeps {r.protects === "ssh" ? "SSH" : "the panel"} reachable</Badge>
                         </span>
                       )}
                     </td>

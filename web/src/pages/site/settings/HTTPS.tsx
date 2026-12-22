@@ -150,7 +150,7 @@ function UploadCert({ site, onClose, onJob }: { site: Site; onClose: () => void;
           <div key={f.label} className="space-y-1.5">
             <div className="flex items-center justify-between gap-3">
               <span className="text-sm font-medium">{f.label}</span>
-              <label className="cursor-pointer text-xs font-medium text-accent-strong hover:underline">
+              <label className="cursor-pointer text-xs font-medium text-brand-strong hover:underline">
                 Choose file
                 <input type="file" className="sr-only" accept={f.accept} onChange={readFile(f.set)} />
               </label>
@@ -161,7 +161,7 @@ function UploadCert({ site, onClose, onJob }: { site: Site; onClose: () => void;
               value={f.value}
               spellCheck={false}
               onChange={(e) => f.set(e.target.value)}
-              className="block w-full rounded-control border border-line bg-surface-sunken px-3.5 py-2.5 font-mono text-xs text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+              className="block w-full rounded-control border border-line bg-surface-muted px-3.5 py-2.5 font-mono text-xs text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
             />
             <p className="text-xs text-ink-faint">{f.hint}</p>
           </div>

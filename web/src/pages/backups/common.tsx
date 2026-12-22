@@ -11,13 +11,13 @@ export const kindLabel = { local: "Folder on this server", s3: "S3-compatible st
 export function runBadge(r: BackupRun) {
   switch (r.state) {
     case "running":
-      return <Badge tone="accent">Running</Badge>;
+      return <Badge tone="brand">Running</Badge>;
     case "done":
-      return <Badge tone="good">Done</Badge>;
+      return <Badge tone="green">Done</Badge>;
     case "partial":
-      return <Badge tone="warn">Partly failed</Badge>;
+      return <Badge tone="amber">Partly failed</Badge>;
     default:
-      return <Badge tone="bad">Failed</Badge>;
+      return <Badge tone="red">Failed</Badge>;
   }
 }
 
@@ -28,10 +28,10 @@ export const lastRunText: Record<BackupRun["state"], string> = {
   failed: "Last backup failed",
 };
 export const lastRunDot: Record<BackupRun["state"], string> = {
-  running: "bg-accent animate-pulse",
-  done: "bg-good",
-  partial: "bg-warn",
-  failed: "bg-bad",
+  running: "bg-brand animate-pulse",
+  done: "bg-green",
+  partial: "bg-amber",
+  failed: "bg-red",
 };
 
 export function useBackups() {

@@ -101,7 +101,7 @@ export function Destinations() {
               return (
                 <Tile key={d.id} className="space-y-3">
                   <div className="flex items-start gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-accent/15 text-accent-strong">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-brand/15 text-brand-strong">
                       <Icon size={18} aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">
@@ -113,9 +113,9 @@ export function Destinations() {
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     {d.last_check_at ? (
                       d.last_check_ok ? (
-                        <Badge tone="good">Checked {timeAgo(d.last_check_at)}</Badge>
+                        <Badge tone="green">Checked {timeAgo(d.last_check_at)}</Badge>
                       ) : (
-                        <Badge tone="bad">Check failed {timeAgo(d.last_check_at)}</Badge>
+                        <Badge tone="red">Check failed {timeAgo(d.last_check_at)}</Badge>
                       )
                     ) : (
                       <Badge>Not checked yet</Badge>
@@ -124,7 +124,7 @@ export function Destinations() {
                       {d.plans} plan{d.plans === 1 ? "" : "s"}
                     </span>
                   </div>
-                  {d.last_check_error && <p className="text-xs text-bad-ink">{d.last_check_error}</p>}
+                  {d.last_check_error && <p className="text-xs text-red">{d.last_check_error}</p>}
                   <div className="flex flex-wrap gap-2 border-t border-line pt-3">
                     <Button
                       size="sm"

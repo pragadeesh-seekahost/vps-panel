@@ -121,7 +121,7 @@ export default function TerminalView({ path, label }: { path: string; label: str
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm text-ink-muted">
           <span
-            className={`h-2 w-2 rounded-full ${state.kind === "open" ? "bg-good" : state.kind === "connecting" ? "bg-warn" : "bg-ink-faint"}`}
+            className={`h-2 w-2 rounded-full ${state.kind === "open" ? "bg-green" : state.kind === "connecting" ? "bg-amber" : "bg-ink-faint"}`}
             aria-hidden
           />
           {state.kind === "open"
@@ -137,11 +137,11 @@ export default function TerminalView({ path, label }: { path: string; label: str
         )}
       </div>
       {state.kind === "ended" && (
-        <p role="status" className={`text-sm ${state.tone === "bad" ? "text-bad-ink" : "text-ink-muted"}`}>
+        <p role="status" className={`text-sm ${state.tone === "bad" ? "text-red" : "text-ink-muted"}`}>
           {state.text}
         </p>
       )}
-      <div className="overflow-hidden rounded-control border border-line bg-surface-sunken p-3">
+      <div className="overflow-hidden rounded-control border border-line bg-surface-muted p-3">
         <div ref={box} className="h-[60vh] min-h-[320px] w-full" />
       </div>
     </div>

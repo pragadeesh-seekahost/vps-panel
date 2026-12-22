@@ -67,10 +67,10 @@ export function EditorDialog({
       <div className="flex min-h-0 flex-1 flex-col rounded-card border border-line bg-surface shadow-card">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
           <div className="flex min-w-0 items-center gap-2">
-            <FileCode size={18} className="shrink-0 text-accent-strong" aria-hidden />
+            <FileCode size={18} className="shrink-0 text-brand-strong" aria-hidden />
             <span className="truncate font-mono text-sm">{path}</span>
-            {dirty && <Badge tone="warn">Unsaved</Badge>}
-            {saved && !dirty && <Badge tone="good">Saved</Badge>}
+            {dirty && <Badge tone="amber">Unsaved</Badge>}
+            {saved && !dirty && <Badge tone="green">Saved</Badge>}
           </div>
           <div className="flex items-center gap-2">
             <span className="hidden text-xs text-ink-faint sm:inline">Ctrl+S to save</span>
@@ -83,7 +83,7 @@ export function EditorDialog({
           </div>
         </header>
         {conflict && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-warn/10 px-5 py-2 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-amber/10 px-5 py-2 text-sm">
             <span>This file changed on the server since you opened it.</span>
             <div className="flex gap-2">
               <Button size="sm" variant="secondary" onClick={() => window.location.reload()}>

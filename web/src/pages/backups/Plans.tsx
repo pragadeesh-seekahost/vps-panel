@@ -36,10 +36,10 @@ function PlanCard({
     { n: p.keep_monthly, label: "monthly" },
   ].filter((k) => k.n > 0);
   return (
-    <article className="flex min-w-0 flex-col rounded-tile border border-white bg-white/90 p-5 shadow-card">
+    <article className="flex min-w-0 flex-col rounded-xl border border-white bg-surface p-5 shadow-card">
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="truncate text-lg font-semibold tracking-[-0.01em] text-ink">{p.name}</h3>
+          <h3 className="truncate text-lg font-medium tracking-[-0.01em] text-ink">{p.name}</h3>
           <p className="mt-0.5 truncate text-sm text-ink-muted">
             {sites}
             {p.include_system && " and the panel's settings"}
@@ -51,12 +51,12 @@ function PlanCard({
           disabled={toggling}
           onClick={onToggle}
           title={p.enabled ? "Pause this plan" : "Turn this plan back on"}
-          className={`inline-flex h-8 shrink-0 items-center gap-2 rounded-pill pl-1 pr-3 text-xs font-medium transition-colors disabled:opacity-50 ${
-            p.enabled ? "bg-accent-soft text-accent-strong" : "bg-surface-sunken text-ink-muted"
+          className={`inline-flex h-8 shrink-0 items-center gap-2 rounded-full pl-1 pr-3 text-xs font-medium transition-colors disabled:opacity-50 ${
+            p.enabled ? "bg-brand-soft text-brand-strong" : "bg-surface-muted text-ink-muted"
           }`}
         >
           <span
-            className={`flex h-6 w-6 items-center justify-center rounded-pill ${p.enabled ? "bg-accent text-white" : "bg-white text-ink-faint"}`}
+            className={`flex h-6 w-6 items-center justify-center rounded-full ${p.enabled ? "bg-brand text-white" : "bg-surface text-ink-faint"}`}
           >
             {p.enabled ? <Play size={11} fill="currentColor" aria-hidden /> : <Pause size={11} aria-hidden />}
           </span>
@@ -65,7 +65,7 @@ function PlanCard({
       </header>
 
       <div className="mt-6 grid grid-cols-[auto_1fr] items-end gap-x-8 gap-y-1">
-        <div className="text-4xl font-light tabular-nums leading-none text-ink">{hourLabel(p.hour)}</div>
+        <div className="text-2xl font-normal tabular-nums leading-none text-ink">{hourLabel(p.hour)}</div>
         <div className="text-right">
           <div className="text-xs text-ink-faint">Next run</div>
           <div className="text-sm font-medium text-ink">
@@ -85,9 +85,9 @@ function PlanCard({
         {keeps.map((k) => (
           <span
             key={k.label}
-            className="inline-flex items-baseline gap-1 rounded-pill bg-surface-sunken px-3 py-1 text-xs text-ink-muted"
+            className="inline-flex items-baseline gap-1 rounded-full bg-surface-muted px-3 py-1 text-xs text-ink-muted"
           >
-            <span className="text-sm font-semibold tabular-nums text-ink">{k.n}</span> {k.label}
+            <span className="text-sm font-medium tabular-nums text-ink">{k.n}</span> {k.label}
           </span>
         ))}
         <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-ink-muted">
@@ -95,16 +95,16 @@ function PlanCard({
         </span>
       </div>
 
-      <div className="mt-5 flex items-center gap-2.5 rounded-control bg-surface-sunken px-3.5 py-2.5 text-sm">
+      <div className="mt-5 flex items-center gap-2.5 rounded-control bg-surface-muted px-3.5 py-2.5 text-sm">
         {p.last_run ? (
           <>
-            <span className={`h-2 w-2 shrink-0 rounded-pill ${lastRunDot[p.last_run.state]}`} aria-hidden />
+            <span className={`h-2 w-2 shrink-0 rounded-full ${lastRunDot[p.last_run.state]}`} aria-hidden />
             <span className="text-ink">{lastRunText[p.last_run.state]}</span>
             <span className="ml-auto text-xs text-ink-muted">{timeAgo(p.last_run.started_at)}</span>
           </>
         ) : (
           <>
-            <span className="h-2 w-2 shrink-0 rounded-pill bg-line-strong" aria-hidden />
+            <span className="h-2 w-2 shrink-0 rounded-full bg-line-strong" aria-hidden />
             <span className="text-ink-muted">No backup yet</span>
           </>
         )}
@@ -118,7 +118,7 @@ function PlanCard({
           <IconButton label="Edit plan" className="h-9 w-9" onClick={onEdit}>
             <Pencil size={15} aria-hidden />
           </IconButton>
-          <IconButton label="Delete plan" className="h-9 w-9 hover:!text-bad" onClick={onDelete}>
+          <IconButton label="Delete plan" className="h-9 w-9 hover:!text-red" onClick={onDelete}>
             <Trash2 size={15} aria-hidden />
           </IconButton>
         </div>
@@ -234,7 +234,7 @@ export function Plans() {
         ) : (
           <TableScroll label="Recent backup runs">
             <table className="w-full min-w-[680px] text-left text-sm">
-              <thead className="bg-surface-sunken text-xs font-medium text-ink-muted">
+              <thead className="bg-surface-muted text-xs font-medium text-ink-muted">
                 <tr>
                   <th className="px-5 py-3 font-medium">What</th>
                   <th className="px-5 py-3 font-medium">When</th>
@@ -257,7 +257,7 @@ export function Plans() {
                     <td className="whitespace-nowrap px-5 py-3 text-ink-muted">{formatDateTime(r.started_at)}</td>
                     <td className="px-5 py-3">
                       {runBadge(r)}
-                      {r.error && <div className="mt-1 max-w-xs text-xs text-bad-ink">{r.error}</div>}
+                      {r.error && <div className="mt-1 max-w-xs text-xs text-red">{r.error}</div>}
                     </td>
                     <td className="px-5 py-3 tabular-nums text-ink-muted">
                       {r.state === "running" ? "…" : formatBytes(r.added)}

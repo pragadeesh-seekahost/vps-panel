@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
-import { lazy, ReactNode, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { api, ApiError, errorMessage, Me, setCsrfToken, setUnauthenticatedHandler } from "./api";
 import ConfirmPassword from "./components/ConfirmPassword";
 import { HelpProvider } from "./help/Help";
@@ -12,10 +11,10 @@ import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
 import { securityTabs } from "./pages/security/tabs";
 import { backupTabs } from "./pages/backups/tabs";
-import { siteTabs } from "./pages/site/tabs";
 import { MeContext } from "./session";
 import { navigate, usePath } from "./router";
 
+const AddSite = lazy(() => import("./pages/sites/AddSite"));
 const Activity = lazy(() => import("./pages/Activity"));
 const Alerts = lazy(() => import("./pages/Alerts"));
 const Backups = lazy(() => import("./pages/backups"));
@@ -35,60 +34,28 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const path = usePath();
   const isAdmin = me.user.role === "owner" || me.user.role === "admin";
 
-  let title = isAdmin ? "Overview" : "Your sites";
-  let subtitle: string | undefined;
   let page = isAdmin ? <Overview me={me} /> : <Sites />;
-  let action: ReactNode;
-  if (path === "/settings/security") {
-    title = "Account security";
-    subtitle = `Signed in as ${me.user.email}`;
-    page = <Security me={me} />;
-  } else if (path === "/activity" && isAdmin) {
-    title = "Activity log";
-    page = <Activity />;
-  } else if (path === "/monitoring" && isAdmin) {
-    title = "Monitoring";
-    page = <Monitoring />;
-  } else if (path === "/logs" && isAdmin) {
-    title = "Logs";
-    page = <Logs />;
-  } else if (path === "/alerts" && isAdmin) {
-    title = "Alerts";
-    page = <Alerts />;
-  } else if (path === "/users" && isAdmin) {
-    title = "Users";
-    page = <Users />;
-  } else if (path === "/sites") {
-    title = "Websites";
-    page = <Sites />;
-  } else if (/^\/sites\/\d+(\/[a-z]+)?$/.test(path)) {
+  if (path === "/settings/security") page = <Security me={me} />;
+  else if (path === "/sites") page = <Sites />;
+  else if (path === "/sites/new") page = <AddSite />;
+  else if (/^\/sites\/\d+(\/[a-z]+)?$/.test(path)) {
     const [, , idPart, tabPart] = path.split("/");
     const id = Number(idPart);
-    const tab = siteTabs.some((t) => t.id === tabPart) ? tabPart! : "overview";
-    title = "Website";
-    action = (
-      <Button variant="secondary" onClick={() => navigate("/sites")}>
-        <ArrowLeft size={16} aria-hidden /> All sites
-      </Button>
-    );
-    page = <SiteDetail key={id} id={id} tab={tab} />;
-  } else if (/^\/security(\/[a-z0-9]+)?$/.test(path) && isAdmin) {
-    const sub = path.split("/")[2] ?? "overview";
-    title = "Security";
-    page = <ServerSecurity tab={securityTabs.some((t) => t.id === sub) ? sub : "overview"} />;
-  } else if (/^\/backups(\/[a-z]+)?$/.test(path) && isAdmin) {
-    const sub = path.split("/")[2] ?? "plans";
-    title = "Backups";
-    page = <Backups tab={backupTabs.some((t) => t.id === sub) ? sub : "plans"} />;
-  } else if (path === "/terminal" && isAdmin) {
-    title = "Terminal";
-    page = <ServerTerminal />;
-  } else if (path === "/help") {
-    title = "Help";
-    page = <Help />;
-  } else if (path === "/updates" && isAdmin) {
-    title = "Updates";
-    page = <Updates />;
+    page = <SiteDetail key={id} id={id} tab={tabPart ?? "overview"} />;
+  } else if (path === "/help") page = <Help />;
+  else if (isAdmin) {
+    const sub = path.split("/")[2];
+    if (path === "/activity") page = <Activity />;
+    else if (path === "/monitoring") page = <Monitoring />;
+    else if (path === "/logs") page = <Logs />;
+    else if (path === "/alerts") page = <Alerts />;
+    else if (path === "/users") page = <Users />;
+    else if (path === "/terminal") page = <ServerTerminal />;
+    else if (path === "/updates") page = <Updates />;
+    else if (/^\/security(\/[a-z0-9]+)?$/.test(path))
+      page = <ServerSecurity tab={securityTabs.some((t) => t.id === sub) ? sub! : "overview"} />;
+    else if (/^\/backups(\/[a-z]+)?$/.test(path))
+      page = <Backups tab={backupTabs.some((t) => t.id === sub) ? sub! : "plans"} />;
   }
 
   const banner =
@@ -105,7 +72,7 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   return (
     <MeContext.Provider value={me}>
       <HelpProvider>
-        <Shell me={me} onSignOut={onSignOut} title={title} subtitle={subtitle} action={action} banner={banner}>
+        <Shell me={me} onSignOut={onSignOut} banner={banner}>
           <Suspense fallback={<p className="text-sm text-ink-muted">Loading…</p>}>{page}</Suspense>
         </Shell>
       </HelpProvider>

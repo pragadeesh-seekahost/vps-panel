@@ -58,7 +58,7 @@ export function RowMenu({ children }: { children: ReactNode }) {
           e.stopPropagation();
           toggle();
         }}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-control text-ink-muted hover:bg-surface-raised hover:text-ink"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-control text-ink-muted hover:bg-surface-muted hover:text-ink"
       >
         <MoreHorizontal size={16} aria-hidden />
       </button>
@@ -68,7 +68,7 @@ export function RowMenu({ children }: { children: ReactNode }) {
             ref={menu}
             role="menu"
             style={{ top: pos.top, bottom: pos.bottom, right: pos.right }}
-            className="fixed z-[60] w-52 rounded-card border border-line bg-surface-raised p-1.5 shadow-card"
+            className="fixed z-[60] w-52 rounded-card border border-line bg-surface-muted p-1.5 shadow-card"
             onClick={() => setPos(undefined)}
           >
             {children}
@@ -98,7 +98,7 @@ export function MenuItem({
         e.stopPropagation();
         onClick();
       }}
-      className={`flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm ${danger ? "text-bad-ink hover:bg-bad/10" : "text-ink-muted hover:bg-surface hover:text-ink"}`}
+      className={`flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm ${danger ? "text-red hover:bg-red/10" : "text-ink-muted hover:bg-surface hover:text-ink"}`}
     >
       {icon}
       {label}

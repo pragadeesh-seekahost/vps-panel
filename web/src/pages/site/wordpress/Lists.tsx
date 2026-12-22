@@ -28,13 +28,13 @@ export function ItemTable({
                 <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                   <span className="truncate">{i.title || i.name}</span>
                   {i.status === "active" || i.status === "active-network" ? (
-                    <Badge tone="good">Active</Badge>
+                    <Badge tone="green">Active</Badge>
                   ) : i.status === "must-use" ? (
                     <Badge>Must-use</Badge>
                   ) : (
                     <Badge>Inactive</Badge>
                   )}
-                  {i.update === "available" && <Badge tone="warn">Update to {i.update_version}</Badge>}
+                  {i.update === "available" && <Badge tone="amber">Update to {i.update_version}</Badge>}
                 </div>
                 <div className="text-xs text-ink-muted">
                   {i.name} · version {i.version || "—"}
@@ -65,7 +65,7 @@ export function FileList({ title, files, tone }: { title: string; files: string[
   if (files.length === 0) return null;
   return (
     <div className="mt-2">
-      <div className={`text-xs font-medium ${tone === "bad" ? "text-bad-ink" : "text-ink-muted"}`}>
+      <div className={`text-xs font-medium ${tone === "bad" ? "text-red" : "text-ink-muted"}`}>
         {title} ({files.length})
       </div>
       <ul className="mt-1 max-h-40 overflow-auto font-mono text-xs text-ink-muted">
@@ -89,17 +89,17 @@ export function IntegrityRow({ label, report }: { label: string; report: Checksu
       ? "all official files match"
       : "all files match the official versions";
   return (
-    <div className={`rounded-control border px-4 py-3 ${ok ? "border-good/30 bg-good/5" : "border-bad/30 bg-bad/10"}`}>
+    <div className={`rounded-control border px-4 py-3 ${ok ? "border-green/30 bg-green/5" : "border-red/30 bg-red/10"}`}>
       <div className="flex items-center gap-2 text-sm font-medium">
         {ok ? (
-          <CheckCircle2 size={16} className="text-good" aria-hidden />
+          <CheckCircle2 size={16} className="text-green" aria-hidden />
         ) : (
-          <ShieldCheck size={16} className="text-bad" aria-hidden />
+          <ShieldCheck size={16} className="text-red" aria-hidden />
         )}
         {label}: {message}
       </div>
-      <FileList title="Changed" files={report.changed} tone="bad" />
-      <FileList title="Missing" files={report.missing} tone="bad" />
+      <FileList title="Changed" files={report.changed} tone="red" />
+      <FileList title="Missing" files={report.missing} tone="red" />
       <FileList
         title="Not on the official list (check these if you did not add them)"
         files={report.extra}

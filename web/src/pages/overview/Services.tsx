@@ -1,13 +1,68 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Server } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage, Me, ServiceStatus } from "../../api";
-import { Alert, Button, Modal } from "../../components/ui";
+import { Alert, Badge, Button, Card, LinkButton, Modal } from "../../components/ui";
+import { timeAgo } from "../../format";
+
+/** The services the panel looks after, each with its state and what can be done with it. */
+export function ServiceList({ me }: { me: Me }) {
+  const q = useQuery({ queryKey: ["services"], queryFn: api.services, refetchInterval: 15_000 });
+  const list = q.data?.services ?? [];
+  const running = list.filter((s) => s.active_state === "active").length;
+  const canManage = me.user.role === "owner" || me.user.role === "admin";
+  return (
+    <Card
+      title="Services"
+      icon={<Server />}
+      follow
+      actions={
+        q.data &&
+        list.length > 0 && (
+          <Badge tone={running === list.length ? "green" : "amber"} dot>
+            {running} of {list.length} running
+          </Badge>
+        )
+      }
+    >
+      {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
+      {q.data && list.length === 0 && (
+        <p className="text-sm text-ink-muted">No managed services yet. Install the web stack under Websites.</p>
+      )}
+      <ul className="divide-y divide-line">
+        {list.map((s) => (
+          <li key={s.unit} className="flex flex-wrap items-center gap-3 py-3">
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${dotFor[stateTone(s)]}`}
+              title={s.stopped_at ? `Stopped ${timeAgo(s.stopped_at)}` : `${s.active_state}, ${s.sub_state}`}
+              aria-hidden
+            />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium">{s.unit}</div>
+              <div className="truncate text-xs text-ink-muted">
+                {s.active_state === "active" ? s.description : stateLabel(s, me)}
+              </div>
+            </div>
+            <ServiceActions s={s} canManage={canManage} />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+const dotFor = {
+  green: "bg-green ring-4 ring-green-soft",
+  red: "bg-red ring-4 ring-red-soft",
+  amber: "bg-amber ring-4 ring-amber-soft",
+  grey: "bg-ink-faint ring-4 ring-track",
+};
 
 export function stateTone(s: ServiceStatus) {
-  if (s.active_state === "active") return "good" as const;
-  if (s.active_state === "failed") return "bad" as const;
-  if (s.stopped_by) return "warn" as const;
-  return "neutral" as const;
+  if (s.active_state === "active") return "green" as const;
+  if (s.active_state === "failed") return "red" as const;
+  if (s.stopped_by) return "amber" as const;
+  return "grey" as const;
 }
 
 export function stateLabel(s: ServiceStatus, me: Me) {
@@ -63,41 +118,33 @@ export function ServiceActions({ s, canManage }: { s: ServiceStatus; canManage: 
   }
   if (confirming) {
     return (
-      <div className="flex items-center justify-end gap-2">
-        <span className="text-xs text-ink-muted">
-          {confirming} {s.unit}?
-        </span>
-        <Button
-          size="sm"
-          variant={confirming === "stop" ? "danger" : "primary"}
-          disabled={m.isPending}
-          onClick={() => m.mutate(confirming)}
-        >
+      <div className="flex items-center justify-end gap-3">
+        <span className="text-xs capitalize text-ink-muted">{confirming}?</span>
+        <LinkButton disabled={m.isPending} onClick={() => m.mutate(confirming)}>
           {m.isPending ? "Working…" : "Yes"}
-        </Button>
-        <Button size="sm" variant="ghost" disabled={m.isPending} onClick={() => setConfirming(null)}>
+        </LinkButton>
+        <LinkButton disabled={m.isPending} onClick={() => setConfirming(null)} className="!text-ink-muted">
           Cancel
-        </Button>
+        </LinkButton>
       </div>
     );
   }
   function Buttons() {
     return (
       <div className="flex flex-col items-end gap-1">
-        <div className="flex justify-end gap-1.5">
+        <div className="flex justify-end gap-3">
           {actions.map((a) => (
-            <Button
+            <LinkButton
               key={a}
-              size="sm"
-              variant="secondary"
+              tone={a === "stop" ? "red" : "brand"}
               className="capitalize"
               onClick={() => (a === "stop" ? setStopping(true) : setConfirming(a))}
             >
               {a}
-            </Button>
+            </LinkButton>
           ))}
         </div>
-        {m.isError && <span className="text-xs text-bad-ink">{errorMessage(m.error)}</span>}
+        {m.isError && <span className="text-xs text-red">{errorMessage(m.error)}</span>}
       </div>
     );
   }
@@ -117,7 +164,7 @@ function StopDialog({ s, onClose }: { s: ServiceStatus; onClose: () => void }) {
     <Modal title={`Stop ${s.unit}?`} onClose={() => !m.isPending && onClose()}>
       <div className="space-y-4">
         <Alert tone="warning">
-          <strong className="font-semibold">{stopImpact(s.unit)}</strong>
+          <strong className="font-medium">{stopImpact(s.unit)}</strong>
         </Alert>
         <p className="text-sm text-ink-muted">
           It stays stopped until you start it again here, or the server restarts. The panel will not start it by itself,

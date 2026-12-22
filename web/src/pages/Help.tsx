@@ -23,7 +23,7 @@ export default function Help() {
         type="button"
         onClick={() => open(a.id)}
         aria-current={article?.id === a.id ? "true" : undefined}
-        className="group flex w-full items-start justify-between gap-3 rounded-control px-3 py-2.5 text-left hover:bg-surface-raised aria-[current=true]:bg-accent/15"
+        className="group flex w-full items-start justify-between gap-3 rounded-control px-3 py-2.5 text-left hover:bg-surface-muted aria-[current=true]:bg-brand/15"
       >
         <span className="min-w-0">
           <span className="block text-sm font-medium text-ink">{a.title}</span>
@@ -48,7 +48,7 @@ export default function Help() {
           placeholder="Filter the guides, for example “HTTPS” or “backup”"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="block h-11 w-full rounded-control border border-line bg-surface-sunken pl-11 pr-3.5 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+          className="block h-11 w-full rounded-control border border-line bg-surface-muted pl-11 pr-3.5 text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
         />
       </label>
 

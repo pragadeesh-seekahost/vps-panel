@@ -7,7 +7,7 @@ export function Breadcrumbs({ path, onNavigate }: { path: string; onNavigate: (p
       <button
         type="button"
         onClick={() => onNavigate("")}
-        className="inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-ink-muted hover:bg-surface-raised hover:text-ink"
+        className="inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-ink-muted hover:bg-surface-muted hover:text-ink"
       >
         <Home size={15} aria-hidden /> Home
       </button>
@@ -21,7 +21,7 @@ export function Breadcrumbs({ path, onNavigate }: { path: string; onNavigate: (p
               type="button"
               onClick={() => onNavigate(to)}
               aria-current={last ? "page" : undefined}
-              className={`max-w-[16rem] truncate rounded-control px-2 py-1 ${last ? "font-medium text-ink" : "text-ink-muted hover:bg-surface-raised hover:text-ink"}`}
+              className={`max-w-[16rem] truncate rounded-control px-2 py-1 ${last ? "font-medium text-ink" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}
             >
               {p}
             </button>

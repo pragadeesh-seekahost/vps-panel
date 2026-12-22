@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import { api, errorMessage } from "../api";
-import { Alert, AuthLayout, Button, Field } from "../components/ui";
+import { Alert, AuthButton, AuthLayout, AuthLink, Field } from "../components/ui";
 
 export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; notice?: string }) {
   const [email, setEmail] = useState("");
@@ -59,9 +59,10 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
             : "Enter the 6-digit code from your authenticator app."
         }
       >
-        <form onSubmit={(e) => void submitCode(e)} className="space-y-4">
+        <form onSubmit={(e) => void submitCode(e)} className="space-y-6">
           {useRecovery ? (
             <Field
+              tall
               key="rc"
               label="Recovery code"
               autoComplete="off"
@@ -72,6 +73,7 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
             />
           ) : (
             <Field
+              tall
               key="totp"
               label="6-digit code"
               inputMode="numeric"
@@ -84,12 +86,8 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
             />
           )}
           {error && <Alert>{error}</Alert>}
-          <Button type="submit" className="w-full" disabled={busy || !code.trim()}>
-            {busy ? "Checking…" : "Sign in"}
-          </Button>
-          <button
-            type="button"
-            className="w-full text-center text-sm font-medium text-accent-strong hover:underline"
+          <AuthButton disabled={busy || !code.trim()}>{busy ? "Checking…" : "Sign in"}</AuthButton>
+          <AuthLink
             onClick={() => {
               setUseRecovery(!useRecovery);
               setCode("");
@@ -97,17 +95,26 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
             }}
           >
             {useRecovery ? "Use my authenticator app instead" : "Lost your phone? Use a recovery code"}
-          </button>
+          </AuthLink>
         </form>
       </AuthLayout>
     );
   }
 
   return (
-    <AuthLayout title="Sign in">
-      <form onSubmit={(e) => void submitPassword(e)} className="space-y-4">
+    <AuthLayout
+      title="Sign in"
+      below={
+        <>
+          Locked out? On the server, run{" "}
+          <code className="whitespace-nowrap font-mono text-[13px] text-ink">sudo skpanel admin reset-password</code>
+        </>
+      }
+    >
+      <form onSubmit={(e) => void submitPassword(e)} className="space-y-6">
         {notice && <Alert tone="info">{notice}</Alert>}
         <Field
+          tall
           label="Email"
           type="email"
           autoComplete="username"
@@ -117,6 +124,7 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
           onChange={(e) => setEmail(e.target.value)}
         />
         <Field
+          tall
           label="Password"
           type="password"
           autoComplete="current-password"
@@ -125,12 +133,7 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
           onChange={(e) => setPassword(e.target.value)}
         />
         {error && <Alert>{error}</Alert>}
-        <Button type="submit" className="w-full" disabled={busy}>
-          {busy ? "Signing in…" : "Continue"}
-        </Button>
-        <p className="text-center text-xs text-ink-faint">
-          Locked out? On the server, run <code className="font-mono">sudo skpanel admin reset-password</code>.
-        </p>
+        <AuthButton disabled={busy}>{busy ? "Signing in…" : "Continue"}</AuthButton>
       </form>
     </AuthLayout>
   );

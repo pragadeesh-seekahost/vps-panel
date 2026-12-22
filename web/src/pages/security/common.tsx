@@ -8,11 +8,11 @@ import { Alert, Button, Card } from "../../components/ui";
 export function statusIcon(s: CheckStatus, size = 18) {
   switch (s) {
     case "pass":
-      return <CheckCircle2 size={size} className="shrink-0 text-good" aria-label="passed" />;
+      return <CheckCircle2 size={size} className="shrink-0 text-green" aria-label="passed" />;
     case "warn":
-      return <AlertTriangle size={size} className="shrink-0 text-warn" aria-label="warning" />;
+      return <AlertTriangle size={size} className="shrink-0 text-amber" aria-label="warning" />;
     case "fail":
-      return <XCircle size={size} className="shrink-0 text-bad" aria-label="failed" />;
+      return <XCircle size={size} className="shrink-0 text-red" aria-label="failed" />;
     default:
       return <MinusCircle size={size} className="shrink-0 text-ink-faint" aria-label="does not apply" />;
   }
@@ -43,15 +43,15 @@ export function PendingChange({ pending }: { pending: FirewallPending }) {
     },
   });
   return (
-    <div className="rounded-card border border-warn/40 bg-warn/10 p-5" role="alert">
+    <div className="rounded-card border border-amber/40 bg-amber/10 p-5" role="alert">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
-          <ShieldAlert size={22} className="mt-0.5 shrink-0 text-warn" aria-hidden />
+          <ShieldAlert size={22} className="mt-0.5 shrink-0 text-amber" aria-hidden />
           <div>
             <div className="font-medium text-ink">{pending.summary}. Keep this change?</div>
             <p className="mt-1 text-sm text-ink-muted">
               If you can still use the panel, keep it. If the change cut you off, do nothing: it is undone automatically
-              in <span className="font-semibold tabular-nums text-ink">{left}s</span>.
+              in <span className="font-medium tabular-nums text-ink">{left}s</span>.
             </p>
           </div>
         </div>
@@ -91,10 +91,10 @@ export function ToolInstall({
   return (
     <Card>
       <div className="flex flex-col items-center gap-4 py-8 text-center">
-        <span className="flex h-12 w-12 items-center justify-center rounded-card bg-accent/15 text-accent-strong">
+        <span className="flex h-12 w-12 items-center justify-center rounded-card bg-brand/15 text-brand-strong">
           {icon}
         </span>
-        <div className="text-base font-semibold">{title}</div>
+        <div className="text-base font-medium">{title}</div>
         <div className="max-w-lg text-sm text-ink-muted">{children}</div>
         {!job && (
           <Button disabled={install.isPending} onClick={() => install.mutate()}>

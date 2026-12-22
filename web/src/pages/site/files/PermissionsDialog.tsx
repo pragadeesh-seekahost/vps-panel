@@ -52,7 +52,7 @@ export function PermissionsDialog({
                     <input
                       type="checkbox"
                       aria-label={`${w} ${x}`}
-                      className="h-4 w-4 accent-accent"
+                      className="h-4 w-4 accent-brand"
                       checked={(mode & bit(wi, pi)) !== 0}
                       onChange={(e) => setMode(e.target.checked ? mode | bit(wi, pi) : mode & ~bit(wi, pi))}
                     />
@@ -62,7 +62,7 @@ export function PermissionsDialog({
             ))}
           </tbody>
         </table>
-        <div className="flex items-center justify-between rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm">
+        <div className="flex items-center justify-between rounded-control border border-line bg-surface-muted px-3 py-2 text-sm">
           <span className="text-ink-muted">Numeric</span>
           <span className="font-mono">{octal}</span>
         </div>

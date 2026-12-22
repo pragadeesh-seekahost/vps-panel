@@ -95,7 +95,7 @@ export default function Files({ site }: { site: Site }) {
 
   return (
     <div
-      className={`relative rounded-card border bg-surface shadow-card transition-colors ${dragging ? "border-accent" : "border-line"}`}
+      className={`relative rounded-card border bg-surface shadow-card transition-colors ${dragging ? "border-brand" : "border-line"}`}
       onDragOver={(e) => {
         e.preventDefault();
         if (canEdit) setDragging(true);
@@ -136,11 +136,11 @@ export default function Files({ site }: { site: Site }) {
       </div>
 
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-accent/5 px-5 py-2.5 text-sm">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-brand/5 px-5 py-2.5 text-sm">
           <span className="mr-2 font-medium">{selected.size} selected</span>
           <a
             href={api.zipDownloadURL(site.id, selPaths)}
-            className="inline-flex h-8 items-center gap-2 rounded-control border border-line bg-surface-raised px-3 text-xs font-medium hover:border-line-strong"
+            className="inline-flex h-8 items-center gap-2 rounded-control border border-line bg-surface-muted px-3 text-xs font-medium hover:border-line-strong"
           >
             <Download size={14} aria-hidden /> Download zip
           </a>
@@ -207,9 +207,9 @@ export default function Files({ site }: { site: Site }) {
       />
 
       {dragging && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-card bg-accent/10 backdrop-blur-[1px]">
-          <div className="flex items-center gap-2 rounded-control bg-surface-raised px-4 py-3 text-sm font-medium shadow-card">
-            <Upload size={16} className="text-accent-strong" aria-hidden /> Drop to upload to {cwd || "Home"}
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-card bg-brand/10 backdrop-blur-[1px]">
+          <div className="flex items-center gap-2 rounded-control bg-surface-muted px-4 py-3 text-sm font-medium shadow-card">
+            <Upload size={16} className="text-brand-strong" aria-hidden /> Drop to upload to {cwd || "Home"}
           </div>
         </div>
       )}

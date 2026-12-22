@@ -108,13 +108,13 @@ export function Manage({ site, status, onJob }: { site: Site; status: WPStatus; 
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold">WordPress {status.version}</h2>
+              <h2 className="text-lg font-medium">WordPress {status.version}</h2>
               {status.core_update ? (
-                <Badge tone="warn">Version {status.core_update} available</Badge>
+                <Badge tone="amber">Version {status.core_update} available</Badge>
               ) : (
-                <Badge tone="good">Up to date</Badge>
+                <Badge tone="green">Up to date</Badge>
               )}
-              {status.maintenance && <Badge tone="warn">Maintenance mode</Badge>}
+              {status.maintenance && <Badge tone="amber">Maintenance mode</Badge>}
               {!status.managed && <Badge>Installed outside the panel</Badge>}
             </div>
             {status.url && (
@@ -147,7 +147,7 @@ export function Manage({ site, status, onJob }: { site: Site; status: WPStatus; 
           </div>
         )}
         {httpOnly && canEdit && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-accent/30 bg-accent/10 px-4 py-3 text-sm">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-brand/30 bg-brand/10 px-4 py-3 text-sm">
             <span>The site has a certificate but WordPress still uses http:// addresses.</span>
             <Button size="sm" disabled={settings.isPending} onClick={() => settings.mutate({ https: true })}>
               <Lock size={14} aria-hidden /> Switch WordPress to HTTPS

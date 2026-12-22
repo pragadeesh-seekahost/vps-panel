@@ -11,7 +11,7 @@ import { useCanEdit } from "../../session";
 const nf = new Intl.NumberFormat();
 
 const parts = [
-  { key: "files", label: "Files", color: "rgb(var(--accent))" },
+  { key: "files", label: "Files", color: "rgb(var(--brand))" },
   { key: "databases", label: "Databases", color: "rgb(60 110 156)" },
   { key: "backups_here", label: "Backups on this server", color: "rgb(var(--ink-faint))" },
 ] as const;
@@ -32,7 +32,7 @@ function Split({ values }: { values: Record<PartKey, number> }) {
   const sum = parts.reduce((a, p) => a + values[p.key], 0);
   return (
     <div>
-      <div className="flex h-3 gap-0.5 overflow-hidden rounded-pill bg-surface-sunken" aria-hidden>
+      <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-surface-muted" aria-hidden>
         {sum > 0 &&
           parts
             .filter((p) => values[p.key] > 0)
@@ -142,7 +142,7 @@ function History({ days }: { days: UsageDay[] }) {
       </svg>
       {hd && hover !== null && (
         <div
-          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-tile border border-line bg-white px-3 py-2 text-xs shadow-card"
+          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-xl border border-line bg-surface px-3 py-2 text-xs shadow-card"
           style={{ left: Math.min(Math.max(x(hover), 100), w - 100) }}
         >
           <div className="font-medium text-ink">{dayLabel(hd.day, true)}</div>
@@ -166,7 +166,7 @@ function PathList({ title, items, empty }: { title: string; items: UsageItem[]; 
   const first = items[0]?.bytes || 1;
   return (
     <Tile className="min-w-0">
-      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      <h3 className="text-sm font-medium text-ink">{title}</h3>
       {items.length === 0 ? (
         <p className="mt-3 text-sm text-ink-muted">{empty}</p>
       ) : (
@@ -177,7 +177,7 @@ function PathList({ title, items, empty }: { title: string; items: UsageItem[]; 
               className="relative flex items-center justify-between gap-3 overflow-hidden rounded-control px-2 py-1 text-sm"
             >
               <span
-                className="absolute inset-y-0 left-0 rounded-control bg-accent/[0.12]"
+                className="absolute inset-y-0 left-0 rounded-control bg-brand/[0.12]"
                 style={{ width: `${(e.bytes / first) * 100}%` }}
                 aria-hidden
               />
@@ -244,7 +244,7 @@ export default function Usage({ site }: { site: Site }) {
             <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
               <div>
                 <div className="text-xs font-medium text-ink-muted">On this server</div>
-                <div className="mt-1 text-4xl font-light tabular-nums text-ink">{formatBytes(sum.total)}</div>
+                <div className="mt-1 text-2xl font-normal tabular-nums text-ink">{formatBytes(sum.total)}</div>
               </div>
               <div className="text-sm text-ink-muted">
                 {nf.format(d.file_count)} files ·{" "}
@@ -304,7 +304,7 @@ export default function Usage({ site }: { site: Site }) {
           {(d.databases.length > 0 || d.backups.length > 0) && (
             <div className="grid gap-6 lg:grid-cols-2">
               <Tile className="min-w-0">
-                <h3 className="text-sm font-semibold text-ink">Databases</h3>
+                <h3 className="text-sm font-medium text-ink">Databases</h3>
                 {d.databases.length === 0 ? (
                   <p className="mt-3 text-sm text-ink-muted">This website has no databases.</p>
                 ) : (
@@ -322,7 +322,7 @@ export default function Usage({ site }: { site: Site }) {
                 )}
               </Tile>
               <Tile className="min-w-0">
-                <h3 className="text-sm font-semibold text-ink">Backups</h3>
+                <h3 className="text-sm font-medium text-ink">Backups</h3>
                 {d.backups.length === 0 ? (
                   <p className="mt-3 text-sm text-ink-muted">No backups of this website yet.</p>
                 ) : (

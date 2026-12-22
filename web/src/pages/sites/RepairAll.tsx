@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Wrench } from "lucide-react";
 import { api, errorMessage } from "../../api";
 import { formatDateTime } from "../../format";
 import JobProgress from "../../components/JobProgress";
@@ -18,22 +18,30 @@ export function RepairAll() {
   return (
     <Card
       title="Repair"
-      info="Writes the server-wide settings and every site's configuration, cron jobs and SSH access again from the panel's settings. It runs by itself after each panel update."
+      icon={<Wrench />}
+      follow
+      wash={drifted.length > 0 ? "warm" : undefined}
       actions={
         q.data &&
         (drifted.length > 0 ? (
-          <Badge tone="bad">{drifted.length} need repair</Badge>
+          <Badge tone="red">{drifted.length} need repair</Badge>
         ) : (
-          <Badge tone="good">In order</Badge>
+          <Badge tone="green">In order</Badge>
         ))
       }
     >
       <div className="space-y-4">
+        {drifted.length === 0 && !running && (
+          <p className="text-sm text-ink-muted">
+            Every website's settings, cron jobs and SSH access match the panel. Repair writes them again; it also runs
+            by itself after each panel update.
+          </p>
+        )}
         {drifted.length > 0 && (
           <ul className="space-y-1.5 text-sm">
             {drifted.map((d) => (
               <li key={d.id}>
-                <button className="text-accent-strong hover:underline" onClick={() => navigate(`/sites/${d.id}`)}>
+                <button className="text-brand-strong hover:underline" onClick={() => navigate(`/sites/${d.id}`)}>
                   {d.domain}
                 </button>
                 : {d.problems.map((p) => p.text).join("; ")}
@@ -66,7 +74,7 @@ export function RepairAll() {
           disabled={!!running || run.isPending}
           onClick={() => run.mutate()}
         >
-          <RefreshCw size={16} aria-hidden /> Repair everything
+          Repair all
         </Button>
       </div>
     </Card>

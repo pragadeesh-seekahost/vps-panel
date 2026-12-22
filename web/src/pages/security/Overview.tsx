@@ -11,10 +11,10 @@ import { PendingChange, statusIcon } from "./common";
 const order = { fail: 0, warn: 1, pass: 2, na: 3 };
 
 function scoreLabel(score: number): { text: string; tone: "good" | "accent" | "warn" | "bad"; color: string } {
-  if (score >= 90) return { text: "Excellent", tone: "good", color: "rgb(var(--good))" };
-  if (score >= 75) return { text: "Good", tone: "accent", color: "rgb(var(--accent))" };
-  if (score >= 50) return { text: "Needs work", tone: "warn", color: "rgb(var(--warn))" };
-  return { text: "At risk", tone: "bad", color: "rgb(var(--bad))" };
+  if (score >= 90) return { text: "Excellent", tone: "good", color: "rgb(var(--green))" };
+  if (score >= 75) return { text: "Good", tone: "accent", color: "rgb(var(--brand))" };
+  if (score >= 50) return { text: "Needs work", tone: "warn", color: "rgb(var(--amber))" };
+  return { text: "At risk", tone: "bad", color: "rgb(var(--red))" };
 }
 
 function ScoreRing({ score }: { score: number }) {
@@ -59,16 +59,16 @@ function ScoreRing({ score }: { score: number }) {
 
 type Tone = "good" | "warn" | "bad" | "neutral";
 const toneIcon: Record<Tone, string> = {
-  good: "bg-good/[0.12] text-good-ink",
-  warn: "bg-warn/[0.13] text-warn-ink",
-  bad: "bg-bad/[0.10] text-bad-ink",
-  neutral: "bg-surface-sunken text-ink-faint",
+  good: "bg-green/[0.12] text-green",
+  warn: "bg-amber/[0.13] text-amber",
+  bad: "bg-red/[0.10] text-red",
+  neutral: "bg-surface-muted text-ink-faint",
 };
 const toneChip: Record<Tone, string> = {
-  good: "bg-good/[0.12] text-good-ink",
-  warn: "bg-warn/[0.13] text-warn-ink",
-  bad: "bg-bad/[0.10] text-bad-ink",
-  neutral: "bg-surface-sunken text-ink-muted",
+  good: "bg-green/[0.12] text-green",
+  warn: "bg-amber/[0.13] text-amber",
+  bad: "bg-red/[0.10] text-red",
+  neutral: "bg-surface-muted text-ink-muted",
 };
 
 function ProtectionTile({
@@ -93,8 +93,8 @@ function ProtectionTile({
   const body = (
     <>
       <div className="flex items-start justify-between gap-3">
-        <span className={`flex h-11 w-11 items-center justify-center rounded-pill ${toneIcon[tone]}`}>{icon}</span>
-        <span className={`rounded-pill px-2.5 py-1 text-xs font-medium ${toneChip[tone]}`}>{state}</span>
+        <span className={`flex h-11 w-11 items-center justify-center rounded-full ${toneIcon[tone]}`}>{icon}</span>
+        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${toneChip[tone]}`}>{state}</span>
       </div>
       <div className="mt-5">
         <div className="text-sm text-ink-muted">{label}</div>
@@ -107,7 +107,7 @@ function ProtectionTile({
       )}
     </>
   );
-  const cls = "glass flex flex-col rounded-tile p-5 text-left";
+  const cls = "glass flex flex-col rounded-xl p-5 text-left";
   return go ? (
     <button
       type="button"
@@ -126,12 +126,12 @@ function CheckRow({ check, onFix, busy }: { check: SecurityCheck; onFix: (id: st
     <button
       type="button"
       onClick={() => navigate(check.link!)}
-      className="group inline-flex items-center gap-1 text-left text-sm font-medium text-ink hover:text-accent-strong"
+      className="group inline-flex items-center gap-1 text-left text-sm font-medium text-ink hover:text-brand-strong"
     >
       {check.title}
       <ChevronRight
         size={14}
-        className="shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-accent-strong"
+        className="shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-brand-strong"
         aria-hidden
       />
     </button>
@@ -205,7 +205,7 @@ export default function SecurityOverview() {
             <ScoreRing score={score} />
             <div className="min-w-[170px] flex-1">
               <div className="text-sm text-ink-muted">Security score</div>
-              <div className="mt-0.5 text-3xl font-light" style={{ color: label.color }}>
+              <div className="mt-0.5 text-2xl font-normal" style={{ color: label.color }}>
                 {label.text}
               </div>
               <p className="mt-2 text-sm text-ink-muted">
@@ -221,7 +221,7 @@ export default function SecurityOverview() {
                 counts[k] > 0 && (
                   <span
                     key={k}
-                    className={`rounded-pill ${k === "fail" ? "bg-bad" : k === "warn" ? "bg-warn" : "bg-good"}`}
+                    className={`rounded-full ${k === "fail" ? "bg-red" : k === "warn" ? "bg-amber" : "bg-green"}`}
                     style={{ flexGrow: counts[k] }}
                   />
                 ),
@@ -229,13 +229,13 @@ export default function SecurityOverview() {
           </div>
           <ul className="mb-6 mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-ink-muted">
             <li className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-pill bg-bad" aria-hidden /> {counts.fail} to fix
+              <span className="h-2 w-2 rounded-full bg-red" aria-hidden /> {counts.fail} to fix
             </li>
             <li className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-pill bg-warn" aria-hidden /> {counts.warn} to look at
+              <span className="h-2 w-2 rounded-full bg-amber" aria-hidden /> {counts.warn} to look at
             </li>
             <li className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-pill bg-good" aria-hidden /> {counts.pass} passing
+              <span className="h-2 w-2 rounded-full bg-green" aria-hidden /> {counts.pass} passing
             </li>
           </ul>
           <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-4">

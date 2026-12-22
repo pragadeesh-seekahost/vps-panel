@@ -46,11 +46,11 @@ export default function JobProgress({
           const active = i === job.step && job.state === "running";
           return (
             <li key={name} className="flex items-center gap-2 text-sm">
-              {done && <CheckCircle2 size={16} className="text-good" aria-label="done" />}
-              {failed && <XCircle size={16} className="text-bad" aria-label="failed" />}
-              {active && <Loader2 size={16} className="animate-spin text-accent-strong" aria-label="in progress" />}
+              {done && <CheckCircle2 size={16} className="text-green" aria-label="done" />}
+              {failed && <XCircle size={16} className="text-red" aria-label="failed" />}
+              {active && <Loader2 size={16} className="animate-spin text-brand-strong" aria-label="in progress" />}
               {!done && !failed && !active && <Circle size={16} className="text-ink-faint" aria-label="waiting" />}
-              <span className={done || active ? "text-ink" : failed ? "text-bad-ink" : "text-ink-muted"}>{name}</span>
+              <span className={done || active ? "text-ink" : failed ? "text-red" : "text-ink-muted"}>{name}</span>
             </li>
           );
         })}
@@ -63,7 +63,7 @@ export default function JobProgress({
           <summary className="cursor-pointer text-xs text-ink-muted hover:text-ink">Details</summary>
           <pre
             ref={logRef}
-            className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-surface-sunken p-3 font-mono text-xs leading-relaxed text-ink-muted"
+            className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-surface-muted p-3 font-mono text-xs leading-relaxed text-ink-muted"
           >
             {job.log}
           </pre>

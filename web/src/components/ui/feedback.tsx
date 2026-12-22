@@ -1,21 +1,34 @@
 import { ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Info } from "lucide-react";
+import { Info, X } from "lucide-react";
 
 const alertTones = {
-  error: "border-bad/25 bg-bad/[0.07] text-bad-ink",
-  info: "border-line bg-white/70 text-ink",
-  success: "border-good/25 bg-good/[0.08] text-good-ink",
-  warning: "border-warn/30 bg-warn/[0.09] text-warn-ink",
+  error: "border-red/25 bg-red-soft/60 text-red",
+  info: "border-line bg-surface-muted text-ink",
+  success: "border-green/25 bg-green-soft/60 text-green",
+  warning: "border-amber/30 bg-amber-soft/60 text-amber",
 };
 
 export function Alert({ tone = "error", children }: { tone?: keyof typeof alertTones; children: ReactNode }) {
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`rounded-tile border px-4 py-3 text-sm ${alertTones[tone]}`}
+      className={`rounded-xl border px-4 py-3 text-sm [overflow-wrap:anywhere] ${alertTones[tone]}`}
     >
       {children}
+    </div>
+  );
+}
+
+/** A soft blue note with a bar on its left: what the panel noticed, in a sentence. */
+export function Insight({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-brand-tint to-brand-soft/60 px-4 py-3.5">
+      <div className="flex min-w-0 flex-1 basis-64 gap-3">
+        <span className="w-[3px] shrink-0 self-stretch rounded-full bg-brand" aria-hidden />
+        <div className="min-w-0 text-sm text-ink">{children}</div>
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
@@ -49,7 +62,7 @@ export function InfoTip({ children, label = "More information" }: { children: Re
         type="button"
         aria-label={label}
         aria-describedby={id}
-        className="inline-flex h-5 w-5 items-center justify-center rounded-pill text-ink-faint transition-colors hover:text-ink focus-visible:text-ink"
+        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-ink-faint transition-colors hover:text-ink focus-visible:text-ink"
       >
         <Info size={15} strokeWidth={2} aria-hidden />
       </button>
@@ -59,7 +72,7 @@ export function InfoTip({ children, label = "More information" }: { children: Re
         role="tooltip"
         hidden={!open}
         style={{ marginLeft: shift }}
-        className="pointer-events-none absolute left-1/2 top-full z-40 mt-2 w-max max-w-[min(300px,calc(100vw-32px))] -translate-x-1/2 rounded-tile bg-ink px-3.5 py-2.5 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-white shadow-pop"
+        className="pointer-events-none absolute left-1/2 top-full z-40 mt-2 w-max max-w-[min(300px,calc(100vw-32px))] -translate-x-1/2 rounded-xl bg-tip px-3.5 py-2.5 text-left text-xs font-normal leading-relaxed text-tip-ink shadow-pop"
       >
         {children}
       </span>
@@ -67,34 +80,34 @@ export function InfoTip({ children, label = "More information" }: { children: Re
   );
 }
 
-export function Badge({
-  tone = "neutral",
-  children,
-}: {
-  tone?: "neutral" | "accent" | "good" | "warn" | "bad";
-  children: ReactNode;
-}) {
-  const styles = {
-    neutral: "bg-surface-sunken text-ink-muted border-line",
-    accent: "bg-accent-soft text-accent-strong border-accent/20",
-    good: "bg-good/[0.12] text-good-ink border-good/20",
-    warn: "bg-warn/[0.13] text-warn-ink border-warn/25",
-    bad: "bg-bad/[0.10] text-bad-ink border-bad/20",
-  }[tone];
+export type Tone = "green" | "amber" | "red" | "grey" | "brand" | "pink" | "violet";
+
+const badgeTones: Record<Tone, string> = {
+  green: "bg-green-soft text-green",
+  amber: "bg-amber-soft text-amber",
+  red: "bg-red-soft text-red",
+  grey: "bg-surface-muted text-ink-muted ring-1 ring-inset ring-line",
+  brand: "bg-brand-soft text-brand-strong",
+  pink: "bg-pink-soft text-pink",
+  violet: "bg-violet-soft text-violet",
+};
+
+export function Badge({ tone = "grey", dot, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-pill border px-2.5 py-0.5 text-xs font-medium ${styles}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${badgeTones[tone]}`}
+    >
+      {dot && <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />}
       {children}
     </span>
   );
 }
 
-export function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
+/** What a card shows when it has nothing yet: a short line, and what to do about it. */
+export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-3 py-10 text-center">
-      <span className="flex h-14 w-14 items-center justify-center rounded-pill bg-accent-soft text-accent-strong">
-        {icon}
-      </span>
-      <div className="text-sm font-medium">{title}</div>
+    <div className="flex flex-col items-center gap-2 py-10 text-center">
+      <div className="text-sm font-medium text-ink">{title}</div>
       {children && <div className="max-w-sm text-sm text-ink-muted">{children}</div>}
     </div>
   );
@@ -119,21 +132,30 @@ export function Modal({
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [onClose]);
-  // On the page itself: a card's blur would otherwise trap the fixed overlay inside the card.
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/25 p-4 backdrop-blur-sm sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/30 p-4 sm:items-center"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
-        className={`page-enter max-h-[90vh] w-full overflow-auto rounded-card border border-white bg-white p-7 shadow-pop ${wide ? "max-w-3xl" : "max-w-lg"}`}
+        className={`max-h-[90vh] w-full overflow-auto rounded-[20px] border-card border-edge bg-surface p-7 shadow-pop ${wide ? "max-w-3xl" : "max-w-lg"}`}
       >
-        <h2 id={id} className="text-xl font-semibold tracking-[-0.01em]">
-          {title}
-        </h2>
+        <div className="flex items-start justify-between gap-4">
+          <h2 id={id} className="text-lg font-medium">
+            {title}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="-mr-2 -mt-1 rounded-full p-1.5 text-ink-faint hover:bg-surface-muted hover:text-ink"
+          >
+            <X size={18} aria-hidden />
+          </button>
+        </div>
         {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
         <div className="mt-5">{children}</div>
       </div>

@@ -1,25 +1,22 @@
 import Wordmark from "../Wordmark";
 
-function BrandMark({ size = 36 }: { size?: number }) {
+/** The SeekaDock mark: three docked bars on a blue tile. */
+export function BrandMark({ size = 30 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden>
-      <circle cx="18" cy="18" r="18" fill="rgb(var(--ink))" />
-      <rect x="9" y="10" width="13" height="4.5" rx="2.25" fill="rgb(var(--accent-soft))" />
+      <rect width="36" height="36" rx="10" fill="rgb(var(--brand))" />
+      <rect x="9" y="10" width="13" height="4.5" rx="2.25" fill="#fff" fillOpacity="0.55" />
       <rect x="12" y="16" width="15" height="4.5" rx="2.25" fill="#fff" />
-      <rect x="9" y="22" width="18" height="4.5" rx="2.25" fill="rgb(var(--accent))" />
+      <rect x="9" y="22" width="18" height="4.5" rx="2.25" fill="#fff" fillOpacity="0.8" />
     </svg>
   );
 }
 
 export function Brand() {
   return (
-    <span
-      className="inline-flex select-none items-center gap-2.5 rounded-pill bg-white/80 py-1.5 pl-1.5 pr-4 shadow-card ring-1 ring-white"
-      role="img"
-      aria-label="SeekaDock"
-    >
-      <BrandMark size={32} />
-      <Wordmark height={13} />
+    <span className="flex select-none items-center gap-2.5" role="img" aria-label="SeekaDock">
+      <BrandMark />
+      <Wordmark height={14} />
     </span>
   );
 }

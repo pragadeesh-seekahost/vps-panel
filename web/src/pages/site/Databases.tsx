@@ -118,7 +118,7 @@ function EngineDatabases({ site }: { site: Site }) {
               return (
                 <li key={d.name} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-surface-raised text-ink-muted">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-surface-muted text-ink-muted">
                       <Database size={17} aria-hidden />
                     </span>
                     <div className="min-w-0">
@@ -134,7 +134,7 @@ function EngineDatabases({ site }: { site: Site }) {
                   <div className="flex flex-wrap gap-2">
                     <a
                       href={api.databaseExportURL(site.id, d.name, engine)}
-                      className="inline-flex h-8 items-center gap-2 rounded-control border border-line bg-surface-raised px-3 text-xs font-medium text-ink hover:border-line-strong"
+                      className="inline-flex h-8 items-center gap-2 rounded-control border border-line bg-surface-muted px-3 text-xs font-medium text-ink hover:border-line-strong"
                     >
                       <Download size={14} aria-hidden /> Export
                     </a>
@@ -191,7 +191,7 @@ function EngineDatabases({ site }: { site: Site }) {
             {data.users.map((u) => (
               <li key={u.name} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-surface-raised text-ink-muted">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-surface-muted text-ink-muted">
                     <UserRound size={17} aria-hidden />
                   </span>
                   <div className="min-w-0">

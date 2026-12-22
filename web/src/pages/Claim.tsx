@@ -1,7 +1,7 @@
 import { FormEvent, useState } from "react";
 import { api, errorMessage, TOTPSetup } from "../api";
 import TOTPStep from "../components/TOTPStep";
-import { Alert, AuthLayout, Button, Checkbox, Field, RecoveryCodes } from "../components/ui";
+import { Alert, AuthButton, AuthLayout, AuthLink, AuthNote, Checkbox, Field, RecoveryCodes } from "../components/ui";
 
 type Step = "code" | "account" | "totp" | "codes";
 
@@ -77,12 +77,13 @@ export default function Claim({
 
   if (step === "code") {
     return (
-      <AuthLayout step="Step 1 of 4" title="Claim this server">
+      <AuthLayout step={{ at: 1, of: 4 }} title="Claim this server">
         <form onSubmit={(e) => void submitCode(e)} className="space-y-5">
           {useRoot ? (
             <>
-              <Alert tone="info">Enter the root password from your server's welcome email.</Alert>
+              <AuthNote>Enter the root password from your server's welcome email.</AuthNote>
               <Field
+                tall
                 key="root"
                 label="Root password"
                 type="password"
@@ -94,11 +95,12 @@ export default function Claim({
             </>
           ) : (
             <>
-              <Alert tone="info">
+              <AuthNote>
                 The claim code is shown when you log in to the server over SSH. You can also run{" "}
-                <code className="font-mono">sudo skpanel claim-token</code>.
-              </Alert>
+                <code className="font-mono text-[13px] text-ink">sudo skpanel claim-token</code>.
+              </AuthNote>
               <Field
+                tall
                 key="code"
                 label="Claim code"
                 placeholder="xxxx-xxxx-xxxx-xxxx"
@@ -111,13 +113,9 @@ export default function Claim({
             </>
           )}
           {error && <Alert>{error}</Alert>}
-          <Button type="submit" className="w-full" disabled={busy || !code.trim()}>
-            {busy ? "Checking…" : "Continue"}
-          </Button>
+          <AuthButton disabled={busy || !code.trim()}>{busy ? "Checking…" : "Continue"}</AuthButton>
           {rootPasswordAvailable && (
-            <button
-              type="button"
-              className="w-full text-center text-sm font-medium text-accent-strong hover:underline"
+            <AuthLink
               onClick={() => {
                 setUseRoot(!useRoot);
                 setCode("");
@@ -125,7 +123,7 @@ export default function Claim({
               }}
             >
               {useRoot ? "Use the claim code instead" : "Use the root password instead"}
-            </button>
+            </AuthLink>
           )}
         </form>
       </AuthLayout>
@@ -135,12 +133,13 @@ export default function Claim({
   if (step === "account") {
     return (
       <AuthLayout
-        step="Step 2 of 4"
+        step={{ at: 2, of: 4 }}
         title="Create your admin account"
         subtitle="You'll use this to sign in to the panel."
       >
-        <form onSubmit={submitAccount} className="space-y-4">
+        <form onSubmit={submitAccount} className="space-y-5">
           <Field
+            tall
             label="Email"
             type="email"
             autoComplete="username"
@@ -150,6 +149,7 @@ export default function Claim({
             error={accountError.email}
           />
           <Field
+            tall
             label="Password"
             type="password"
             autoComplete="new-password"
@@ -160,6 +160,7 @@ export default function Claim({
             error={accountError.password}
           />
           <Field
+            tall
             label="Confirm password"
             type="password"
             autoComplete="new-password"
@@ -167,9 +168,7 @@ export default function Claim({
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
           />
-          <Button type="submit" className="w-full">
-            Continue
-          </Button>
+          <AuthButton>Continue</AuthButton>
         </form>
       </AuthLayout>
     );
@@ -178,30 +177,32 @@ export default function Claim({
   if (step === "totp" && setup) {
     return (
       <AuthLayout
-        step="Step 3 of 4"
+        step={{ at: 3, of: 4 }}
         title="Set up two-step login"
         subtitle="Every sign-in will need a code from your phone as well as your password."
       >
         <TOTPStep setup={setup} busy={busy} error={error} onSubmit={submitTotp} submitLabel="Create account" />
-        <Button variant="ghost" className="mt-2 w-full" onClick={() => setStep("account")}>
-          Back
-        </Button>
+        <div className="mt-4">
+          <AuthLink muted onClick={() => setStep("account")}>
+            Back
+          </AuthLink>
+        </div>
       </AuthLayout>
     );
   }
 
   return (
     <AuthLayout
-      step="Step 4 of 4"
+      step={{ at: 4, of: 4 }}
       title="Save your recovery codes"
       subtitle="If you lose your phone, each of these codes lets you sign in once. Store them somewhere safe, like a password manager."
     >
       <div className="space-y-5">
         <RecoveryCodes codes={codes} />
         <Checkbox label="I've saved my recovery codes." checked={saved} onChange={setSaved} />
-        <Button className="w-full" disabled={!saved} onClick={onDone}>
+        <AuthButton type="button" disabled={!saved} onClick={onDone}>
           Go to the panel
-        </Button>
+        </AuthButton>
       </div>
     </AuthLayout>
   );

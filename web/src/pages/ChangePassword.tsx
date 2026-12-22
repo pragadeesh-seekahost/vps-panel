@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import { api, errorMessage } from "../api";
-import { Alert, AuthLayout, Button, Field } from "../components/ui";
+import { Alert, AuthButton, AuthLayout, AuthLink, Field } from "../components/ui";
 
 export default function ChangePassword({
   email,
@@ -34,13 +34,10 @@ export default function ChangePassword({
     }
   };
   return (
-    <AuthLayout
-      title="Choose your own password"
-      subtitle={`You signed in as ${email} with a temporary password. Replace it with one only you know.`}
-      step="Welcome"
-    >
-      <form onSubmit={(e) => void submit(e)} className="space-y-4">
+    <AuthLayout title="Welcome" subtitle={`Choose your own password for ${email}. The temporary one stops working.`}>
+      <form onSubmit={(e) => void submit(e)} className="space-y-5">
         <Field
+          tall
           label="Temporary password"
           type="password"
           autoComplete="current-password"
@@ -49,6 +46,7 @@ export default function ChangePassword({
           required
         />
         <Field
+          tall
           label="New password"
           type="password"
           autoComplete="new-password"
@@ -58,6 +56,7 @@ export default function ChangePassword({
           required
         />
         <Field
+          tall
           label="New password again"
           type="password"
           autoComplete="new-password"
@@ -66,12 +65,10 @@ export default function ChangePassword({
           required
         />
         {error && <Alert>{error}</Alert>}
-        <Button type="submit" className="w-full" disabled={busy || !current || !next || !again}>
-          Save password
-        </Button>
-        <button type="button" onClick={onSignOut} className="w-full text-center text-sm text-ink-muted hover:text-ink">
+        <AuthButton disabled={busy || !current || !next || !again}>Save password</AuthButton>
+        <AuthLink muted onClick={onSignOut}>
           Sign out
-        </button>
+        </AuthLink>
       </form>
     </AuthLayout>
   );

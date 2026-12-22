@@ -11,7 +11,7 @@ export const isProbablyText = (e: FileEntry) =>
   e.type === "file" && (textExt.test(e.name) || !e.name.includes(".") || e.name.startsWith("."));
 
 export function fileIcon(e: FileEntry) {
-  if (e.type === "dir") return <Folder size={17} className="text-accent-strong" aria-hidden />;
+  if (e.type === "dir") return <Folder size={17} className="text-brand-strong" aria-hidden />;
   if (e.type === "symlink") return <Link2 size={17} aria-hidden />;
   if (/\.(png|jpe?g|gif|webp|svg|ico|avif)$/i.test(e.name)) return <FileImage size={17} aria-hidden />;
   if (isArchive(e.name)) return <Archive size={17} aria-hidden />;

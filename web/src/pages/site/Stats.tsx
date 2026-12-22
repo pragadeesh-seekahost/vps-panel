@@ -80,7 +80,7 @@ function Bars({ points, metric, range }: { points: StatsPoint[]; metric: Metric;
                 y={top}
                 width={slot}
                 height={plotH}
-                fill={hover === i ? "rgb(var(--accent) / 0.08)" : "transparent"}
+                fill={hover === i ? "rgb(var(--brand) / 0.08)" : "transparent"}
                 onMouseEnter={() => setHover(i)}
                 tabIndex={0}
                 onFocus={() => setHover(i)}
@@ -91,7 +91,7 @@ function Bars({ points, metric, range }: { points: StatsPoint[]; metric: Metric;
               {bh > 0 && (
                 <path
                   d={`M${x},${top + plotH} v${-(bh - r)} q0,${-r} ${r},${-r} h${barW - 2 * r} q${r},0 ${r},${r} v${bh - r} z`}
-                  fill="rgb(var(--accent))"
+                  fill="rgb(var(--brand))"
                   opacity={hover === null || hover === i ? 1 : 0.55}
                   pointerEvents="none"
                 />
@@ -114,7 +114,7 @@ function Bars({ points, metric, range }: { points: StatsPoint[]; metric: Metric;
       </svg>
       {hp && hover !== null && (
         <div
-          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-tile border border-line bg-white px-3 py-2 text-xs shadow-card"
+          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-xl border border-line bg-surface px-3 py-2 text-xs shadow-card"
           style={{ left: Math.min(Math.max(left + hover * slot + slot / 2, 80), w - 80) }}
         >
           <div className="font-medium text-ink">{pointLabel(hp, range, true)}</div>
@@ -136,7 +136,7 @@ function Figure({ label, value, detail }: { label: string; value: string; detail
   return (
     <Tile>
       <div className="text-xs font-medium text-ink-muted">{label}</div>
-      <div className="mt-2 text-3xl font-light tabular-nums text-ink">{value}</div>
+      <div className="mt-2 text-2xl font-normal tabular-nums text-ink">{value}</div>
       {detail && <div className="mt-1 text-xs text-ink-muted">{detail}</div>}
     </Tile>
   );
@@ -156,7 +156,7 @@ function TopList({
   const first = entries[0]?.count ?? 1;
   return (
     <Tile className="min-w-0">
-      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      <h3 className="text-sm font-medium text-ink">{title}</h3>
       {entries.length === 0 ? (
         <p className="mt-3 text-sm text-ink-muted">{empty}</p>
       ) : (
@@ -167,7 +167,7 @@ function TopList({
               className="relative flex items-center justify-between gap-3 overflow-hidden rounded-control px-2 py-1 text-sm"
             >
               <span
-                className="absolute inset-y-0 left-0 rounded-control bg-accent/[0.12]"
+                className="absolute inset-y-0 left-0 rounded-control bg-brand/[0.12]"
                 style={{ width: `${(e.count / first) * 100}%` }}
                 aria-hidden
               />
@@ -185,16 +185,16 @@ function TopList({
 
 function StatusBar({ t }: { t: SiteStats["totals"] }) {
   const parts = [
-    { label: "2xx OK", n: t.s2xx, cls: "bg-good" },
+    { label: "2xx OK", n: t.s2xx, cls: "bg-green" },
     { label: "3xx Redirect", n: t.s3xx, cls: "bg-ink-faint" },
-    { label: "4xx Not found", n: t.s4xx, cls: "bg-warn" },
-    { label: "5xx Error", n: t.s5xx, cls: "bg-bad" },
+    { label: "4xx Not found", n: t.s4xx, cls: "bg-amber" },
+    { label: "5xx Error", n: t.s5xx, cls: "bg-red" },
   ];
   const sum = parts.reduce((a, p) => a + p.n, 0);
   return (
     <Tile>
-      <h3 className="text-sm font-semibold text-ink">Answers</h3>
-      <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-pill bg-surface-sunken" aria-hidden>
+      <h3 className="text-sm font-medium text-ink">Answers</h3>
+      <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-surface-muted" aria-hidden>
         {sum > 0 &&
           parts
             .filter((p) => p.n > 0)
@@ -264,7 +264,7 @@ export default function Stats({ site }: { site: Site }) {
 
               <Tile>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="text-sm font-semibold text-ink">{metricLabel[metric]}</h3>
+                  <h3 className="text-sm font-medium text-ink">{metricLabel[metric]}</h3>
                   <Segmented
                     label="Measure"
                     value={metric}

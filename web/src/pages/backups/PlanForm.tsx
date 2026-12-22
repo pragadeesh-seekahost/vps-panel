@@ -70,7 +70,7 @@ export function PlanForm({
             ]}
           />
           {!p.all_sites && (
-            <div className="grid gap-2 rounded-control border border-line bg-surface-sunken p-3 sm:grid-cols-2">
+            <div className="grid gap-2 rounded-control border border-line bg-surface-muted p-3 sm:grid-cols-2">
               {(sites.data?.sites ?? []).map((s) => (
                 <Checkbox
                   key={s.id}
