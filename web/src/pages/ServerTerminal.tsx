@@ -1,21 +1,27 @@
+import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
 import { ShieldAlert, SquareTerminal } from "lucide-react";
 import { api, errorMessage } from "../api";
-import { Alert, Button, Card } from "../components/ui";
+import { Alert, Button, Card, Detail, Details, PageHeader, Row } from "../components/ui";
+import { useMe } from "../session";
 
 const TerminalView = lazy(() => import("../components/TerminalView"));
 
 export default function ServerTerminal() {
-  const [open, setOpen] = useState(false);
+  const me = useMe();
+  const info = useQuery({ queryKey: ["system-info"], queryFn: api.systemInfo });
+  const sessions = useQuery({ queryKey: ["sessions"], queryFn: api.sessions });
+  const [opened, setOpened] = useState<Date>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const myIP = sessions.data?.sessions.find((s) => s.id === sessions.data.current)?.ip;
 
   const start = async () => {
     setError(undefined);
     setBusy(true);
     try {
       await api.terminalReady();
-      setOpen(true);
+      setOpened(new Date());
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -24,30 +30,50 @@ export default function ServerTerminal() {
   };
 
   return (
-    <Card
-      title="Server terminal"
-      info="A command line as root: full control of the whole server, the same as logging in with SSH as root."
-    >
-      {open ? (
-        <Suspense fallback={<p className="text-sm text-ink-muted">Loading the terminal…</p>}>
-          <TerminalView path="/api/v1/terminal" label="root" />
-        </Suspense>
-      ) : (
-        <div className="space-y-4">
-          <div className="flex gap-3 rounded-control border border-amber/30 bg-amber/10 p-4 text-sm text-ink">
-            <ShieldAlert size={20} className="mt-0.5 shrink-0 text-amber" aria-hidden />
-            <p>
-              Commands run here can change or delete anything on the server, including every website. Opening the
-              terminal asks for your password, and each session is recorded in the activity log. For work on one
-              website, use the Terminal tab on that website instead: it cannot touch the others.
+    <>
+      <PageHeader title="Server terminal" />
+      <Row className="xl:grid-cols-12">
+        <Card className="xl:col-span-9" title={`root@${info.data?.hostname ?? "server"}`} icon={<SquareTerminal />}>
+          {opened ? (
+            <Suspense fallback={<p className="text-sm text-ink-muted">Loading the terminal…</p>}>
+              <TerminalView path="/api/v1/terminal" label="root" />
+            </Suspense>
+          ) : (
+            <div className="flex min-h-[320px] flex-col items-start justify-center gap-4 rounded-xl bg-code p-6 xl:min-h-[440px]">
+              <p className="max-w-lg text-sm text-code-ink">
+                Opening the terminal asks for your password, and each session is recorded in the activity log.
+              </p>
+              {error && <Alert>{error}</Alert>}
+              <Button disabled={busy} onClick={() => void start()}>
+                {busy ? "Opening…" : "Open root terminal"}
+              </Button>
+            </div>
+          )}
+        </Card>
+        <div className="flex flex-col gap-6 xl:col-span-3">
+          <Card wash="warm" title="Root access" icon={<ShieldAlert />}>
+            <p className="text-sm text-ink-muted">
+              Full control of the whole server, the same as logging in with SSH as root. For one website, use the
+              Terminal tab on that website instead: it cannot touch the others.
             </p>
-          </div>
-          {error && <Alert>{error}</Alert>}
-          <Button disabled={busy} onClick={() => void start()}>
-            <SquareTerminal size={16} aria-hidden /> {busy ? "Opening…" : "Open root terminal"}
-          </Button>
+            {opened && (
+              <Button className="mt-4" variant="secondary" onClick={() => setOpened(undefined)}>
+                Close terminal
+              </Button>
+            )}
+          </Card>
+          <Card className="xl:flex-1" title="This session">
+            <Details>
+              <Detail k="Opened">
+                {opened ? opened.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "Not yet"}
+              </Detail>
+              {myIP && <Detail k="From">{myIP}</Detail>}
+              <Detail k="By">{me.user.email}</Detail>
+            </Details>
+            <p className="mt-3 text-xs text-ink-faint">Opening and closing it is written to the activity log.</p>
+          </Card>
         </div>
-      )}
-    </Card>
+      </Row>
+    </>
   );
 }

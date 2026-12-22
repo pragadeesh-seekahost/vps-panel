@@ -1,84 +1,77 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
-import { KeyRound, Pencil, ShieldOff, Trash2, UserPlus, Users as UsersIcon } from "lucide-react";
+import { UserPlus, Users as UsersIcon } from "lucide-react";
 import { api, errorMessage, Role, UserInfo } from "../api";
-import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Modal, Secrets } from "../components/ui";
-import { timeAgo } from "../format";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Field,
+  LinkButton,
+  Modal,
+  OptionBoxes,
+  PageHeader,
+  Row,
+  Secrets,
+  TableScroll,
+  Td,
+  Th,
+  Tone,
+} from "../components/ui";
+import { formatDateTime, timeAgo } from "../format";
 import { useMe } from "../session";
 
-const roleInfo: Record<Role, { label: string; text: string; tone: "accent" | "good" | "warn" | "neutral" }> = {
-  owner: { label: "Owner", text: "Full control, including other admins.", tone: "accent" },
+const roleInfo: Record<Role, { label: string; text: string; tone: Tone }> = {
+  owner: { label: "Owner", text: "Full control, including other admins.", tone: "violet" },
   admin: {
     label: "Admin",
     text: "Everything on the server: sites, services, updates and site accounts. Needs two-step login.",
-    tone: "warn",
+    tone: "brand",
   },
   site_manager: {
     label: "Site manager",
     text: "Files, databases, cron jobs, SSH and HTTPS of the chosen sites only.",
-    tone: "good",
+    tone: "green",
   },
-  viewer: { label: "Viewer", text: "Can look at the chosen sites but not change anything.", tone: "neutral" },
+  viewer: { label: "Viewer", text: "Can look at the chosen sites but not change anything.", tone: "grey" },
 };
-
-function RolePicker({
-  value,
-  onChange,
-  allowAdmin,
-}: {
-  value: Role;
-  onChange: (r: Role) => void;
-  allowAdmin: boolean;
-}) {
-  const roles: Role[] = allowAdmin ? ["site_manager", "viewer", "admin"] : ["site_manager", "viewer"];
-  return (
-    <div role="radiogroup" aria-label="Role" className="space-y-2">
-      {roles.map((r) => (
-        <button
-          key={r}
-          type="button"
-          role="radio"
-          aria-checked={value === r}
-          onClick={() => onChange(r)}
-          className={`w-full rounded-control border p-3 text-left transition-colors ${value === r ? "border-brand/60 bg-brand/10" : "border-line bg-surface-muted hover:border-line-strong"}`}
-        >
-          <div className={`text-sm font-medium ${value === r ? "text-brand-strong" : ""}`}>{roleInfo[r].label}</div>
-          <div className="mt-0.5 text-xs text-ink-muted">{roleInfo[r].text}</div>
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function SitePicker({ value, onChange }: { value: number[]; onChange: (ids: number[]) => void }) {
   const q = useQuery({ queryKey: ["sites"], queryFn: api.sites });
   const sites = q.data?.sites ?? [];
   return (
-    <fieldset className="space-y-2">
-      <legend className="mb-2 text-sm font-medium">Sites</legend>
+    <fieldset>
+      <legend className="mb-1.5 text-sm text-ink-muted">Sites</legend>
       {q.data && sites.length === 0 && <p className="text-sm text-ink-muted">Create a site first.</p>}
-      <div className="grid max-h-52 gap-2 overflow-auto sm:grid-cols-2">
-        {sites.map((s) => (
-          <Checkbox
-            key={s.id}
-            label={s.display_domain}
-            checked={value.includes(s.id)}
-            onChange={(on) => onChange(on ? [...value, s.id] : value.filter((x) => x !== s.id))}
-          />
-        ))}
-      </div>
+      {sites.length > 0 && (
+        <div className="grid max-h-52 gap-2 overflow-auto rounded-xl bg-surface p-3 ring-1 ring-inset ring-line sm:grid-cols-2 xl:grid-cols-3">
+          {sites.map((s) => (
+            <Checkbox
+              key={s.id}
+              label={s.display_domain}
+              checked={value.includes(s.id)}
+              onChange={(on) => onChange(on ? [...value, s.id] : value.filter((x) => x !== s.id))}
+            />
+          ))}
+        </div>
+      )}
     </fieldset>
   );
 }
 
-function UserEditor({
+/** Role and sites for a new user (with an email) or an existing one. */
+function UserForm({
   user,
-  onClose,
+  onDone,
+  onCancel,
   onCreated,
 }: {
   user?: UserInfo;
-  onClose: () => void;
-  onCreated: (email: string, password: string) => void;
+  onDone?: () => void;
+  onCancel?: () => void;
+  onCreated?: (email: string, password: string) => void;
 }) {
   const qc = useQueryClient();
   const me = useMe();
@@ -92,8 +85,12 @@ function UserEditor({
         : api.createUser({ email, role, site_ids: sites }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ["users"] });
-      if (r) onCreated(email, r.password);
-      onClose();
+      if (r) onCreated?.(email, r.password);
+      if (!user) {
+        setEmail("");
+        setSites([]);
+      }
+      onDone?.();
     },
   });
   const submit = (e: FormEvent) => {
@@ -101,47 +98,61 @@ function UserEditor({
     save.mutate();
   };
   const scoped = role === "site_manager" || role === "viewer";
+  const roles: Role[] = me.user.role === "owner" ? ["admin", "site_manager", "viewer"] : ["site_manager", "viewer"];
   return (
-    <Modal
-      title={user ? `Edit ${user.email}` : "Add a user"}
-      description={
-        user
-          ? "Changing the role signs the user out so the new rights apply at once."
-          : "They sign in with a temporary password and choose their own."
-      }
-      onClose={onClose}
-      wide
-    >
-      <form onSubmit={submit} className="space-y-5">
-        {!user && (
+    <form onSubmit={submit}>
+      {!user && (
+        <div className="max-w-md">
           <Field
             label="Email"
             type="email"
+            placeholder="name@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            autoFocus
             required
             autoComplete="off"
           />
-        )}
-        <RolePicker value={role} onChange={setRole} allowAdmin={me.user.role === "owner"} />
-        {scoped && <SitePicker value={sites} onChange={setSites} />}
-        {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+        </div>
+      )}
+      <div className={`mb-1.5 text-sm text-ink-muted ${user ? "" : "mt-5"}`}>Role</div>
+      <OptionBoxes
+        label="Role"
+        value={role}
+        onChange={setRole}
+        className="grid-cols-1 md:grid-cols-3"
+        options={roles.map((r) => ({ value: r, label: roleInfo[r].label, about: roleInfo[r].text }))}
+      />
+      {scoped && (
+        <div className="mt-5">
+          <SitePicker value={sites} onChange={setSites} />
+        </div>
+      )}
+      {save.isError && (
+        <div className="mt-5">
+          <Alert>{errorMessage(save.error)}</Alert>
+        </div>
+      )}
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={save.isPending || (!user && !email) || (scoped && sites.length === 0)}>
+          {user ? "Save" : save.isPending ? "Adding…" : "Add user"}
+        </Button>
+        {onCancel && (
+          <Button variant="secondary" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="submit" disabled={save.isPending || (!user && !email) || (scoped && sites.length === 0)}>
-            {user ? "Save" : "Add user"}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+        )}
+        <span className="ml-1 text-sm text-ink-muted">
+          {user
+            ? "Changing the role signs them out so the new rights apply at once."
+            : "They sign in with a temporary password and choose their own."}
+        </span>
+      </div>
+    </form>
   );
 }
 
 type Dialog =
-  | { kind: "edit"; user?: UserInfo }
+  | { kind: "edit"; user: UserInfo }
   | { kind: "delete"; user: UserInfo }
   | { kind: "reset"; user: UserInfo }
   | { kind: "totp"; user: UserInfo };
@@ -184,91 +195,117 @@ export default function Users() {
     u.id !== me.user.id &&
     u.role !== "owner" &&
     (me.user.role === "owner" || u.role === "site_manager" || u.role === "viewer");
+  const users = q.data?.users ?? [];
 
   return (
-    <div className="space-y-6">
+    <>
+      <PageHeader title="Users" />
       {secret && (
-        <Secrets
-          title={`Sign-in details for ${secret.email}`}
-          items={[
-            { label: "Panel address", value: window.location.origin },
-            { label: "Email", value: secret.email },
-            { label: "Temporary password", value: secret.password, secret: true },
-          ]}
-          onDismiss={() => setSecret(undefined)}
-        />
+        <Row>
+          <Secrets
+            title={`Sign-in details for ${secret.email}`}
+            items={[
+              { label: "Panel address", value: window.location.origin },
+              { label: "Email", value: secret.email },
+              { label: "Temporary password", value: secret.password, secret: true },
+            ]}
+            onDismiss={() => setSecret(undefined)}
+          />
+        </Row>
       )}
-      <Card
-        title="Users"
-        info="Everyone who can sign in to this panel."
-        actions={
-          <Button onClick={() => setDialog({ kind: "edit" })}>
-            <UserPlus size={16} aria-hidden /> Add user
-          </Button>
-        }
-      >
-        {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-        {q.data && q.data.users.length === 0 && (
-          <EmptyState icon={<UsersIcon size={22} aria-hidden />} title="No users" />
-        )}
-        <ul className="divide-y divide-line">
-          {q.data?.users.map((u) => (
-            <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                  <span className="truncate">{u.email}</span>
-                  <Badge tone={roleInfo[u.role].tone}>{roleInfo[u.role].label}</Badge>
-                  {u.id === me.user.id && <Badge>You</Badge>}
-                  {u.must_change_password && <Badge tone="amber">Hasn't signed in yet</Badge>}
-                  {!u.totp_enabled && (u.role === "owner" || u.role === "admin") && (
-                    <Badge tone="amber">No two-step login</Badge>
-                  )}
-                  {u.totp_enabled && <Badge tone="green">Two-step login</Badge>}
-                </div>
-                <div className="mt-1 text-xs text-ink-muted">
-                  {u.role === "site_manager" || u.role === "viewer"
-                    ? u.site_ids.length
-                      ? u.site_ids.map(siteName).join(", ")
-                      : "No sites"
-                    : "All sites and the server"}
-                  {" · "}
-                  {u.last_seen ? `active ${timeAgo(u.last_seen)}` : "never signed in"}
-                </div>
-              </div>
-              {canManage(u) && (
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "edit", user: u })}>
-                    <Pencil size={14} aria-hidden /> Edit
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "reset", user: u })}>
-                    <KeyRound size={14} aria-hidden /> New password
-                  </Button>
-                  {u.totp_enabled && (
-                    <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "totp", user: u })}>
-                      <ShieldOff size={14} aria-hidden /> Reset two-step
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Delete ${u.email}`}
-                    onClick={() => setDialog({ kind: "delete", user: u })}
-                  >
-                    <Trash2 size={14} aria-hidden />
-                  </Button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <Row>
+        <Card
+          title="Everyone who can sign in"
+          icon={<UsersIcon />}
+          actions={
+            q.data && (
+              <span className="text-sm text-ink-faint">
+                {users.length} user{users.length === 1 ? "" : "s"}
+              </span>
+            )
+          }
+        >
+          {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
+          {users.length > 0 && (
+            <TableScroll label="Users">
+              <table className="w-full">
+                <thead className="border-b border-line">
+                  <tr>
+                    <Th>User</Th>
+                    <Th>Role</Th>
+                    <Th>Sites</Th>
+                    <Th>Two-step login</Th>
+                    <Th>Last signed in</Th>
+                    <Th right>
+                      <span className="sr-only">Actions</span>
+                    </Th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {users.map((u) => (
+                    <tr key={u.id}>
+                      <Td className="font-medium [overflow-wrap:anywhere]">
+                        <span className="flex flex-wrap items-center gap-2">
+                          {u.email}
+                          {u.id === me.user.id && <Badge>You</Badge>}
+                        </span>
+                      </Td>
+                      <Td>
+                        <Badge tone={roleInfo[u.role].tone}>{roleInfo[u.role].label}</Badge>
+                      </Td>
+                      <Td className="text-ink-muted">
+                        {u.role === "site_manager" || u.role === "viewer"
+                          ? u.site_ids.length
+                            ? u.site_ids.map(siteName).join(", ")
+                            : "No sites"
+                          : "All sites and the server"}
+                      </Td>
+                      <Td>{u.totp_enabled ? <Badge tone="green">On</Badge> : <Badge tone="amber">Off</Badge>}</Td>
+                      <Td className="whitespace-nowrap text-ink-muted">
+                        {u.must_change_password || !u.last_seen ? (
+                          "Hasn't signed in yet"
+                        ) : (
+                          <span title={formatDateTime(u.last_seen)}>{timeAgo(u.last_seen)}</span>
+                        )}
+                      </Td>
+                      <Td right>
+                        {canManage(u) && (
+                          <span className="inline-flex flex-wrap justify-end gap-3">
+                            <LinkButton onClick={() => setDialog({ kind: "edit", user: u })}>Edit</LinkButton>
+                            <LinkButton onClick={() => setDialog({ kind: "reset", user: u })}>New password</LinkButton>
+                            {u.totp_enabled && (
+                              <LinkButton onClick={() => setDialog({ kind: "totp", user: u })}>
+                                Reset two-step
+                              </LinkButton>
+                            )}
+                            <LinkButton
+                              tone="red"
+                              aria-label={`Delete ${u.email}`}
+                              onClick={() => setDialog({ kind: "delete", user: u })}
+                            >
+                              Delete
+                            </LinkButton>
+                          </span>
+                        )}
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+        </Card>
+      </Row>
+      <Row>
+        <Card wash="brand" title="Add a user" icon={<UserPlus />}>
+          <UserForm onCreated={(email, password) => setSecret({ email, password })} />
+        </Card>
+      </Row>
 
       {dialog?.kind === "edit" && (
-        <UserEditor
-          user={dialog.user}
-          onClose={close}
-          onCreated={(email, password) => setSecret({ email, password })}
-        />
+        <Modal title={`Edit ${dialog.user.email}`} onClose={close} wide>
+          <UserForm user={dialog.user} onDone={close} onCancel={close} />
+        </Modal>
       )}
       {dialog?.kind === "delete" && (
         <Modal
@@ -277,8 +314,8 @@ export default function Users() {
           onClose={close}
         >
           {del.isError && <Alert>{errorMessage(del.error)}</Alert>}
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={close}>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate(dialog.user)}>
@@ -294,8 +331,8 @@ export default function Users() {
           onClose={close}
         >
           {reset.isError && <Alert>{errorMessage(reset.error)}</Alert>}
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={close}>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button disabled={reset.isPending} onClick={() => reset.mutate(dialog.user)}>
@@ -311,8 +348,8 @@ export default function Users() {
           onClose={close}
         >
           {totp.isError && <Alert>{errorMessage(totp.error)}</Alert>}
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={close}>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button variant="danger" disabled={totp.isPending} onClick={() => totp.mutate(dialog.user)}>
@@ -321,6 +358,6 @@ export default function Users() {
           </div>
         </Modal>
       )}
-    </div>
+    </>
   );
 }

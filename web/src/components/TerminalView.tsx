@@ -43,10 +43,10 @@ export default function TerminalView({ path, label }: { path: string; label: str
       scrollback: 5000,
       allowProposedApi: false,
       theme: {
-        background: token("surface-sunken"),
-        foreground: token("ink"),
-        cursor: token("accent"),
-        cursorAccent: token("surface-sunken"),
+        background: token("code"),
+        foreground: token("code-ink"),
+        cursor: token("code-ink"),
+        cursorAccent: token("code"),
         selectionBackground: "rgba(33, 150, 243, 0.35)",
       },
     });
@@ -141,7 +141,7 @@ export default function TerminalView({ path, label }: { path: string; label: str
           {state.text}
         </p>
       )}
-      <div className="overflow-hidden rounded-control border border-line bg-surface-muted p-3">
+      <div className="overflow-hidden rounded-xl bg-code p-4">
         <div ref={box} className="h-[60vh] min-h-[320px] w-full" />
       </div>
     </div>
