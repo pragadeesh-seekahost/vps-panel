@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, errorMessage, Job, Site } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Card, Secrets, ShownSecrets } from "../../components/ui";
+import { Alert, Card, Row, Secrets, ShownSecrets } from "../../components/ui";
 import { InstallForm } from "./wordpress/InstallForm";
 import { Manage } from "./wordpress/Manage";
 
@@ -27,19 +27,21 @@ export default function WordPress({ site }: { site: Site }) {
   };
 
   return (
-    <div className="space-y-6">
-      {shown && <Secrets title={shown.title} items={shown.items} onDismiss={() => setShown(undefined)} />}
+    <>
+      {shown && (
+        <Row>
+          <Secrets title={shown.title} items={shown.items} onDismiss={() => setShown(undefined)} />
+        </Row>
+      )}
       {running && (
-        <Card title={running.title}>
-          <JobProgress key={running.id} jobId={running.id} onFinished={done} />
-        </Card>
+        <Row>
+          <Card title={running.title}>
+            <JobProgress key={running.id} jobId={running.id} onFinished={done} />
+          </Card>
+        </Row>
       )}
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-      {!q.data && !q.isError && (
-        <Card>
-          <p className="text-sm text-ink-muted">Checking WordPress…</p>
-        </Card>
-      )}
+      {!q.data && !q.isError && <p className="text-sm text-ink-muted">Checking WordPress…</p>}
       {q.data && !running && !q.data.installed && (
         <InstallForm
           site={site}
@@ -51,6 +53,6 @@ export default function WordPress({ site }: { site: Site }) {
         />
       )}
       {q.data && q.data.installed && !running && <Manage site={site} status={q.data} onJob={setJob} />}
-    </div>
+    </>
   );
 }

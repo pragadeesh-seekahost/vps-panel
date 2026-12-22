@@ -64,6 +64,12 @@ export const wwwOptions = (domain: string): { value: WWWMode; label: string }[] 
   ];
 };
 
+/** The address the browser reached the panel on, when it is an IP address: the one a domain points to. */
+export function serverAddress(): string | undefined {
+  const h = window.location.hostname;
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(h) ? h : undefined;
+}
+
 export function parseAliases(text: string): string[] {
   return text
     .split(/[\s,]+/)

@@ -17,13 +17,7 @@ import {
   Th,
 } from "../../components/ui";
 import { navigate } from "../../router";
-import { parseAliases, wwwOptions } from "../site/common";
-
-/** The address the browser reached the panel on, when it is an IP address: the one a domain points to. */
-function serverAddress(): string | undefined {
-  const h = window.location.hostname;
-  return /^\d{1,3}(\.\d{1,3}){3}$/.test(h) ? h : undefined;
-}
+import { parseAliases, serverAddress, wwwOptions } from "../site/common";
 
 export default function AddSitePage() {
   const stackQ = useQuery({ queryKey: ["stack"], queryFn: api.stack });

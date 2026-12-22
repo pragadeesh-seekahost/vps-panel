@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, errorMessage, PHPSettings, Site } from "../../../api";
-import { Alert, Button, Card, Checkbox, Select } from "../../../components/ui";
+import { Variable } from "lucide-react";
+import { Alert, Button, Card, LinkButton, Select, Toggle } from "../../../components/ui";
 
 const phpDefaults: PHPSettings = {
   memory_mb: 256,
@@ -36,70 +37,65 @@ export function PHPLimits({ site, onJob }: { site: Site; onJob: (id: string) => 
   const isDefault = JSON.stringify(cur) === JSON.stringify(phpDefaults);
   return (
     <Card
+      className="xl:col-span-5"
+      follow
+      bodyClass="flex flex-col"
       title="PHP settings"
-      info="Limits for this website's PHP. The web server's upload limit and timeouts follow them."
+      icon={<Variable />}
       actions={
         !isDefault && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={save.isPending || site.busy}
-            onClick={() => save.mutate(phpDefaults)}
-          >
+          <LinkButton disabled={save.isPending || site.busy} onClick={() => save.mutate(phpDefaults)}>
             Reset to defaults
-          </Button>
+          </LinkButton>
         )
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4">
         <Select
           label="Memory limit"
           value={String(p.memory_mb)}
           onChange={(v) => setP({ ...p, memory_mb: Number(v) })}
           options={choices([128, 256, 512, 768, 1024, 2048], p.memory_mb, mb)}
-          hint="Per PHP process. WordPress needs 256 MB or more."
         />
         <Select
           label="Max upload size"
           value={String(p.upload_mb)}
           onChange={(v) => setP({ ...p, upload_mb: Number(v) })}
           options={choices([8, 32, 64, 128, 256, 512, 1024, 2048], p.upload_mb, mb)}
-          hint="Largest file a visitor or admin can upload."
         />
         <Select
           label="Max execution time"
           value={String(p.max_execution)}
           onChange={(v) => setP({ ...p, max_execution: Number(v) })}
           options={choices([30, 60, 120, 300, 600, 1200], p.max_execution, secs)}
-          hint="How long one request may run."
         />
         <Select
           label="Max input vars"
           value={String(p.max_input_vars)}
           onChange={(v) => setP({ ...p, max_input_vars: Number(v) })}
           options={choices([1000, 3000, 5000, 10000, 20000], p.max_input_vars, String)}
-          hint="Raise it if long menus or forms do not save."
         />
       </div>
-      <div className="mt-4 space-y-2">
-        <Checkbox
+      <div className="mt-5">
+        <Toggle
+          showLabel
           label="Show PHP errors on the page (only while debugging)"
           checked={p.display_errors}
           onChange={(v) => setP({ ...p, display_errors: v })}
         />
-        {p.display_errors && (
-          <Alert tone="warning">
-            Visitors will see error details, which can reveal file paths. Turn this off when you are done.
-          </Alert>
-        )}
       </div>
-      {save.isError && (
-        <div className="mt-4">
-          <Alert>{errorMessage(save.error)}</Alert>
+      {(p.display_errors || save.isError) && (
+        <div className="mt-4 space-y-3">
+          {p.display_errors && (
+            <Alert tone="warning">
+              Visitors will see error details, which can reveal file paths. Turn this off when you are done.
+            </Alert>
+          )}
+          {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
         </div>
       )}
-      <div className="mt-4 flex justify-end">
-        <Button disabled={!dirty || save.isPending || site.busy} onClick={() => save.mutate(p)}>
+      <div className="mt-auto pt-6">
+        <Button variant="secondary" disabled={!dirty || save.isPending || site.busy} onClick={() => save.mutate(p)}>
           {save.isPending ? "Saving…" : "Save PHP settings"}
         </Button>
       </div>

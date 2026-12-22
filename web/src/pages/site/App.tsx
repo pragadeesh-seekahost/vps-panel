@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Download, Play, Plus, RefreshCw, RotateCcw, Square, Trash2 } from "lucide-react";
+import { Cpu, Package, ScrollText, SlidersHorizontal } from "lucide-react";
 import { api, AppSettings, AppStatus, errorMessage, Job, Site, StaticDir } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Badge, Button, Card, Field, InfoTip, Select, Tile } from "../../components/ui";
+import { Alert, Badge, Button, Card, Field, LinkButton, PlainInput, Row, Select } from "../../components/ui";
 import { formatBytes, timeAgo } from "../../format";
 import { useCanEdit } from "../../session";
 
@@ -26,10 +26,24 @@ function crashed(st: AppStatus): boolean {
 
 function stateBadge(st: AppStatus) {
   if (!st.exists) return <Badge>Not set up</Badge>;
-  if (st.active === "active") return <Badge tone="green">Running</Badge>;
-  if (!st.enabled) return <Badge>Stopped</Badge>;
-  if (crashed(st)) return <Badge tone="red">Crashed</Badge>;
-  return <Badge tone="brand">Starting</Badge>;
+  if (st.active === "active")
+    return (
+      <Badge tone="green" dot>
+        Running
+      </Badge>
+    );
+  if (!st.enabled) return <Badge dot>Stopped</Badge>;
+  if (crashed(st))
+    return (
+      <Badge tone="red" dot>
+        Crashed
+      </Badge>
+    );
+  return (
+    <Badge tone="brand" dot>
+      Starting
+    </Badge>
+  );
 }
 
 function StatusCard({ site, status }: { site: Site; status: AppStatus }) {
@@ -41,64 +55,104 @@ function StatusCard({ site, status }: { site: Site; status: AppStatus }) {
   });
   const running = status.active === "active";
   const on = running || status.enabled;
+  const facts: [string, string][] = [
+    ["Running since", running && status.since ? timeAgo(status.since) : "–"],
+    ["Memory in use", running && status.memory_bytes > 0 ? formatBytes(status.memory_bytes) : "–"],
+    ["Restarts after a crash", String(status.restarts)],
+  ];
   return (
     <Card
-      title="App"
-      info={`${runtimeName(site)} app in the app folder, reached through ${site.display_domain}`}
+      className={canEdit ? "xl:col-span-8" : "xl:col-span-12"}
+      title={`${runtimeName(site)} app`}
+      icon={<Cpu />}
       actions={stateBadge(status)}
     >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Tile>
-          <div className="text-xs text-ink-muted">Running since</div>
-          <div className="mt-1 text-sm font-medium">{running && status.since ? timeAgo(status.since) : "–"}</div>
-        </Tile>
-        <Tile>
-          <div className="text-xs text-ink-muted">Memory in use</div>
-          <div className="mt-1 text-sm font-medium">
-            {running && status.memory_bytes > 0 ? formatBytes(status.memory_bytes) : "–"}
+      <dl className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+        {facts.map(([k, v]) => (
+          <div key={k}>
+            <dt className="text-sm text-ink-muted">{k}</dt>
+            <dd className="mt-1 text-xl font-medium tabular-nums">{v}</dd>
           </div>
-        </Tile>
-        <Tile>
-          <div className="text-xs text-ink-muted">Restarts after a crash</div>
-          <div className="mt-1 text-sm font-medium">{status.restarts}</div>
-        </Tile>
-      </div>
+        ))}
+      </dl>
       {status.exists && crashed(status) && (
-        <div className="mt-4">
+        <div className="mt-5">
           <Alert>
-            The app stopped with an error and keeps being restarted. Look at the log below to see why, then fix it. If
-            it needs packages, install the dependencies.
+            The app stopped with an error and keeps being restarted. The log shows why. If it needs packages, install
+            the dependencies.
           </Alert>
         </div>
       )}
+      {control.isError && (
+        <div className="mt-5">
+          <Alert>{errorMessage(control.error)}</Alert>
+        </div>
+      )}
       {canEdit && status.exists && (
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-6 flex flex-wrap gap-3">
           {on ? (
             <>
               <Button variant="secondary" disabled={control.isPending} onClick={() => control.mutate("restart")}>
-                <RotateCcw size={16} aria-hidden /> Restart
+                Restart
               </Button>
               <Button variant="secondary" disabled={control.isPending} onClick={() => control.mutate("stop")}>
-                <Square size={16} aria-hidden /> Stop
+                Stop
               </Button>
             </>
           ) : (
             <Button disabled={control.isPending} onClick={() => control.mutate("start")}>
-              <Play size={16} aria-hidden /> Start
+              Start
             </Button>
           )}
-        </div>
-      )}
-      {control.isError && (
-        <div className="mt-3">
-          <Alert>{errorMessage(control.error)}</Alert>
         </div>
       )}
     </Card>
   );
 }
 
-type Row = { key: string; value: string };
+type Pair = { key: string; value: string };
+
+/** Rows of two inputs with a Remove link, for variables and static folders. */
+function Pairs<T>({
+  label,
+  hint,
+  items,
+  empty,
+  first,
+  second,
+  onChange,
+  onRemove,
+}: {
+  label: string;
+  hint?: ReactNode;
+  items: T[];
+  empty: string;
+  first: (item: T, i: number) => ReactNode;
+  second: (item: T, i: number) => ReactNode;
+  onRemove: (i: number) => void;
+}) {
+  return (
+    <fieldset className="mt-5">
+      <legend className="mb-1.5 text-sm text-ink-muted">{label}</legend>
+      {items.length === 0 ? (
+        <p className="rounded-xl px-4 py-3 text-sm text-ink-muted ring-1 ring-inset ring-line">{empty}</p>
+      ) : (
+        <ul className="space-y-2">
+          {items.map((item, i) => (
+            <li key={i} className="flex flex-wrap items-center gap-2">
+              {first(item, i)}
+              {second(item, i)}
+              <LinkButton tone="red" className="px-1" onClick={() => onRemove(i)}>
+                Remove
+              </LinkButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      {hint && <p className="mt-1.5 text-xs text-ink-faint">{hint}</p>}
+    </fieldset>
+  );
+}
 
 function SettingsCard({
   site,
@@ -123,7 +177,7 @@ function SettingsCard({
   const [version, setVersion] = useState(app.version ?? "");
   const [command, setCommand] = useState(app.command);
   const [memory, setMemory] = useState(String(app.memory_mb));
-  const [rows, setRows] = useState<Row[]>(initial);
+  const [rows, setRows] = useState<Pair[]>(initial);
   const [statics, setStatics] = useState<StaticDir[]>(app.static);
   const cleanStatics = statics
     .map((d) => ({ path: d.path.trim(), folder: d.folder.trim().replace(/^\/+|\/+$/g, "") }))
@@ -154,7 +208,7 @@ function SettingsCard({
       label: site.kind === "node" ? `Node.js ${current} (no security fixes)` : "The server's Python 3",
     });
   }
-  let versionHint: ReactNode = site.kind === "python" && "Packages go into the app's own virtual environment (.venv).";
+  let versionHint: ReactNode = site.kind === "python" && "Packages go into the app's own .venv.";
   if (site.kind === "python" && version !== current) {
     versionHint = "Saving installs the app's packages again for this Python.";
   } else if (!offered.includes(version)) {
@@ -166,137 +220,113 @@ function SettingsCard({
       </span>
     );
   }
-  const setRow = (i: number, r: Partial<Row>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...r } : x)));
+  const setRow = (i: number, r: Partial<Pair>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...r } : x)));
   const setStatic = (i: number, d: Partial<StaticDir>) =>
     setStatics(statics.map((x, j) => (j === i ? { ...x, ...d } : x)));
 
   return (
-    <Card title="Settings" info="Saving restarts the app with the new settings.">
-      <div className="space-y-5">
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-          <Select
-            label={site.kind === "node" ? "Node.js version" : "Python version"}
-            value={version}
-            onChange={setVersion}
-            options={versionOptions}
-            hint={versionHint}
-          />
-          <Select
-            label="Memory limit"
-            value={memory}
-            onChange={setMemory}
-            options={memoryOptions}
-            hint="The app restarts if it uses more."
-          />
-          <Field label="Port" value={String(app.port)} readOnly hint="Set in PORT. Your app must listen on it." />
-        </div>
-        <Field
-          label="Start command"
-          value={command}
-          onChange={(e) => setCommand(e.target.value)}
-          className="font-mono"
-          hint={
-            site.kind === "node"
-              ? "Runs in the app folder. For example: npm start, node server.js, node dist/main.js"
-              : "Runs in the app folder. For example: python app.py, gunicorn -b 127.0.0.1:$PORT app:app, uvicorn main:app --port $PORT"
-          }
+    <Card className="xl:col-span-7" title="Settings" icon={<SlidersHorizontal />}>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <Select
+          label={site.kind === "node" ? "Node.js version" : "Python version"}
+          value={version}
+          onChange={setVersion}
+          options={versionOptions}
+          hint={versionHint}
         />
-        <div className="space-y-3">
-          <div>
-            <div className="flex items-center gap-1 text-sm font-medium">
-              Environment variables
-              <InfoTip>
-                Settings your app reads, such as database passwords or API keys. They are stored encrypted. PORT, HOST
-                and HOME are set by the panel.
-              </InfoTip>
-            </div>
-            <p className="mt-1 text-sm text-ink-muted">
-              Only the app gets these, not commands in the terminal or cron jobs. For commands such as{" "}
-              <code className="font-mono text-xs">
-                {site.kind === "node" ? "npx prisma migrate" : "python manage.py migrate"}
-              </code>
-              , keep the settings in a <code className="font-mono text-xs">.env</code> file in the app folder.
-            </p>
-          </div>
-          {rows.length === 0 && <p className="text-sm text-ink-muted">No variables yet.</p>}
-          {rows.map((r, i) => (
-            <div key={i} className="flex flex-wrap items-start gap-2">
-              <input
-                aria-label="Variable name"
-                value={r.key}
-                onChange={(e) => setRow(i, { key: e.target.value })}
-                placeholder="NAME"
-                className="h-11 w-full rounded-control border border-line bg-surface-muted px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 sm:w-56"
-              />
-              <input
-                aria-label={`Value of ${r.key || "the variable"}`}
-                value={r.value}
-                onChange={(e) => setRow(i, { value: e.target.value })}
-                placeholder="value"
-                className="h-11 min-w-0 flex-1 rounded-control border border-line bg-surface-muted px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
-              />
-              <Button
-                variant="ghost"
-                aria-label={`Remove ${r.key || "this variable"}`}
-                className="h-11"
-                onClick={() => setRows(rows.filter((_, j) => j !== i))}
-              >
-                <Trash2 size={16} aria-hidden />
-              </Button>
-            </div>
-          ))}
-          <Button size="sm" variant="secondary" onClick={() => setRows([...rows, { key: "", value: "" }])}>
-            <Plus size={14} aria-hidden /> Add variable
+        <Select label="Memory limit" value={memory} onChange={setMemory} options={memoryOptions} />
+        <Field label="Port" value={String(app.port)} readOnly hint="In PORT. The app must listen on it." />
+      </div>
+      <Field
+        className="mt-4"
+        label="Start command"
+        value={command}
+        onChange={(e) => setCommand(e.target.value)}
+        spellCheck={false}
+        hint={
+          site.kind === "node"
+            ? "Runs in the app folder, for example npm start or node dist/main.js"
+            : "Runs in the app folder, for example gunicorn -b 127.0.0.1:$PORT app:app"
+        }
+      />
+      <Pairs
+        label="Environment variables, stored encrypted and given only to the app"
+        hint={
+          <>
+            Terminal commands and cron jobs do not get them: for{" "}
+            <code className="font-mono">
+              {site.kind === "node" ? "npx prisma migrate" : "python manage.py migrate"}
+            </code>
+            , keep the settings in a <code className="font-mono">.env</code> file in the app folder.
+          </>
+        }
+        items={rows}
+        empty="No variables yet. PORT, HOST and HOME are set by the panel."
+        first={(r, i) => (
+          <PlainInput
+            mono
+            aria-label="Variable name"
+            value={r.key}
+            onChange={(e) => setRow(i, { key: e.target.value })}
+            placeholder="NAME"
+            className="w-full sm:w-56"
+          />
+        )}
+        second={(r, i) => (
+          <PlainInput
+            mono
+            aria-label={`Value of ${r.key || "the variable"}`}
+            value={r.value}
+            onChange={(e) => setRow(i, { value: e.target.value })}
+            placeholder="value"
+            className="flex-1"
+          />
+        )}
+        onRemove={(i) => setRows(rows.filter((_, j) => j !== i))}
+      />
+      <Pairs
+        label="Static files the web server sends itself"
+        items={statics}
+        empty="None: the app answers every address."
+        first={(d, i) => (
+          <PlainInput
+            mono
+            aria-label="Web address"
+            value={d.path}
+            onChange={(e) => setStatic(i, { path: e.target.value })}
+            placeholder="/static/"
+            className="w-full sm:w-56"
+          />
+        )}
+        second={(d, i) => (
+          <PlainInput
+            mono
+            aria-label={`Folder for ${d.path || "this address"}`}
+            value={d.folder}
+            onChange={(e) => setStatic(i, { folder: e.target.value })}
+            placeholder="staticfiles"
+            className="flex-1"
+          />
+        )}
+        onRemove={(i) => setStatics(statics.filter((_, j) => j !== i))}
+      />
+      {save.isError && (
+        <div className="mt-5">
+          <Alert>{errorMessage(save.error)}</Alert>
+        </div>
+      )}
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <Button disabled={!dirty || !command.trim() || save.isPending} onClick={() => save.mutate()}>
+          {save.isPending ? "Saving…" : "Save and restart"}
+        </Button>
+        <Button variant="secondary" onClick={() => setRows([...rows, { key: "", value: "" }])}>
+          Add variable
+        </Button>
+        {statics.length < 5 && (
+          <Button variant="secondary" onClick={() => setStatics([...statics, { path: "", folder: "" }])}>
+            Add static folder
           </Button>
-        </div>
-        <div className="space-y-3">
-          <div className="flex items-center gap-1 text-sm font-medium">
-            Static files
-            <InfoTip>
-              Web addresses whose files the web server sends itself, from a folder in the app, which is faster than
-              asking the app. For example /static/ from staticfiles for Django (after collectstatic). Hidden files are
-              never sent.
-            </InfoTip>
-          </div>
-          {statics.length === 0 && <p className="text-sm text-ink-muted">The app answers every address.</p>}
-          {statics.map((d, i) => (
-            <div key={i} className="flex flex-wrap items-start gap-2">
-              <input
-                aria-label="Web address"
-                value={d.path}
-                onChange={(e) => setStatic(i, { path: e.target.value })}
-                placeholder="/static/"
-                className="h-11 w-full rounded-control border border-line bg-surface-muted px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 sm:w-56"
-              />
-              <input
-                aria-label={`Folder for ${d.path || "this address"}`}
-                value={d.folder}
-                onChange={(e) => setStatic(i, { folder: e.target.value })}
-                placeholder="staticfiles"
-                className="h-11 min-w-0 flex-1 rounded-control border border-line bg-surface-muted px-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
-              />
-              <Button
-                variant="ghost"
-                aria-label={`Remove ${d.path || "this static folder"}`}
-                className="h-11"
-                onClick={() => setStatics(statics.filter((_, j) => j !== i))}
-              >
-                <Trash2 size={16} aria-hidden />
-              </Button>
-            </div>
-          ))}
-          {statics.length < 5 && (
-            <Button size="sm" variant="secondary" onClick={() => setStatics([...statics, { path: "", folder: "" }])}>
-              <Plus size={14} aria-hidden /> Add static folder
-            </Button>
-          )}
-        </div>
-        {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
-        <div className="flex justify-end">
-          <Button disabled={!dirty || !command.trim() || save.isPending} onClick={() => save.mutate()}>
-            {save.isPending ? "Saving…" : "Save and restart"}
-          </Button>
-        </div>
+        )}
       </div>
     </Card>
   );
@@ -308,13 +338,25 @@ function DepsCard({ site }: { site: Site }) {
   const run = useMutation({ mutationFn: () => api.appDeps(site.id), onSuccess: (r) => setJob(r.job.id) });
   const what =
     site.kind === "node"
-      ? "Runs npm install in the app folder (it follows your package-lock.json), then npm run build if package.json has a build script, then restarts the app."
+      ? "Runs npm install (it follows package-lock.json), then npm run build if package.json has a build script, then restarts the app."
       : "Runs pip install -r requirements.txt into the app's virtual environment, then restarts the app.";
   return (
-    <Card title="Dependencies" description={what}>
-      <div className="space-y-3">
-        {run.isError && <Alert>{errorMessage(run.error)}</Alert>}
-        {job ? (
+    <Card
+      className="xl:col-span-4"
+      follow
+      wash="brand"
+      bodyClass="flex flex-col"
+      title="Dependencies"
+      icon={<Package />}
+    >
+      <p className="text-sm text-ink-muted">{what}</p>
+      {run.isError && (
+        <div className="mt-4">
+          <Alert>{errorMessage(run.error)}</Alert>
+        </div>
+      )}
+      {job && (
+        <div className="mt-4">
           <JobProgress
             jobId={job}
             onFinished={(j: Job) => {
@@ -322,16 +364,18 @@ function DepsCard({ site }: { site: Site }) {
               if (j.state === "succeeded") void qc.invalidateQueries({ queryKey: ["app-log", site.id] });
             }}
           />
-        ) : null}
-        <Button variant="secondary" disabled={run.isPending} onClick={() => run.mutate()}>
-          <Download size={16} aria-hidden /> {job ? "Install again" : "Install dependencies"}
+        </div>
+      )}
+      <div className="mt-auto pt-4">
+        <Button disabled={run.isPending} onClick={() => run.mutate()}>
+          {job ? "Install again" : "Install dependencies"}
         </Button>
       </div>
     </Card>
   );
 }
 
-function LogCard({ site }: { site: Site }) {
+function LogCard({ site, wide }: { site: Site; wide: boolean }) {
   const q = useQuery({ queryKey: ["app-log", site.id], queryFn: () => api.appLog(site.id), refetchInterval: 5000 });
   const box = useRef<HTMLPreElement>(null);
   const stick = useRef(true);
@@ -341,13 +385,12 @@ function LogCard({ site }: { site: Site }) {
   }, [q.data]);
   return (
     <Card
+      className={wide ? "xl:col-span-12" : "xl:col-span-5"}
+      follow={!wide}
+      bodyClass="flex flex-col"
       title="Log"
-      info="What the app printed (console.log, print, errors), updated every few seconds"
-      actions={
-        <Button size="sm" variant="ghost" onClick={() => void q.refetch()} aria-label="Refresh the log">
-          <RefreshCw size={14} aria-hidden />
-        </Button>
-      }
+      icon={<ScrollText />}
+      actions={<span className="text-sm text-ink-faint">Updated every few seconds</span>}
     >
       {q.isError ? (
         <Alert>{errorMessage(q.error)}</Alert>
@@ -358,7 +401,7 @@ function LogCard({ site }: { site: Site }) {
             const el = e.currentTarget;
             stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
           }}
-          className="h-80 overflow-auto whitespace-pre-wrap break-all rounded-control border border-line bg-surface-muted p-4 font-mono text-xs leading-5 text-ink"
+          className="min-h-[280px] flex-1 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-code p-5 font-mono text-[12.5px] leading-6 text-code-ink"
         >
           {q.data ? (q.data.lines.length ? q.data.lines.join("\n") : "Nothing yet.") : "Loading…"}
         </pre>
@@ -374,20 +417,26 @@ export default function AppTab({ site, onJob }: { site: Site; onJob: (id: string
   if (!q.data) return <p className="text-sm text-ink-muted">Loading…</p>;
   const { app, status, node_versions, python_versions } = q.data;
   return (
-    <div className="space-y-5">
-      <StatusCard site={site} status={status} />
-      {canEdit && app && (
-        <SettingsCard
-          key={JSON.stringify(app)}
-          site={site}
-          app={app}
-          nodeVersions={node_versions}
-          pythonVersions={python_versions}
-          onJob={onJob}
-        />
+    <>
+      <Row className="xl:grid-cols-12">
+        <StatusCard site={site} status={status} />
+        {canEdit && <DepsCard site={site} />}
+      </Row>
+      {canEdit && (
+        <Row className="xl:grid-cols-12">
+          {app && (
+            <SettingsCard
+              key={JSON.stringify(app)}
+              site={site}
+              app={app}
+              nodeVersions={node_versions}
+              pythonVersions={python_versions}
+              onJob={onJob}
+            />
+          )}
+          <LogCard site={site} wide={!app} />
+        </Row>
       )}
-      {canEdit && <DepsCard site={site} />}
-      {canEdit && <LogCard site={site} />}
-    </div>
+    </>
   );
 }

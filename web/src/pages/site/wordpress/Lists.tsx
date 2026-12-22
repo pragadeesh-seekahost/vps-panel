@@ -1,71 +1,92 @@
-import { ArrowUpCircle, CheckCircle2, ShieldCheck } from "lucide-react";
 import { ChecksumReport, WPItem } from "../../../api";
-import { Badge, Button } from "../../../components/ui";
+import { Badge, LinkButton, TableScroll, Td, Th } from "../../../components/ui";
 
-export function ItemTable({
+function statusBadge(i: WPItem) {
+  if (i.status === "active" || i.status === "active-network") return <Badge tone="green">Active</Badge>;
+  if (i.status === "must-use") return <Badge>Must-use</Badge>;
+  return <Badge>Inactive</Badge>;
+}
+
+export function PluginTable({
   items,
-  kind,
   canEdit,
   onUpdate,
   busy,
 }: {
   items: WPItem[];
-  kind: "plugin" | "theme";
   canEdit: boolean;
-  onUpdate: (names: string[]) => void;
+  onUpdate: (name: string) => void;
   busy: boolean;
 }) {
-  const updates = items.filter((i) => i.update === "available");
+  if (items.length === 0) return <p className="text-sm text-ink-muted">No plugins installed.</p>;
   return (
-    <>
-      {items.length === 0 ? (
-        <p className="text-sm text-ink-muted">No {kind}s installed.</p>
-      ) : (
-        <ul className="divide-y divide-line">
+    <TableScroll label="Plugins">
+      <table className="w-full">
+        <thead className="border-b border-line">
+          <tr>
+            <Th>Plugin</Th>
+            <Th>Status</Th>
+            <Th>Version</Th>
+            <Th>Updates</Th>
+            <Th right>
+              <span className="sr-only">Action</span>
+            </Th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
           {items.map((i) => (
-            <li key={i.name} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                  <span className="truncate">{i.title || i.name}</span>
-                  {i.status === "active" || i.status === "active-network" ? (
-                    <Badge tone="green">Active</Badge>
-                  ) : i.status === "must-use" ? (
-                    <Badge>Must-use</Badge>
-                  ) : (
-                    <Badge>Inactive</Badge>
-                  )}
-                  {i.update === "available" && <Badge tone="amber">Update to {i.update_version}</Badge>}
-                </div>
-                <div className="text-xs text-ink-muted">
-                  {i.name} · version {i.version || "—"}
-                  {kind === "plugin" && i.auto_update === "on" && " · updates automatically"}
-                </div>
-              </div>
-              {canEdit && i.update === "available" && (
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => onUpdate([i.name])}>
-                  <ArrowUpCircle size={14} aria-hidden /> Update
-                </Button>
-              )}
-            </li>
+            <tr key={i.name}>
+              <Td className="font-medium [overflow-wrap:anywhere]">{i.title || i.name}</Td>
+              <Td>{statusBadge(i)}</Td>
+              <Td className="tabular-nums text-ink-muted">{i.version || "–"}</Td>
+              <Td className="whitespace-nowrap text-ink-muted">
+                {i.update === "available" ? (
+                  <Badge tone="amber">Update to {i.update_version}</Badge>
+                ) : i.auto_update === "on" ? (
+                  "Automatic"
+                ) : (
+                  "By hand"
+                )}
+              </Td>
+              <Td right>
+                {canEdit && i.update === "available" && (
+                  <LinkButton disabled={busy} onClick={() => onUpdate(i.name)}>
+                    Update
+                  </LinkButton>
+                )}
+              </Td>
+            </tr>
           ))}
-        </ul>
-      )}
-      {canEdit && updates.length > 1 && (
-        <div className="mt-3">
-          <Button size="sm" disabled={busy} onClick={() => onUpdate(["*"])}>
-            Update all {kind}s ({updates.length})
-          </Button>
-        </div>
-      )}
-    </>
+        </tbody>
+      </table>
+    </TableScroll>
   );
 }
 
-export function FileList({ title, files, tone }: { title: string; files: string[]; tone: "bad" | "muted" }) {
+export function ThemeList({ items }: { items: WPItem[] }) {
+  if (items.length === 0) return <p className="text-sm text-ink-muted">No themes installed.</p>;
+  return (
+    <ul className="-my-3.5 divide-y divide-line">
+      {items.map((t) => (
+        <li key={t.name} className="flex items-center justify-between gap-4 py-3.5 text-sm">
+          <span className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <span className="font-medium [overflow-wrap:anywhere]">{t.title || t.name}</span>
+            {(t.status === "active" || t.status === "parent") && (
+              <Badge tone="green">{t.status === "parent" ? "Parent" : "Active"}</Badge>
+            )}
+          </span>
+          <span className="tabular-nums text-ink-muted">{t.version}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function FileList({ title, files, tone }: { title: string; files: string[]; tone: "red" | "muted" }) {
   if (files.length === 0) return null;
   return (
     <div className="mt-2">
-      <div className={`text-xs font-medium ${tone === "bad" ? "text-red" : "text-ink-muted"}`}>
+      <div className={`text-xs font-medium ${tone === "red" ? "text-red" : "text-ink-muted"}`}>
         {title} ({files.length})
       </div>
       <ul className="mt-1 max-h-40 overflow-auto font-mono text-xs text-ink-muted">
@@ -84,20 +105,15 @@ export function IntegrityRow({ label, report }: { label: string; report: Checksu
   const message = !ok
     ? report.detail && report.changed.length + report.missing.length === 0
       ? report.detail
-      : "some official files were changed or are missing; this can mean the site was hacked"
-    : report.extra.length > 0
-      ? "all official files match"
-      : "all files match the official versions";
+      : "Some official files were changed or are missing; this can mean the site was hacked."
+    : undefined;
   return (
-    <div className={`rounded-control border px-4 py-3 ${ok ? "border-green/30 bg-green/5" : "border-red/30 bg-red/10"}`}>
-      <div className="flex items-center gap-2 text-sm font-medium">
-        {ok ? (
-          <CheckCircle2 size={16} className="text-green" aria-hidden />
-        ) : (
-          <ShieldCheck size={16} className="text-red" aria-hidden />
-        )}
-        {label}: {message}
+    <div>
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span>{label}</span>
+        {ok ? <Badge tone="green">All files match</Badge> : <Badge tone="red">Changed</Badge>}
       </div>
+      {message && <p className="mt-1 text-xs text-red">{message}</p>}
       <FileList title="Changed" files={report.changed} tone="red" />
       <FileList title="Missing" files={report.missing} tone="red" />
       <FileList
@@ -105,7 +121,7 @@ export function IntegrityRow({ label, report }: { label: string; report: Checksu
         files={report.extra}
         tone="muted"
       />
-      {ok && report.detail && <p className="mt-2 text-xs text-ink-muted">{report.detail}</p>}
+      {ok && report.detail && <p className="mt-1 text-xs text-ink-muted">{report.detail}</p>}
     </div>
   );
 }

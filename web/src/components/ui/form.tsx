@@ -87,6 +87,20 @@ export function Field({
   );
 }
 
+/** A bare input for rows of pairs (names and values, addresses and folders), named by its aria-label. */
+export function PlainInput({
+  mono = false,
+  className = "",
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { "aria-label": string; mono?: boolean }) {
+  return (
+    <input
+      {...props}
+      className={`h-10 min-w-0 px-3 focus:outline-none ${box} ${mono ? "font-mono" : ""} ${className}`}
+    />
+  );
+}
+
 /** A small choice between a few options: pills, the chosen one filled blue. */
 export function Choice<T extends string>({
   value,

@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { BarChart3 } from "lucide-react";
+import { BarChart3, FileQuestion, FileText, Globe2, Link2, Reply } from "lucide-react";
 import { api, errorMessage, Site, SiteStats, StatsEntry, StatsPoint, StatsRange } from "../../api";
 import { YAxis, niceMax, ticks, useBoxSize } from "../../components/chart";
-import { Alert, Card, EmptyState, Segmented, Tile } from "../../components/ui";
+import { Alert, Card, Choice, Kpi, Row } from "../../components/ui";
 import { formatBytes } from "../../format";
 
-type Metric = "visitors" | "page_views" | "requests";
+export type Metric = "visitors" | "page_views" | "requests";
 
 const metricLabel: Record<Metric, string> = { visitors: "Visitors", page_views: "Page views", requests: "Requests" };
 
@@ -35,10 +35,19 @@ function pointLabel(p: StatsPoint, range: StatsRange, long = false): string {
   );
 }
 
-function Bars({ points, metric, range }: { points: StatsPoint[]; metric: Metric; range: StatsRange }) {
+export function Bars({
+  points,
+  metric,
+  range,
+  h = 240,
+}: {
+  points: StatsPoint[];
+  metric: Metric;
+  range: StatsRange;
+  h?: number;
+}) {
   const [box, { w }] = useBoxSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  const h = 240;
   const top = 12;
   const bottom = 26;
   const values = points.map((p) => p[metric]);
@@ -114,7 +123,7 @@ function Bars({ points, metric, range }: { points: StatsPoint[]; metric: Metric;
       </svg>
       {hp && hover !== null && (
         <div
-          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-xl border border-line bg-surface px-3 py-2 text-xs shadow-card"
+          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-xl border-card border-edge bg-surface px-3 py-2 text-xs"
           style={{ left: Math.min(Math.max(left + hover * slot + slot / 2, 80), w - 80) }}
         >
           <div className="font-medium text-ink">{pointLabel(hp, range, true)}</div>
@@ -132,84 +141,65 @@ function Bars({ points, metric, range }: { points: StatsPoint[]; metric: Metric;
   );
 }
 
-function Figure({ label, value, detail }: { label: string; value: string; detail?: string }) {
-  return (
-    <Tile>
-      <div className="text-xs font-medium text-ink-muted">{label}</div>
-      <div className="mt-2 text-2xl font-normal tabular-nums text-ink">{value}</div>
-      {detail && <div className="mt-1 text-xs text-ink-muted">{detail}</div>}
-    </Tile>
-  );
-}
-
+/** A ranked list with a soft bar behind each entry, sized against the first. */
 function TopList({
-  title,
   entries,
   empty,
   render,
 }: {
-  title: string;
   entries: StatsEntry[];
   empty: string;
   render?: (key: string) => string;
 }) {
-  const first = entries[0]?.count ?? 1;
+  if (entries.length === 0) return <p className="text-sm text-ink-muted">{empty}</p>;
+  const first = entries[0]!.count || 1;
   return (
-    <Tile className="min-w-0">
-      <h3 className="text-sm font-medium text-ink">{title}</h3>
-      {entries.length === 0 ? (
-        <p className="mt-3 text-sm text-ink-muted">{empty}</p>
-      ) : (
-        <ol className="mt-3 space-y-1.5">
-          {entries.map((e) => (
-            <li
-              key={e.key}
-              className="relative flex items-center justify-between gap-3 overflow-hidden rounded-control px-2 py-1 text-sm"
-            >
-              <span
-                className="absolute inset-y-0 left-0 rounded-control bg-brand/[0.12]"
-                style={{ width: `${(e.count / first) * 100}%` }}
-                aria-hidden
-              />
-              <span className="relative min-w-0 truncate text-ink" title={e.key}>
-                {render ? render(e.key) : e.key}
-              </span>
-              <span className="relative shrink-0 tabular-nums text-ink-muted">{nf.format(e.count)}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Tile>
+    <ol className="space-y-1.5">
+      {entries.map((e) => (
+        <li key={e.key} className="relative flex items-center justify-between gap-4 px-3 py-2 text-sm">
+          <span
+            className="absolute inset-y-0 left-0 rounded-lg bg-brand-soft/70"
+            style={{ width: `${(e.count / first) * 100}%` }}
+            aria-hidden
+          />
+          <span className="relative min-w-0 truncate" title={e.key}>
+            {render ? render(e.key) : e.key}
+          </span>
+          <span className="relative shrink-0 tabular-nums text-ink-muted">{nf.format(e.count)}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
-function StatusBar({ t }: { t: SiteStats["totals"] }) {
+function Answers({ t }: { t: SiteStats["totals"] }) {
   const parts = [
     { label: "2xx OK", n: t.s2xx, cls: "bg-green" },
-    { label: "3xx Redirect", n: t.s3xx, cls: "bg-ink-faint" },
+    { label: "3xx Redirect", n: t.s3xx, cls: "bg-brand" },
     { label: "4xx Not found", n: t.s4xx, cls: "bg-amber" },
     { label: "5xx Error", n: t.s5xx, cls: "bg-red" },
   ];
   const sum = parts.reduce((a, p) => a + p.n, 0);
   return (
-    <Tile>
-      <h3 className="text-sm font-medium text-ink">Answers</h3>
-      <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-surface-muted" aria-hidden>
+    <Card className="xl:col-span-4" follow bodyClass="flex flex-col" title="Answers" icon={<Reply />}>
+      <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-track" aria-hidden>
         {sum > 0 &&
           parts
             .filter((p) => p.n > 0)
-            .map((p) => <div key={p.label} className={p.cls} style={{ width: `${(p.n / sum) * 100}%` }} />)}
+            .map((p) => (
+              <div key={p.label} className={p.cls} style={{ width: `${Math.max((p.n / sum) * 100, 1.5)}%` }} />
+            ))}
       </div>
-      <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="mt-4 flex flex-1 flex-col justify-between divide-y divide-line">
         {parts.map((p) => (
-          <div key={p.label} className="flex items-center gap-2">
-            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${p.cls}`} aria-hidden />
-            <dt className="truncate text-ink-muted">{p.label}</dt>
-            <dd className="ml-auto tabular-nums text-ink">{nf.format(p.n)}</dd>
+          <div key={p.label} className="flex items-center gap-2.5 py-3 text-sm">
+            <span className={`h-2.5 w-2.5 rounded-full ${p.cls}`} aria-hidden />
+            <dt className="text-ink-muted">{p.label}</dt>
+            <dd className="ml-auto tabular-nums">{nf.format(p.n)}</dd>
           </div>
         ))}
       </dl>
-    </Tile>
+    </Card>
   );
 }
 
@@ -231,109 +221,114 @@ export default function Stats({ site }: { site: Site }) {
   const s = q.data;
   const t = s?.totals;
 
+  if (q.isError) return <Alert>{errorMessage(q.error)}</Alert>;
+  if (!s || !t) return <p className="text-sm text-ink-muted">Loading…</p>;
+  if (s.since === "") {
+    return (
+      <Row>
+        <Card title="Visitors" icon={<BarChart3 />}>
+          <p className="text-sm text-ink-muted">
+            No visits yet. Stats appear here a few minutes after the site&apos;s first visitors.
+          </p>
+        </Card>
+      </Row>
+    );
+  }
+  const notFound = s.top.not_found.length > 0;
+  const geo = s.geo;
   return (
-    <Card
-      title="Visitor stats"
-      info="Counted from this site's own web server log every few minutes: nothing is added to your pages and no visitor's address is kept. A visitor is counted once a day. Page views are pages people opened (not images, scripts or WordPress admin calls). Search engines and other bots are counted apart. Stats are kept for 12 months."
-      actions={<Segmented label="Period" value={range} options={ranges} onChange={setRange} />}
-    >
-      {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
-      {!s && !q.isError && <p className="text-sm text-ink-muted">Loading…</p>}
-      {s && t && (
-        <div className="space-y-5">
-          {s.since === "" ? (
-            <EmptyState icon={<BarChart3 size={22} aria-hidden />} title="No visits yet">
-              Stats appear here a few minutes after the site's first visitors.
-            </EmptyState>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <Figure
-                  label="Visitors"
-                  value={nf.format(t.visitors)}
-                  detail={range === "today" ? "Different people today" : "Counted once a day"}
-                />
-                <Figure
-                  label="Page views"
-                  value={nf.format(t.page_views)}
-                  detail={t.visitors > 0 ? `${(t.page_views / t.visitors).toFixed(1)} per visitor` : undefined}
-                />
-                <Figure label="Data sent" value={formatBytes(t.bytes)} detail={`${nf.format(t.requests)} requests`} />
-                <Figure label="Bots" value={nf.format(t.bots)} detail="Requests from search engines and tools" />
-              </div>
+    <>
+      <div className="grid grid-cols-2 gap-6 xl:grid-cols-4">
+        <Kpi label="Visitors" value={nf.format(t.visitors)}>
+          <div className="mt-2 text-sm text-ink-muted">
+            {range === "today" ? "Different people today" : "Counted once a day"}
+          </div>
+        </Kpi>
+        <Kpi label="Page views" value={nf.format(t.page_views)}>
+          <div className="mt-2 text-sm text-ink-muted">
+            {t.visitors > 0 ? `${(t.page_views / t.visitors).toFixed(1)} per visitor` : "Pages people opened"}
+          </div>
+        </Kpi>
+        <Kpi label="Data sent" value={formatBytes(t.bytes)}>
+          <div className="mt-2 text-sm text-ink-muted">{nf.format(t.requests)} requests</div>
+        </Kpi>
+        <Kpi label="Bots" value={nf.format(t.bots)}>
+          <div className="mt-2 text-sm text-ink-muted">Search engines and tools</div>
+        </Kpi>
+      </div>
 
-              <Tile>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="text-sm font-medium text-ink">{metricLabel[metric]}</h3>
-                  <Segmented
-                    label="Measure"
-                    value={metric}
-                    options={(Object.keys(metricLabel) as Metric[]).map((m) => ({ value: m, label: metricLabel[m] }))}
-                    onChange={setMetric}
-                  />
-                </div>
-                <Bars points={s.series} metric={metric} range={range} />
-              </Tile>
+      <Row className="xl:grid-cols-12">
+        <Card
+          className="xl:col-span-8"
+          title={metricLabel[metric]}
+          icon={<BarChart3 />}
+          actions={<Choice label="Period" value={range} options={ranges} onChange={setRange} />}
+        >
+          <Choice
+            label="Measure"
+            value={metric}
+            options={(Object.keys(metricLabel) as Metric[]).map((m) => ({ value: m, label: metricLabel[m] }))}
+            onChange={setMetric}
+          />
+          <div className="mt-5">
+            <Bars points={s.series} metric={metric} range={range} />
+          </div>
+        </Card>
+        <Answers t={t} />
+      </Row>
 
-              <StatusBar t={t} />
+      <Row className="xl:grid-cols-2">
+        <Card title="Top pages" icon={<FileText />}>
+          <TopList entries={s.top.pages} empty="No page views in this period." />
+        </Card>
+        <Card follow title="Came from" icon={<Link2 />}>
+          <TopList
+            entries={s.top.referrers}
+            empty="No links from other sites in this period: visitors typed the address or used a bookmark or app."
+          />
+        </Card>
+      </Row>
 
-              <div className="grid gap-3 lg:grid-cols-2">
-                <TopList title="Top pages" entries={s.top.pages} empty="No page views in this period." />
-                <TopList
-                  title="Came from"
-                  entries={s.top.referrers}
-                  empty="No links from other sites in this period (visitors typed the address or used a bookmark or app)."
-                />
-                <TopList
-                  title="Countries"
-                  entries={s.top.countries}
-                  empty={
-                    s.geo
-                      ? "No visitors in this period."
-                      : "Countries appear once the free country database has been downloaded (the server needs internet access)."
-                  }
-                  render={regionName}
-                />
-                <TopList
-                  title="Pages not found (404)"
-                  entries={s.top.not_found}
-                  empty="No missing pages were asked for."
-                />
-              </div>
+      <Row className="xl:grid-cols-2">
+        <Card title="Countries" icon={<Globe2 />}>
+          <TopList
+            entries={s.top.countries}
+            empty={
+              geo
+                ? "No visitors in this period."
+                : "Countries appear once the free country database has been downloaded (the server needs internet access)."
+            }
+            render={regionName}
+          />
+        </Card>
+        <Card follow wash={notFound ? "warm" : undefined} title="Pages not found (404)" icon={<FileQuestion />}>
+          <TopList entries={s.top.not_found} empty="No missing pages were asked for." />
+        </Card>
+      </Row>
 
-              <p className="text-xs text-ink-muted">
-                Stats since{" "}
-                {new Date(s.since + "T12:00:00").toLocaleDateString(undefined, {
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })}
-                {s.collected_at && (
-                  <>
-                    {" "}
-                    · Log read at{" "}
-                    {new Date(s.collected_at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
-                  </>
-                )}
-                {s.geo && (
-                  <>
-                    {" "}
-                    ·{" "}
-                    <a
-                      href="https://db-ip.com"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline decoration-line-strong underline-offset-2 hover:text-ink"
-                    >
-                      IP Geolocation by DB-IP
-                    </a>
-                  </>
-                )}
-              </p>
-            </>
-          )}
-        </div>
-      )}
-    </Card>
+      <p className="mt-6 text-xs text-ink-faint">
+        Stats since{" "}
+        {new Date(s.since + "T12:00:00").toLocaleDateString(undefined, {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        })}
+        {s.collected_at &&
+          `, log read at ${new Date(s.collected_at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`}
+        {geo && (
+          <>
+            .{" "}
+            <a
+              href="https://db-ip.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline decoration-line-strong underline-offset-2 hover:text-ink"
+            >
+              IP Geolocation by DB-IP
+            </a>
+          </>
+        )}
+      </p>
+    </>
   );
 }

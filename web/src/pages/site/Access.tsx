@@ -48,9 +48,7 @@ function ModePicker({ value, onChange }: { value: SSHMode; onChange: (m: SSHMode
             onClick={() => onChange(m.id)}
             className={`rounded-control border p-4 text-left transition-colors ${active ? "border-brand/60 bg-brand/10" : "border-line bg-surface-muted hover:border-line-strong"}`}
           >
-            <div
-              className={`flex items-center gap-2 text-sm font-medium ${active ? "text-brand-strong" : "text-ink"}`}
-            >
+            <div className={`flex items-center gap-2 text-sm font-medium ${active ? "text-brand-strong" : "text-ink"}`}>
               {m.icon}
               {m.title}
               {m.id === "sftp" && <Badge tone="brand">Recommended</Badge>}
