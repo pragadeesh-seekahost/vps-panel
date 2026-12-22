@@ -28,7 +28,7 @@ export default function SignIn() {
         <form className="mt-8 space-y-6">
           <Input label="Email" value="priya@seekahost.example" focus />
           <Input label="Password" type="password" value="hunter2hunter" />
-          <button type="button" className="h-12 w-full rounded-full bg-brand text-sm font-medium text-white hover:bg-brand-strong">
+          <button type="button" className="h-12 w-full rounded-full bg-brand text-sm font-medium text-white hover:bg-brand/90">
             Continue
           </button>
         </form>

@@ -191,7 +191,7 @@ export function Button({
   className?: string;
 }) {
   const v = {
-    primary: "bg-brand text-white hover:bg-brand-strong",
+    primary: "bg-brand text-white hover:bg-brand/90",
     secondary: "border border-line-strong bg-surface text-ink hover:bg-surface-muted",
     ghost: "text-brand hover:bg-brand-soft",
     danger: "border border-red/30 bg-surface text-red hover:bg-red-soft",
@@ -242,8 +242,8 @@ export function SearchBox({ placeholder, className = "" }: { placeholder: string
   );
 }
 
-export function Th({ children, right }: { children?: ReactNode; right?: boolean }) {
-  return <th className={`whitespace-nowrap px-4 pb-3 pt-1 text-xs font-medium text-ink-faint ${right ? "text-right" : "text-left"}`}>{children}</th>;
+export function Th({ children, right, className = "" }: { children?: ReactNode; right?: boolean; className?: string }) {
+  return <th className={`whitespace-nowrap px-4 pb-3 pt-1 text-xs font-medium text-ink-faint ${right ? "text-right" : "text-left"} ${className}`}>{children}</th>;
 }
 export function Td({ children, right, className = "" }: { children?: ReactNode; right?: boolean; className?: string }) {
   return <td className={`whitespace-nowrap px-4 py-4 text-sm ${right ? "text-right" : ""} ${className}`}>{children}</td>;
@@ -271,7 +271,7 @@ export function Pager({ shown, total, pages = 1 }: { shown: string; total: numbe
 
 /**
  * The sections of one item (a website, the security page), shown along the bottom of
- * its header card. The open section is blue with a bar under it, like the sidebar's pill.
+ * its header card. The open section is blue with a bar under it.
  */
 export function SectionTabs({ items, current }: { items: { label: string; count?: number }[]; current: string }) {
   return (
@@ -284,12 +284,12 @@ export function SectionTabs({ items, current }: { items: { label: string; count?
             href="#website"
             aria-current={on ? "page" : undefined}
             className={`relative inline-flex h-[52px] shrink-0 items-center gap-2 px-3 text-sm font-medium ${
-              on ? "text-brand" : "text-ink-muted hover:text-ink"
+              on ? "text-brand-strong" : "text-ink-muted hover:text-ink"
             }`}
           >
             {t.label}
             {t.count !== undefined && (
-              <span className={`rounded-full px-1.5 text-2xs font-semibold ${on ? "bg-brand-soft text-brand" : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-line"}`}>
+              <span className={`rounded-full px-1.5 text-2xs font-semibold ${on ? "bg-brand-soft text-brand-strong" : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-line"}`}>
                 {t.count}
               </span>
             )}

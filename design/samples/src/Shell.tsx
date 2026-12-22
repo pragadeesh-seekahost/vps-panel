@@ -7,11 +7,14 @@ import {
   Globe,
   LayoutGrid,
   LifeBuoy,
+  LogOut,
+  Moon,
   Menu,
   RefreshCw,
   ScrollText,
   Search,
   Settings,
+  Sun,
   ShieldCheck,
   SquareTerminal,
   UsersRound,
@@ -41,34 +44,57 @@ export function Brand() {
   );
 }
 
-const main = [
-  { id: "overview", label: "Overview", icon: LayoutGrid },
-  { id: "websites", label: "Websites", icon: Globe, count: 8 },
-  { id: "monitoring", label: "Monitoring", icon: Activity },
-  { id: "logs", label: "Logs", icon: FileText },
-  { id: "alerts", label: "Alerts", icon: BellRing, count: 2, alert: true },
-  { id: "security", label: "Security", icon: ShieldCheck },
-  { id: "backups", label: "Backups", icon: ArchiveRestore },
-  { id: "users", label: "Users", icon: UsersRound },
-  { id: "activity", label: "Activity log", icon: ScrollText },
-  { id: "updates", label: "Updates", icon: RefreshCw },
+type Item = { id: string; label: string; icon: typeof Globe; count?: number; alert?: boolean };
+
+/** The menu, in groups by what the owner is looking after. The first group has no heading. */
+const groups: { heading?: string; items: Item[] }[] = [
+  {
+    items: [
+      { id: "overview", label: "Overview", icon: LayoutGrid },
+      { id: "websites", label: "Websites", icon: Globe, count: 8 },
+    ],
+  },
+  {
+    heading: "Server",
+    items: [
+      { id: "monitoring", label: "Monitoring", icon: Activity },
+      { id: "logs", label: "Logs", icon: FileText },
+      { id: "alerts", label: "Alerts", icon: BellRing, count: 2, alert: true },
+      { id: "updates", label: "Updates", icon: RefreshCw },
+    ],
+  },
+  {
+    heading: "Protection",
+    items: [
+      { id: "security", label: "Security", icon: ShieldCheck },
+      { id: "backups", label: "Backups", icon: ArchiveRestore },
+    ],
+  },
+  {
+    heading: "Team",
+    items: [
+      { id: "users", label: "Users", icon: UsersRound },
+      { id: "activity", label: "Activity log", icon: ScrollText },
+    ],
+  },
 ];
-const tools = [
+const tools: Item[] = [
   { id: "terminal", label: "Terminal", icon: SquareTerminal },
   { id: "help", label: "Help", icon: LifeBuoy },
   { id: "account", label: "Account security", icon: Settings },
 ];
 
-function NavItem({ item, current }: { item: (typeof main)[number]; current: boolean }) {
+function NavItem({ item, current }: { item: Item; current: boolean }) {
   const Icon = item.icon;
   return (
     <a
       href={`#${item.id}`}
-      className={`flex h-10 items-center gap-3 rounded-full px-3.5 text-sm transition-colors ${
+      aria-current={current ? "page" : undefined}
+      className={`group flex h-9 items-center gap-3 rounded-full px-3.5 text-sm transition-colors ${
         current ? "bg-brand font-medium text-white" : "text-ink-muted hover:bg-surface-muted hover:text-ink"
       }`}
     >
-      <Icon size={18} strokeWidth={1.75} />
+      <Icon size={18} strokeWidth={1.75} className={current ? "" : "text-ink-faint group-hover:text-ink"} />
       <span className="flex-1">{item.label}</span>
       {item.count !== undefined && (
         <span
@@ -83,7 +109,36 @@ function NavItem({ item, current }: { item: (typeof main)[number]; current: bool
   );
 }
 
-export default function Shell({ page, children }: { page: string; children: ReactNode }) {
+export type Theme = "light" | "dark";
+
+/** Light or dark, side by side; the chosen one is a raised white (or lifted grey) pill. */
+function ThemeSwitch({ theme, onChange }: { theme: Theme; onChange: (t: Theme) => void }) {
+  return (
+    <div className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-surface-muted p-1 ring-1 ring-inset ring-line" role="radiogroup" aria-label="Theme">
+      {(
+        [
+          ["light", "Light", Sun],
+          ["dark", "Dark", Moon],
+        ] as const
+      ).map(([id, label, Icon]) => (
+        <button
+          key={id}
+          role="radio"
+          aria-checked={theme === id}
+          onClick={() => onChange(id)}
+          className={`flex h-8 items-center justify-center gap-1.5 rounded-full text-xs font-medium ${
+            theme === id ? "bg-surface text-ink shadow-card ring-1 ring-line" : "text-ink-muted hover:text-ink"
+          }`}
+        >
+          <Icon size={14} />
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export default function Shell({ page, theme, onTheme, children }: { page: string; theme: Theme; onTheme: (t: Theme) => void; children: ReactNode }) {
   return (
     <div className="min-h-screen lg:flex">
       <aside className="hidden w-[256px] shrink-0 border-r border-line bg-surface lg:block">
@@ -96,22 +151,33 @@ export default function Shell({ page, children }: { page: string; children: Reac
             <span className="flex-1">Search the guides</span>
             <kbd className="rounded-md bg-surface px-1.5 text-2xs text-ink-muted ring-1 ring-line">/</kbd>
           </label>
-          <nav className="mt-6 flex flex-col gap-1">
-            {main.map((m) => (
-              <NavItem key={m.id} item={m} current={m.id === page} />
+          <nav className="-mx-1 mt-5 min-h-0 flex-1 overflow-y-auto px-1" aria-label="Menu">
+            {groups.map((g, i) => (
+              <div key={i} className={i ? "mt-5" : ""}>
+                {g.heading && <div className="mb-1.5 px-3.5 text-xs font-medium text-ink-faint">{g.heading}</div>}
+                <div className="flex flex-col gap-0.5">
+                  {g.items.map((m) => (
+                    <NavItem key={m.id} item={m} current={m.id === page} />
+                  ))}
+                </div>
+              </div>
             ))}
           </nav>
-          <nav className="mt-auto flex flex-col gap-1 border-t border-line pt-3">
+          <nav className="mt-4 flex flex-col gap-0.5 border-t border-line pt-4">
             {tools.map((m) => (
               <NavItem key={m.id} item={m} current={m.id === page} />
             ))}
           </nav>
-          <div className="mt-3 flex items-center gap-3 rounded-2xl bg-surface-muted px-3 py-2.5 ring-1 ring-inset ring-line">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-soft text-xs font-semibold text-violet">PR</span>
-            <div className="min-w-0">
+          <ThemeSwitch theme={theme} onChange={onTheme} />
+          <div className="mt-3 flex items-center gap-3 rounded-2xl bg-brand-tint px-3 py-3 ring-1 ring-inset ring-brand-soft">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-white">PR</span>
+            <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium">priya@seekahost.example</div>
-              <div className="text-xs text-ink-muted">Owner</div>
+              <div className="text-xs font-medium text-brand-strong">Owner</div>
             </div>
+            <button className="rounded-full p-1.5 text-ink-faint hover:bg-surface hover:text-ink" aria-label="Sign out" title="Sign out">
+              <LogOut size={16} />
+            </button>
           </div>
         </div>
       </aside>

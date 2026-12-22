@@ -1,5 +1,5 @@
-import { ExternalLink, FolderOpen, MoreHorizontal, Plus, Wrench } from "lucide-react";
-import { Badge, Button, Card, Filter, PageHeader, Pager, SearchBox, Td, Th } from "../ui";
+import { ExternalLink, MoreHorizontal, Plus, Wrench } from "lucide-react";
+import { Badge, Button, Card, Filter, PageHeader, SearchBox, Td, Th } from "../ui";
 import { sites, SampleSite } from "../data";
 
 const kindColor: Record<SampleSite["kind"], string> = {
@@ -27,7 +27,7 @@ export default function Websites() {
         }
       />
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
           <div className="flex flex-wrap items-center gap-1">
             <Filter label="Type" value="All" />
             <Filter label="Status" value="All" />
@@ -43,10 +43,9 @@ export default function Websites() {
                 <Th>Type</Th>
                 <Th>Status</Th>
                 <Th>HTTPS</Th>
-                <Th right>Disk</Th>
+                <Th right className="hidden min-[1400px]:table-cell">Disk</Th>
                 <Th right>Visitors today</Th>
-                <Th>Created</Th>
-                <Th right>Actions</Th>
+                <Th />
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -57,13 +56,8 @@ export default function Websites() {
                       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-semibold ${kindColor[s.kind]}`}>
                         {kindLetter[s.kind]}
                       </span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium text-ink">{s.domain}</span>
-                          {s.tag && <Badge tone={s.tag.tone}>{s.tag.text}</Badge>}
-                        </div>
-                        <div className="mt-0.5 text-xs text-ink-faint">www.{s.domain} redirects here</div>
-                      </div>
+                      <span className="font-medium text-ink">{s.domain}</span>
+                      {s.tag && <Badge tone={s.tag.tone}>{s.tag.text}</Badge>}
                     </div>
                   </Td>
                   <Td className="text-ink-muted">{s.type}</Td>
@@ -77,22 +71,18 @@ export default function Websites() {
                       {s.https}
                     </span>
                   </Td>
-                  <Td right className="tabular-nums text-ink-muted">
+                  <Td right className="hidden tabular-nums text-ink-muted min-[1400px]:table-cell">
                     {s.disk}
                   </Td>
                   <Td right className="tabular-nums">
                     {s.visitors}
                   </Td>
-                  <Td className="text-ink-muted">{s.created}</Td>
                   <Td right>
                     <div className="flex justify-end gap-1 text-ink-faint">
-                      <button className="rounded-full p-1.5 hover:bg-surface hover:text-ink" aria-label="Visit">
+                      <button className="rounded-full p-1.5 hover:bg-surface hover:text-ink" aria-label="Visit website" title="Visit website">
                         <ExternalLink size={16} />
                       </button>
-                      <button className="rounded-full p-1.5 hover:bg-surface hover:text-ink" aria-label="Files">
-                        <FolderOpen size={16} />
-                      </button>
-                      <button className="rounded-full p-1.5 hover:bg-surface hover:text-ink" aria-label="More">
+                      <button className="rounded-full p-1.5 hover:bg-surface hover:text-ink" aria-label="More actions" title="More actions">
                         <MoreHorizontal size={16} />
                       </button>
                     </div>
@@ -102,7 +92,6 @@ export default function Websites() {
             </tbody>
           </table>
         </div>
-        <Pager shown="1 to 8" total={8} />
       </Card>
     </>
   );

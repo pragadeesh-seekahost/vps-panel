@@ -26,6 +26,39 @@
   --pink-soft: 250 225 252;
   --violet: 109 74 222;
   --violet-soft: 237 233 254;
+  --tip: 17 24 39;
+  --tip-ink: 255 255 255;
+  color-scheme: light;
+}
+/* Dark: the same roles on a deep blue-grey. Text stays readable on every surface,
+   the blue is a touch lighter so it carries on the dark page, and soft tints become
+   low, dim washes of their colour. */
+:root[data-theme="dark"] {
+  --canvas: 12 16 23;
+  --surface: 21 26 35;
+  --surface-muted: 27 33 44;
+  --line: 38 45 58;
+  --line-strong: 55 64 80;
+  --ink: 232 236 242;
+  --ink-muted: 163 171 184;
+  --ink-faint: 123 132 147;
+  --brand: 37 117 235;
+  --brand-strong: 92 158 255;
+  --brand-soft: 24 45 80;
+  --brand-tint: 19 33 57;
+  --green: 74 210 125;
+  --green-soft: 20 52 37;
+  --amber: 245 170 66;
+  --amber-soft: 60 42 18;
+  --red: 248 113 113;
+  --red-soft: 66 26 30;
+  --pink: 230 125 245;
+  --pink-soft: 58 26 64;
+  --violet: 165 140 250;
+  --violet-soft: 42 34 76;
+  --tip: 232 236 242;
+  --tip-ink: 17 24 39;
+  color-scheme: dark;
 }
 
 @layer base {
