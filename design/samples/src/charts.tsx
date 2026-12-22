@@ -1,8 +1,20 @@
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
-const W = 800;
+/** The width of an element in CSS pixels, kept current as it resizes. */
+function useWidth(fallback: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(fallback);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(1, Math.round(e.contentRect.width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
 
-/** A soft blue area chart with a dashed grid, a hover marker and its tooltip. */
+/** A soft blue area chart with a dashed grid, a marker and its tooltip. Fixed height; it fills its width. */
 export function AreaChart({
   values,
   max = 100,
@@ -21,6 +33,7 @@ export function AreaChart({
   color?: "brand" | "violet";
 }) {
   const id = useId();
+  const [box, W] = useWidth(800);
   const H = height;
   const left = 40;
   const top = 12;
@@ -34,7 +47,8 @@ export function AreaChart({
   const c = `rgb(var(--${color}))`;
   const m = marker ? pts[marker.index] : undefined;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Chart">
+    <div ref={box}>
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img" aria-label="Chart">
       <defs>
         <linearGradient id={`${id}g`} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stopColor={c} stopOpacity="0.28" />
@@ -81,6 +95,7 @@ export function AreaChart({
         </g>
       )}
     </svg>
+    </div>
   );
 }
 

@@ -13,7 +13,7 @@ import {
   Activity,
 } from "lucide-react";
 import { AreaChart, Dial, Spark } from "../charts";
-import { Badge, Button, Card, Delta, IconButton, Insight, Kpi, Meter, PageHeader, Td, Th, Tone } from "../ui";
+import { Badge, Button, Card, Delta, IconButton, Insight, Kpi, Meter, PageHeader, Row, Td, Th, Tone } from "../ui";
 import { sites } from "../data";
 
 const load = [22, 19, 18, 24, 31, 28, 26, 35, 62, 48, 33, 29, 27, 25, 30, 34, 29, 26, 24, 27, 31, 28, 26, 35];
@@ -22,6 +22,7 @@ const attention: { tone: "red" | "amber" | "brand"; title: string; detail: strin
   { tone: "red", title: "HTTPS failed for blog.example", detail: "The domain does not point to this server yet.", when: "12 min ago" },
   { tone: "amber", title: "3 security updates are waiting", detail: "openssl, libssl3 and sudo", when: "Today" },
   { tone: "amber", title: "Certificate for shop.example expires in 9 days", detail: "Renewal failed twice. Check the DNS records.", when: "Yesterday" },
+  { tone: "amber", title: "SSH still accepts passwords", detail: "Use keys only to block password guessing for good.", when: "3 days ago" },
   { tone: "brand", title: "Panel update 1.0.1 is ready", detail: "Installs tonight between 03:00 and 05:00.", when: "2 days ago" },
 ];
 const bar = { red: "bg-red", amber: "bg-amber", brand: "bg-brand" };
@@ -42,6 +43,8 @@ const activity: { tag: string; tone: Tone; text: string; who: string; when: stri
   { tag: "Security", tone: "violet", text: "Blocked 14 addresses guessing SSH passwords", who: "fail2ban", when: "Yesterday" },
   { tag: "Update", tone: "pink", text: "Installed PHP 8.3.14 security update", who: "Automatic", when: "2 days ago" },
   { tag: "Users", tone: "amber", text: "Invited arjun@seekahost.example as a developer", who: "priya@seekahost.example", when: "3 days ago" },
+  { tag: "Website", tone: "brand", text: "Turned on HTTPS for docs.example", who: "priya@seekahost.example", when: "4 days ago" },
+  { tag: "Backup", tone: "green", text: "Restored crm.example from Sunday's backup", who: "arjun@seekahost.example", when: "5 days ago" },
 ];
 
 export default function Overview() {
@@ -63,7 +66,7 @@ export default function Overview() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-6 xl:grid-cols-4">
         <Kpi label="CPU load" value="0.42" unit="of 2 cores" delta={<Delta value="-8%" note="vs 1 h ago" />}>
           <div className="mt-3">
             <Meter value={21} />
@@ -86,12 +89,11 @@ export default function Overview() {
         </Kpi>
       </div>
 
-      {/* Row 2: the chart and the to-do list share one height; the list scrolls. */}
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:h-[412px] xl:grid-cols-12">
+      {/* The chart sets the height; the to-do list fits it and scrolls. */}
+      <Row className="xl:grid-cols-12">
         <Card
           title="Server load"
           icon={<Cpu />}
-          fill
           className="xl:col-span-8"
           actions={
             <div className="flex rounded-full bg-surface-muted p-0.5 text-xs font-medium ring-1 ring-inset ring-line">
@@ -103,7 +105,7 @@ export default function Overview() {
             </div>
           }
         >
-          <div className="grid grid-cols-3 gap-y-3 sm:grid-cols-5">
+          <div className="grid grid-cols-3 gap-y-4 sm:grid-cols-5">
             {[
               ["CPU", "18%"],
               ["Memory", "35%"],
@@ -113,11 +115,11 @@ export default function Overview() {
             ].map(([k, v]) => (
               <div key={k}>
                 <div className="text-xs text-ink-faint">{k}</div>
-                <div className="text-lg font-semibold tabular-nums">{v}</div>
+                <div className="mt-0.5 text-lg font-semibold tabular-nums">{v}</div>
               </div>
             ))}
           </div>
-          <div className="mt-3">
+          <div className="mt-5">
             <AreaChart
               values={load}
               height={250}
@@ -125,23 +127,23 @@ export default function Overview() {
               marker={{ index: 8, text: "62% at 03:10" }}
             />
           </div>
-          <div className="mt-3">
+          <div className="mt-5">
             <Insight action={<Button size="sm" icon={<Activity size={14} />}>Open monitoring</Button>}>
               CPU peaked at 62% at 03:10, while the nightly backup was running. It is back to normal.
             </Insight>
           </div>
         </Card>
 
-        <Card title="Needs attention" icon={<BellRing />} fill className="xl:col-span-4" actions={<Badge tone="red">4</Badge>}>
-          <ul className="space-y-2">
+        <Card title="Needs attention" icon={<BellRing />} follow className="xl:col-span-4" actions={<Badge tone="red">4</Badge>}>
+          <ul className="-mx-2 space-y-1">
             {attention.map((a) => (
               <li key={a.title}>
-                <button className="flex w-full gap-3 rounded-xl px-1 py-2.5 text-left hover:bg-surface-muted">
+                <button className="flex w-full gap-3 rounded-xl px-2 py-3 text-left hover:bg-surface-muted">
                   <span className={`w-[3px] shrink-0 self-stretch rounded-full ${bar[a.tone]}`} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium text-ink">{a.title}</span>
-                    <span className="mt-0.5 block text-xs text-ink-muted">{a.detail}</span>
-                    <span className="mt-1 block text-2xs text-ink-faint">{a.when}</span>
+                    <span className="mt-1 block text-xs text-ink-muted">{a.detail}</span>
+                    <span className="mt-1.5 block text-2xs text-ink-faint">{a.when}</span>
                   </span>
                   <ChevronRight size={16} className="mt-0.5 shrink-0 text-ink-faint" />
                 </button>
@@ -149,14 +151,14 @@ export default function Overview() {
             ))}
           </ul>
         </Card>
-      </div>
+      </Row>
 
-      {/* Row 3: three cards of one height. */}
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 xl:h-[408px] xl:grid-cols-3">
-        <Card title="Services" icon={<Server />} fill actions={<Badge tone="green" dot>7 of 7 running</Badge>}>
+      {/* Protection sets the height; services and activity fit it and scroll. */}
+      <Row className="xl:grid-cols-3">
+        <Card title="Services" icon={<Server />} follow actions={<Badge tone="green" dot>7 of 7 running</Badge>}>
           <ul className="divide-y divide-line">
             {services.map((s) => (
-              <li key={s.unit} className="flex items-center gap-3 py-2.5">
+              <li key={s.unit} className="flex items-center gap-3 py-3">
                 <span className="h-2 w-2 shrink-0 rounded-full bg-green ring-4 ring-green-soft" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{s.unit}</div>
@@ -172,9 +174,9 @@ export default function Overview() {
           </ul>
         </Card>
 
-        <Card title="Protection" icon={<ShieldCheck />} fill>
+        <Card title="Protection" icon={<ShieldCheck />}>
           <Dial value={86} label="Security score" />
-          <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
+          <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4">
             {[
               ["bg-brand", "Firewall", "On, 4 ports open"],
               ["bg-green", "Blocked today", "14 addresses"],
@@ -190,30 +192,30 @@ export default function Overview() {
               </div>
             ))}
           </div>
-          <div className="mt-4">
+          <div className="mt-5">
             <Insight>Turn off SSH passwords to reach 94.</Insight>
           </div>
         </Card>
 
-        <Card title="Recent activity" icon={<History />} fill className="lg:col-span-2 xl:col-span-1">
-          <ul className="space-y-4">
+        <Card title="Recent activity" icon={<History />} follow>
+          <ul className="space-y-5">
             {activity.map((a) => (
               <li key={a.text}>
                 <div className="flex items-center justify-between gap-2">
                   <Badge tone={a.tone}>{a.tag}</Badge>
                   <span className="text-2xs text-ink-faint">{a.when}</span>
                 </div>
-                <div className="mt-1.5 text-sm font-medium">{a.text}</div>
+                <div className="mt-2 text-sm font-medium">{a.text}</div>
                 <div className="truncate text-xs text-ink-muted">{a.who}</div>
               </li>
             ))}
           </ul>
         </Card>
-      </div>
+      </Row>
 
-      {/* Row 4: busiest websites next to backups, one height. */}
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:h-[304px] xl:grid-cols-12">
-        <Card title="Busiest websites" icon={<Globe />} fill className="xl:col-span-8" actions={<Button variant="ghost" size="sm">See all 8</Button>}>
+      {/* The table sets the height; the backup list fits it and scrolls. */}
+      <Row className="xl:grid-cols-12">
+        <Card title="Busiest websites" icon={<Globe />} className="xl:col-span-8" actions={<Button variant="ghost" size="sm">See all 8</Button>}>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-line">
@@ -249,20 +251,22 @@ export default function Overview() {
             </table>
           </div>
         </Card>
-        <Card title="Backups" icon={<ArchiveRestore />} fill className="xl:col-span-4" actions={<Badge tone="green">On schedule</Badge>}>
-          <div className="rounded-xl bg-surface-muted p-3 ring-1 ring-inset ring-line">
+        <Card title="Backups" icon={<ArchiveRestore />} follow className="xl:col-span-4" actions={<Badge tone="green">On schedule</Badge>}>
+          <div className="rounded-xl bg-surface-muted p-4 ring-1 ring-inset ring-line">
             <div className="text-xs text-ink-muted">Next backup</div>
-            <div className="mt-0.5 text-md font-semibold">Tonight at 03:00</div>
+            <div className="mt-1 text-md font-semibold">Tonight at 03:00</div>
             <div className="text-xs text-ink-muted">Nightly plan to Backblaze B2, keeps 7 days</div>
           </div>
-          <ul className="mt-3 divide-y divide-line">
+          <ul className="mt-2 divide-y divide-line">
             {[
               ["Today 03:24", "2.1 GB", "Done"],
               ["Yesterday 03:22", "2.1 GB", "Done"],
               ["Mon 03:31", "2.0 GB", "Done"],
               ["Sun 03:19", "1.9 GB", "Done"],
+              ["Sat 03:20", "1.9 GB", "Done"],
+              ["Fri 03:26", "1.9 GB", "Done"],
             ].map(([when, size, st]) => (
-              <li key={when} className="flex items-center justify-between py-2.5 text-sm">
+              <li key={when} className="flex items-center justify-between py-3 text-sm">
                 <span>{when}</span>
                 <span className="text-ink-muted tabular-nums">{size}</span>
                 <Badge tone="green">{st}</Badge>
@@ -270,7 +274,7 @@ export default function Overview() {
             ))}
           </ul>
         </Card>
-      </div>
+      </Row>
     </>
   );
 }

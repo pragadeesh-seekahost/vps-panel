@@ -33,3 +33,6 @@
   :focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
   * { scrollbar-width: thin; scrollbar-color: rgb(var(--line-strong)) transparent; }
 }
+
+/* A card that scrolls fades out at the bottom while there is more to see. */
+.fade-bottom { mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent); }

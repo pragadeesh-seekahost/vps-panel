@@ -1,9 +1,16 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { ChevronDown, MoreHorizontal, Search } from "lucide-react";
 
 /* ---------- Containers ---------- */
 
-/** A white card. With `fill` it takes its grid cell's full height and its body scrolls. */
+/**
+ * A white card.
+ *
+ * Cards placed side by side share one height. In each row one card leads: it keeps its
+ * natural height and sets the row's. The others `follow`: on wide screens they fit that
+ * height exactly and scroll what does not fit, so no card is ever taller, shorter or
+ * half empty next to its neighbour. On narrow screens cards stack at their natural height.
+ */
 export function Card({
   title,
   icon,
@@ -12,7 +19,7 @@ export function Card({
   children,
   className = "",
   bodyClass = "",
-  fill = false,
+  follow = false,
 }: {
   title?: ReactNode;
   icon?: ReactNode;
@@ -21,41 +28,71 @@ export function Card({
   children: ReactNode;
   className?: string;
   bodyClass?: string;
-  fill?: boolean;
+  follow?: boolean;
 }) {
+  const body = useRef<HTMLDivElement>(null);
+  const more = useMoreBelow(body, follow);
   return (
-    <section
-      className={`flex min-w-0 flex-col rounded-card border border-line bg-surface shadow-card ${fill ? "h-full min-h-0" : ""} ${className}`}
-    >
-      {title && (
-        <header className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
-          <h2 className="flex items-center gap-2 text-md font-semibold text-ink">
-            {icon && <span className="text-ink-muted [&>svg]:h-[18px] [&>svg]:w-[18px]">{icon}</span>}
-            {title}
-          </h2>
-          <div className="flex items-center gap-2">
-            {actions}
-            {menu && (
-              <button className="rounded-md p-1 text-ink-faint hover:bg-surface-muted hover:text-ink" aria-label="More">
-                <MoreHorizontal size={18} />
-              </button>
-            )}
-          </div>
-        </header>
-      )}
-      <div className={`min-h-0 flex-1 ${fill ? "overflow-y-auto" : ""} px-5 pb-5 ${title ? "pt-3" : "pt-5"} ${bodyClass}`}>
-        {children}
-      </div>
-    </section>
+    <div className={`min-w-0 ${follow ? "xl:relative" : ""} ${className}`}>
+      <section
+        className={`flex flex-col rounded-card border border-line bg-surface shadow-card ${follow ? "xl:absolute xl:inset-0" : "h-full"}`}
+      >
+        {title && (
+          <header className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5">
+            <h2 className="flex items-center gap-2.5 text-md font-semibold text-ink">
+              {icon && <span className="text-ink-muted [&>svg]:h-[18px] [&>svg]:w-[18px]">{icon}</span>}
+              {title}
+            </h2>
+            <div className="flex items-center gap-2">
+              {actions}
+              {menu && (
+                <button className="rounded-md p-1 text-ink-faint hover:bg-surface-muted hover:text-ink" aria-label="More">
+                  <MoreHorizontal size={18} />
+                </button>
+              )}
+            </div>
+          </header>
+        )}
+        <div
+          ref={body}
+          className={`min-h-0 flex-1 px-6 pb-6 ${follow ? "xl:overflow-y-auto" : ""} ${more ? "fade-bottom" : ""} ${title ? "pt-4" : "pt-6"} ${bodyClass}`}
+        >
+          {children}
+        </div>
+      </section>
+    </div>
   );
+}
+
+/** True while a scrolling card body has more content below what is shown. */
+function useMoreBelow(ref: React.RefObject<HTMLDivElement>, on: boolean) {
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    const check = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 2);
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    el.addEventListener("scroll", check, { passive: true });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("scroll", check);
+    };
+  }, [ref, on]);
+  return more;
+}
+
+/** A row of cards. On wide screens it is `cols` columns; below that, one card per line. */
+export function Row({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`mt-6 grid grid-cols-1 gap-6 ${className}`}>{children}</div>;
 }
 
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
         <h1 className="text-xl font-semibold text-ink">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>}
+        {subtitle && <p className="mt-1.5 text-sm text-ink-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
     </div>
@@ -81,9 +118,9 @@ export function Delta({ value, tone = "green", note }: { value: string; tone?: "
 
 export function Kpi({ label, value, unit, delta, children }: { label: string; value: string; unit?: string; delta?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col rounded-card border border-line bg-surface px-5 py-4 shadow-card">
-      <div className="text-xs text-ink-muted">{label}</div>
-      <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
+    <div className="flex min-w-0 flex-col rounded-card border border-line bg-surface p-6 shadow-card">
+      <div className="text-sm text-ink-muted">{label}</div>
+      <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
         <div className="text-2xl font-semibold tabular-nums text-ink">
           {value}
           {unit && <span className="ml-1 text-sm font-medium text-ink-muted">{unit}</span>}
@@ -128,7 +165,7 @@ export function Badge({ tone = "grey", dot, children }: { tone?: Tone; dot?: boo
 /** A soft blue note with a bar on its left: what the panel noticed, in a sentence. */
 export function Insight({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-brand-tint to-brand-soft/60 px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-brand-tint to-brand-soft/60 px-4 py-3.5">
       <div className="flex min-w-0 flex-1 basis-64 gap-3">
         <span className="w-[3px] shrink-0 self-stretch rounded-full bg-brand" />
         <p className="text-sm text-ink">{children}</p>
@@ -154,7 +191,7 @@ export function Button({
   className?: string;
 }) {
   const v = {
-    primary: "bg-brand text-white shadow-brand hover:bg-brand-strong",
+    primary: "bg-brand text-white hover:bg-brand-strong",
     secondary: "border border-line-strong bg-surface text-ink hover:bg-surface-muted",
     ghost: "text-brand hover:bg-brand-soft",
     danger: "border border-red/30 bg-surface text-red hover:bg-red-soft",
@@ -206,21 +243,21 @@ export function SearchBox({ placeholder, className = "" }: { placeholder: string
 }
 
 export function Th({ children, right }: { children?: ReactNode; right?: boolean }) {
-  return <th className={`whitespace-nowrap px-3 pb-3 pt-1 text-xs font-medium text-ink-faint ${right ? "text-right" : "text-left"}`}>{children}</th>;
+  return <th className={`whitespace-nowrap px-4 pb-3 pt-1 text-xs font-medium text-ink-faint ${right ? "text-right" : "text-left"}`}>{children}</th>;
 }
 export function Td({ children, right, className = "" }: { children?: ReactNode; right?: boolean; className?: string }) {
-  return <td className={`whitespace-nowrap px-3 py-3 text-sm ${right ? "text-right" : ""} ${className}`}>{children}</td>;
+  return <td className={`whitespace-nowrap px-4 py-4 text-sm ${right ? "text-right" : ""} ${className}`}>{children}</td>;
 }
 
 export function Pager({ shown, total, pages = 1 }: { shown: string; total: number; pages?: number }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 pt-4 text-xs text-ink-muted">
+    <div className="flex flex-wrap items-center justify-between gap-3 pt-5 text-sm text-ink-muted">
       <span>
         Showing {shown} of {total}
       </span>
       <div className="flex items-center gap-1">
         {["‹", ...Array.from({ length: pages }, (_, i) => String(i + 1)), "›"].map((p, i) => (
-          <span key={i} className={`flex h-7 min-w-7 items-center justify-center rounded-lg px-2 ${p === "1" ? "bg-brand text-white" : "hover:bg-surface-muted"}`}>
+          <span key={i} className={`flex h-8 min-w-8 items-center justify-center rounded-lg px-2 ${p === "1" ? "bg-brand text-white" : "hover:bg-surface-muted"}`}>
             {p}
           </span>
         ))}
@@ -232,24 +269,34 @@ export function Pager({ shown, total, pages = 1 }: { shown: string; total: numbe
   );
 }
 
-/** Pill tabs under a page header. */
-export function Tabs({ items, current }: { items: { label: string; icon?: ReactNode; count?: number }[]; current: string }) {
+/**
+ * The sections of one item (a website, the security page), shown along the bottom of
+ * its header card. The open section is blue with a bar under it, like the sidebar's pill.
+ */
+export function SectionTabs({ items, current }: { items: { label: string; count?: number }[]; current: string }) {
   return (
-    <nav className="-mx-1 mb-6 flex gap-1 overflow-x-auto px-1">
-      {items.map((t) => (
-        <span
-          key={t.label}
-          className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-medium ${
-            t.label === current ? "bg-ink text-white" : "text-ink-muted hover:bg-surface hover:text-ink"
-          }`}
-        >
-          {t.icon}
-          {t.label}
-          {t.count !== undefined && (
-            <span className={`rounded-full px-1.5 text-2xs ${t.label === current ? "bg-white/20" : "bg-line"}`}>{t.count}</span>
-          )}
-        </span>
-      ))}
+    <nav className="flex overflow-x-auto border-t border-line px-3" aria-label="Sections">
+      {items.map((t) => {
+        const on = t.label === current;
+        return (
+          <a
+            key={t.label}
+            href="#website"
+            aria-current={on ? "page" : undefined}
+            className={`relative inline-flex h-[52px] shrink-0 items-center gap-2 px-3 text-sm font-medium ${
+              on ? "text-brand" : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            {t.label}
+            {t.count !== undefined && (
+              <span className={`rounded-full px-1.5 text-2xs font-semibold ${on ? "bg-brand-soft text-brand" : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-line"}`}>
+                {t.count}
+              </span>
+            )}
+            {on && <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-brand" />}
+          </a>
+        );
+      })}
     </nav>
   );
 }

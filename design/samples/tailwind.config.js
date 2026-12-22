@@ -4,12 +4,12 @@ export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     fontSize: {
-      // 11 label-caps-free micro, 12 meta, 13 body, 14 emphasis, 15 card title, 18 section, 24 page title, 28 figures
+      // 11 micro, 12 meta, 14 body, 15 emphasis, 16 card title, 18 section, 24 page title, 28 figures
       "2xs": ["11px", { lineHeight: "16px" }],
       xs: ["12px", { lineHeight: "16px" }],
-      sm: ["13px", { lineHeight: "20px" }],
-      base: ["14px", { lineHeight: "20px" }],
-      md: ["15px", { lineHeight: "22px" }],
+      sm: ["14px", { lineHeight: "22px" }],
+      base: ["15px", { lineHeight: "22px" }],
+      md: ["16px", { lineHeight: "24px" }],
       lg: ["18px", { lineHeight: "26px" }],
       xl: ["24px", { lineHeight: "32px", letterSpacing: "-0.02em" }],
       "2xl": ["28px", { lineHeight: "34px", letterSpacing: "-0.02em" }],
@@ -32,7 +32,6 @@ export default {
       boxShadow: {
         card: "0 1px 2px rgb(16 24 40 / 0.04)",
         pop: "0 8px 24px -6px rgb(16 24 40 / 0.14), 0 2px 4px rgb(16 24 40 / 0.04)",
-        brand: "0 4px 12px -2px rgb(5 112 227 / 0.35)",
       },
     },
   },

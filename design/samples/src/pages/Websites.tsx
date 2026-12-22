@@ -27,7 +27,7 @@ export default function Websites() {
         }
       />
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
           <div className="flex flex-wrap items-center gap-1">
             <Filter label="Type" value="All" />
             <Filter label="Status" value="All" />
@@ -62,7 +62,7 @@ export default function Websites() {
                           <span className="font-medium text-ink">{s.domain}</span>
                           {s.tag && <Badge tone={s.tag.tone}>{s.tag.text}</Badge>}
                         </div>
-                        <div className="text-xs text-ink-faint">www.{s.domain} redirects here</div>
+                        <div className="mt-0.5 text-xs text-ink-faint">www.{s.domain} redirects here</div>
                       </div>
                     </div>
                   </Td>

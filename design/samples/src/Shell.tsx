@@ -65,7 +65,7 @@ function NavItem({ item, current }: { item: (typeof main)[number]; current: bool
     <a
       href={`#${item.id}`}
       className={`flex h-10 items-center gap-3 rounded-full px-3.5 text-sm transition-colors ${
-        current ? "bg-brand font-medium text-white shadow-brand" : "text-ink-muted hover:bg-surface-muted hover:text-ink"
+        current ? "bg-brand font-medium text-white" : "text-ink-muted hover:bg-surface-muted hover:text-ink"
       }`}
     >
       <Icon size={18} strokeWidth={1.75} />
@@ -86,17 +86,17 @@ function NavItem({ item, current }: { item: (typeof main)[number]; current: bool
 export default function Shell({ page, children }: { page: string; children: ReactNode }) {
   return (
     <div className="min-h-screen lg:flex">
-      <aside className="hidden w-[248px] shrink-0 border-r border-line bg-surface lg:block">
-        <div className="sticky top-0 flex h-screen flex-col px-4 py-5">
+      <aside className="hidden w-[256px] shrink-0 border-r border-line bg-surface lg:block">
+        <div className="sticky top-0 flex h-screen flex-col px-4 py-6">
           <div className="px-2">
             <Brand />
           </div>
-          <label className="mt-6 flex h-10 items-center gap-2 rounded-full bg-surface-muted px-3.5 text-sm text-ink-faint ring-1 ring-inset ring-line">
+          <label className="mt-7 flex h-10 items-center gap-2 rounded-full bg-surface-muted px-3.5 text-sm text-ink-faint ring-1 ring-inset ring-line">
             <Search size={16} />
             <span className="flex-1">Search the guides</span>
             <kbd className="rounded-md bg-surface px-1.5 text-2xs text-ink-muted ring-1 ring-line">/</kbd>
           </label>
-          <nav className="mt-5 flex flex-col gap-1">
+          <nav className="mt-6 flex flex-col gap-1">
             {main.map((m) => (
               <NavItem key={m.id} item={m} current={m.id === page} />
             ))}
@@ -127,8 +127,8 @@ export default function Shell({ page, children }: { page: string; children: Reac
           </span>
         </div>
       </header>
-      <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-        <div className="mx-auto max-w-[1320px]">{children}</div>
+      <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+        <div className="mx-auto max-w-[1360px]">{children}</div>
       </main>
     </div>
   );
