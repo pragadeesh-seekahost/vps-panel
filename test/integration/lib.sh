@@ -55,9 +55,11 @@ free_port_443() {
 	# Some GitHub machines (1 in 20 seen on 17 December) run GitHub's own "outbound-proxy" on
 	# 127.0.0.2:443, which keeps Nginx off port 443 on every address. A customer's server would have
 	# to free the port the same way; the panel's error names the program.
-	local pid unit
+	local pid unit dns=()
 	for pid in $(ss -Hltnp 'sport = :443' | grep -o '"outbound-proxy",pid=[0-9]*' | cut -d= -f2); do
 		unit=$(ps -o unit= -p "$pid" | tr -d ' ')
+		# The proxy is a DNS server too (it forwards to systemd-resolved).
+		mapfile -t dns < <(ss -Hlunp 'sport = :53' | awk -v p="pid=$pid," 'index($0, p) {sub(/:53$/, "", $4); print $4}')
 		echo "stopping the runner's outbound-proxy (process $pid, unit ${unit:-none}): it holds port 443"
 		ps -o pid,user,args -p "$pid" || true
 		grep -n '127\.0\.0\.2' /etc/hosts || true
@@ -66,23 +68,31 @@ free_port_443() {
 		resolvectl dns 2>/dev/null || true
 		case "$unit" in "" | - | init.scope) kill "$pid" ;; *) systemctl stop "$unit" ;; esac
 		for _ in $(seq 1 20); do ss -Hltn 'sport = :443' | grep -q . || break; sleep 0.5; done
-		unsteer_outbound_proxy
+		unsteer_outbound_proxy "${dns[@]}"
 	done
 }
 
 # The outbound-proxy handles some hosts' HTTPS (api.github.com, which Composer uses), so traffic is
 # steered to it on 127.0.0.2. Once Nginx holds port 443 that traffic would reach Nginx instead, so
 # stopping the proxy means undoing the steering too, then checking those hosts are reached directly.
+# The arguments are the stopped proxy's own DNS addresses.
 unsteer_outbound_proxy() {
-	local rule
+	local rule ns
 	{ iptables -t nat -S 2>/dev/null | grep -F '127.0.0.2' || true; } | while read -r rule; do
 		echo "removing the steering rule: $rule"
 		# iptables prints the rule quoted as it reads it back (comments may hold spaces).
 		eval "iptables -t nat ${rule/-A/-D}"
 	done
-	# A DNS server of the runner's (seen: 127.0.0.100) answers api.github.com with the proxy's address.
+	# The stopped proxy's DNS address stays first in /etc/resolv.conf. Silent while the proxy is
+	# down, it answers api.github.com with the proxy's address again once the runner restarts the
+	# proxy, which then sends Composer's downloads to Nginx (23 December, minutes after the stop).
+	for ns in "$@"; do
+		echo "removing the DNS server $ns from /etc/resolv.conf: it was the stopped proxy's"
+		sed -i "/^nameserver ${ns//./\\.}\$/d" /etc/resolv.conf
+	done
+	# Another DNS server of the runner's could answer api.github.com with the proxy's address too.
 	command -v dig >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q dnsutils >/dev/null
-	local ns answer servers
+	local answer servers
 	mapfile -t servers < <(awk '$1 == "nameserver" {print $2}' /etc/resolv.conf)
 	for ns in "${servers[@]}"; do
 		# A server that does not answer is no steering one.
