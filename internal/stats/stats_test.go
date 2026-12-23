@@ -241,3 +241,41 @@ func TestCleanupAndDelete(t *testing.T) {
 		}
 	}
 }
+
+func TestWeekAgoAndVisitorsToday(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	// The clock is 15:30 on 2026-12-03; a week earlier is 2026-11-26.
+	for _, h := range []struct {
+		hour string
+		n    int
+	}{
+		{"2026-12-03T09", 4}, {"2026-12-03T15", 2},
+		{"2026-11-26T09", 3}, {"2026-11-26T15", 6}, {"2026-11-26T16", 50},
+		{"2026-11-25T09", 99},
+	} {
+		if _, err := f.db.ExecContext(ctx, `INSERT INTO site_stats_hourly (site_id, hour, visitors, page_views, requests, bytes, bots, s2xx, s3xx, s4xx, s5xx)
+			VALUES (?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0)`, f.site.ID, h.hour, h.n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO site_stats_daily (site_id, day, visitors, page_views, requests, bytes, bots, s2xx, s3xx, s4xx, s5xx)
+		VALUES (?, '2026-12-03', 5, 0, 0, 0, 0, 0, 0, 0, 0), (?, '2026-12-02', 7, 0, 0, 0, 0, 0, 0, 0, 0)`, f.site.ID, f.site.ID); err != nil {
+		t.Fatal(err)
+	}
+	r, err := f.svc.Report(ctx, f.site.ID, RangeToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Today 4 + 2; a week ago 3 + half of the 15:00 hour's 6; the 16:00 hour is still to come.
+	if r.WeekAgo == nil || r.WeekAgo.Now != 6 || r.WeekAgo.Then != 6 {
+		t.Fatalf("week ago = %+v", r.WeekAgo)
+	}
+	if r, _ := f.svc.Report(ctx, f.site.ID, Range7Days); r.WeekAgo != nil {
+		t.Error("only today compares with a week ago")
+	}
+	v, err := f.svc.VisitorsToday(ctx)
+	if err != nil || len(v) != 1 || v[f.site.ID] != 5 {
+		t.Fatalf("visitors today = %v, %v", v, err)
+	}
+}

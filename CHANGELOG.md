@@ -19,6 +19,28 @@
   note instead of an install button. Installing one that is not published
   is refused before anything changes.
 
+- **Visitors across the server:** the Overview's Websites card and the
+  Websites page show each website's visitors today, and the card adds them
+  up for the whole server. A website's overview compares today's visitors
+  with the same time a week earlier ("+15% vs last week").
+
+- **Alert channels can be switched off** without deleting them: alerts go
+  only to channels that are on, and Send test still works on one that is
+  off.
+
+- **When a ban ends:** Security > Fail2ban shows, for each banned address,
+  when its ban ends (or that it lasts until someone lifts it), soonest
+  first.
+
+- **Root's SSH keys listed:** Security > SSH lists the keys in root's
+  authorized_keys with their name, type and fingerprint, instead of only
+  counting them. Lines that are not keys are no longer counted, as SSH
+  ignores them too, so "keys only" is offered only when a real key is there.
+
+- **Backup storage size:** each backup destination shows what its backups
+  take up there (compressed, without duplicates), measured after every
+  backup run and check.
+
 - **PHP 8.5** for websites, on every Ubuntu the panel supports. phpMyAdmin
   keeps running on PHP 8.4 or older until its release supports 8.5.
 

@@ -155,6 +155,7 @@ func (s *Server) serverRoutes(r chi.Router) {
 	r.Put("/alerts/rules/{id}", s.updateAlertRule)
 	r.Get("/alerts/channels", s.listNotifiers)
 	r.Post("/alerts/channels", s.addNotifier)
+	r.Put("/alerts/channels/{id}", s.updateNotifier)
 	r.Delete("/alerts/channels/{id}", s.deleteNotifier)
 	r.Post("/alerts/channels/{id}/test", s.testNotifier)
 	r.Post("/stack/install", s.stackInstall)

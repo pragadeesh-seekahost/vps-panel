@@ -52,14 +52,9 @@ func Parse(text string) (Key, error) {
 	if !allowedTypes[pub.Type()] {
 		return Key{}, fault.Invalid(fmt.Sprintf("%s keys are not accepted; use ed25519, ECDSA or RSA", pub.Type()))
 	}
-	k := Key{Type: pub.Type(), Fingerprint: ssh.FingerprintSHA256(pub), Comment: cleanComment(comment)}
-	if ck, ok := pub.(ssh.CryptoPublicKey); ok {
-		if rk, ok := ck.CryptoPublicKey().(*rsa.PublicKey); ok {
-			k.Bits = rk.N.BitLen()
-			if k.Bits < MinRSABits {
-				return Key{}, fault.Invalid(fmt.Sprintf("this RSA key has %d bits; use at least %d (or an ed25519 key)", k.Bits, MinRSABits))
-			}
-		}
+	k := describe(pub, comment)
+	if k.Bits > 0 && k.Bits < MinRSABits {
+		return Key{}, fault.Invalid(fmt.Sprintf("this RSA key has %d bits; use at least %d (or an ed25519 key)", k.Bits, MinRSABits))
 	}
 	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
 	if k.Comment != "" {
@@ -67,6 +62,30 @@ func Parse(text string) (Key, error) {
 	}
 	k.Line = line
 	return k, nil
+}
+
+// List returns the keys in an authorized_keys file, options and all. Lines that hold no key are
+// skipped, as sshd skips them.
+func List(data []byte) []Key {
+	keys := []Key{}
+	for {
+		pub, comment, _, rest, err := ssh.ParseAuthorizedKey(data)
+		if err != nil {
+			return keys
+		}
+		keys = append(keys, describe(pub, comment))
+		data = rest
+	}
+}
+
+func describe(pub ssh.PublicKey, comment string) Key {
+	k := Key{Type: pub.Type(), Fingerprint: ssh.FingerprintSHA256(pub), Comment: cleanComment(comment)}
+	if ck, ok := pub.(ssh.CryptoPublicKey); ok {
+		if rk, ok := ck.CryptoPublicKey().(*rsa.PublicKey); ok {
+			k.Bits = rk.N.BitLen()
+		}
+	}
+	return k
 }
 
 func cleanComment(c string) string {

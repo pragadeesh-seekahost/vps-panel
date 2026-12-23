@@ -44,7 +44,11 @@ export default function Overview({ site }: { site: Site }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-6 xl:grid-cols-4">
-        <Kpi label="Visitors today" value={t ? nf.format(t.visitors) : "–"} />
+        <Kpi
+          label="Visitors today"
+          value={t ? nf.format(t.visitors) : "–"}
+          trailing={today.data?.week_ago && <WeekChange {...today.data.week_ago} />}
+        />
         <Kpi label="Page views today" value={t ? nf.format(t.page_views) : "–"} />
         <Kpi label="Data sent today" value={t ? formatBytes(t.bytes) : "–"} />
         <Kpi label="Disk used" value={u ? formatBytes(u.files + u.databases) : "–"}>
@@ -335,5 +339,17 @@ function RecentBackups({ site }: { site: Site }) {
         ))}
       </ul>
     </Card>
+  );
+}
+
+/** Today so far against the same time a week ago; nothing when there is no week-old number to compare with. */
+function WeekChange({ now, then }: { now: number; then: number }) {
+  if (then === 0) return null;
+  const pct = Math.round(((now - then) / then) * 100);
+  const text = pct === 0 ? "Same as last week" : `${pct > 0 ? "+" : ""}${pct}% vs last week`;
+  return (
+    <span title={`${nf.format(then)} by this time a week ago`}>
+      <Badge tone={pct > 0 ? "green" : pct < 0 ? "amber" : "grey"}>{text}</Badge>
+    </span>
   );
 }

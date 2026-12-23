@@ -37,6 +37,8 @@ export interface SiteStats {
   geo: boolean;
   collected_at?: string;
   since: string;
+  /** Today's visitors so far, and a week ago up to the same time; only for the range today. */
+  week_ago?: { now: number; then: number };
 }
 
 export interface UsageItem {

@@ -213,21 +213,31 @@ func autoUpdates(c *client) {
 func fail2banUnban(c *client, ip string) error {
 	var f2b struct {
 		Jails []struct {
-			Name   string   `json:"name"`
-			Banned []string `json:"banned"`
+			Name   string `json:"name"`
+			Banned []struct {
+				IP    string    `json:"ip"`
+				Until time.Time `json:"until"`
+			} `json:"banned"`
 		} `json:"jails"`
 	}
+	var until time.Time
 	banned := func() bool {
 		code, err := c.do("GET", "/api/v1/fail2ban", nil, &f2b)
 		expect(err == nil && code == 200, "fail2ban: %d %v", code, err)
 		for _, j := range f2b.Jails {
-			if j.Name == "skpanel" && slices.Contains(j.Banned, ip) {
-				return true
+			for _, b := range j.Banned {
+				if j.Name == "skpanel" && b.IP == ip {
+					until = b.Until
+					return true
+				}
 			}
 		}
 		return false
 	}
 	expect(banned(), "%s not listed as banned: %+v", ip, f2b.Jails)
+	// The ban lasts the configured ban time, an hour by default.
+	left := time.Until(until)
+	expect(left > 50*time.Minute && left <= time.Hour+time.Minute, "%s banned until %v, %v from now", ip, until, left)
 	code, err := c.do("POST", "/api/v1/fail2ban/unban", map[string]any{"jail": "skpanel", "ip": ip}, nil)
 	expect(err == nil && code == 204, "unban: %d %v", code, err)
 	expect(!banned(), "%s still banned", ip)

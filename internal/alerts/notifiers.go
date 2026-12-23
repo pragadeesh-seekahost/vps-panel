@@ -72,6 +72,23 @@ func (e *Engine) DeleteNotifier(ctx context.Context, id int64) error {
 	return nil
 }
 
+// SetNotifierEnabled switches a channel on or off: alerts are sent only to channels that are on, and
+// a test still goes to one that is off.
+func (e *Engine) SetNotifierEnabled(ctx context.Context, id int64, enabled bool) error {
+	en := 0
+	if enabled {
+		en = 1
+	}
+	res, err := e.db.ExecContext(ctx, `UPDATE notifiers SET enabled = ? WHERE id = ?`, en, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fault.ErrNotFound
+	}
+	return nil
+}
+
 func (e *Engine) notifiers(ctx context.Context, onlyEnabled bool) ([]Notifier, error) {
 	q := `SELECT id, kind, name, config_enc, enabled, last_sent_at, last_error FROM notifiers`
 	if onlyEnabled {

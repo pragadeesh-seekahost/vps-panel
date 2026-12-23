@@ -285,6 +285,22 @@ func (b *BackupOps) Check(ctx context.Context, p agentproto.BackupCheckParams) (
 	return agentproto.CommandOutput{Output: tail(out.Bytes(), 4000, nil)}, nil
 }
 
+func (b *BackupOps) Stats(ctx context.Context, r agentproto.BackupRepo) (agentproto.BackupStatsResult, error) {
+	var out bytes.Buffer
+	run, err := b.restic(ctx, r, &out, "stats", "--mode", "raw-data", "--json")
+	if err != nil {
+		return agentproto.BackupStatsResult{}, resticError("measuring the backups", run, err)
+	}
+	var st struct {
+		TotalSize      int64 `json:"total_size"`
+		SnapshotsCount int   `json:"snapshots_count"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &st); err != nil {
+		return agentproto.BackupStatsResult{}, fmt.Errorf("reading the backup size: %w", err)
+	}
+	return agentproto.BackupStatsResult{Bytes: st.TotalSize, Snapshots: st.SnapshotsCount}, nil
+}
+
 func (b *BackupOps) Snapshots(ctx context.Context, p agentproto.BackupSnapshotsParams) (agentproto.BackupSnapshotsResult, error) {
 	var filter []string
 	if p.Tag != "" {
@@ -374,6 +390,9 @@ func registerBackupOps(s *Server, b *BackupOps) {
 	})})
 	s.Register(Op{Name: agentproto.OpBackupCheck, Timeout: long, Handle: Typed(func(ctx context.Context, p backupCheckParams) (agentproto.CommandOutput, error) {
 		return b.Check(ctx, agentproto.BackupCheckParams(p))
+	})})
+	s.Register(Op{Name: agentproto.OpBackupStats, Timeout: 30 * time.Minute, Handle: Typed(func(ctx context.Context, p backupRepoParams) (agentproto.BackupStatsResult, error) {
+		return b.Stats(ctx, p.Repo)
 	})})
 	s.Register(Op{Name: agentproto.OpBackupSnapshots, Timeout: 10 * time.Minute, Handle: Typed(func(ctx context.Context, p backupSnapshotsParams) (agentproto.BackupSnapshotsResult, error) {
 		return b.Snapshots(ctx, agentproto.BackupSnapshotsParams(p))

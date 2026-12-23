@@ -24,7 +24,7 @@ func goodAudit() agentproto.SecurityAudit {
 	return agentproto.SecurityAudit{
 		FirewallInstalled: true, FirewallActive: true, Fail2banInstalled: true, Fail2banRunning: true,
 		ClamAVInstalled: true, ClamAVSignatures: true, AutoUpdates: true,
-		SSH: agentproto.SSHDStatus{Installed: true, Port: 22, PermitRootLogin: "prohibit-password", RootKeys: 1},
+		SSH: agentproto.SSHDStatus{Installed: true, Port: 22, PermitRootLogin: "prohibit-password", RootKeys: []agentproto.SSHKey{{Type: "ssh-ed25519"}}},
 		Listening: []agentproto.ListeningPort{
 			{Proto: "tcp", Address: "0.0.0.0", Port: 22, Public: true},
 			{Proto: "tcp", Address: "0.0.0.0", Port: 443, Public: true},
@@ -100,7 +100,7 @@ func TestEvaluate(t *testing.T) {
 		t.Errorf("score of an unprotected server: %d", s)
 	}
 
-	a.SSH.RootKeys = 2
+	a.SSH.RootKeys = append(a.SSH.RootKeys, agentproto.SSHKey{Type: "ssh-rsa", Bits: 4096})
 	cs = Evaluate(a, nil, MalwareSummary{}, 8443, now)
 	if c := check(t, cs, "ssh_root"); c.Fix != "ssh_root_keys" {
 		t.Errorf("ssh_root fix: %+v", c)

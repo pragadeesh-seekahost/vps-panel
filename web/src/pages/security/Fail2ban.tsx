@@ -4,6 +4,7 @@ import { Ban, Eye, Settings2 } from "lucide-react";
 import { api, errorMessage, Fail2banSettings, Fail2banStatus } from "../../api";
 import { Alert, Badge, Button, Card, Field, LinkButton, Row, Select, TextArea, Toggle } from "../../components/ui";
 import { durationLabel, SecurityTop, ToolInstall } from "./common";
+import { timeUntil } from "../../format";
 
 const jailInfo: Record<string, { title: string; what: string }> = {
   sshd: {
@@ -87,7 +88,9 @@ function Banned({ st, onUnbanned }: { st: Fail2banStatus; onUnbanned: () => void
     mutationFn: ({ jail, ip }: { jail: string; ip: string }) => api.fail2banUnban(jail, ip),
     onSuccess: onUnbanned,
   });
-  const banned = st.jails.flatMap((j) => j.banned.map((ip) => ({ ip, jail: j.name })));
+  const banned = st.jails
+    .flatMap((j) => j.banned.map((b) => ({ ...b, jail: j.name })))
+    .sort((a, b) => (a.until ?? "~").localeCompare(b.until ?? "~"));
   return (
     <Card
       className="xl:col-span-5"
@@ -113,9 +116,16 @@ function Banned({ st, onUnbanned }: { st: Fail2banStatus; onUnbanned: () => void
             >
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium tabular-nums">{b.ip}</div>
-                <div className="text-xs text-ink-faint">{titleOf(b.jail)}</div>
+                <div className="text-xs text-ink-faint">
+                  {titleOf(b.jail)}, {b.until ? `ends ${timeUntil(b.until)}` : "until someone lifts it"}
+                </div>
               </div>
-              <Button size="sm" variant="secondary" disabled={unban.isPending} onClick={() => unban.mutate(b)}>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={unban.isPending}
+                onClick={() => unban.mutate({ jail: b.jail, ip: b.ip })}
+              >
                 Unban
               </Button>
             </li>

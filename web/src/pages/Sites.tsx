@@ -23,6 +23,8 @@ import { canonical, httpsSummary, siteKindLabel, siteStatus, SiteTile } from "./
 import { StackSetup, StackSummary } from "./sites/Stack";
 import { RepairAll } from "./sites/RepairAll";
 
+const nf = new Intl.NumberFormat();
+
 type Filter = "all" | "running" | "problem" | "busy";
 
 function filterOf(s: Site): Exclude<Filter, "all"> {
@@ -49,6 +51,7 @@ export default function Sites() {
   const list = sitesQ.data?.sites ?? [];
   const sizes = sitesQ.data?.usage ?? {};
   const allSpace = list.reduce((a, s) => a + (sizes[s.id]?.total ?? 0), 0);
+  const visitors = sitesQ.data?.visitors ?? {};
   const counts = { running: 0, problem: 0, busy: 0 };
   for (const s of list) counts[filterOf(s)]++;
   const needle = search.trim().toLowerCase();
@@ -141,6 +144,7 @@ export default function Sites() {
                     <Th>Type</Th>
                     <Th>Status</Th>
                     <Th>HTTPS</Th>
+                    <Th right>Visitors today</Th>
                     <Th right>Disk</Th>
                     <Th right>
                       <span className="sr-only">Actions</span>
@@ -196,6 +200,9 @@ export default function Sites() {
                           >
                             {https.text}
                           </span>
+                        </Td>
+                        <Td right className="whitespace-nowrap tabular-nums text-ink-muted">
+                          {nf.format(visitors[s.id] ?? 0)}
                         </Td>
                         <Td right className="whitespace-nowrap tabular-nums text-ink-muted">
                           {sizes[s.id] ? formatBytes(sizes[s.id]!.total) : "–"}

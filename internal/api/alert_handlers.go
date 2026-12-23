@@ -97,6 +97,27 @@ func (s *Server) addNotifier(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, n)
 }
 
+func (s *Server) updateNotifier(w http.ResponseWriter, r *http.Request) {
+	id, ok := urlID(r, "id")
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "Not found.")
+		return
+	}
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	err := s.alerts.SetNotifierEnabled(r.Context(), id, req.Enabled)
+	s.auditAction(r, "alert.channel_update", chi.URLParam(r, "id"), map[string]string{"enabled": boolString(req.Enabled)}, err)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) deleteNotifier(w http.ResponseWriter, r *http.Request) {
 	id, ok := urlID(r, "id")
 	if !ok {

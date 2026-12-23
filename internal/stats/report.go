@@ -53,6 +53,16 @@ type Report struct {
 	Geo         bool               `json:"geo"`
 	CollectedAt time.Time          `json:"collected_at,omitzero"`
 	Since       string             `json:"since"`
+	// WeekAgo compares today so far with the same day a week earlier; only for the range today.
+	WeekAgo *WeekAgo `json:"week_ago,omitempty"`
+}
+
+// WeekAgo holds the visitors up to this time today and up to the same time a week earlier. Both
+// sides add up hourly visitors, so they are counted the same way; the current hour of last week
+// counts for the part of the hour gone by today.
+type WeekAgo struct {
+	Now  int64 `json:"now"`
+	Then int64 `json:"then"`
 }
 
 const countCols = `COALESCE(SUM(visitors), 0), COALESCE(SUM(page_views), 0), COALESCE(SUM(requests), 0), COALESCE(SUM(bytes), 0),
@@ -83,6 +93,11 @@ func (s *Service) Report(ctx context.Context, siteID int64, rng string) (Report,
 		return r, err
 	}
 	r.From, r.Series = sp.from, sp.series
+	if rng == RangeToday {
+		if r.WeekAgo, err = s.weekAgo(ctx, siteID, now); err != nil {
+			return r, err
+		}
+	}
 	if err := scanCounts(s.db.QueryRowContext(ctx, `SELECT `+countCols+` FROM site_stats_daily WHERE site_id = ? AND `+sp.where,
 		append([]any{siteID}, sp.args...)...), &r.Totals); err != nil {
 		return r, err
@@ -155,6 +170,47 @@ func (s *Service) monthsSpan(ctx context.Context, siteID int64, now time.Time) (
 	sp.where, sp.args = `day >= ? AND day <= ?`, []any{sp.from, now.Format("2006-01-02")}
 	sp.top, sp.tops = `length(period) = 7 AND period >= ?`, []any{first.Format("2006-01")}
 	return sp, s.fill(ctx, siteID, `substr(day, 1, 7)`, sp.where, sp.args, sp.series)
+}
+
+func (s *Service) weekAgo(ctx context.Context, siteID int64, now time.Time) (*WeekAgo, error) {
+	sum := func(day time.Time) (full, last int64, err error) {
+		d := day.Format("2006-01-02")
+		cur := fmt.Sprintf("%sT%02d", d, now.Hour())
+		err = s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(CASE WHEN hour < ? THEN visitors END), 0), COALESCE(SUM(CASE WHEN hour = ? THEN visitors END), 0)
+			FROM site_stats_hourly WHERE site_id = ? AND hour >= ? AND hour <= ?`, cur, cur, siteID, d+"T00", cur).Scan(&full, &last)
+		return full, last, err
+	}
+	w := &WeekAgo{}
+	full, last, err := sum(now)
+	if err != nil {
+		return nil, err
+	}
+	w.Now = full + last
+	full, last, err = sum(now.AddDate(0, 0, -7))
+	if err != nil {
+		return nil, err
+	}
+	gone := float64(now.Minute()*60+now.Second()) / 3600
+	w.Then = full + int64(float64(last)*gone+0.5)
+	return w, nil
+}
+
+// VisitorsToday returns each site's visitors today, for the sites that had any.
+func (s *Service) VisitorsToday(ctx context.Context) (map[int64]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT site_id, visitors FROM site_stats_daily WHERE day = ?`, s.now().Format("2006-01-02"))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int64{}
+	for rows.Next() {
+		var id, n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
 }
 
 func (s *Service) readCollected(ctx context.Context, siteID int64, r *Report) error {

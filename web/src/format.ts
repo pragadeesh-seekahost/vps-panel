@@ -44,6 +44,12 @@ export function timeUntil(iso: string): string {
   return `in ${Math.floor(s / 86400)} d`;
 }
 
+/** An SSH key type as people say it: "ed25519", "rsa 4096", "ecdsa nistp256". */
+export function keyTypeLabel(type: string, bits?: number): string {
+  const name = type.replace("ssh-", "").replace("ecdsa-sha2-", "ecdsa ");
+  return bits ? `${name} ${bits}` : name;
+}
+
 export function describeBrowser(ua: string): string {
   const browser = /Edg\//.test(ua)
     ? "Edge"

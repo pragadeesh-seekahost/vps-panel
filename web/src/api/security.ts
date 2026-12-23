@@ -39,7 +39,8 @@ export interface SSHDStatus {
   port: number;
   permit_root_login: string;
   password_auth: boolean;
-  root_keys: number;
+  /** The keys in root's authorized_keys. */
+  root_keys: { type: string; fingerprint: string; comment?: string; bits?: number }[];
   managed: SSHDSettings;
   sessions: SSHSession[];
 }
@@ -139,7 +140,8 @@ export interface Fail2banJail {
   total_failed: number;
   currently_banned: number;
   total_banned: number;
-  banned: string[];
+  /** Banned now; until is when the ban ends, missing for a ban that lasts until someone lifts it. */
+  banned: { ip: string; until?: string }[];
 }
 
 export interface Fail2banStatus {

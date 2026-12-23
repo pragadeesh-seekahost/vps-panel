@@ -127,6 +127,9 @@ func TestBackupRestoreWithRestic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if st, err := b.Stats(ctx, repo); err != nil || st.Snapshots != 3 || st.Bytes <= 0 {
+		t.Fatalf("stats: %+v %v", st, err)
+	}
 
 	mustWrite(t, filepath.Join(pub, "index.php"), "v2")
 	mustWrite(t, filepath.Join(pub, "new.txt"), "new")

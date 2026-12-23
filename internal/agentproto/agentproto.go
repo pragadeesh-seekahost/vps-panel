@@ -122,6 +122,7 @@ const (
 	OpBackupForget    = "backup.forget"
 	OpBackupCheck     = "backup.check"
 	OpBackupSnapshots = "backup.snapshots"
+	OpBackupStats     = "backup.stats"
 	OpBackupLs        = "backup.ls"
 	OpBackupRestore   = "backup.restore"
 	OpBackupSSHKey    = "backup.ssh_key"

@@ -4,7 +4,7 @@ import { HardDrive, Plus } from "lucide-react";
 import { api, BackupDestination, DestinationKind, errorMessage, Job } from "../../api";
 import JobProgress from "../../components/JobProgress";
 import { Alert, Badge, Button, Card, LinkButton, Modal, Row, Secrets } from "../../components/ui";
-import { timeAgo } from "../../format";
+import { formatBytes, timeAgo } from "../../format";
 import { BackupsTop, kindLabel, useBackups } from "./common";
 import { AddDestination } from "./AddDestination";
 
@@ -130,6 +130,15 @@ export function Destinations() {
                       {kindLabel[d.kind]}
                       {d.last_check_at && `, checked ${timeAgo(d.last_check_at)}`}
                     </div>
+                  </div>
+                  <div
+                    className="w-20 text-right"
+                    title={d.stored_at ? `Measured ${timeAgo(d.stored_at)}` : "Measured after the first backup"}
+                  >
+                    <div className="text-md font-medium tabular-nums">
+                      {d.stored_at ? formatBytes(d.stored_bytes) : "–"}
+                    </div>
+                    <div className="text-xs text-ink-faint">stored</div>
                   </div>
                   <div className="w-16 text-right">
                     <div className="text-md font-medium tabular-nums">{d.plans}</div>

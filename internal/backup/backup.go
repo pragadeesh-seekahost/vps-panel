@@ -269,7 +269,10 @@ func (r *backupRun) backUp(ctx context.Context, p *jobs.Progress, t target) {
 	}
 }
 
-func (r *backupRun) finish(context.Context, *jobs.Progress) error {
+func (r *backupRun) finish(ctx context.Context, p *jobs.Progress) error {
+	if r.snaps > 0 {
+		r.svc.measure(ctx, p, r.destID, r.repo, r.destName)
+	}
 	if r.failures > 0 {
 		return fmt.Errorf("%d of %d backups failed: %s", r.failures, r.targets, strings.Join(r.failed, ", "))
 	}
@@ -350,6 +353,18 @@ func (svc *Service) applyRetention(ctx context.Context, p *jobs.Progress, destID
 	}
 }
 
+// measure records what the backups take up at a destination. A failure is only logged: the backups
+// themselves are fine, and the next run or check measures again.
+func (svc *Service) measure(ctx context.Context, p *jobs.Progress, destID int64, repo agentproto.BackupRepo, name string) {
+	var st agentproto.BackupStatsResult
+	if err := svc.agent.Call(ctx, agentproto.OpBackupStats, agentproto.BackupRepoParams{Repo: repo}, &st); err != nil {
+		p.Logf("Could not measure the backups at %s: %v", name, err)
+		return
+	}
+	svc.db.ExecLogged(context.WithoutCancel(ctx), svc.log, `UPDATE backup_destinations SET stored_bytes = ?, stored_at = ? WHERE id = ?`, st.Bytes, svc.now().Unix(), destID)
+	p.Logf("The backups at %s take %s (%d snapshots)", name, format.Bytes(st.Bytes), st.Snapshots)
+}
+
 func (svc *Service) StartCheck(ctx context.Context, actorID, destID int64, origin string) (jobs.Job, error) {
 	repo, name, err := svc.repo(ctx, destID)
 	if err != nil {
@@ -371,6 +386,9 @@ func (svc *Service) StartCheck(ctx context.Context, actorID, destID int64, origi
 				svc.now().Unix(), err == nil, format.Truncate(msg, 1000), destID)
 			if err != nil && origin == "schedule" {
 				svc.alerts.Announce("Backup check failed", name, "critical", "The weekly check of the backups at "+name+" failed: "+msg)
+			}
+			if err == nil {
+				svc.measure(ctx, p, destID, repo, name)
 			}
 			return err
 		},

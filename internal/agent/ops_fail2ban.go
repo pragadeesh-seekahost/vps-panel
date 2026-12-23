@@ -260,10 +260,18 @@ func (s *SecurityOps) Fail2banStatus(ctx context.Context) agentproto.Fail2banSta
 		}
 	}
 	for _, name := range names {
-		j := agentproto.Fail2banJail{Name: name, Enabled: st.Settings.Jails[name], Running: running[name], Banned: []string{}}
+		j := agentproto.Fail2banJail{Name: name, Enabled: st.Settings.Jails[name], Running: running[name], Banned: []agentproto.Fail2banBan{}}
 		if j.Running {
 			if out, err := s.Stack.run(ctx, "fail2ban-client", "status", name); err == nil {
 				parseF2BJail(string(out), &j)
+			}
+		}
+		if len(j.Banned) > 0 {
+			if out, err := s.Stack.run(ctx, "fail2ban-client", "get", name, "banip", "--with-time"); err == nil {
+				ends := parseF2BBanEnds(string(out), time.Local)
+				for i := range j.Banned {
+					j.Banned[i].Until = ends[j.Banned[i].IP]
+				}
 			}
 		}
 		st.Jails = append(st.Jails, j)
@@ -301,9 +309,34 @@ func parseF2BJail(out string, j *agentproto.Fail2banJail) {
 	j.TotalFailed = num("Total failed")
 	j.CurrentlyBanned = num("Currently banned")
 	j.TotalBanned = num("Total banned")
-	if ips := parseF2BList(out, "Banned IP list"); ips != nil {
-		j.Banned = ips
+	for _, ip := range parseF2BList(out, "Banned IP list") {
+		j.Banned = append(j.Banned, agentproto.Fail2banBan{IP: ip})
 	}
+}
+
+// parseF2BBanEnds reads "fail2ban-client get <jail> banip --with-time", one ban per line:
+// "<ip> \t<start> + <seconds> = <end>" in the server's local time. A ban of -1 seconds lasts until
+// someone lifts it and has no end.
+func parseF2BBanEnds(out string, loc *time.Location) map[string]time.Time {
+	ends := map[string]time.Time{}
+	for line := range strings.SplitSeq(out, "\n") {
+		ip, rest, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok {
+			continue
+		}
+		_, rest, ok = strings.Cut(rest, " + ")
+		if !ok {
+			continue
+		}
+		secs, end, ok := strings.Cut(rest, " = ")
+		if !ok || strings.TrimSpace(secs) == "-1" {
+			continue
+		}
+		if t, err := time.ParseInLocation(time.DateTime, strings.TrimSpace(end), loc); err == nil {
+			ends[ip] = t.UTC()
+		}
+	}
+	return ends
 }
 
 type fail2banUnbanParams agentproto.Fail2banUnbanParams

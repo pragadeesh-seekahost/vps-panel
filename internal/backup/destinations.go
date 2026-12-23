@@ -27,6 +27,10 @@ type Destination struct {
 	LastCheckOK    bool      `json:"last_check_ok"`
 	LastCheckError string    `json:"last_check_error,omitempty"`
 	Plans          int       `json:"plans"`
+	// StoredBytes is what the backups take up at the destination, compressed and without duplicates,
+	// as last measured at StoredAt (zero before the first backup run or check).
+	StoredBytes int64     `json:"stored_bytes"`
+	StoredAt    time.Time `json:"stored_at,omitzero"`
 }
 
 type DestinationInput struct {
@@ -142,7 +146,7 @@ func (svc *Service) CreateDestination(ctx context.Context, in DestinationInput) 
 }
 
 func (svc *Service) Destinations(ctx context.Context) ([]Destination, error) {
-	rows, err := svc.db.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.summary, d.created_at, d.last_check_at, d.last_check_ok, d.last_check_error,
+	rows, err := svc.db.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.summary, d.created_at, d.last_check_at, d.last_check_ok, d.last_check_error, d.stored_bytes, d.stored_at,
 		(SELECT COUNT(*) FROM backup_plans p WHERE p.destination_id = d.id)
 		FROM backup_destinations d ORDER BY d.name`)
 	if err != nil {
@@ -152,10 +156,13 @@ func (svc *Service) Destinations(ctx context.Context) ([]Destination, error) {
 	out := []Destination{}
 	for rows.Next() {
 		var d Destination
-		var created, checked int64
+		var created, checked, stored int64
 		var ok int
-		if err := rows.Scan(&d.ID, &d.Name, &d.Kind, &d.Summary, &created, &checked, &ok, &d.LastCheckError, &d.Plans); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.Kind, &d.Summary, &created, &checked, &ok, &d.LastCheckError, &d.StoredBytes, &stored, &d.Plans); err != nil {
 			return nil, err
+		}
+		if stored > 0 {
+			d.StoredAt = time.Unix(stored, 0).UTC()
 		}
 		d.CreatedAt = time.Unix(created, 0).UTC()
 		if checked > 0 {

@@ -13,6 +13,9 @@ export interface BackupDestination {
   last_check_ok: boolean;
   last_check_error?: string;
   plans: number;
+  /** What the backups take up there, compressed and without duplicates; measured after each run and check. */
+  stored_bytes: number;
+  stored_at?: string;
 }
 
 export interface DestinationInput {

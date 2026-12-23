@@ -94,8 +94,14 @@ func TestFail2banRenderAndParse(t *testing.T) {
    |- Total banned:	5
    `+"`"+`- Banned IP list:	203.0.113.9 2001:db8::1
 `, &j)
-	if j.CurrentlyFailed != 3 || j.TotalFailed != 17 || j.CurrentlyBanned != 2 || j.TotalBanned != 5 || !slices.Equal(j.Banned, []string{"203.0.113.9", "2001:db8::1"}) {
+	if j.CurrentlyFailed != 3 || j.TotalFailed != 17 || j.CurrentlyBanned != 2 || j.TotalBanned != 5 || !slices.Equal(j.Banned, []agentproto.Fail2banBan{{IP: "203.0.113.9"}, {IP: "2001:db8::1"}}) {
 		t.Fatalf("%+v", j)
+	}
+	loc := time.FixedZone("server", 5*3600+1800)
+	ends := parseF2BBanEnds("203.0.113.9 \t2026-12-23 10:00:00 + 600 = 2026-12-23 10:10:00\n"+
+		"2001:db8::1 \t2026-12-23 09:00:00 + -1 = 9999-12-31 23:59:59\n", loc)
+	if len(ends) != 1 || !ends["203.0.113.9"].Equal(time.Date(2026, 12, 23, 4, 40, 0, 0, time.UTC)) {
+		t.Fatalf("ban ends %v", ends)
 	}
 	if got := parseF2BList("Status\n|- Number of jail:	2\n`- Jail list:	sshd, skpanel\n", "Jail list"); !slices.Equal(got, []string{"sshd", "skpanel"}) {
 		t.Fatal(got)
@@ -126,7 +132,7 @@ func TestSSHPortChangeWaitsForFirewallChange(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(sec.Stack.Root, filepath.Dir(testOS.SSH.Daemon)), 0o755)
 	_ = os.WriteFile(filepath.Join(sec.Stack.Root, testOS.SSH.Daemon), nil, 0o755)
 	_ = os.MkdirAll(filepath.Join(sec.Stack.Root, "root/.ssh"), 0o700)
-	_ = os.WriteFile(filepath.Join(sec.Stack.Root, "root/.ssh/authorized_keys"), []byte("ssh-ed25519 AAAA test\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(sec.Stack.Root, "root/.ssh/authorized_keys"), []byte(testRootKey+"\n"), 0o600)
 	sec.Stack.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		switch name {
 		case "ufw":
@@ -182,7 +188,7 @@ func TestFailedSecurityChangesKeepTheOldSetup(t *testing.T) {
 		_ = os.WriteFile(filepath.Join(root, bin), nil, 0o755)
 	}
 	_ = os.MkdirAll(filepath.Join(root, "root/.ssh"), 0o700)
-	_ = os.WriteFile(filepath.Join(root, "root/.ssh/authorized_keys"), []byte("ssh-ed25519 AAAA test\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(root, "root/.ssh/authorized_keys"), []byte(testRootKey+"\n"), 0o600)
 	var sshdRejects, restartFails, f2bRejects bool
 	restarts := 0
 	sec.Stack.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
@@ -243,3 +249,5 @@ func TestFailedSecurityChangesKeepTheOldSetup(t *testing.T) {
 		t.Fatalf("settings shown after a rejected change: %+v", got)
 	}
 }
+
+const testRootKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl test"

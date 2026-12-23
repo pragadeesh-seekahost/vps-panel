@@ -120,7 +120,17 @@ func (s *Server) listSites(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sites": list, "usage": sizes})
+	visitors := map[int64]int64{}
+	if s.stats != nil {
+		all, err := s.stats.VisitorsToday(r.Context())
+		if err != nil {
+			s.log.Warn("visitors today for the site list", "err", err)
+		}
+		for _, site := range list {
+			visitors[site.ID] = all[site.ID]
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sites": list, "usage": sizes, "visitors": visitors})
 }
 
 func (s *Server) scopedSite(w http.ResponseWriter, r *http.Request, change bool) (sites.Site, bool) {

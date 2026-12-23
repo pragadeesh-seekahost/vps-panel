@@ -51,6 +51,8 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 		set(agentproto.BackupRunResult{SnapshotID: "0123456789abcdef", Files: 10, Bytes: 2048, Added: 1024})
 	case agentproto.OpBackupForget:
 		set(agentproto.BackupForgetResult{Removed: 1})
+	case agentproto.OpBackupStats:
+		set(agentproto.BackupStatsResult{Bytes: 4096, Snapshots: 3})
 	case agentproto.OpDBList:
 		p := params.(agentproto.DBSiteParams)
 		if p.Engine == agentproto.EnginePostgres {
@@ -281,6 +283,9 @@ func TestRunsAndRetention(t *testing.T) {
 	_ = svc.db.QueryRowContext(ctx, `SELECT last_prune_at FROM backup_destinations WHERE id = ?`, d.Destination.ID).Scan(&pruned)
 	if pruned == 0 {
 		t.Fatal("first run did not prune")
+	}
+	if dest, _ := svc.Destination(ctx, d.Destination.ID); dest.StoredBytes != 4096 || dest.StoredAt.IsZero() || ag.count(agentproto.OpBackupStats) != 1 {
+		t.Fatalf("stored size after the run: %+v, %d measurements", dest, ag.count(agentproto.OpBackupStats))
 	}
 
 	ag.failSlug["blogexample"] = true

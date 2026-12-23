@@ -16,7 +16,7 @@ import {
   TextArea,
   Toggle,
 } from "../../components/ui";
-import { formatDate } from "../../format";
+import { formatDate, keyTypeLabel } from "../../format";
 import { useCanEdit } from "../../session";
 
 const modes: { value: SSHMode; label: string; about: string; badge?: string }[] = [
@@ -33,8 +33,6 @@ const modes: { value: SSHMode; label: string; about: string; badge?: string }[] 
     about: "Command line as the site user, for git, Composer or WP-CLI. Can't read other sites.",
   },
 ];
-
-const keyType = (t: string) => t.replace("ssh-", "").replace("ecdsa-sha2-", "ecdsa ");
 
 function AddKey({ site, onClose }: { site: Site; onClose: () => void }) {
   const qc = useQueryClient();
@@ -227,7 +225,7 @@ export default function Access({ site }: { site: Site }) {
                 <li key={k.id} className="flex items-center justify-between gap-4 py-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                      {k.label} <Badge>{keyType(k.type)}</Badge>
+                      {k.label} <Badge>{keyTypeLabel(k.type)}</Badge>
                     </div>
                     <div className="mt-1 truncate font-mono text-xs text-ink-muted">{k.fingerprint}</div>
                     <div className="mt-0.5 text-xs text-ink-faint">Added {formatDate(k.created_at)}</div>

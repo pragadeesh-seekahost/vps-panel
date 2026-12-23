@@ -86,10 +86,10 @@ func sshRootCheck(f facts) Check {
 		return c.is(Pass, "Root cannot log in over SSH at all.")
 	case ssh.PermitRootLogin == "prohibit-password" || ssh.PermitRootLogin == "forced-commands-only" || !ssh.PasswordAuth:
 		return c.is(Pass, "Root can log in over SSH only with a key.")
-	case ssh.RootKeys == 0:
+	case len(ssh.RootKeys) == 0:
 		return c.is(Fail, attacked+"Add your SSH key for root first; then this can be switched to keys only.")
 	}
-	return c.is(Fail, attacked+"Root has "+plural(ssh.RootKeys, "SSH key", "SSH keys")+", so password login can be switched off.").fixedBy("ssh_root_keys", "Keys only for root")
+	return c.is(Fail, attacked+"Root has "+plural(len(ssh.RootKeys), "SSH key", "SSH keys")+", so password login can be switched off.").fixedBy("ssh_root_keys", "Keys only for root")
 }
 
 func sshPasswordCheck(f facts) Check {
@@ -99,7 +99,7 @@ func sshPasswordCheck(f facts) Check {
 		return c.is(NA, "No SSH server is installed.")
 	case !f.audit.SSH.PasswordAuth:
 		return c.is(Pass, "SSH accepts keys only (sites with SFTP passwords switched on are the exception).")
-	case f.audit.SSH.RootKeys > 0:
+	case len(f.audit.SSH.RootKeys) > 0:
 		return c.is(Warn, "SSH accepts passwords for every account.").fixedBy("ssh_passwords_off", "Keys only")
 	}
 	return c.is(Warn, "SSH accepts passwords for every account. Add your SSH key for root before switching to keys only.")

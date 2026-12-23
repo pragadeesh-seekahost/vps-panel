@@ -71,14 +71,21 @@ type Fail2banSettings struct {
 }
 
 type Fail2banJail struct {
-	Name            string   `json:"name"`
-	Enabled         bool     `json:"enabled"`
-	Running         bool     `json:"running"`
-	CurrentlyFailed int      `json:"currently_failed"`
-	TotalFailed     int      `json:"total_failed"`
-	CurrentlyBanned int      `json:"currently_banned"`
-	TotalBanned     int      `json:"total_banned"`
-	Banned          []string `json:"banned"`
+	Name            string        `json:"name"`
+	Enabled         bool          `json:"enabled"`
+	Running         bool          `json:"running"`
+	CurrentlyFailed int           `json:"currently_failed"`
+	TotalFailed     int           `json:"total_failed"`
+	CurrentlyBanned int           `json:"currently_banned"`
+	TotalBanned     int           `json:"total_banned"`
+	Banned          []Fail2banBan `json:"banned"`
+}
+
+// Fail2banBan is an address banned now; Until is when the ban ends, zero for a ban that lasts until
+// someone lifts it.
+type Fail2banBan struct {
+	IP    string    `json:"ip"`
+	Until time.Time `json:"until,omitzero"`
 }
 
 type Fail2banStatus struct {
@@ -105,9 +112,17 @@ type SSHDStatus struct {
 	Port            int          `json:"port"`
 	PermitRootLogin string       `json:"permit_root_login"`
 	PasswordAuth    bool         `json:"password_auth"`
-	RootKeys        int          `json:"root_keys"`
+	RootKeys        []SSHKey     `json:"root_keys"`
 	Managed         SSHDSettings `json:"managed"`
 	Sessions        []SSHSession `json:"sessions"`
+}
+
+// SSHKey is a key in root's authorized_keys.
+type SSHKey struct {
+	Type        string `json:"type"`
+	Fingerprint string `json:"fingerprint"`
+	Comment     string `json:"comment,omitempty"`
+	Bits        int    `json:"bits,omitempty"`
 }
 
 type SSHSession struct {

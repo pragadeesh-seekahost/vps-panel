@@ -2,7 +2,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { KeyRound, MonitorSmartphone, ShieldAlert, TerminalSquare } from "lucide-react";
 import { api, ApiError, errorMessage, SSHDSettings } from "../../api";
-import { Alert, Button, Card, Checkbox, Choice, Detail, Details, Row, TableScroll, Td, Th } from "../../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Choice,
+  Detail,
+  Details,
+  Row,
+  TableScroll,
+  Td,
+  Th,
+} from "../../components/ui";
+import { keyTypeLabel } from "../../format";
 import { SecurityTop } from "./common";
 
 type RootLogin = "prohibit-password" | "yes" | "no";
@@ -67,6 +81,7 @@ export default function SSHServer() {
   const form: SSHDSettings = { ...s, port: port.trim() ? Number(port) : undefined };
   const root = s.permit_root_login || effectiveRoot(st.permit_root_login);
   const passwords = s.password_auth ? s.password_auth === "yes" : st.password_auth;
+  const keyCount = `${st.root_keys.length} SSH key${st.root_keys.length === 1 ? "" : "s"}`;
 
   return (
     <>
@@ -109,9 +124,6 @@ export default function SSHServer() {
                 className="h-8 w-24 rounded-control border-card border-edge bg-surface px-2.5 text-right text-sm tabular-nums focus:border-brand focus:outline-none"
               />
             </Detail>
-            <Detail k="Keys for root">
-              {st.root_keys} key{st.root_keys === 1 ? "" : "s"}
-            </Detail>
           </Details>
           <div className="space-y-3 pt-4">
             {newPort !== st.port && (
@@ -149,13 +161,13 @@ export default function SSHServer() {
             bodyClass="flex flex-col"
           >
             <p className="text-sm text-ink-muted">
-              {st.root_keys > 0
-                ? `Accounts can still log in with a password, which bots try all day. Root has ${st.root_keys} SSH key${st.root_keys === 1 ? "" : "s"}, so switching to keys only does not lock you out.`
+              {st.root_keys.length > 0
+                ? `Accounts can still log in with a password, which bots try all day. Root has ${keyCount}, so switching to keys only does not lock you out.`
                 : "Accounts can still log in with a password, which bots try all day. Root has no SSH key yet: add your public key to /root/.ssh/authorized_keys first, or you will need the VNC console to get back in."}
             </p>
             <div className="mt-auto pt-5">
               <Button
-                disabled={save.isPending || st.root_keys === 0}
+                disabled={save.isPending || st.root_keys.length === 0}
                 onClick={() => save.mutate({ ...form, password_auth: "no" })}
               >
                 Switch to keys only
@@ -170,6 +182,45 @@ export default function SSHServer() {
             </p>
           </Card>
         )}
+      </Row>
+
+      <Row>
+        <Card
+          title="Keys for root"
+          icon={<KeyRound />}
+          actions={<span className="text-sm text-ink-faint">{keyCount}</span>}
+        >
+          {st.root_keys.length === 0 ? (
+            <p className="text-sm text-ink-muted">
+              Root has no SSH key. Add your public key to /root/.ssh/authorized_keys to log in without a password.
+            </p>
+          ) : (
+            <TableScroll label="Keys for root">
+              <table className="w-full">
+                <thead className="border-b border-line">
+                  <tr>
+                    <Th>Name</Th>
+                    <Th className="hidden sm:table-cell">Type</Th>
+                    <Th>Fingerprint</Th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {st.root_keys.map((k, i) => (
+                    <tr key={i}>
+                      <Td className="font-medium [overflow-wrap:anywhere]">
+                        {k.comment || <span className="font-normal text-ink-faint">No name</span>}
+                      </Td>
+                      <Td className="hidden sm:table-cell">
+                        <Badge>{keyTypeLabel(k.type, k.bits)}</Badge>
+                      </Td>
+                      <Td className="font-mono text-xs text-ink-muted [overflow-wrap:anywhere]">{k.fingerprint}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+        </Card>
       </Row>
 
       <Row>

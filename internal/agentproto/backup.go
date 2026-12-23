@@ -22,6 +22,13 @@ type BackupRepoParams struct {
 	Repo BackupRepo `json:"repo"`
 }
 
+// BackupStatsResult is what a repository takes up at its destination, compressed and without
+// duplicates, and how many snapshots it holds.
+type BackupStatsResult struct {
+	Bytes     int64 `json:"bytes"`
+	Snapshots int   `json:"snapshots"`
+}
+
 type BackupInitResult struct {
 	Created bool `json:"created"`
 }

@@ -22,6 +22,7 @@ var labels = map[string]string{
 	"update.apply":                   "Started an update",
 	"alert.rule_update":              "Changed an alert rule",
 	"alert.channel_add":              "Added a notification channel",
+	"alert.channel_update":           "Switched a notification channel on or off",
 	"alert.channel_delete":           "Deleted a notification channel",
 	"alert.channel_test":             "Sent a test notification",
 	"backup.check":                   "Checked a backup destination",

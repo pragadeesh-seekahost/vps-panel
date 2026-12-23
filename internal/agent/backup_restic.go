@@ -97,7 +97,7 @@ func lockArgs(args []string) []string {
 		return nil
 	}
 	switch args[0] {
-	case "snapshots", "ls", "cat":
+	case "snapshots", "ls", "cat", "stats":
 		return []string{"--no-lock"}
 	case "backup", "restore", "forget", "prune", "check":
 		return []string{"--retry-lock", "10m"}

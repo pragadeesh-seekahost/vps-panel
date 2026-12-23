@@ -101,7 +101,11 @@ export const sitesApi = {
     request<{ lines: string[] }>("GET", `/api/v1/sites/${site}/app/log?lines=${lines}`),
   siteCheck: (site: number) => request<{ problems: ConfigProblem[] }>("GET", `/api/v1/sites/${site}/check`),
   repairSite: (site: number) => request<JobStarted>("POST", `/api/v1/sites/${site}/repair`),
-  sites: () => request<{ sites: Site[]; usage: Record<string, UsageSummary> }>("GET", "/api/v1/sites"),
+  sites: () =>
+    request<{ sites: Site[]; usage: Record<string, UsageSummary>; visitors: Record<string, number> }>(
+      "GET",
+      "/api/v1/sites",
+    ),
   site: (id: number) => request<{ site: Site }>("GET", `/api/v1/sites/${id}`),
   createSite: (b: {
     domain: string;

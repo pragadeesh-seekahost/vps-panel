@@ -102,6 +102,8 @@ export const monitoringApi = {
   alertChannels: () => request<{ notifiers: AlertChannel[] }>("GET", "/api/v1/alerts/channels"),
   addAlertChannel: (c: { kind: ChannelKind; name: string; config: ChannelConfig }) =>
     request<AlertChannel>("POST", "/api/v1/alerts/channels", c),
+  setAlertChannel: (id: number, enabled: boolean) =>
+    request<undefined>("PUT", `/api/v1/alerts/channels/${id}`, { enabled }),
   deleteAlertChannel: (id: number) => request<undefined>("DELETE", `/api/v1/alerts/channels/${id}`),
   testAlertChannel: (id: number) => request<undefined>("POST", `/api/v1/alerts/channels/${id}/test`),
 };

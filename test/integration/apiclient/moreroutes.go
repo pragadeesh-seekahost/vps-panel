@@ -127,19 +127,35 @@ func alertChannel(c *client) {
 	case <-time.After(30 * time.Second):
 		expect(false, "the webhook never received the test message")
 	}
-	code, err = c.do("DELETE", fmt.Sprintf("/api/v1/alerts/channels/%d", ch.ID), nil, nil)
-	expect(err == nil && code == 204, "delete alert channel: %d %v", code, err)
 	var list struct {
 		Notifiers []struct {
-			ID int64 `json:"id"`
+			ID      int64 `json:"id"`
+			Enabled bool  `json:"enabled"`
 		} `json:"notifiers"`
 	}
+	enabled := func() bool {
+		code, err := c.do("GET", "/api/v1/alerts/channels", nil, &list)
+		expect(err == nil && code == 200, "alert channels: %d %v", code, err)
+		for _, l := range list.Notifiers {
+			if l.ID == ch.ID {
+				return l.Enabled
+			}
+		}
+		expect(false, "alert channel %d not listed", ch.ID)
+		return false
+	}
+	expect(enabled(), "a new alert channel is off")
+	code, err = c.do("PUT", fmt.Sprintf("/api/v1/alerts/channels/%d", ch.ID), map[string]bool{"enabled": false}, nil)
+	expect(err == nil && code == 204, "switch alert channel off: %d %v", code, err)
+	expect(!enabled(), "alert channel still on")
+	code, err = c.do("DELETE", fmt.Sprintf("/api/v1/alerts/channels/%d", ch.ID), nil, nil)
+	expect(err == nil && code == 204, "delete alert channel: %d %v", code, err)
 	code, err = c.do("GET", "/api/v1/alerts/channels", nil, &list)
 	expect(err == nil && code == 200, "alert channels: %d %v", code, err)
 	for _, l := range list.Notifiers {
 		expect(l.ID != ch.ID, "deleted alert channel still listed")
 	}
-	fmt.Println("ok: webhook alert channel added, tested, deleted")
+	fmt.Println("ok: webhook alert channel added, tested, switched off, deleted")
 }
 
 // The support bundle holds diagnostics but none of the owner's secrets.
@@ -191,7 +207,26 @@ func securityFixes(c *client) {
 		st := checkStatus(ov, id)
 		expect(st != "fail" && st != "warn", "security check %s is %q after its fix", id, st)
 	}
-	fmt.Println("ok: security one-click fixes: automatic updates, Fail2ban, SSH keys only")
+	keys, _ := os.ReadFile("/root/.ssh/authorized_keys")
+	var st struct {
+		RootKeys []struct {
+			Type        string `json:"type"`
+			Fingerprint string `json:"fingerprint"`
+			Comment     string `json:"comment"`
+		} `json:"root_keys"`
+	}
+	code, err := c.do("GET", "/api/v1/ssh-server", nil, &st)
+	expect(err == nil && code == 200, "SSH server: %d %v", code, err)
+	want, err := exec.Command("ssh-keygen", "-l", "-f", "/root/.ssh/authorized_keys").Output()
+	expect(err == nil, "ssh-keygen -l: %v", err)
+	lines := strings.Split(strings.TrimSpace(string(want)), "\n")
+	expect(len(st.RootKeys) == len(lines) && len(lines) > 0, "root's keys listed: %+v; authorized_keys:\n%s", st.RootKeys, keys)
+	for i, l := range lines {
+		// "256 SHA256:… comment (ED25519)"
+		f := strings.Fields(l)
+		expect(len(f) > 1 && st.RootKeys[i].Fingerprint == f[1], "key %d listed as %+v; ssh-keygen says %s", i, st.RootKeys[i], l)
+	}
+	fmt.Println("ok: security one-click fixes: automatic updates, Fail2ban, SSH keys only; root's keys listed")
 }
 
 func addRootKey() {

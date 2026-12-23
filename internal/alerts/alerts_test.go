@@ -291,3 +291,31 @@ func TestSendErrorsKeepSecretAddressesHidden(t *testing.T) {
 		}
 	}
 }
+
+func TestChannelOffGetsNoAlerts(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	list, _ := f.e.Notifiers(ctx)
+	if len(list) != 1 || !list[0].Enabled {
+		t.Fatalf("a new channel is on: %+v", list)
+	}
+	id := list[0].ID
+	if err := f.e.SetNotifierEnabled(ctx, id, false); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := f.e.Notifiers(ctx); list[0].Enabled {
+		t.Fatal("still on")
+	}
+	f.set(map[string]float64{metrics.CPUUsed: 95})
+	f.step(t, 0)
+	f.step(t, 11*time.Minute)
+	if got := f.rec.states(); len(got) != 0 {
+		t.Fatalf("a channel that is off was sent %v", got)
+	}
+	if err := f.e.TestNotifier(ctx, id); err != nil || len(f.rec.states()) != 1 {
+		t.Fatalf("a test still goes to a channel that is off: %v %v", err, f.rec.states())
+	}
+	if err := f.e.SetNotifierEnabled(ctx, id+100, true); !errors.Is(err, fault.ErrNotFound) {
+		t.Fatalf("unknown channel: %v", err)
+	}
+}

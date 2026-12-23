@@ -27,6 +27,10 @@ type statsReport struct {
 	Geo         bool   `json:"geo"`
 	CollectedAt string `json:"collected_at"`
 	Since       string `json:"since"`
+	WeekAgo     *struct {
+		Now  int64 `json:"now"`
+		Then int64 `json:"then"`
+	} `json:"week_ago"`
 }
 
 func getStats(c *client, id int64, rng string) statsReport {
@@ -84,6 +88,17 @@ func visitorStats(c *client, domain string) error {
 	expect(topHas(after, "pages", "/"), "the home page is not a top page: %+v", after.Top["pages"])
 	expect(len(after.Series) == time.Now().Hour()+1, "today's chart has %d hours", len(after.Series))
 
+	// Hour by hour a visitor counts once per hour, so today's hours add up to at least the day's
+	// visitors; this server was not there a week ago.
+	expect(after.WeekAgo != nil && after.WeekAgo.Now >= after.Totals.Visitors && after.WeekAgo.Now > 0 && after.WeekAgo.Then == 0,
+		"week-ago comparison %+v for %d visitors today", after.WeekAgo, after.Totals.Visitors)
+	var list struct {
+		Visitors map[string]int64 `json:"visitors"`
+	}
+	code, err := c.do("GET", "/api/v1/sites", nil, &list)
+	expect(err == nil && code == 200, "sites: %d %v", code, err)
+	expect(list.Visitors[fmt.Sprint(s.ID)] == after.Totals.Visitors, "site list says %d visitors today, stats %d", list.Visitors[fmt.Sprint(s.ID)], after.Totals.Visitors)
+
 	again := getStats(c, s.ID, "today")
 	expect(again.Totals.PageViews == after.Totals.PageViews && again.Totals.Visitors == after.Totals.Visitors,
 		"a second read changed the numbers: %+v then %+v", after.Totals, again.Totals)
@@ -91,7 +106,7 @@ func visitorStats(c *client, domain string) error {
 		r := getStats(c, s.ID, rng)
 		expect(r.Totals.PageViews >= after.Totals.PageViews, "%s has fewer page views than today: %d", rng, r.Totals.PageViews)
 	}
-	code, _ := c.do("GET", fmt.Sprintf("/api/v1/sites/%d/stats?range=forever", s.ID), nil, nil)
+	code, _ = c.do("GET", fmt.Sprintf("/api/v1/sites/%d/stats?range=forever", s.ID), nil, nil)
 	expect(code == 422, "an unknown range: %d", code)
 
 	geo := "not downloaded (no internet access to download.db-ip.com)"

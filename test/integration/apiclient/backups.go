@@ -1,12 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 func mariadb(db, sql string) string {
@@ -31,6 +33,32 @@ func backups(c *client, domain string) error {
 	cmd.Env = []string{"RESTIC_PASSWORD=" + pw.Password, "HOME=/root"}
 	out, err := cmd.CombinedOutput()
 	expect(err == nil && strings.Contains(string(out), "snapshots"), "the repository does not open with its password: %v\n%s", err, out)
+
+	// The check measured what the backups take up; restic itself agrees.
+	cmd = exec.Command("/usr/local/lib/skpanel/restic-0.18.1", "--repo", "/var/backups/skpanel-ci", "--no-lock", "stats", "--mode", "raw-data", "--json")
+	cmd.Env = []string{"RESTIC_PASSWORD=" + pw.Password, "HOME=/root"}
+	out, err = cmd.Output()
+	var stats struct {
+		TotalSize int64 `json:"total_size"`
+	}
+	expect(err == nil && json.Unmarshal(out, &stats) == nil && stats.TotalSize > 0, "restic stats: %v %s", err, out)
+	var dests struct {
+		Destinations []struct {
+			ID          int64     `json:"id"`
+			StoredBytes int64     `json:"stored_bytes"`
+			StoredAt    time.Time `json:"stored_at"`
+		} `json:"destinations"`
+	}
+	code, err = c.do("GET", "/api/v1/backups", nil, &dests)
+	expect(err == nil && code == 200, "destinations: %d %v", code, err)
+	measured := false
+	for _, d := range dests.Destinations {
+		if d.ID == dest {
+			measured = d.StoredBytes == stats.TotalSize && time.Since(d.StoredAt) < 10*time.Minute
+			expect(measured, "stored size %d at %v; restic says %d", d.StoredBytes, d.StoredAt, stats.TotalSize)
+		}
+	}
+	expect(measured, "destination %d not listed", dest)
 	fmt.Println("ok: backups of every site and the panel; full and single-file restore with databases; safety backup; check")
 	return nil
 }

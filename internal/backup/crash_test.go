@@ -142,10 +142,12 @@ func backupAgentLostAt(t *testing.T, name string, start backupJob, at int) bool 
 		if reached = d.Died(); !reached {
 			return
 		}
-		// The snapshot is saved before old ones are removed; the next run removes them.
+		// The snapshot is saved before old ones are removed and before the backups are measured; the
+		// next run removes and measures them.
 		j, _ := r.Get(ctx, job.ID)
-		retentionMissed := j.State == jobs.StateSucceeded && strings.Contains(j.Log, "Retention could not be applied")
-		if j.State != jobs.StateFailed && !retentionMissed {
+		afterSnapshot := j.State == jobs.StateSucceeded &&
+			(strings.Contains(j.Log, "Retention could not be applied") || strings.Contains(j.Log, "Could not measure the backups"))
+		if j.State != jobs.StateFailed && !afterSnapshot {
 			t.Fatalf("the job is %s\n%s", j.State, j.Log)
 		}
 		var running int

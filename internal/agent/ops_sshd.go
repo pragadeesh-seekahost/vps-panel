@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sshkeys"
 )
 
 const sshdSettingsFile = "/etc/skpanel/sshd.json"
@@ -51,19 +52,13 @@ func validSSHD(st agentproto.SSHDSettings, panelPort int) error {
 	return nil
 }
 
-func (w *WebStack) rootKeys() int {
-	b, err := os.ReadFile(w.path("/root/.ssh/authorized_keys"))
-	if err != nil {
-		return 0
+func (w *WebStack) rootKeys() []agentproto.SSHKey {
+	b, _ := os.ReadFile(w.path("/root/.ssh/authorized_keys"))
+	keys := []agentproto.SSHKey{}
+	for _, k := range sshkeys.List(b) {
+		keys = append(keys, agentproto.SSHKey{Type: k.Type, Fingerprint: k.Fingerprint, Comment: k.Comment, Bits: k.Bits})
 	}
-	n := 0
-	for line := range strings.SplitSeq(string(b), "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" && !strings.HasPrefix(line, "#") {
-			n++
-		}
-	}
-	return n
+	return keys
 }
 
 func (s *SecurityOps) SSHDStatus(ctx context.Context) agentproto.SSHDStatus {
@@ -205,7 +200,7 @@ func (s *SecurityOps) checkSSHDChange(ctx context.Context, p agentproto.SSHDAppl
 	cur := s.SSHDStatus(ctx)
 	next := p.Settings
 	keysOnly := next.PasswordAuth == "no" || next.PermitRootLogin == "prohibit-password" || next.PermitRootLogin == "no"
-	if keysOnly && cur.RootKeys == 0 && !p.Force {
+	if keysOnly && len(cur.RootKeys) == 0 && !p.Force {
 		return cur, &agentproto.Error{Code: agentproto.CodeConflict, Message: "root has no SSH key on this server, so root could no longer log in over SSH with a password; add your key to /root/.ssh/authorized_keys first"}
 	}
 	if next.Port != 0 && next.Port != cur.Port && s.Stack.portInUse(ctx, next.Port) {

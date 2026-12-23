@@ -26,6 +26,8 @@ import { ServiceList } from "./overview/Services";
 import { SupportCard } from "./overview/Cards";
 import { siteKindLabel, siteStatus } from "./site/common";
 
+const nf = new Intl.NumberFormat();
+
 type Range = "1h" | "24h" | "7d";
 
 export default function Overview({ me }: { me: Me }) {
@@ -308,15 +310,24 @@ function Websites({ className }: { className: string }) {
   const sites = [...(q.data?.sites ?? [])]
     .sort((a, b) => (q.data?.usage[b.id]?.total ?? 0) - (q.data?.usage[a.id]?.total ?? 0))
     .slice(0, 6);
+  const visitors = q.data?.visitors ?? {};
+  const allVisitors = Object.values(visitors).reduce((a, n) => a + n, 0);
   return (
     <Card
       title="Websites"
       icon={<Globe />}
       className={className}
       actions={
-        <Button variant="ghost" size="sm" onClick={() => navigate("/sites")}>
-          All websites
-        </Button>
+        <span className="flex items-center gap-3">
+          {q.data && q.data.sites.length > 0 && (
+            <span className="whitespace-nowrap text-sm tabular-nums text-ink-muted">
+              {nf.format(allVisitors)} visitor{allVisitors === 1 ? "" : "s"} today
+            </span>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => navigate("/sites")}>
+            All websites
+          </Button>
+        </span>
       }
     >
       {q.isError && <Alert>{errorMessage(q.error)}</Alert>}
@@ -327,8 +338,9 @@ function Websites({ className }: { className: string }) {
             <thead className="border-b border-line">
               <tr>
                 <Th>Website</Th>
-                <Th>Type</Th>
+                <Th className="hidden sm:table-cell">Type</Th>
                 <Th>Status</Th>
+                <Th right>Visitors</Th>
                 <Th right>Disk</Th>
               </tr>
             </thead>
@@ -349,11 +361,14 @@ function Websites({ className }: { className: string }) {
                         {s.display_domain}
                       </a>
                     </Td>
-                    <Td className="whitespace-nowrap text-ink-muted">{siteKindLabel(s)}</Td>
+                    <Td className="hidden whitespace-nowrap text-ink-muted sm:table-cell">{siteKindLabel(s)}</Td>
                     <Td>
                       <Badge tone={st.tone} dot>
                         {st.label}
                       </Badge>
+                    </Td>
+                    <Td right className="whitespace-nowrap tabular-nums">
+                      {nf.format(visitors[s.id] ?? 0)}
                     </Td>
                     <Td right className="whitespace-nowrap tabular-nums">
                       {q.data?.usage[s.id] ? formatBytes(q.data.usage[s.id]!.total) : "–"}

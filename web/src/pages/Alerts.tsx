@@ -373,6 +373,10 @@ function ChannelRow({ ch }: { ch: AlertChannel }) {
     mutationFn: () => api.deleteAlertChannel(ch.id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["alert-channels"] }),
   });
+  const turn = useMutation({
+    mutationFn: (on: boolean) => api.setAlertChannel(ch.id, on),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["alert-channels"] }),
+  });
   const target =
     ch.kind === "email"
       ? ch.config.to?.join(", ")
@@ -382,14 +386,22 @@ function ChannelRow({ ch }: { ch: AlertChannel }) {
   const kind = KINDS.find((k) => k.value === ch.kind)?.label ?? ch.kind;
   return (
     <li className="py-3.5 first:pt-0 last:pb-0">
-      <div className="flex items-center gap-3">
+      <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium">{ch.name}</div>
+          <div className={`truncate text-sm font-medium ${ch.enabled ? "" : "text-ink-muted"}`}>{ch.name}</div>
           <div className="truncate text-xs text-ink-faint">
-            {kind}
+            {ch.enabled ? kind : `${kind}, switched off`}
             {target && target !== ch.name ? `, ${target}` : ""}
           </div>
         </div>
+        <Toggle
+          label={`Send alerts to ${ch.name}`}
+          checked={ch.enabled}
+          disabled={turn.isPending}
+          onChange={(v) => turn.mutate(v)}
+        />
+      </div>
+      <div className="mt-2 flex gap-4">
         <LinkButton disabled={test.isPending} onClick={() => test.mutate()}>
           {test.isPending ? "Sending…" : "Send test"}
         </LinkButton>
@@ -404,6 +416,7 @@ function ChannelRow({ ch }: { ch: AlertChannel }) {
       </div>
       {test.isSuccess && <div className="mt-2 text-xs text-green">Test sent. Check that it arrived.</div>}
       {test.isError && <div className="mt-2 text-xs text-red">{errorMessage(test.error)}</div>}
+      {turn.isError && <div className="mt-2 text-xs text-red">{errorMessage(turn.error)}</div>}
       {!test.isError && ch.last_error && (
         <div className="mt-2 text-xs text-red [overflow-wrap:anywhere]">Last delivery failed: {ch.last_error}</div>
       )}
