@@ -108,8 +108,24 @@ export async function visit(cfg, page, path) {
     await page.goto(cfg.base + path, { waitUntil: "load" });
   } catch (e) {
     // A new error: Node prints an uncaught error's stack, which keeps the message it was made with.
+    // The browser's own account of the page: whether it finished loading, and which files did not.
     const open = [...inFlight.get(page)].map((r) => `${r.method()} ${r.url()} (${r.resourceType()})`);
-    throw new Error(`${e.message}\nstill waiting for: ${open.join(", ") || "no request"}`, { cause: e });
+    const seen = await page
+      .evaluate(() => ({
+        url: location.href,
+        readyState: document.readyState,
+        loadEventEnd: performance.getEntriesByType("navigation")[0]?.loadEventEnd,
+        unfinished: performance
+          .getEntriesByType("resource")
+          .filter((r) => !r.responseEnd)
+          .map((r) => r.name),
+        text: document.body?.innerText.slice(0, 200),
+      }))
+      .catch((x) => `could not ask the page: ${x.message.split("\n")[0]}`);
+    throw new Error(
+      `${e.message}\nstill waiting for: ${open.join(", ") || "no request"}\nthe page says: ${JSON.stringify(seen)}`,
+      { cause: e },
+    );
   }
   await page.waitForTimeout(1500);
   await settled(page);
