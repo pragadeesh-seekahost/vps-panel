@@ -69,6 +69,8 @@ export function PhpMyAdminCard({ pma }: { pma: ReturnType<typeof usePhpMyAdmin> 
         {pma.opening ? "Opening…" : "Open phpMyAdmin"}
       </Button>
     );
+  } else if (st.blocked && !st.installed) {
+    body = <p className="text-sm text-ink-muted">{st.blocked}.</p>;
   } else if (st.busy) {
     body = <p className="text-sm text-ink-muted">phpMyAdmin is being set up. This takes about a minute.</p>;
   } else if (isAdmin) {

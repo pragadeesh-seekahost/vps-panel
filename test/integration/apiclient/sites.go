@@ -90,9 +90,37 @@ type stackStatus struct {
 			Version   string `json:"version"`
 			Installed bool   `json:"installed"`
 			Native    bool   `json:"native"`
+			Available bool   `json:"available"`
 		} `json:"php"`
 		Configured bool `json:"configured"`
 	} `json:"stack"`
+}
+
+func getStack(c *client) stackStatus {
+	var st stackStatus
+	code, err := c.do("GET", "/api/v1/stack", nil, &st)
+	expect(err == nil && code == 200, "stack status: %d %v", code, err)
+	return st
+}
+
+// phpOffered is the PHP each Ubuntu release can install. ondrej/php publishes none for Ubuntu 26.04
+// yet: once it does, the panel offers them there by itself, and resolute gets the full list here.
+func phpOffered(codename string) []string {
+	if codename == "resolute" {
+		return []string{"8.5"}
+	}
+	return []string{"8.1", "8.2", "8.3", "8.4", "8.5"}
+}
+
+// pmaPHP is the newest offered PHP that phpMyAdmin runs on, or "" when there is none.
+func pmaPHP(offered []string) string {
+	v := ""
+	for _, o := range offered {
+		if o <= "8.4" {
+			v = o
+		}
+	}
+	return v
 }
 
 func nativePHP(st stackStatus) string {

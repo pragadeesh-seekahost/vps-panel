@@ -6,10 +6,18 @@
 
 - **Ubuntu 26.04 LTS:** the panel installs and runs on Ubuntu 26.04, as on
   22.04 and 24.04, from the same download. Websites use the PHP 8.5 that
-  comes with it, or PHP 8.1 to 8.4 from the ondrej/php packages; databases
-  use its MariaDB 11.8 and PostgreSQL 18. Moving an existing server from
-  24.04 to 26.04 with an Ubuntu release upgrade is not tested: install the
-  panel on a fresh 26.04 server.
+  comes with it; databases use its MariaDB 11.8 and PostgreSQL 18. The
+  ondrej/php packages have no PHP 8.1 to 8.4 for Ubuntu 26.04 yet, so the
+  panel offers them there once they are published, by itself. Until then,
+  phpMyAdmin (which runs on PHP 8.4 or older) says why it cannot be set up
+  there. Moving an existing server from 24.04 to 26.04 with an Ubuntu
+  release upgrade is not tested: install the panel on a fresh 26.04 server.
+
+- **Only PHP versions a server can install are offered.** The panel reads
+  which versions the ondrej/php packages publish for the server's Ubuntu
+  release (without adding them to the server) and lists the others with a
+  note instead of an install button. Installing one that is not published
+  is refused before anything changes.
 
 - **PHP 8.5** for websites, on every Ubuntu the panel supports. phpMyAdmin
   keeps running on PHP 8.4 or older until its release supports 8.5.

@@ -90,6 +90,8 @@ type PHPStatus struct {
 	Installed bool   `json:"installed"`
 	Package   string `json:"package,omitempty"`
 	Native    bool   `json:"native"`
+	// Available: installed, or an install would find its packages.
+	Available bool `json:"available"`
 }
 
 type ServerRepairResult struct {

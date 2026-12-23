@@ -7,11 +7,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
-
-var phpVersions = []string{"8.1", "8.2", "8.3", "8.4", "8.5"}
 
 func phpDomain(v, base string) string {
 	return "php" + strings.ReplaceAll(v, ".", "") + "." + base
@@ -20,8 +19,8 @@ func phpDomain(v, base string) string {
 // Every PHP version the panel offers, whether from Ubuntu or from the ondrej/php packages, serves
 // a site over HTTP and HTTPS and runs WordPress, and a site can move from one version to another.
 func phpMatrix(c *client, base string) error {
-	installEveryPHP(c)
-	for _, v := range phpVersions {
+	offered := installEveryPHP(c)
+	for _, v := range offered {
 		domain := phpDomain(v, base)
 		runJob(c, "POST", "/api/v1/sites", map[string]any{"domain": domain, "kind": "php", "php": v, "www": "off"})
 		s := findSite(c, domain)
@@ -37,27 +36,39 @@ func phpMatrix(c *client, base string) error {
 
 	expectUnknownNameRefused("nobody." + base)
 
-	newest := findSite(c, phpDomain("8.4", base))
+	// WordPress on the newest PHP phpMyAdmin runs on, so phpMyAdmin set up again moves to it.
+	pma := pmaPHP(offered)
+	wp := pma
+	if wp == "" {
+		wp = offered[len(offered)-1]
+	}
+	newest := findSite(c, phpDomain(wp, base))
 	st := installWordPress(c, fmt.Sprintf("/api/v1/sites/%d/wordpress", newest.ID))
 	expectPage("https://"+newest.Domain+"/", "CI shop")
-	fmt.Printf("ok: WordPress %s on PHP 8.4\n", st.Version)
-	runJob(c, "POST", "/api/v1/phpmyadmin/install", nil)
-	pmaSignIn(c, newest)
-	fmt.Println("ok: phpMyAdmin set up again moves to PHP 8.4 and still signs in")
+	fmt.Printf("ok: WordPress %s on PHP %s\n", st.Version, wp)
+	if pma != "" {
+		runJob(c, "POST", "/api/v1/phpmyadmin/install", nil)
+		pmaSignIn(c, newest)
+		fmt.Printf("ok: phpMyAdmin set up again moves to PHP %s and still signs in\n", pma)
+	}
 	removeWordPress(c, newest)
 	fmt.Println("ok: WordPress removed: files and database gone, the site still runs PHP, a second removal is refused")
 
-	oldest := findSite(c, phpDomain("8.1", base))
-	for _, v := range []string{"8.4", "8.1"} {
-		before := findSite(c, oldest.Domain).PHP
-		runJob(c, "PUT", fmt.Sprintf("/api/v1/sites/%d", oldest.ID), map[string]any{"php": v, "www": "off", "aliases": []string{}, "force_https": true})
-		expectPage("https://"+oldest.Domain+"/v.php", "php="+v)
-		pool := fmt.Sprintf("/etc/php/%s/fpm/pool.d/skp-%s.conf", before, oldest.Slug)
-		expect(!fileExists(pool), "the PHP %s pool was left behind after moving to %s: %s", before, v, pool)
-		fmt.Printf("ok: moved %s from PHP %s to %s\n", oldest.Domain, before, v)
+	if len(offered) < 2 {
+		fmt.Printf("ok: only PHP %s is offered here, so a site has no other version to move to\n", offered[0])
+	} else {
+		oldest := findSite(c, phpDomain(offered[0], base))
+		for _, v := range []string{wp, offered[0]} {
+			before := findSite(c, oldest.Domain).PHP
+			runJob(c, "PUT", fmt.Sprintf("/api/v1/sites/%d", oldest.ID), map[string]any{"php": v, "www": "off", "aliases": []string{}, "force_https": true})
+			expectPage("https://"+oldest.Domain+"/v.php", "php="+v)
+			pool := fmt.Sprintf("/etc/php/%s/fpm/pool.d/skp-%s.conf", before, oldest.Slug)
+			expect(!fileExists(pool), "the PHP %s pool was left behind after moving to %s: %s", before, v, pool)
+			fmt.Printf("ok: moved %s from PHP %s to %s\n", oldest.Domain, before, v)
+		}
 	}
 
-	for _, v := range phpVersions {
+	for _, v := range offered {
 		if err := siteDelete(c, phpDomain(v, base)); err != nil {
 			return err
 		}
@@ -65,29 +76,34 @@ func phpMatrix(c *client, base string) error {
 	return nil
 }
 
-func installEveryPHP(c *client) {
-	var st stackStatus
-	code, err := c.do("GET", "/api/v1/stack", nil, &st)
-	expect(err == nil && code == 200, "stack status: %d %v", code, err)
-	var missing []string
+// installEveryPHP checks the panel offers exactly the PHP this Ubuntu release can install, installs
+// it all and returns it.
+func installEveryPHP(c *client) []string {
+	st := getStack(c)
+	offered := phpOffered(st.Stack.Codename)
+	var available, missing []string
 	for _, p := range st.Stack.PHP {
-		if !p.Installed {
-			missing = append(missing, p.Version)
+		if p.Available {
+			available = append(available, p.Version)
+			if !p.Installed {
+				missing = append(missing, p.Version)
+			}
 		}
 	}
+	expect(slices.Equal(available, offered), "PHP offered on %s: %v, want %v", st.Stack.Codename, available, offered)
 	if len(missing) > 0 {
 		runJob(c, "POST", "/api/v1/stack/install", map[string]any{"php": missing})
 	}
-	code, err = c.do("GET", "/api/v1/stack", nil, &st)
-	expect(err == nil && code == 200, "stack status: %d %v", code, err)
+	st = getStack(c)
 	var installed []string
 	for _, p := range st.Stack.PHP {
 		if p.Installed {
 			installed = append(installed, p.Version)
 		}
 	}
-	expect(strings.Join(installed, ",") == strings.Join(phpVersions, ","), "PHP versions installed: %v, want %v", installed, phpVersions)
-	fmt.Printf("ok: installed PHP %s (the panel offered %d versions)\n", strings.Join(missing, ", "), len(st.Stack.PHP))
+	expect(slices.Equal(installed, offered), "PHP versions installed: %v, want %v", installed, offered)
+	fmt.Printf("ok: the panel offers PHP %s on %s and installed %s\n", strings.Join(offered, ", "), st.Stack.Codename, strings.Join(missing, ", "))
+	return offered
 }
 
 func writeSiteFile(c *client, siteID int64, path, content string) {

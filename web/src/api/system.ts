@@ -110,6 +110,8 @@ export interface PHPStatus {
   installed: boolean;
   package?: string;
   native: boolean;
+  /** Installed, or an install would find its packages. */
+  available: boolean;
 }
 
 export interface StackStatus {

@@ -101,7 +101,12 @@ func opcacheBuiltIn(v string) bool {
 type Repo struct {
 	Name   string
 	Marker string
+	// Index is the URL of the package list it publishes, with the release codename and the
+	// architecture as %s, so what it offers is known before it is added to the server.
+	Index string
 }
+
+func (r Repo) IndexURL(codename, arch string) string { return fmt.Sprintf(r.Index, codename, arch) }
 
 type WebServer struct {
 	User, Group string

@@ -190,7 +190,7 @@ export const data: Article[] = [
         p: "You never type a password: the panel creates a temporary login that can reach only this website's databases. It is removed when you sign out of phpMyAdmin or the panel, and expires on its own.",
       },
       {
-        tip: "If it says it needs a repair (for example after removing a PHP version), choose **Repair phpMyAdmin**.",
+        tip: "If it says it needs a repair (for example after removing a PHP version), choose **Repair phpMyAdmin**. It runs on PHP 8.1 to 8.4: on Ubuntu 26.04, which comes with PHP 8.5, it can be set up once one of those versions is published for it.",
       },
     ],
     related: ["db-import", "db-export"],

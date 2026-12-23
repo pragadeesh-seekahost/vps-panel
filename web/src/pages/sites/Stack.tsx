@@ -39,15 +39,18 @@ export function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean 
               <div className="text-sm font-medium">PHP</div>
               <p className="mt-1 text-sm text-ink-muted">Runs WordPress and other PHP sites.</p>
               <div className="mt-3 space-y-2">
-                {stack.php.map((p) => (
-                  <Checkbox
-                    key={p.version}
-                    label={`PHP ${p.version}${p.native ? " (recommended)" : ""}`}
-                    checked={php.includes(p.version)}
-                    onChange={(on) => toggle(p.version, on)}
-                  />
-                ))}
+                {stack.php
+                  .filter((p) => p.available)
+                  .map((p) => (
+                    <Checkbox
+                      key={p.version}
+                      label={`PHP ${p.version}${p.native ? " (recommended)" : ""}`}
+                      checked={php.includes(p.version)}
+                      onChange={(on) => toggle(p.version, on)}
+                    />
+                  ))}
               </div>
+              <PHPNotYet stack={stack} className="mt-3" />
             </Tile>
             <Tile>
               <div className="text-sm font-medium">MariaDB</div>
@@ -88,7 +91,7 @@ export function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolea
       api.installStack({ nginx: false, ...b }),
     onSuccess: (r) => setJobId(r.job.id),
   });
-  const missing = stack.php.filter((p) => !p.installed);
+  const missing = stack.php.filter((p) => !p.installed && p.available);
   return (
     <Card title="Web stack" icon={<Layers />}>
       <div className="flex flex-wrap gap-2">
@@ -146,6 +149,7 @@ export function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolea
           )}
         </div>
       )}
+      <PHPNotYet stack={stack} className="mt-3" />
       {busy && !jobId && <p className="mt-3 text-xs text-ink-muted">An installation is running…</p>}
       {install.isError && (
         <div className="mt-3">
@@ -153,6 +157,20 @@ export function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolea
         </div>
       )}
     </Card>
+  );
+}
+
+// PHP versions the extra package archive has not published for this Ubuntu release yet.
+function PHPNotYet({ stack, className }: { stack: StackStatus; className?: string }) {
+  const later = stack.php.filter((p) => !p.available).map((p) => p.version);
+  if (later.length === 0) return null;
+  const list = later.length === 1 ? later[0] : `${later.slice(0, -1).join(", ")} and ${later[later.length - 1]}`;
+  return (
+    <p className={`text-xs text-ink-muted ${className ?? ""}`}>
+      PHP {list} {later.length === 1 ? "is" : "are"} not published for {stack.system} yet by{" "}
+      <span className="font-mono">{stack.extra_php}</span>. {later.length === 1 ? "It appears" : "They appear"} here
+      once {later.length === 1 ? "it is" : "they are"}.
+    </p>
   );
 }
 

@@ -60,6 +60,8 @@ type PMAStatus struct {
 	Socket    string `json:"socket,omitempty"`
 	Root      string `json:"root,omitempty"`
 	Problem   string `json:"problem,omitempty"`
+	// Blocked says why phpMyAdmin cannot be set up on this server yet.
+	Blocked string `json:"blocked,omitempty"`
 }
 
 type PMALoginParams struct {

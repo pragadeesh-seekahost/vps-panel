@@ -66,6 +66,9 @@ func (p *PMAOps) Install(ctx context.Context) (agentproto.CommandOutput, error) 
 	}
 	php := p.php()
 	if php == "" {
+		if why := p.blocked(ctx); why != "" {
+			return out(), &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: why}
+		}
 		return out(), &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "phpMyAdmin needs PHP 8.1 to " + pmaMaxPHP + "; install one from the Websites page first"}
 	}
 	uid, gid, err := p.ensureUser(ctx)

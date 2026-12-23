@@ -86,9 +86,24 @@ func (p *PMAOps) installedVersion() string {
 	return strings.TrimSpace(string(b))
 }
 
-func (p *PMAOps) Status() agentproto.PMAStatus {
+// blocked says why phpMyAdmin cannot be set up: no PHP it runs on is installed, and none can be.
+func (p *PMAOps) blocked(ctx context.Context) string {
+	if p.php() != "" {
+		return ""
+	}
+	for _, v := range stack.PHPVersions {
+		if v <= pmaMaxPHP && p.Stack.phpAvailable(ctx, v) {
+			return ""
+		}
+	}
+	return "phpMyAdmin " + PMAVersion + " runs on PHP 8.1 to " + pmaMaxPHP + ", and none of them can be installed on " +
+		p.Stack.OS.Name + " yet. It can be set up once " + p.Stack.OS.PHP.Extra.Name + " publishes them, or once the panel moves to a phpMyAdmin release that supports PHP " + p.Stack.OS.PHP.Native
+}
+
+func (p *PMAOps) Status(ctx context.Context) agentproto.PMAStatus {
 	st := agentproto.PMAStatus{Latest: PMAVersion, Version: p.installedVersion()}
 	if st.Version == "" {
+		st.Blocked = p.blocked(ctx)
 		return st
 	}
 	st.Installed = true
@@ -196,8 +211,8 @@ func dropUsers(ctx context.Context, d *DBOps, rows [][]string, want func(string)
 }
 
 func registerPMAOps(s *Server, p *PMAOps) {
-	s.Register(Op{Name: agentproto.OpPMAStatus, Handle: Typed(func(_ context.Context, _ NoParams) (agentproto.PMAStatus, error) {
-		return p.Status(), nil
+	s.Register(Op{Name: agentproto.OpPMAStatus, Handle: Typed(func(ctx context.Context, _ NoParams) (agentproto.PMAStatus, error) {
+		return p.Status(ctx), nil
 	})})
 	s.Register(Op{Name: agentproto.OpPMAInstall, Timeout: 10 * time.Minute, Handle: Typed(func(ctx context.Context, _ NoParams) (agentproto.CommandOutput, error) {
 		return p.Install(ctx)

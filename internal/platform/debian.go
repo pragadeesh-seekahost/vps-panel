@@ -66,7 +66,8 @@ func ubuntu(version, name, nativePHP, postgres string) Profile {
 	p.PHP.Native = nativePHP
 	p.Postgres = PostgreSQL{Version: postgres}
 	p.Services.PostgreSQL = "postgresql@" + postgres + "-main"
-	p.PHP.Extra = Repo{Name: "ppa:ondrej/php", Marker: "/etc/apt/sources.list.d/ondrej-ubuntu-php*"}
+	p.PHP.Extra = Repo{Name: "ppa:ondrej/php", Marker: "/etc/apt/sources.list.d/ondrej-ubuntu-php*",
+		Index: "https://ppa.launchpadcontent.net/ondrej/php/ubuntu/dists/%s/main/binary-%s/Packages.gz"}
 	p.match = func(o OS) bool { return o.ID == "ubuntu" && o.VersionID == version }
 	return p
 }

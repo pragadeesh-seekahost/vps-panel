@@ -150,6 +150,7 @@ type pmaStatusResponse struct {
 	Version   string `json:"version,omitempty"`
 	Latest    string `json:"latest"`
 	Problem   string `json:"problem,omitempty"`
+	Blocked   string `json:"blocked,omitempty"`
 	Busy      bool   `json:"busy"`
 }
 
@@ -161,7 +162,7 @@ func (s *Server) phpMyAdminStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, pmaStatusResponse{
 		Installed: st.Installed, Ready: st.Installed && st.Problem == "", Version: st.Version, Latest: st.Latest,
-		Problem: st.Problem, Busy: s.jobs.Busy(pmaJobTarget),
+		Problem: st.Problem, Blocked: st.Blocked, Busy: s.jobs.Busy(pmaJobTarget),
 	})
 }
 

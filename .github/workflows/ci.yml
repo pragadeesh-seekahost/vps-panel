@@ -343,6 +343,15 @@ jobs:
           - { node: "24", python: "3.13", php: "8.3" }
           - { node: "26", python: "3.14", php: "8.4" }
           - { node: "26", python: "3.14", php: "8.5" }
+        # Ubuntu 26.04 offers only PHP 8.5 until ondrej/php publishes the others for it
+        # (phpOffered in test/integration/apiclient/sites.go).
+        exclude:
+          - { os: ubuntu-26.04, set: { node: "22", python: "3.12", php: "8.2" } }
+          - { os: ubuntu-26.04, set: { node: "24", python: "3.13", php: "8.3" } }
+          - { os: ubuntu-26.04, set: { node: "26", python: "3.14", php: "8.4" } }
+        include:
+          - { os: ubuntu-26.04, set: { node: "22", python: "3.12", php: "8.5" } }
+          - { os: ubuntu-26.04, set: { node: "24", python: "3.13", php: "8.5" } }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

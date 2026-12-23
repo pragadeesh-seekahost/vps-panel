@@ -144,7 +144,7 @@ type fwPlan struct {
 
 var fw = fwPlan{"22", "24", "22", "24", "26", "3.14", "3.13", "8.3", "8.4"}
 
-func planFromEnv() fwPlan {
+func planFromEnv(codename string) fwPlan {
 	p := fw
 	// The version an app moves to: the next newer one, or the one before the newest.
 	other := func(v string, all ...string) string {
@@ -161,19 +161,30 @@ func planFromEnv() fwPlan {
 	if v := os.Getenv("FW_PYTHON"); v != "" {
 		p.fastAPI, p.django = v, v
 	}
-	if v := os.Getenv("FW_PHP"); v != "" {
-		// Composer installs packages for the PHP they were installed with, so a PHP project only
-		// moves up; on the newest PHP, the move keeps it.
-		php := []string{"8.2", "8.3", "8.4", "8.5"}
-		i := slices.Index(php, v)
-		expect(i >= 0, "unknown PHP %s, choose %v", v, php)
-		p.phpFrom, p.phpTo = v, php[min(i+1, len(php)-1)]
+	// Laravel needs PHP 8.2 or newer, from what this Ubuntu release offers.
+	var php []string
+	for _, v := range phpOffered(codename) {
+		if v >= "8.2" {
+			php = append(php, v)
+		}
 	}
+	v := os.Getenv("FW_PHP")
+	if v == "" {
+		v = p.phpFrom
+		if !slices.Contains(php, v) {
+			v = php[len(php)-1]
+		}
+	}
+	// Composer installs packages for the PHP they were installed with, so a PHP project only
+	// moves up; on the newest PHP, the move keeps it.
+	i := slices.Index(php, v)
+	expect(i >= 0, "PHP %s is not offered on %s, choose %v", v, codename, php)
+	p.phpFrom, p.phpTo = v, php[min(i+1, len(php)-1)]
 	return p
 }
 
 func frameworks(c *client) error {
-	fw = planFromEnv()
+	fw = planFromEnv(getStack(c).Stack.Codename)
 	fmt.Printf("versions: %+v\n", fw)
 	express(c)
 	nextJS(c)

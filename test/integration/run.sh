@@ -216,9 +216,12 @@ rm -f "/home/$U1/public/ci-ini.php"
 
 log "phpMyAdmin with one-click sign-in"
 "$WORK/apiclient" phpmyadmin --state "$STATE" --domain "$SITE"
-[ "$(stat -c '%U %a' /run/php/skpanel-pma-php*.sock)" = "skpanel 600" ] || fail "phpMyAdmin's socket is open to other users"
-[ "$(stat -c '%U %G %a' /usr/local/lib/skpanel/phpmyadmin/pma/config.inc.php)" = "root skpanel-pma 640" ] || fail "phpMyAdmin's configuration is readable by others"
-[ ! -e /usr/local/lib/skpanel/phpmyadmin/pma/setup ] || fail "phpMyAdmin's setup wizard was left in place"
+# Set up wherever the PHP it runs on is offered; the apiclient checks the panel says why otherwise.
+if [ -e /usr/local/lib/skpanel/phpmyadmin/pma ]; then
+	[ "$(stat -c '%U %a' /run/php/skpanel-pma-php*.sock)" = "skpanel 600" ] || fail "phpMyAdmin's socket is open to other users"
+	[ "$(stat -c '%U %G %a' /usr/local/lib/skpanel/phpmyadmin/pma/config.inc.php)" = "root skpanel-pma 640" ] || fail "phpMyAdmin's configuration is readable by others"
+	[ ! -e /usr/local/lib/skpanel/phpmyadmin/pma/setup ] || fail "phpMyAdmin's setup wizard was left in place"
+fi
 [ -z "$(mariadb -N -e "SELECT User FROM mysql.user WHERE User LIKE 'skppma%'")" ] || fail "a phpMyAdmin login was left behind after signing out"
 
 log "terminals in the browser (website and root)"

@@ -26,6 +26,8 @@ export interface PMAStatus {
   version?: string;
   latest: string;
   problem?: string;
+  /** Why phpMyAdmin cannot be set up on this server yet. */
+  blocked?: string;
   busy: boolean;
 }
 

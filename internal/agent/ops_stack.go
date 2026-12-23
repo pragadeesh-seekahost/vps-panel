@@ -40,8 +40,9 @@ type WebStack struct {
 	socketWait time.Duration
 	reloadWait time.Duration
 
-	aptMu sync.Mutex
-	cfgMu sync.Mutex
+	aptMu    sync.Mutex
+	cfgMu    sync.Mutex
+	phpOffer phpOffer
 }
 
 func (w *WebStack) path(p string) string { return filepath.Join(w.Root, p) }
@@ -103,7 +104,8 @@ func (w *WebStack) Status(ctx context.Context) agentproto.StackStatus {
 	st := agentproto.StackStatus{Codename: w.OS.OS.Codename, System: w.OS.Name, ExtraPHP: w.OS.PHP.Extra.Name, Nginx: pk[nginx], MariaDB: pk[mariadb]}
 	for _, v := range stack.PHPVersions {
 		p := pk[w.OS.PHP.FPMPackage(v)]
-		st.PHP = append(st.PHP, agentproto.PHPStatus{Version: v, Installed: p.Installed, Package: p.Version, Native: w.OS.PHP.IsNative(v)})
+		st.PHP = append(st.PHP, agentproto.PHPStatus{Version: v, Installed: p.Installed, Package: p.Version, Native: w.OS.PHP.IsNative(v),
+			Available: p.Installed || w.phpAvailable(ctx, v)})
 	}
 	_, err := os.Stat(w.path(stack.PanelConf))
 	st.Configured = st.Nginx.Installed && err == nil
@@ -162,6 +164,9 @@ func (p stackInstallParams) Validate() error {
 }
 
 func (w *WebStack) Install(ctx context.Context, p agentproto.StackInstallParams) (agentproto.CommandOutput, error) {
+	if p.Component == "php" && !w.phpAvailable(ctx, p.PHP) {
+		return agentproto.CommandOutput{}, w.phpUnavailable(p.PHP)
+	}
 	need := map[string]uint64{"nginx": spaceNginx, "mariadb": spaceMariaDB, "postgresql": spaceMariaDB, "php": spacePHP}[p.Component]
 	if err := w.requireFree("/", need, "install "+p.Component); err != nil {
 		return agentproto.CommandOutput{}, err

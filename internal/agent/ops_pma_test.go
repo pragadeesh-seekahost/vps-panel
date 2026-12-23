@@ -159,7 +159,7 @@ func TestPMAInstall(t *testing.T) {
 	if !sys.ran("/usr/sbin/php-fpm8.3 -t") || !sys.ran("systemctl reload-or-restart php8.3-fpm.service") {
 		t.Errorf("pool not checked and loaded: %v", sys.cmds)
 	}
-	st := p.Status()
+	st := p.Status(t.Context())
 	if !st.Installed || st.Version != PMAVersion || st.PHP != "8.3" || st.Problem != "" || st.Socket != testOS.PHP.Socket("8.3", pmaPoolName) || st.Root != pmaApp {
 		t.Fatalf("status %+v", st)
 	}
@@ -176,13 +176,13 @@ func TestPMAInstall(t *testing.T) {
 	if err := os.Remove(filepath.Join(root, "/usr/sbin/php-fpm8.3")); err != nil {
 		t.Fatal(err)
 	}
-	if st := p.Status(); st.Problem == "" || st.Socket != "" {
+	if st := p.Status(t.Context()); st.Problem == "" || st.Socket != "" {
 		t.Fatalf("broken status %+v", st)
 	}
 	if _, err := p.Install(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if st := p.Status(); st.PHP != "8.1" || st.Problem != "" {
+	if st := p.Status(t.Context()); st.PHP != "8.1" || st.Problem != "" {
 		t.Fatalf("repaired status %+v", st)
 	}
 }
@@ -199,7 +199,7 @@ func TestPMAInstallNeedsStack(t *testing.T) {
 	if _, err := p.Install(context.Background()); err == nil || !strings.Contains(err.Error(), "MariaDB") {
 		t.Fatalf("no MariaDB: %v", err)
 	}
-	if st := p.Status(); st.Installed || st.Latest != PMAVersion {
+	if st := p.Status(t.Context()); st.Installed || st.Latest != PMAVersion {
 		t.Fatalf("status %+v", st)
 	}
 }

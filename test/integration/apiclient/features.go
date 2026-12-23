@@ -131,6 +131,10 @@ func customCert(c *client, domain string) error {
 func phpMyAdmin(c *client, domain string) error {
 	s := findSite(c, domain)
 	expect(s.ID != 0, "site %s not found", domain)
+	if st := getStack(c); pmaPHP(phpOffered(st.Stack.Codename)) == "" {
+		phpMyAdminBlocked(c, st.Stack.Codename)
+		return nil
+	}
 	setupPhpMyAdmin(c)
 	pmaSignIn(c, s)
 	fmt.Println("ok: phpMyAdmin set up from the pinned release; one-click sign-in shows the site's tables; sign-out ends it")
@@ -165,6 +169,26 @@ func pmaSignIn(c *client, s site) {
 	expect(code == 200 && strings.Contains(body, "Signed out"), "logout: %d", code)
 	code, path, _ := get(opened.URL)
 	expect(code == 200 && path == "/pma/skpanel-ended", "after logout: %d %s", code, path)
+}
+
+// Where no PHP phpMyAdmin runs on can be installed, the panel says why and setting it up is refused
+// with that reason, before anything is downloaded.
+func phpMyAdminBlocked(c *client, codename string) {
+	var st struct {
+		Installed bool   `json:"installed"`
+		Blocked   string `json:"blocked"`
+	}
+	code, err := c.do("GET", "/api/v1/phpmyadmin", nil, &st)
+	expect(err == nil && code == 200 && !st.Installed && strings.Contains(st.Blocked, "none of them can be installed"), "status on %s: %d %v %+v", codename, code, err, st)
+	var r struct {
+		Job job `json:"job"`
+	}
+	code, err = c.do("POST", "/api/v1/phpmyadmin/install", nil, &r)
+	expect(err == nil && code == 202, "set up: %d %v", code, err)
+	j := waitJobEnd(c, r.Job.ID, 5*time.Minute)
+	expect(j.State == "failed" && strings.Contains(j.Error, st.Blocked), "set up on %s: %s %q", codename, j.State, j.Error)
+	expect(!fileExists("/usr/local/lib/skpanel/phpmyadmin"), "phpMyAdmin was downloaded although it cannot run")
+	fmt.Printf("ok: phpMyAdmin is not offered on %s, and says why: %s\n", codename, st.Blocked)
 }
 
 func setupPhpMyAdmin(c *client) {
