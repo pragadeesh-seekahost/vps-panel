@@ -107,9 +107,9 @@ export async function visit(cfg, page, path) {
   try {
     await page.goto(cfg.base + path, { waitUntil: "load" });
   } catch (e) {
+    // A new error: Node prints an uncaught error's stack, which keeps the message it was made with.
     const open = [...inFlight.get(page)].map((r) => `${r.method()} ${r.url()} (${r.resourceType()})`);
-    e.message += `\nstill waiting for: ${open.join(", ") || "no request"}`;
-    throw e;
+    throw new Error(`${e.message}\nstill waiting for: ${open.join(", ") || "no request"}`, { cause: e });
   }
   await page.waitForTimeout(1500);
   await settled(page);
