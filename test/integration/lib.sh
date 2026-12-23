@@ -55,27 +55,40 @@ free_port_443() {
 	# Some GitHub machines (1 in 20 seen on 17 December) run GitHub's own "outbound-proxy" on
 	# 127.0.0.2:443, which keeps Nginx off port 443 on every address. A customer's server would have
 	# to free the port the same way; the panel's error names the program.
-	local pid unit dns=()
+	local pid unit steering
 	for pid in $(ss -Hltnp 'sport = :443' | grep -o '"outbound-proxy",pid=[0-9]*' | cut -d= -f2); do
 		unit=$(ps -o unit= -p "$pid" | tr -d ' ')
-		# The proxy is a DNS server too (it forwards to systemd-resolved).
-		mapfile -t dns < <(ss -Hlunp 'sport = :53' | awk -v p="pid=$pid," 'index($0, p) {sub(/:53$/, "", $4); print $4}')
 		echo "stopping the runner's outbound-proxy (process $pid, unit ${unit:-none}): it holds port 443"
 		ps -o pid,user,args -p "$pid" || true
 		grep -n '127\.0\.0\.2' /etc/hosts || true
 		echo "api.github.com before: $(getent ahostsv4 api.github.com | awk 'NR==1 {print $1}')"
-		grep '^nameserver' /etc/resolv.conf || true
 		resolvectl dns 2>/dev/null || true
+		steering=$(steering_dns_servers)
 		case "$unit" in "" | - | init.scope) kill "$pid" ;; *) systemctl stop "$unit" ;; esac
 		for _ in $(seq 1 20); do ss -Hltn 'sport = :443' | grep -q . || break; sleep 0.5; done
-		unsteer_outbound_proxy "${dns[@]}"
+		unsteer_outbound_proxy "$steering"
+	done
+}
+
+# The DNS servers in /etc/resolv.conf that answer api.github.com with a loopback address: the
+# runner's (seen: 127.0.0.100) sends it to the outbound-proxy. They are asked while the proxy runs:
+# once it stops they fall silent, and one that comes back later (23 December, twice, minutes after
+# the stop) sends Composer's downloads to Nginx.
+steering_dns_servers() {
+	command -v dig >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q dnsutils >/dev/null
+	local ns answer servers
+	mapfile -t servers < <(awk '$1 == "nameserver" {print $2}' /etc/resolv.conf)
+	for ns in "${servers[@]}"; do
+		answer=$(dig +short +time=2 +tries=2 "@$ns" api.github.com A 2>/dev/null | tail -n 1) || true
+		echo "DNS server $ns answers api.github.com with ${answer:-nothing}" >&2
+		case "$answer" in 127.*) echo "$ns" ;; esac
 	done
 }
 
 # The outbound-proxy handles some hosts' HTTPS (api.github.com, which Composer uses), so traffic is
 # steered to it on 127.0.0.2. Once Nginx holds port 443 that traffic would reach Nginx instead, so
 # stopping the proxy means undoing the steering too, then checking those hosts are reached directly.
-# The arguments are the stopped proxy's own DNS addresses.
+# The argument lists the DNS servers that steer.
 unsteer_outbound_proxy() {
 	local rule ns
 	{ iptables -t nat -S 2>/dev/null | grep -F '127.0.0.2' || true; } | while read -r rule; do
@@ -83,32 +96,16 @@ unsteer_outbound_proxy() {
 		# iptables prints the rule quoted as it reads it back (comments may hold spaces).
 		eval "iptables -t nat ${rule/-A/-D}"
 	done
-	# The stopped proxy's DNS address stays first in /etc/resolv.conf. Silent while the proxy is
-	# down, it answers api.github.com with the proxy's address again once the runner restarts the
-	# proxy, which then sends Composer's downloads to Nginx (23 December, minutes after the stop).
-	for ns in "$@"; do
-		echo "removing the DNS server $ns from /etc/resolv.conf: it was the stopped proxy's"
+	for ns in $1; do
+		echo "removing the DNS server $ns from /etc/resolv.conf: it sends api.github.com to the proxy"
 		sed -i "/^nameserver ${ns//./\\.}\$/d" /etc/resolv.conf
 	done
-	# Another DNS server of the runner's could answer api.github.com with the proxy's address too.
-	command -v dig >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q dnsutils >/dev/null
-	local answer servers
-	mapfile -t servers < <(awk '$1 == "nameserver" {print $2}' /etc/resolv.conf)
-	for ns in "${servers[@]}"; do
-		# A server that does not answer is no steering one.
-		answer=$(dig +short +time=2 +tries=1 "@$ns" api.github.com A 2>/dev/null | tail -n 1) || true
-		case "$answer" in 127.*)
-			echo "removing the DNS server $ns from /etc/resolv.conf: it sends api.github.com to $answer"
-			sed -i "/^nameserver ${ns//./\\.}\$/d" /etc/resolv.conf
-			;;
-		esac
-	done
 	resolvectl flush-caches 2>/dev/null || true
+	grep '^nameserver' /etc/resolv.conf || true
 	echo "api.github.com now: $(getent ahostsv4 api.github.com | awk 'NR==1 {print $1}')"
 	local host
 	for host in proxy.golang.org api.github.com github.com; do
 		curl -sS -o /dev/null --max-time 20 "https://$host/" && continue
-		grep -v '^#' /etc/resolv.conf
 		iptables -t nat -S 2>/dev/null
 		fail "$host is not reached directly without the runner's outbound-proxy"
 	done

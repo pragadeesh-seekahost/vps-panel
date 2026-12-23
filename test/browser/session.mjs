@@ -105,7 +105,11 @@ function track(page) {
 export async function visit(cfg, page, path) {
   track(page);
   try {
-    await page.goto(cfg.base + path, { waitUntil: "load" });
+    // Loaded means the browser says so. Playwright's own "load" signal goes missing now and then on
+    // the first page of a new user (4 times in a week, on every Ubuntu): the page had been complete
+    // within 130 ms while goto went on waiting until it timed out.
+    await page.goto(cfg.base + path, { waitUntil: "commit" });
+    await page.waitForFunction(() => document.readyState === "complete", null, { polling: 100, timeout: 30_000 });
   } catch (e) {
     // A new error: Node prints an uncaught error's stack, which keeps the message it was made with.
     // The browser's own account of the page: whether it finished loading, and which files did not.
