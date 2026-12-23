@@ -104,32 +104,26 @@ function track(page) {
 
 export async function visit(cfg, page, path) {
   track(page);
+  const url = new URL(path, cfg.base).href;
   try {
-    // Loaded means the browser says so. Playwright's own "load" signal goes missing now and then on
-    // the first page of a new user (4 times in a week, on every Ubuntu): the page had been complete
-    // within 130 ms while goto went on waiting until it timed out.
-    await page.goto(cfg.base + path, { waitUntil: "commit" });
-    await page.waitForFunction(() => document.readyState === "complete", null, { polling: 100, timeout: 30_000 });
+    await page.goto(url, { waitUntil: "load" });
   } catch (e) {
-    // A new error: Node prints an uncaught error's stack, which keeps the message it was made with.
-    // The browser's own account of the page: whether it finished loading, and which files did not.
-    const open = [...inFlight.get(page)].map((r) => `${r.method()} ${r.url()} (${r.resourceType()})`);
     const seen = await page
-      .evaluate(() => ({
-        url: location.href,
-        readyState: document.readyState,
-        loadEventEnd: performance.getEntriesByType("navigation")[0]?.loadEventEnd,
-        unfinished: performance
-          .getEntriesByType("resource")
-          .filter((r) => !r.responseEnd)
-          .map((r) => r.name),
-        text: document.body?.innerText.slice(0, 200),
-      }))
-      .catch((x) => `could not ask the page: ${x.message.split("\n")[0]}`);
-    throw new Error(
-      `${e.message}\nstill waiting for: ${open.join(", ") || "no request"}\nthe page says: ${JSON.stringify(seen)}`,
-      { cause: e },
-    );
+      .evaluate(() => ({ url: location.href, readyState: document.readyState }))
+      .catch((x) => ({ error: x.message.split("\n")[0] }));
+    // Playwright sometimes loses track of a Firefox navigation in a new context: goto never
+    // settles though the page loaded (microsoft/playwright#42183, closed without a fix; 5 times in a
+    // week here, always Firefox). The browser's word that this very page is complete settles it.
+    if (browserName === "firefox" && e.name === "TimeoutError" && seen.url === url && seen.readyState === "complete") {
+      console.log(`note: Playwright lost Firefox's navigation to ${path}; the browser says the page loaded`);
+    } else {
+      // A new error: Node prints an uncaught error's stack, which keeps the message it was made with.
+      const open = [...inFlight.get(page)].map((r) => `${r.method()} ${r.url()} (${r.resourceType()})`);
+      throw new Error(
+        `${e.message}\nstill waiting for: ${open.join(", ") || "no request"}\nthe page says: ${JSON.stringify(seen)}`,
+        { cause: e },
+      );
+    }
   }
   await page.waitForTimeout(1500);
   await settled(page);
