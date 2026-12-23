@@ -160,7 +160,7 @@ export const operate: Article[] = [
     ],
     body: [
       {
-        p: "On [Alerts](/alerts), choose **Add channel** under **Notification channels** and pick a type.",
+        p: "On [Alerts](/alerts), choose **Add channel** and pick a type. Your channels are listed under **Send alerts to**.",
       },
       {
         list: [
@@ -171,7 +171,7 @@ export const operate: Article[] = [
         ],
       },
       {
-        p: "Use the test button to send a test message. Alerts go to every channel that is switched **On**.",
+        p: "Use **Send test** to check that messages arrive. Alerts go only to channels whose switch is on: switch one off to pause it without deleting it.",
       },
       {
         tip: 'Gmail and Microsoft 365 need an "app password" for SMTP, not your normal password.',
