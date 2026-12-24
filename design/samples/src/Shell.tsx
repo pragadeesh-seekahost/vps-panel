@@ -1,8 +1,9 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArchiveRestore,
   BellRing,
+  ChevronsUpDown,
   FileText,
   Globe,
   LayoutGrid,
@@ -14,10 +15,10 @@ import {
   PanelLeftOpen,
   RefreshCw,
   ScrollText,
-  Search,
   Settings,
   Sun,
   ShieldCheck,
+  Sparkles,
   SquareTerminal,
   UsersRound,
 } from "lucide-react";
@@ -80,11 +81,6 @@ const groups: { heading?: string; items: Item[] }[] = [
     ],
   },
 ];
-const tools: Item[] = [
-  { id: "terminal", label: "Terminal", icon: SquareTerminal },
-  { id: "help", label: "Help", icon: LifeBuoy },
-  { id: "account", label: "Account security", icon: Settings },
-];
 
 /** One menu line. Closed, it is just the icon, with its name as a tooltip and its count as a dot. */
 function NavItem({ item, current, open }: { item: Item; current: boolean; open: boolean }) {
@@ -96,13 +92,13 @@ function NavItem({ item, current, open }: { item: Item; current: boolean; open: 
       aria-label={open ? undefined : item.label}
       aria-current={current ? "page" : undefined}
       className={`group relative flex h-10 items-center rounded-full text-sm transition-colors ${open ? "gap-3 px-3.5" : "w-10 justify-center"} ${
-        current ? "bg-brand font-medium text-white" : "text-ink-muted hover:bg-surface-muted hover:text-ink"
+        current ? "bg-brand font-medium text-white" : "text-menu hover:bg-surface-muted hover:text-ink"
       }`}
     >
       <Icon
         size={18}
         strokeWidth={1.75}
-        className={`shrink-0 ${current ? "" : "text-ink-faint group-hover:text-ink"}`}
+        className={`shrink-0 ${current ? "" : "text-menu-icon group-hover:text-ink"}`}
       />
       {open && <span className="flex-1 truncate">{item.label}</span>}
       {item.count !== undefined &&
@@ -127,24 +123,11 @@ function NavItem({ item, current, open }: { item: Item; current: boolean; open: 
 
 export type Theme = "light" | "dark";
 
-/** Light or dark. Open: both, side by side. Closed: one button that swaps them. */
-function ThemeSwitch({ theme, onChange, open }: { theme: Theme; onChange: (t: Theme) => void; open: boolean }) {
-  if (!open) {
-    const Next = theme === "light" ? Moon : Sun;
-    return (
-      <button
-        onClick={() => onChange(theme === "light" ? "dark" : "light")}
-        title={theme === "light" ? "Dark theme" : "Light theme"}
-        aria-label={theme === "light" ? "Dark theme" : "Light theme"}
-        className="mt-3 flex h-10 w-10 items-center justify-center rounded-full text-ink-muted ring-1 ring-inset ring-line hover:text-ink"
-      >
-        <Next size={17} />
-      </button>
-    );
-  }
+/** Light or dark, side by side; the chosen one is raised. */
+function ThemeSwitch({ theme, onChange }: { theme: Theme; onChange: (t: Theme) => void }) {
   return (
     <div
-      className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-surface-muted p-1 ring-1 ring-inset ring-line"
+      className="grid grid-cols-2 gap-1 rounded-full bg-surface-muted p-1 ring-1 ring-inset ring-line"
       role="radiogroup"
       aria-label="Theme"
     >
@@ -171,33 +154,148 @@ function ThemeSwitch({ theme, onChange, open }: { theme: Theme; onChange: (t: Th
   );
 }
 
-/** Who is signed in. A plain bordered card: a coloured initials disc, the email, the role, and sign out. */
-function Account({ open }: { open: boolean }) {
+/** One line of the account menu. */
+function MenuLine({ icon: Icon, label, href }: { icon: typeof Globe; label: string; href?: string }) {
+  return (
+    <a
+      href={href}
+      role="menuitem"
+      className="flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-menu hover:bg-surface-muted hover:text-ink"
+    >
+      <Icon size={18} strokeWidth={1.75} className="shrink-0 text-menu-icon" />
+      {label}
+    </a>
+  );
+}
+
+/**
+ * Who is signed in: a coloured initials disc, the email and the role. Clicking it opens the account
+ * menu above it: account security, help, the terminal, the theme and sign out.
+ */
+function Account({ open, theme, onTheme }: { open: boolean; theme: Theme; onTheme: (t: Theme) => void }) {
+  const [shown, setShown] = useState(() => new URLSearchParams(location.search).get("menu") === "open");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!shown) return;
+    const away = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setShown(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setShown(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [shown]);
   const disc = (
     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand to-violet text-xs font-medium text-white">
       PR
     </span>
   );
-  if (!open)
-    return (
-      <button className="mt-3" title="priya@seekahost.example, Owner" aria-label="Account">
-        {disc}
-      </button>
-    );
   return (
-    <div className="mt-3 flex items-center gap-3 rounded-2xl border border-edge px-3 py-2.5">
-      {disc}
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-medium">priya@seekahost.example</div>
-        <div className="text-xs text-ink-muted">Owner</div>
-      </div>
+    <div ref={box} className="relative mt-4">
+      {shown && (
+        <div
+          role="menu"
+          aria-label="Account"
+          className={`absolute bottom-full z-30 mb-2 rounded-2xl border border-edge bg-raised p-2 shadow-pop ${open ? "inset-x-0" : "left-0 w-[232px]"}`}
+        >
+          <MenuLine icon={Settings} label="Account security" href="#account" />
+          <MenuLine icon={LifeBuoy} label="Help" href="#help" />
+          <MenuLine icon={SquareTerminal} label="Terminal" href="#terminal" />
+          <div className="my-2 border-t border-line" />
+          <div className="px-1 pb-1">
+            <ThemeSwitch theme={theme} onChange={onTheme} />
+          </div>
+          <div className="my-2 border-t border-line" />
+          <MenuLine icon={LogOut} label="Sign out" />
+        </div>
+      )}
       <button
-        className="rounded-full p-1.5 text-ink-faint hover:bg-surface-muted hover:text-ink"
-        aria-label="Sign out"
-        title="Sign out"
+        onClick={() => setShown(!shown)}
+        aria-haspopup="menu"
+        aria-expanded={shown}
+        title={open ? undefined : "priya@seekahost.example, Owner"}
+        aria-label={open ? undefined : "Account"}
+        className={
+          open
+            ? `flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-colors hover:bg-surface-muted ${shown ? "border-line-strong bg-surface-muted" : "border-edge"}`
+            : "rounded-full"
+        }
       >
-        <LogOut size={16} />
+        {disc}
+        {open && (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">priya@seekahost.example</span>
+              <span className="block text-xs text-ink-muted">Owner</span>
+            </span>
+            <ChevronsUpDown size={16} className="shrink-0 text-menu-icon" />
+          </>
+        )}
       </button>
+    </div>
+  );
+}
+
+/**
+ * The guide search, floating at the bottom centre of every page. Scrolling down shrinks it to a small
+ * sparkle; scrolling up, pointing at it or clicking it brings it back. A soft lavender, blue and pink
+ * glow sets it apart from the page.
+ */
+function GuideSearch({ sidebar }: { sidebar: "open" | "closed" }) {
+  const [small, setSmall] = useState(() => new URLSearchParams(location.search).get("search") === "small");
+  const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    let last = window.scrollY;
+    const on = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 8) return;
+      setSmall(y > last && y > 80);
+      last = y;
+    };
+    addEventListener("scroll", on, { passive: true });
+    return () => removeEventListener("scroll", on);
+  }, []);
+  const big = !small || hover || focus;
+  return (
+    <div
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-5 ${sidebar === "open" ? "lg:left-[256px]" : "lg:left-[76px]"}`}
+    >
+      <div
+        className="guide-glow pointer-events-auto relative rounded-full p-[1.5px] transition-[width] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+        style={{ width: big ? "min(560px, 100%)" : "56px" }}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+      >
+        <label
+          className={`relative flex items-center overflow-hidden rounded-full bg-raised transition-[height] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${big ? "h-[52px]" : "h-[53px] cursor-pointer"}`}
+          onClick={() => input.current?.focus()}
+        >
+          <span
+            className={`absolute inset-0 flex items-center justify-center transition-opacity duration-300 ${big ? "opacity-0" : "opacity-100"}`}
+          >
+            <Sparkles size={19} className="text-violet" />
+          </span>
+          <span
+            className={`flex min-w-0 flex-1 items-center gap-3 pl-5 pr-2 transition-opacity duration-300 ${big ? "opacity-100 delay-150" : "pointer-events-none opacity-0"}`}
+          >
+            <Sparkles size={18} className="shrink-0 text-violet" />
+            <input
+              ref={input}
+              onFocus={() => setFocus(true)}
+              onBlur={() => setFocus(false)}
+              placeholder="Search the guides: what do you want to do?"
+              aria-label="Search the help guides"
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+            />
+            <kbd className="hidden h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-surface-muted px-2.5 text-xs text-ink-muted ring-1 ring-inset ring-line sm:flex">
+              /
+            </kbd>
+          </span>
+        </label>
+      </div>
     </div>
   );
 }
@@ -224,7 +322,7 @@ export default function Shell({
       title={open ? "Close the menu" : "Open the menu"}
       aria-label={open ? "Close the menu" : "Open the menu"}
       aria-expanded={open}
-      className="flex h-9 w-9 items-center justify-center rounded-full text-ink-faint hover:bg-surface-muted hover:text-ink"
+      className="flex h-9 w-9 items-center justify-center rounded-full text-menu-icon hover:bg-surface-muted hover:text-ink"
     >
       <Toggle size={18} />
     </button>
@@ -246,23 +344,8 @@ export default function Shell({
               <div className="mt-4">{toggle}</div>
             </>
           )}
-          {open ? (
-            <label className="mt-6 flex h-10 items-center gap-2 rounded-full bg-surface-muted px-3.5 text-sm text-ink-faint ring-1 ring-inset ring-line">
-              <Search size={16} />
-              <span className="flex-1">Search the guides</span>
-              <kbd className="rounded-md bg-surface px-1.5 text-2xs text-ink-muted ring-1 ring-line">/</kbd>
-            </label>
-          ) : (
-            <button
-              title="Search the guides"
-              aria-label="Search the guides"
-              className="mt-4 flex h-10 w-10 items-center justify-center rounded-full text-ink-muted ring-1 ring-inset ring-line hover:text-ink"
-            >
-              <Search size={17} />
-            </button>
-          )}
           <nav
-            className={`mt-5 min-h-0 flex-1 overflow-y-auto ${open ? "-mx-1 px-1" : "flex flex-col items-center"}`}
+            className={`mt-6 min-h-0 flex-1 overflow-y-auto ${open ? "-mx-1 px-1" : "flex flex-col items-center"}`}
             aria-label="Menu"
           >
             {groups.map((g, i) => (
@@ -278,18 +361,12 @@ export default function Shell({
               </div>
             ))}
           </nav>
-          <nav className={`mt-4 flex flex-col gap-0.5 border-t border-line pt-4 ${open ? "" : "items-center"}`}>
-            {tools.map((m) => (
-              <NavItem key={m.id} item={m} current={m.id === page} open={open} />
-            ))}
-          </nav>
-          <ThemeSwitch theme={theme} onChange={onTheme} open={open} />
-          <Account open={open} />
+          <Account open={open} theme={theme} onTheme={onTheme} />
         </div>
       </aside>
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-edge bg-surface px-4 lg:hidden">
         <Brand />
-        <div className="flex items-center gap-1 text-ink-muted">
+        <div className="flex items-center gap-1 text-menu-icon">
           <span className="relative p-2">
             <BellRing size={20} />
             <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-red ring-2 ring-surface" />
@@ -300,8 +377,9 @@ export default function Shell({
         </div>
       </header>
       <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
-        <div className="mx-auto max-w-[1360px]">{children}</div>
+        <div className="mx-auto max-w-[1360px] pb-24">{children}</div>
       </main>
+      <GuideSearch sidebar={open ? "open" : "closed"} />
     </div>
   );
 }

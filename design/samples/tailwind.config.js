@@ -21,7 +21,13 @@ export default {
         line: { DEFAULT: token("line"), strong: token("line-strong") },
         edge: token("edge"),
         ink: { DEFAULT: token("ink"), muted: token("ink-muted"), faint: token("ink-faint") },
-        brand: { DEFAULT: token("brand"), strong: token("brand-strong"), soft: token("brand-soft"), tint: token("brand-tint") },
+        menu: { DEFAULT: token("menu"), icon: token("menu-icon") },
+        brand: {
+          DEFAULT: token("brand"),
+          strong: token("brand-strong"),
+          soft: token("brand-soft"),
+          tint: token("brand-tint"),
+        },
         green: { DEFAULT: token("green"), soft: token("green-soft") },
         amber: { DEFAULT: token("amber"), soft: token("amber-soft") },
         red: { DEFAULT: token("red"), soft: token("red-soft") },
@@ -30,7 +36,10 @@ export default {
         track: token("track"),
         raised: token("raised"),
       },
-      fontFamily: { sans: ['"DM Sans Variable"', "system-ui", "sans-serif"], mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"] },
+      fontFamily: {
+        sans: ['"DM Sans Variable"', "system-ui", "sans-serif"],
+        mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+      },
       borderRadius: { card: "16px", control: "10px" },
       borderWidth: { card: "1.5px" },
       boxShadow: {

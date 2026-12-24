@@ -13,6 +13,11 @@
   --ink: 17 24 39;
   --ink-muted: 91 99 112;
   --ink-faint: 128 135 147;
+  --menu: 17 24 39;
+  --menu-icon: 17 24 39;
+  --glow-1: 165 196 255;
+  --glow-2: 201 184 255;
+  --glow-3: 246 193 228;
   --brand: 5 112 227;
   --brand-strong: 4 92 189;
   --brand-soft: 230 240 253;
@@ -46,6 +51,11 @@
   --ink: 232 236 242;
   --ink-muted: 163 171 184;
   --ink-faint: 123 132 147;
+  --menu: 163 171 184;
+  --menu-icon: 123 132 147;
+  --glow-1: 74 108 196;
+  --glow-2: 112 88 200;
+  --glow-3: 160 82 150;
   --brand: 37 117 235;
   --brand-strong: 92 158 255;
   --brand-soft: 24 45 80;
@@ -84,4 +94,20 @@
 /* A card that scrolls fades out at the bottom while there is more to see. */
 .fade-bottom {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+}
+
+/* The guide search's rim: a soft lavender, blue and pink gradient, with the same colours
+   blurred behind it as a glow. */
+.guide-glow {
+  background: linear-gradient(90deg, rgb(var(--glow-1)), rgb(var(--glow-2)), rgb(var(--glow-3)));
+}
+.guide-glow::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: inherit;
+  background: inherit;
+  filter: blur(14px);
+  opacity: 0.55;
 }
