@@ -179,7 +179,7 @@ func TestRepairAddsMissingPHPExtensions(t *testing.T) {
 		t.Fatalf("missing extensions: %+v", it)
 	}
 	if !fs.ran("systemd-run") || !slices.ContainsFunc(fs.cmds, func(c string) bool {
-		return strings.Contains(c, "apt-get -q -o DPkg::Lock::Timeout=600 install") && strings.HasSuffix(c, " php8.3-pgsql php8.3-sqlite3")
+		return strings.Contains(c, "apt-get -q -o DPkg::Lock::Timeout=600 -o Acquire::Retries=5 install") && strings.HasSuffix(c, " php8.3-pgsql php8.3-sqlite3")
 	}) || !fs.ran("systemctl reload-or-restart php8.3-fpm.service") || fs.ran("systemctl reload-or-restart php8.1-fpm.service") {
 		t.Fatalf("commands: %v", fs.cmds)
 	}

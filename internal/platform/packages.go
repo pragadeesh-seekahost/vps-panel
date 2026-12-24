@@ -55,12 +55,13 @@ const (
 func (a *apt) path(p string) string { return filepath.Join(a.root, p) }
 
 // A transient unit gives package scripts a clean environment (not the agent's sandbox) and survives
-// an agent restart. needrestart is suspended so unrelated services are not restarted.
+// an agent restart. needrestart is suspended so unrelated services are not restarted. Mirrors and
+// PPAs answer 503 at busy times, so downloads are retried with apt's own backoff.
 func (a *apt) aptGet(ctx context.Context, args ...string) ([]byte, error) {
 	base := []string{"--quiet", "--wait", "--pipe", "--collect", "--service-type=exec",
 		fmt.Sprintf("--unit=skpanel-apt-%x", time.Now().UnixNano()),
 		"--setenv=DEBIAN_FRONTEND=noninteractive", "--setenv=NEEDRESTART_SUSPEND=1",
-		"--", "apt-get", "-q", "-o", "DPkg::Lock::Timeout=600"}
+		"--", "apt-get", "-q", "-o", "DPkg::Lock::Timeout=600", "-o", "Acquire::Retries=5"}
 	return a.run(ctx, "systemd-run", append(base, args...)...)
 }
 

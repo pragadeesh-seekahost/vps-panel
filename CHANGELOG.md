@@ -190,6 +190,9 @@
 
 - A field the browser filled in (a saved email or password) turned the
   browser's own blue; it now keeps the panel's colours.
+- A package server that was briefly busy (an answer of 503) failed the whole
+  install. Package downloads are now retried a few times, waiting a little
+  longer each time.
 
 ### Removed
 
