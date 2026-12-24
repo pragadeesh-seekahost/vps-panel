@@ -101,14 +101,14 @@ function NavItem({ item, current, open, onGo }: { item: Item; current: boolean; 
       aria-label={open ? undefined : item.label}
       aria-current={current ? "page" : undefined}
       className={`group relative flex h-10 items-center rounded-full text-sm transition-colors ${open ? "gap-3 px-3.5" : "w-10 justify-center"} ${
-        current ? "bg-brand font-medium text-white" : "text-ink-muted hover:bg-surface-muted hover:text-ink"
+        current ? "bg-brand font-medium text-white" : "text-menu hover:bg-surface-muted hover:text-ink"
       }`}
     >
       <Icon
         size={18}
         strokeWidth={1.75}
         aria-hidden
-        className={`shrink-0 ${current ? "" : "text-ink-faint group-hover:text-ink"}`}
+        className={`shrink-0 ${current ? "" : "text-menu-icon group-hover:text-ink"}`}
       />
       {open && <span className="flex-1 truncate">{item.label}</span>}
       {item.count !== undefined &&
@@ -268,7 +268,7 @@ function Sidebar({
       title={open ? "Close the menu" : "Open the menu"}
       aria-label={open ? "Close the menu" : "Open the menu"}
       aria-expanded={open}
-      className="flex h-9 w-9 items-center justify-center rounded-full text-ink-faint hover:bg-surface-muted hover:text-ink"
+      className="flex h-9 w-9 items-center justify-center rounded-full text-menu-icon hover:bg-surface-muted hover:text-ink"
     >
       <Toggle size={18} aria-hidden />
     </button>
@@ -401,7 +401,7 @@ export default function Shell({
 
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-edge bg-surface px-4 lg:hidden">
         <Brand />
-        <div className="flex items-center gap-1 text-ink-muted">
+        <div className="flex items-center gap-1 text-menu-icon">
           {isAdmin && (
             <a
               href="/alerts"

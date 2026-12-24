@@ -16,6 +16,9 @@
   --ink: 17 24 39;
   --ink-muted: 91 99 112;
   --ink-faint: 110 117 129;
+  /* Menu labels and their icons: black on the light page, softer on the dark one. */
+  --menu: 17 24 39;
+  --menu-icon: 17 24 39;
   --brand: 5 112 227;
   --brand-strong: 4 92 189;
   --brand-soft: 230 240 253;
@@ -51,6 +54,8 @@
   --ink: 232 236 242;
   --ink-muted: 163 171 184;
   --ink-faint: 133 142 157;
+  --menu: 163 171 184;
+  --menu-icon: 133 142 157;
   --brand: 37 105 222;
   --brand-strong: 120 172 255;
   --brand-soft: 24 45 80;
@@ -87,6 +92,14 @@
   :focus-visible {
     outline: 2px solid rgb(var(--brand));
     outline-offset: 2px;
+  }
+  /* Browsers paint the fields they fill in (a saved email, a password) a colour of their own.
+     Every field in the panel sits on the surface colour, so a filled-in one keeps it. */
+  input:is(:autofill, :-webkit-autofill) {
+    box-shadow: 0 0 0 100vmax rgb(var(--surface)) inset;
+    -webkit-text-fill-color: rgb(var(--ink));
+    caret-color: rgb(var(--ink));
+    filter: none;
   }
   * {
     scrollbar-width: thin;
