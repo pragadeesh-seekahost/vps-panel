@@ -15,9 +15,11 @@
   --ink-faint: 128 135 147;
   --menu: 17 24 39;
   --menu-icon: 17 24 39;
-  --glow-1: 165 196 255;
-  --glow-2: 201 184 255;
-  --glow-3: 246 193 228;
+  --glow-1: 236 253 241;
+  --glow-2: 204 240 224;
+  --glow-3: 191 224 244;
+  --glow-4: 214 246 252;
+  --glow-edge: 206 228 234;
   --brand: 5 112 227;
   --brand-strong: 4 92 189;
   --brand-soft: 230 240 253;
@@ -53,9 +55,11 @@
   --ink-faint: 123 132 147;
   --menu: 163 171 184;
   --menu-icon: 123 132 147;
-  --glow-1: 74 108 196;
-  --glow-2: 112 88 200;
-  --glow-3: 160 82 150;
+  --glow-1: 36 58 60;
+  --glow-2: 30 76 70;
+  --glow-3: 36 66 100;
+  --glow-4: 32 78 92;
+  --glow-edge: 58 86 96;
   --brand: 37 117 235;
   --brand-strong: 92 158 255;
   --brand-soft: 24 45 80;
@@ -96,18 +100,17 @@
   mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
 }
 
-/* The guide search's rim: a soft lavender, blue and pink gradient, with the same colours
-   blurred behind it as a glow. */
-.guide-glow {
-  background: linear-gradient(90deg, rgb(var(--glow-1)), rgb(var(--glow-2)), rgb(var(--glow-3)));
-}
-.guide-glow::before {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  z-index: -1;
-  border-radius: inherit;
-  background: inherit;
-  filter: blur(14px);
-  opacity: 0.55;
+/* The guide search: frosted white on the left that turns mint, aqua and sky blue towards the
+   right, with a pale cyan wash along the bottom. */
+.guide-fill {
+  background:
+    radial-gradient(ellipse 60% 90% at 62% 120%, rgb(var(--glow-4)), transparent 70%),
+    linear-gradient(
+      100deg,
+      rgb(var(--raised)) 0%,
+      rgb(var(--glow-1)) 38%,
+      rgb(var(--glow-2)) 66%,
+      rgb(var(--glow-3)) 100%
+    );
+  border: 1px solid rgb(var(--glow-edge));
 }

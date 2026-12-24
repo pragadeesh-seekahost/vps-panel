@@ -239,8 +239,8 @@ function Account({ open, theme, onTheme }: { open: boolean; theme: Theme; onThem
 
 /**
  * The guide search, floating at the bottom centre of every page. Scrolling down shrinks it to a small
- * sparkle; scrolling up, pointing at it or clicking it brings it back. A soft lavender, blue and pink
- * glow sets it apart from the page.
+ * sparkle; scrolling up, pointing at it or clicking it brings it back. A mint, aqua and sky-blue tint
+ * sets it apart from the page.
  */
 function GuideSearch({ sidebar }: { sidebar: "open" | "closed" }) {
   const [small, setSmall] = useState(() => new URLSearchParams(location.search).get("search") === "small");
@@ -264,24 +264,24 @@ function GuideSearch({ sidebar }: { sidebar: "open" | "closed" }) {
       className={`pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-5 ${sidebar === "open" ? "lg:left-[256px]" : "lg:left-[76px]"}`}
     >
       <div
-        className="guide-glow pointer-events-auto relative rounded-full p-[1.5px] transition-[width] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+        className="pointer-events-auto relative rounded-full shadow-pop transition-[width] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
         style={{ width: big ? "min(560px, 100%)" : "56px" }}
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
       >
         <label
-          className={`relative flex items-center overflow-hidden rounded-full bg-raised transition-[height] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${big ? "h-[52px]" : "h-[53px] cursor-pointer"}`}
+          className={`guide-fill relative flex items-center overflow-hidden rounded-full transition-[height] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${big ? "h-[52px]" : "h-14 cursor-pointer"}`}
           onClick={() => input.current?.focus()}
         >
           <span
             className={`absolute inset-0 flex items-center justify-center transition-opacity duration-300 ${big ? "opacity-0" : "opacity-100"}`}
           >
-            <Sparkles size={19} className="text-violet" />
+            <Sparkles size={19} className="text-ink" />
           </span>
           <span
             className={`flex min-w-0 flex-1 items-center gap-3 pl-5 pr-2 transition-opacity duration-300 ${big ? "opacity-100 delay-150" : "pointer-events-none opacity-0"}`}
           >
-            <Sparkles size={18} className="shrink-0 text-violet" />
+            <Sparkles size={18} className="shrink-0 text-ink-muted" />
             <input
               ref={input}
               onFocus={() => setFocus(true)}
@@ -290,7 +290,7 @@ function GuideSearch({ sidebar }: { sidebar: "open" | "closed" }) {
               aria-label="Search the help guides"
               className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
             />
-            <kbd className="hidden h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-surface-muted px-2.5 text-xs text-ink-muted ring-1 ring-inset ring-line sm:flex">
+            <kbd className="hidden h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-raised/70 px-2.5 text-xs text-ink-muted ring-1 ring-inset ring-line sm:flex">
               /
             </kbd>
           </span>
