@@ -1,9 +1,10 @@
-import { ReactNode, RefObject, useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   ArchiveRestore,
   BellRing,
+  ChevronsUpDown,
   FileText,
   Globe,
   LayoutGrid,
@@ -15,7 +16,6 @@ import {
   PanelLeftOpen,
   RefreshCw,
   ScrollText,
-  Search,
   Settings,
   ShieldCheck,
   SquareTerminal,
@@ -78,12 +78,13 @@ function useMenu(isAdmin: boolean) {
         },
       ]
     : [{ items: [websites] }];
-  const tools: Item[] = [
-    ...(isAdmin ? [{ path: "/terminal", label: "Terminal", icon: SquareTerminal }] : []),
-    { path: "/help", label: "Help", icon: LifeBuoy },
+  // Pages for the person rather than the server, in the menu that opens from their account card.
+  const personal: Item[] = [
     { path: "/settings/security", label: "Account security", icon: Settings },
+    { path: "/help", label: "Help", icon: LifeBuoy },
+    ...(isAdmin ? [{ path: "/terminal", label: "Terminal", icon: SquareTerminal }] : []),
   ];
-  return { groups, tools, alertCount };
+  return { groups, personal, alertCount };
 }
 
 /** One menu line. Closed, it is just the icon, with its name as a tooltip and its count as a dot. */
@@ -133,26 +134,11 @@ function NavItem({ item, current, open, onGo }: { item: Item; current: boolean; 
   );
 }
 
-/** Light or dark. Open: both, side by side. Closed: one button that swaps them. */
-function ThemeSwitch({ theme, onChange, open }: { theme: Theme; onChange: (t: Theme) => void; open: boolean }) {
-  if (!open) {
-    const Next = theme === "light" ? Moon : Sun;
-    const label = theme === "light" ? "Dark theme" : "Light theme";
-    return (
-      <button
-        type="button"
-        onClick={() => onChange(theme === "light" ? "dark" : "light")}
-        title={label}
-        aria-label={label}
-        className="mt-3 flex h-10 w-10 items-center justify-center rounded-full text-ink-muted ring-1 ring-inset ring-line hover:text-ink"
-      >
-        <Next size={17} aria-hidden />
-      </button>
-    );
-  }
+/** Light or dark, side by side; the chosen one is raised. */
+function ThemeSwitch({ theme, onChange }: { theme: Theme; onChange: (t: Theme) => void }) {
   return (
     <div
-      className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-surface-muted p-1 ring-1 ring-inset ring-line"
+      className="grid grid-cols-2 gap-1 rounded-full bg-surface-muted p-1 ring-1 ring-inset ring-line"
       role="radiogroup"
       aria-label="Theme"
     >
@@ -193,46 +179,135 @@ const roleNames: Record<string, string> = {
   viewer: "Viewer",
 };
 
-/** Who is signed in: a coloured initials disc, the email, the role, and sign out. */
-function Account({ me, open, onSignOut }: { me: Me; open: boolean; onSignOut: () => void }) {
-  const role = roleNames[me.user.role] ?? me.user.role;
-  const disc = (
-    <span
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand to-violet text-xs font-medium text-white"
-      aria-hidden
-    >
-      {initials(me.user.email)}
-    </span>
-  );
-  if (!open)
-    return (
-      <button
-        type="button"
-        className="mt-3 rounded-full"
-        title={`Sign out ${me.user.email} (${role})`}
-        aria-label={`Sign out ${me.user.email}`}
-        onClick={onSignOut}
-      >
-        {disc}
-      </button>
-    );
+/** One line of the account menu: a page, or an action such as signing out. */
+function MenuLine({ item, current, onClick }: { item: Item; current?: boolean; onClick: () => void }) {
+  const Icon = item.icon;
   return (
-    <div className="mt-3 flex items-center gap-3 rounded-2xl border border-edge px-3 py-2.5">
-      {disc}
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-medium" title={me.user.email}>
-          {me.user.email}
+    <a
+      href={item.path}
+      onClick={(e) => {
+        e.preventDefault();
+        onClick();
+      }}
+      aria-current={current ? "page" : undefined}
+      className={`flex h-10 items-center gap-3 rounded-xl px-3 text-sm hover:bg-surface-muted hover:text-ink ${current ? "bg-surface-muted font-medium text-ink" : "text-menu"}`}
+    >
+      <Icon size={18} strokeWidth={1.75} aria-hidden className="shrink-0 text-menu-icon" />
+      {item.label}
+    </a>
+  );
+}
+
+/**
+ * Who is signed in: a coloured initials disc, the email and the role. Clicking it opens a menu above
+ * it with the person's own pages (account security, help, the terminal), the theme and sign out.
+ * Closed, the menu is just the disc, and the menu opens beside it.
+ */
+function Account({
+  me,
+  open,
+  items,
+  theme,
+  onTheme,
+  onGo,
+  onSignOut,
+}: {
+  me: Me;
+  open: boolean;
+  items: Item[];
+  theme: Theme;
+  onTheme: (t: Theme) => void;
+  onGo: () => void;
+  onSignOut: () => void;
+}) {
+  const path = usePath();
+  const role = roleNames[me.user.role] ?? me.user.role;
+  const [shown, setShown] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  useEffect(() => setShown(false), [path]);
+  useEffect(() => {
+    if (!shown) return;
+    const away = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setShown(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setShown(false);
+      button.current?.focus();
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [shown]);
+  return (
+    <div ref={box} className="relative mt-4">
+      {shown && (
+        <div
+          id={id}
+          className={`absolute bottom-full z-40 mb-2 rounded-2xl border border-edge bg-raised p-2 shadow-pop ${open ? "inset-x-0" : "left-0 w-[232px]"}`}
+        >
+          <nav aria-label="Your account">
+            {items.map((m) => (
+              <MenuLine
+                key={m.path}
+                item={m}
+                current={isCurrent(m, path)}
+                onClick={() => {
+                  navigate(m.path);
+                  onGo();
+                }}
+              />
+            ))}
+          </nav>
+          <div className="my-2 border-t border-line" />
+          <div className="px-1 pb-1">
+            <ThemeSwitch theme={theme} onChange={onTheme} />
+          </div>
+          <div className="my-2 border-t border-line" />
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-sm text-menu hover:bg-surface-muted hover:text-ink"
+          >
+            <LogOut size={18} strokeWidth={1.75} aria-hidden className="shrink-0 text-menu-icon" />
+            Sign out
+          </button>
         </div>
-        <div className="text-xs text-ink-muted">{role}</div>
-      </div>
+      )}
       <button
+        ref={button}
         type="button"
-        className="rounded-full p-1.5 text-ink-faint hover:bg-surface-muted hover:text-ink"
-        aria-label="Sign out"
-        title="Sign out"
-        onClick={onSignOut}
+        onClick={() => setShown(!shown)}
+        aria-expanded={shown}
+        aria-controls={shown ? id : undefined}
+        title={open ? undefined : `${me.user.email} (${role})`}
+        aria-label={open ? `Account menu for ${me.user.email}` : `Account menu for ${me.user.email} (${role})`}
+        className={
+          open
+            ? `flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-colors hover:bg-surface-muted ${shown ? "border-line-strong bg-surface-muted" : "border-edge"}`
+            : "rounded-full"
+        }
       >
-        <LogOut size={16} aria-hidden />
+        <span
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand to-violet text-xs font-medium text-white"
+          aria-hidden
+        >
+          {initials(me.user.email)}
+        </span>
+        {open && (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{me.user.email}</span>
+              <span className="block text-xs text-ink-muted">{role}</span>
+            </span>
+            <ChevronsUpDown size={16} aria-hidden className="shrink-0 text-menu-icon" />
+          </>
+        )}
       </button>
     </div>
   );
@@ -247,7 +322,6 @@ function Sidebar({
   theme,
   onTheme,
   menu,
-  search,
 }: {
   me: Me;
   open: boolean;
@@ -257,7 +331,6 @@ function Sidebar({
   theme: Theme;
   onTheme: (t: Theme) => void;
   menu: ReturnType<typeof useMenu>;
-  search: RefObject<HTMLInputElement>;
 }) {
   const path = usePath();
   const Toggle = open ? PanelLeftClose : PanelLeftOpen;
@@ -286,23 +359,8 @@ function Sidebar({
           <div className="mt-4">{toggle}</div>
         </>
       )}
-      {open ? (
-        <div className="mt-6">
-          <GuideSearch ref={search} onChosen={onGo} />
-        </div>
-      ) : (
-        <button
-          type="button"
-          title="Search the guides"
-          aria-label="Search the guides"
-          onClick={onToggle}
-          className="mt-4 flex h-10 w-10 items-center justify-center rounded-full text-ink-muted ring-1 ring-inset ring-line hover:text-ink"
-        >
-          <Search size={17} aria-hidden />
-        </button>
-      )}
       <nav
-        className={`mt-5 min-h-0 flex-1 overflow-y-auto ${open ? "-mx-1 px-1" : "flex flex-col items-center"}`}
+        className={`mt-6 min-h-0 flex-1 overflow-y-auto ${open ? "-mx-1 px-1" : "flex flex-col items-center"}`}
         aria-label="Main"
       >
         {menu.groups.map((g, i) => (
@@ -316,16 +374,15 @@ function Sidebar({
           </div>
         ))}
       </nav>
-      <nav
-        className={`mt-4 flex flex-col gap-0.5 border-t border-line pt-4 ${open ? "" : "items-center"}`}
-        aria-label="Tools"
-      >
-        {menu.tools.map((m) => (
-          <NavItem key={m.path} item={m} current={isCurrent(m, path)} open={open} onGo={onGo} />
-        ))}
-      </nav>
-      <ThemeSwitch theme={theme} onChange={onTheme} open={open} />
-      <Account me={me} open={open} onSignOut={onSignOut} />
+      <Account
+        me={me}
+        open={open}
+        items={menu.personal}
+        theme={theme}
+        onTheme={onTheme}
+        onGo={onGo}
+        onSignOut={onSignOut}
+      />
     </div>
   );
 }
@@ -348,53 +405,24 @@ export default function Shell({
   const [drawer, setDrawer] = useState(false);
   const help = useHelp();
   const path = usePath();
-  const wideSearch = useRef<HTMLInputElement>(null);
-  const drawerSearch = useRef<HTMLInputElement>(null);
-  const [focusSearch, setFocusSearch] = useState(false);
-
   useEffect(() => setDrawer(false), [path]);
-
-  // Press / anywhere outside a text field to search the guides.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
-      if (e.key !== "/" || typing || e.metaKey || e.ctrlKey || e.altKey) return;
-      e.preventDefault();
-      if (window.matchMedia("(min-width: 1024px)").matches) setOpen(true);
-      else setDrawer(true);
-      setFocusSearch(true);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [setOpen]);
-  useEffect(() => {
-    if (!focusSearch) return;
-    (drawer ? drawerSearch : wideSearch).current?.focus();
-    setFocusSearch(false);
-  }, [focusSearch, drawer, open]);
-
-  const openWide = () => {
-    setOpen(!open);
-    if (!open) setFocusSearch(true);
-  };
 
   return (
     <div className="min-h-screen lg:flex">
       <aside
         className={`hidden shrink-0 border-r border-edge bg-surface transition-[width] duration-200 lg:block ${open ? "w-[256px]" : "w-[76px]"}`}
       >
-        <div className="sticky top-0 h-screen">
+        {/* Above the page, so the account menu opens over it. */}
+        <div className="sticky top-0 z-20 h-screen">
           <Sidebar
             me={me}
             open={open}
-            onToggle={openWide}
+            onToggle={() => setOpen(!open)}
             onSignOut={onSignOut}
             onGo={() => undefined}
             theme={theme}
             onTheme={setTheme}
             menu={menu}
-            search={wideSearch}
           />
         </div>
       </aside>
@@ -450,18 +478,20 @@ export default function Shell({
               theme={theme}
               onTheme={setTheme}
               menu={menu}
-              search={drawerSearch}
             />
           </div>
         </div>
       )}
 
-      <main className={`min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9 ${help.article ? "lg:mr-[440px]" : ""}`}>
+      <main
+        className={`min-w-0 flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pt-9 ${help.article ? "lg:mr-[440px]" : ""}`}
+      >
         <div className="mx-auto max-w-[1360px]">
           {banner && <div className="mb-6">{banner}</div>}
           {children}
         </div>
       </main>
+      <GuideSearch menuOpen={open} />
     </div>
   );
 }

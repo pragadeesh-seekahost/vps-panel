@@ -179,6 +179,17 @@
   setting. It blocks the openat2 system call, which tar on Ubuntu 26.04
   uses, so unpacking Node.js, Python and phpMyAdmin failed there, and so
   did tar in a website's terminal or build step.
+- **Guide search** floats at the bottom centre of every page, tinted mint to
+  sky blue. It shrinks to a small button when you scroll down and comes back
+  when you scroll up, point at it or click it; / still jumps to it.
+- **Account menu:** clicking your name opens Account security, Help, the
+  Terminal (owners and admins), the light or dark theme, and Sign out, so the
+  main menu has room. Menu labels and icons are black in the light theme.
+
+### Fixed
+
+- A field the browser filled in (a saved email or password) turned the
+  browser's own blue; it now keeps the panel's colours.
 
 ### Removed
 

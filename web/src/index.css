@@ -19,6 +19,14 @@
   /* Menu labels and their icons: black on the light page, softer on the dark one. */
   --menu: 17 24 39;
   --menu-icon: 17 24 39;
+  /* The guide search: frosted white turning mint, aqua and sky blue, a cyan wash, a deeper rim. */
+  --glow-1: 236 253 241;
+  --glow-2: 204 240 224;
+  --glow-3: 191 224 244;
+  --glow-4: 214 246 252;
+  --glow-edge-1: 178 232 198;
+  --glow-edge-2: 140 214 196;
+  --glow-edge-3: 146 196 236;
   --brand: 5 112 227;
   --brand-strong: 4 92 189;
   --brand-soft: 230 240 253;
@@ -56,6 +64,13 @@
   --ink-faint: 133 142 157;
   --menu: 163 171 184;
   --menu-icon: 133 142 157;
+  --glow-1: 36 58 60;
+  --glow-2: 30 76 70;
+  --glow-3: 36 66 100;
+  --glow-4: 32 78 92;
+  --glow-edge-1: 52 104 90;
+  --glow-edge-2: 46 116 104;
+  --glow-edge-3: 56 96 146;
   --brand: 37 105 222;
   --brand-strong: 120 172 255;
   --brand-soft: 24 45 80;
@@ -105,6 +120,23 @@
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--line-strong)) transparent;
   }
+}
+
+/* The guide search: frosted on the left, turning mint, aqua and sky blue to the right, with a pale
+   cyan wash along the bottom; its border runs through the same colours, a little deeper. */
+.guide-fill {
+  border: 1.5px solid transparent;
+  background:
+    radial-gradient(ellipse 60% 90% at 62% 120%, rgb(var(--glow-4)), transparent 70%) padding-box,
+    linear-gradient(
+        100deg,
+        rgb(var(--raised)) 0%,
+        rgb(var(--glow-1)) 38%,
+        rgb(var(--glow-2)) 66%,
+        rgb(var(--glow-3)) 100%
+      )
+      padding-box,
+    linear-gradient(100deg, rgb(var(--glow-edge-1)), rgb(var(--glow-edge-2)) 60%, rgb(var(--glow-edge-3))) border-box;
 }
 
 /* A card that scrolls fades out at the bottom while there is more to see. */
