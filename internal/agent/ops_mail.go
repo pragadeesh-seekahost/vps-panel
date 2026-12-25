@@ -51,8 +51,7 @@ func (m *MailOps) Status(ctx context.Context) agentproto.MailStatus {
 	if b, err := os.ReadFile(m.Stack.path(relay.MainCF)); err == nil {
 		st.Foreign = !bytes.HasPrefix(b, []byte(relay.ManagedMark))
 	}
-	_, err := m.Stack.run(ctx, "systemctl", "is-active", "--quiet", m.unit())
-	st.Running = err == nil
+	st.Running = m.running(ctx)
 	if st.Running {
 		st.Waiting = m.waiting(ctx)
 	}
@@ -105,7 +104,8 @@ func (m *MailOps) mailName() string {
 
 // Apply writes the configuration for p.Relay (nil turns website email off), checks it with
 // Postfix and restarts it. A configuration Postfix rejects, or that it does not start with, is
-// rolled back and Postfix restarted on the previous one.
+// rolled back and Postfix restarted on the previous one. When nothing changed and Postfix is
+// running, as on each start of the panel, it is left running.
 func (m *MailOps) Apply(ctx context.Context, p agentproto.MailApplyParams) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -119,9 +119,13 @@ func (m *MailOps) Apply(ctx context.Context, p agentproto.MailApplyParams) error
 	}
 	files := relay.Render(p.Relay, m.mailName())
 	txn := &fileTxn{root: m.Stack.Root}
-	if err := writeMailFiles(txn, files); err != nil {
+	changed, err := writeMailFiles(txn, files)
+	if err != nil {
 		_ = txn.Rollback()
 		return err
+	}
+	if !changed && m.running(ctx) {
+		return nil
 	}
 	if err := m.restart(ctx); err != nil {
 		if rerr := txn.Rollback(); rerr == nil {
@@ -135,22 +139,33 @@ func (m *MailOps) Apply(ctx context.Context, p agentproto.MailApplyParams) error
 	return nil
 }
 
-func writeMailFiles(txn *fileTxn, files []relay.File) error {
-	keep := map[string]bool{}
+// writeMailFiles writes the configuration and removes the managed files it has no use for, and
+// says whether any of them changed.
+func writeMailFiles(txn *fileTxn, files []relay.File) (bool, error) {
+	keep, changed := map[string]bool{}, false
 	for _, f := range files {
 		keep[f.Path] = true
-		if _, err := txn.Write(f.Path, f.Data, f.Mode); err != nil {
-			return err
+		c, err := txn.Write(f.Path, f.Data, f.Mode)
+		if err != nil {
+			return false, err
 		}
+		changed = changed || c
 	}
 	for _, path := range relay.Managed {
 		if !keep[path] {
-			if _, err := txn.Remove(path); err != nil {
-				return err
+			c, err := txn.Remove(path)
+			if err != nil {
+				return false, err
 			}
+			changed = changed || c
 		}
 	}
-	return nil
+	return changed, nil
+}
+
+func (m *MailOps) running(ctx context.Context) bool {
+	_, err := m.Stack.run(ctx, "systemctl", "is-active", "--quiet", m.unit())
+	return err == nil
 }
 
 func (m *MailOps) restart(ctx context.Context) error {

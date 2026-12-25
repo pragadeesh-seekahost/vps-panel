@@ -233,3 +233,21 @@ func TestMailRetry(t *testing.T) {
 		t.Fatalf("a failed retry: %v", err)
 	}
 }
+
+// The panel applies the settings on each start: unchanged ones leave a running Postfix alone, so
+// a panel update does not interrupt email, and start a stopped one.
+func TestMailApplyUnchanged(t *testing.T) {
+	m, fs := newMailOps(t)
+	ctx := context.Background()
+	if err := m.Apply(ctx, agentproto.MailApplyParams{Relay: testRelay()}); err != nil {
+		t.Fatal(err)
+	}
+	fs.cmds = nil
+	if err := m.Apply(ctx, agentproto.MailApplyParams{Relay: testRelay()}); err != nil || fs.ran("systemctl restart") {
+		t.Fatalf("unchanged settings restarted Postfix: %v %v", err, fs.cmds)
+	}
+	fs.fail["systemctl is-active --quiet"] = "inactive"
+	if err := m.Apply(ctx, agentproto.MailApplyParams{Relay: testRelay()}); err != nil || !fs.ran("systemctl restart postfix@-.service") {
+		t.Fatalf("a stopped Postfix was not started: %v %v", err, fs.cmds)
+	}
+}
