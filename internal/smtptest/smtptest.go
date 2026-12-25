@@ -6,7 +6,7 @@
 //
 //	MAIL FROM:<unverified@…>  553 5.7.1, the sender is not verified
 //	RCPT TO:<reject…@…>       550 5.1.1, the address does not exist
-//	RCPT TO:<later…@…>        451 4.3.0, try again later
+//	RCPT TO:<later…@…>        451 4.3.0, try again later (only while the Busy file exists, when set)
 //
 // Each accepted message is written to Dir as <n>.eml, its envelope in the first two lines.
 package smtptest
@@ -28,6 +28,8 @@ type Server struct {
 	TLS                   *tls.Config
 	// Methods are the sign-in methods offered; PLAIN and LOGIN when empty.
 	Methods string
+	// Busy, when set, is a file whose removal makes the later… addresses take email again.
+	Busy string
 
 	seq atomic.Int64
 }
@@ -190,6 +192,14 @@ func (ss *session) mail(arg string) {
 	ss.reply("250 2.1.0 ok")
 }
 
+func (ss *session) busy() bool {
+	if ss.Busy == "" {
+		return true
+	}
+	_, err := os.Stat(ss.Busy)
+	return err == nil
+}
+
 func (ss *session) rcpt(arg string) {
 	to := address(arg)
 	switch {
@@ -197,7 +207,7 @@ func (ss *session) rcpt(arg string) {
 		ss.reply("503 5.5.1 MAIL first")
 	case strings.HasPrefix(to, "reject"):
 		ss.reply("550 5.1.1 <%s>: Recipient address rejected: User unknown", to)
-	case strings.HasPrefix(to, "later"):
+	case strings.HasPrefix(to, "later") && ss.busy():
 		ss.reply("451 4.3.0 <%s>: Temporary failure, try again later", to)
 	default:
 		ss.rcpts = append(ss.rcpts, to)

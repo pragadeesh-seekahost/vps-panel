@@ -130,6 +130,7 @@ type options struct {
 	sftpUser    string
 	out         string
 	mailDir     string
+	mailBusy    string
 }
 
 func main() {
@@ -154,6 +155,7 @@ func main() {
 	fs.StringVar(&o.sftpUser, "sftp-user", "skpbackup", "SFTP account for remote backups")
 	fs.StringVar(&o.out, "out", "", "where to write the browser test's sessions")
 	fs.StringVar(&o.mailDir, "mail-dir", "", "where the test email service writes what it receives")
+	fs.StringVar(&o.mailBusy, "mail-busy", "", "the file that keeps the test email service asking later… addresses to try again")
 	fs.Parse(os.Args[2:])
 
 	c := &client{st: &state{Base: *base}, path: *stateFile, http: &http.Client{
@@ -225,8 +227,10 @@ func commands(c *client, o options) map[string]func() error {
 		"vm-verify":           func() error { return vmVerify(c, o.domain) },
 		"crash":               func() error { return crash(c, o.domain) },
 		"remote-backups":      func() error { return remoteBackups(c, o.domain, o.sftpUser) },
-		"mail":                func() error { return siteMail(c, o.domain, o.mailDir) },
+		"mail":                func() error { return siteMail(c, o.domain, o.mailDir, o.mailBusy) },
 		"deploy":              func() error { return gitDeploy(c) },
+		"deploy-final":        func() error { return deployFinal(c) },
+		"mail-final":          func() error { return mailFinal(c, o.domain) },
 		"policy":              func() error { return policy(c, o.autoUpd) },
 		"browser-accounts":    func() error { return browserAccounts(c, o.domain, o.out) },
 		"php-matrix":          func() error { return phpMatrix(c, o.domain) },

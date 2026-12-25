@@ -69,7 +69,8 @@ HTTP_PID=$!
 # when it starts, so the service's own CA is trusted before the panel is installed.
 CGO_ENABLED=0 "$GO" build -o "$WORK/smtpserver" ./test/integration/smtpserver
 mkdir -p "$WORK/mailbox"
-"$WORK/smtpserver" -name smtp.ci-test.example -pass 'ci mail:pass 1' -ca-out "$WORK/smtp-ca.pem" -dir "$WORK/mailbox" >"$WORK/smtpserver.log" 2>&1 &
+touch "$WORK/smtp-busy"
+"$WORK/smtpserver" -name smtp.ci-test.example -pass 'ci mail:pass 1' -ca-out "$WORK/smtp-ca.pem" -dir "$WORK/mailbox" -busy-file "$WORK/smtp-busy" >"$WORK/smtpserver.log" 2>&1 &
 SMTP_PID=$!
 for _ in $(seq 1 50); do [ -s "$WORK/smtp-ca.pem" ] && break; sleep 0.2; done
 [ -s "$WORK/smtp-ca.pem" ] || fail "test email service did not start"
@@ -327,10 +328,10 @@ id skpbackup >/dev/null 2>&1 || useradd --create-home --shell /bin/bash skpbacku
 "$WORK/apiclient" remote-backups --state "$STATE" --domain "$SITE" --sftp-user skpbackup
 
 log "website email: Postfix sends every website's email through an email service (a local test one)"
-"$WORK/apiclient" mail --state "$STATE" --domain "$SITE" --mail-dir "$WORK/mailbox"
+"$WORK/apiclient" mail --state "$STATE" --domain "$SITE" --mail-dir "$WORK/mailbox" --mail-busy "$WORK/smtp-busy"
 
-log "Git deploy: an app deploys from a repository on a Git host (a local SSH one) with its deploy key"
-grep -q "deploy.ci-test.example" /etc/hosts || echo "127.0.0.1 deploy.ci-test.example git.ci-test.example" >>/etc/hosts
+log "Git deploy: apps and a PHP site deploy from a Git host on this server, over SSH with the deploy key and over https"
+grep -q "deploy.ci-test.example" /etc/hosts || echo "127.0.0.1 deploy.ci-test.example deploy-py.ci-test.example deploy-php.ci-test.example git.ci-test.example" >>/etc/hosts
 "$WORK/apiclient" deploy --state "$STATE"
 
 log "text that visitors, site users and logs control is shown as plain text in the browser test below"
@@ -338,6 +339,7 @@ XSS='"><img src=x onerror=alert(1)><svg onload=alert(2)>'
 touch "/home/$U1/public/$XSS.php" && chown "$U1:$U1" "/home/$U1/public/$XSS.php"
 curl -s -o /dev/null -A "$XSS" -e "https://evil.example/?q=$XSS" --cacert "$WORK/pebble-root.pem" "https://$SITE/%22%3E%3Cimg%20src=x%20onerror=alert(3)%3E" || true
 logger -t ci-hostile "$XSS"
+printf 'To: xss@mail.example\nSubject: %s\n\nhi\n' "$XSS" | /usr/sbin/sendmail -i -- xss@mail.example
 curl -sk -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://127.0.0.1:8443' \
 	-d '{"email":"\"><img src=x onerror=alert(4)>@ci.example.com","password":"wrong-password-123"}' https://127.0.0.1:8443/api/v1/auth/login || true
 mkdir -p "/home/$U1/public/wp-content/plugins/ci-hostile"
@@ -452,6 +454,10 @@ wait_healthy $V2
 "$WORK/apiclient" check --state "$STATE" --want-version $V2
 expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
 
+log "website email and Git deploy survive panel updates and a rollback"
+"$WORK/apiclient" mail-final --state "$STATE" --domain "$SITE"
+"$WORK/apiclient" deploy-final --state "$STATE"
+
 log "safety rails"
 if /opt/skpanel/current/skpanel image-prep --yes 2>"$WORK/prep.err"; then fail "image-prep wiped a claimed server"; fi
 grep -q "claimed by an owner" "$WORK/prep.err" || fail "image-prep refusal message: $(cat "$WORK/prep.err")"
@@ -467,6 +473,6 @@ for f in README.txt doctor.json system/services.txt logs/panel.txt config/config
 	[ -s "$WORK/support/skpanel-support/$f" ] || fail "support bundle lacks $f"
 done
 grep -q '"name"' "$WORK/support/skpanel-support/doctor.json" || fail "support bundle has no health checks"
-! grep -rqF -e "integration-test-owner-pass-42" -e "$ROOT_PASSWORD" -e "$NEWPW" -e "PRIVATE KEY-----" "$WORK/support" || fail "a secret reached the support bundle"
+! grep -rqF -e "integration-test-owner-pass-42" -e "$ROOT_PASSWORD" -e "$NEWPW" -e "PRIVATE KEY-----" -e "ci mail:pass 1" "$WORK/support" || fail "a secret reached the support bundle"
 
 log "all integration checks passed on $(os_name)"

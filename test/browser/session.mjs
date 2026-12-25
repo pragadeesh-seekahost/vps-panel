@@ -53,7 +53,9 @@ export function pages(cfg) {
       "/no-such-page",
       ...siteTabs.map((t) => `/sites/${cfg.site}/${t}`),
     ],
-    otherSites: cfg.sites.filter((s) => s.id !== cfg.site).map((s) => `/sites/${s.id}/overview`),
+    otherSites: cfg.sites
+      .filter((s) => s.id !== cfg.site)
+      .flatMap((s) => [`/sites/${s.id}/overview`, `/sites/${s.id}/deploy`]),
   };
 }
 

@@ -17,7 +17,7 @@ const desktop = { width: 1440, height: 900 };
 const phone = { width: 390, height: 844 };
 const runs = [
   { role: "owner", viewport: desktop, pages: [...server, ...everyone, ...otherSites] },
-  { role: "owner", viewport: phone, pages: [...server, ...everyone] },
+  { role: "owner", viewport: phone, pages: [...server, ...everyone, ...otherSites] },
   { role: "admin", viewport: desktop, pages: [...server, ...everyone] },
   { role: "site_manager", viewport: desktop, pages: [...server, ...everyone] },
   { role: "viewer", viewport: phone, pages: [...server, ...everyone] },
@@ -31,6 +31,13 @@ for (const run of runs) {
     found.length = 0;
     await visit(cfg, page, p);
     found.push(...(await seenProblems(page)));
+    // A list of deploys or other jobs: its newest log opens over the page.
+    const log = page.getByRole("button", { name: "View log" }).first();
+    if (await log.isVisible().catch(() => false)) {
+      await log.click();
+      await page.waitForTimeout(800);
+      found.push(...(await seenProblems(page)));
+    }
     await page.evaluate(axe);
     const a11y = await page.evaluate(async () => {
       const r = await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa"], resultTypes: ["violations"] });

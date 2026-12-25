@@ -14,6 +14,8 @@ import (
 
 // Certificate makes a CA and a certificate for name signed by it. It returns the TLS
 // configuration to serve with and the CA in PEM, to trust the way a real service's public CA is.
+// Each name gets a CA of its own name: GnuTLS, which Git uses, picks a trusted CA by its name, so
+// two test CAs named alike would fail each other's certificates.
 func Certificate(name string) (*tls.Config, []byte, error) {
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -21,7 +23,7 @@ func Certificate(name string) (*tls.Config, []byte, error) {
 	}
 	ca := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "skpanel test email CA"},
+		Subject:               pkix.Name{CommonName: "skpanel test CA for " + name},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(24 * time.Hour),
 		KeyUsage:              x509.KeyUsageCertSign,

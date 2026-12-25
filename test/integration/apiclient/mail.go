@@ -69,7 +69,35 @@ func refused(c *client, body map[string]any, want string) {
 	expect(err == nil && code == 422 && strings.Contains(e.Error.Message, want), "bad settings: %d %v %q, want %q", code, err, e.Error.Message, want)
 }
 
-func siteMail(c *client, domain, mailDir string) error {
+// siteMail turns website email on, sends every kind of email, retries one that waited, turns
+// website email off and on again, and leaves it on for the steps after it.
+func siteMail(c *client, domain, mailDir, busy string) error {
+	mailTurnOn(c)
+	s := findSite(c, domain)
+	expect(s.ID != 0, "site %s not found", domain)
+	defer os.Remove(writeMailScript(s.Slug))
+	for _, to := range []string{"anna@mail.example", "reject-me@mail.example", "later-me@mail.example"} {
+		siteSends(domain, to)
+	}
+	err := smtp.SendMail("127.0.0.1:25", nil, "app@ci-test.example", []string{"app-user@mail.example"}, []byte("Subject: From the app\r\n\r\nhello\r\n"))
+	expect(err == nil, "app email over SMTP on the loopback: %v", err)
+	code, err := c.do("POST", "/api/v1/mail/test", map[string]string{"to": "owner@mail.example"}, nil)
+	expect(err == nil && code == 204, "test email: %d %v", code, err)
+
+	l := waitMailLog(c, func(l mailLog) bool {
+		return len(l.Emails) >= 5 && l.Day.Sent >= 3 && l.Day.Failed >= 1 && l.Day.Waiting >= 1
+	})
+	checkMailLog(l, domain)
+	checkDelivered(mailDir)
+	fmt.Println("ok: website, app and test emails sent; a refused address failed and a busy one waits, in plain words")
+	mailRetry(c, busy)
+	mailOffAndOn(c, domain)
+	return nil
+}
+
+// mailTurnOn refuses a wrong login and an unverified sender without changing the server, then
+// turns website email on and changes its settings while it is on.
+func mailTurnOn(c *client) {
 	st := getMail(c)
 	expect(!st.Enabled && st.Settings == nil, "website email on before it was set up: %+v", st)
 	refused(c, mailSettings(2587, "starttls", "wrong password", ciMailFrom), "refused the username or password")
@@ -83,39 +111,56 @@ func siteMail(c *client, domain, mailDir string) error {
 	expect(st.Enabled && st.Server.Running && st.Settings != nil && st.Settings.Password == "", "website email after turning on: %+v", st)
 	relayLocked()
 	fmt.Println("ok: website email turned on after the panel signed in; wrong logins and senders refused first")
+}
 
-	s := findSite(c, domain)
-	expect(s.ID != 0, "site %s not found", domain)
-	script := writeMailScript(s.Slug)
-	defer os.Remove(script)
-	for _, to := range []string{"anna@mail.example", "reject-me@mail.example", "later-me@mail.example"} {
-		code, body := fetchSite(domain, "/ci-mail.php?to="+to)
-		expect(code == 200 && body == "queued", "PHP mail() to %s: %d %q", to, code, body)
-	}
-	err := smtp.SendMail("127.0.0.1:25", nil, "app@ci-test.example", []string{"app-user@mail.example"}, []byte("Subject: From the app\r\n\r\nhello\r\n"))
-	expect(err == nil, "app email over SMTP on the loopback: %v", err)
-	code, err := c.do("POST", "/api/v1/mail/test", map[string]string{"to": "owner@mail.example"}, nil)
-	expect(err == nil && code == 204, "test email: %d %v", code, err)
+func siteSends(domain, to string) {
+	code, body := fetchSite(domain, "/ci-mail.php?to="+to)
+	expect(code == 200 && body == "queued", "PHP mail() to %s: %d %q", to, code, body)
+}
 
-	l := waitMailLog(c, func(l mailLog) bool {
-		return len(l.Emails) >= 5 && l.Day.Sent >= 3 && l.Day.Failed >= 1 && l.Day.Waiting >= 1
-	})
-	checkMailLog(l, domain)
-	checkDelivered(mailDir)
-	code, err = c.do("POST", "/api/v1/mail/retry", nil, nil)
+// mailRetry retries while the busy address still refuses, then once it takes email again: the
+// waiting email goes out at once, not at the mail relay's next round minutes later.
+func mailRetry(c *client, busy string) {
+	code, err := c.do("POST", "/api/v1/mail/retry", nil, nil)
 	expect(err == nil && code == 204, "retry: %d %v", code, err)
 	expect(getMail(c).Server.Waiting >= 1, "the waiting email is not in the queue")
-	fmt.Println("ok: website, app and test emails sent; a refused address failed and a busy one waits, in plain words")
+	expect(os.Remove(busy) == nil, "let the busy address take email")
+	code, err = c.do("POST", "/api/v1/mail/retry", nil, nil)
+	expect(err == nil && code == 204, "retry: %d %v", code, err)
+	waitMailLog(c, func(l mailLog) bool { return hasEmail(l, "later-me@mail.example", "sent", "") })
+	expect(getMail(c).Server.Waiting == 0, "an email still waits after it was sent")
+	fmt.Println("ok: Retry sends a waiting email as soon as the address takes email again")
+}
 
-	code, err = c.do("POST", "/api/v1/mail/off", nil, nil)
+// mailOffAndOn turns website email off, so emails are refused with a reason and the login leaves
+// the server, then on again with the saved password, and an email goes out.
+func mailOffAndOn(c *client, domain string) {
+	code, err := c.do("POST", "/api/v1/mail/off", nil, nil)
 	expect(err == nil && code == 204, "turn off: %d %v", code, err)
-	code, body := fetchSite(domain, "/ci-mail.php?to=bob@mail.example")
-	expect(code == 200 && body == "queued", "PHP mail() while off: %d %q", code, body)
+	siteSends(domain, "bob@mail.example")
 	waitMailLog(c, func(l mailLog) bool { return hasEmail(l, "bob@mail.example", "failed", "Website email is turned off.") })
 	_, err = os.Stat("/etc/postfix/skpanel_relay_auth")
 	expect(os.IsNotExist(err), "the email service's login is kept on disk while off: %v", err)
 	expect(!getMail(c).Enabled && getMail(c).Settings != nil, "settings forgotten when turned off")
 	fmt.Println("ok: turned off, emails are refused with a reason and the login is removed from the server")
+
+	runJob(c, "PUT", "/api/v1/mail", mailSettings(2587, "starttls", "", ciMailFrom))
+	expect(getMail(c).Enabled, "website email did not turn on again")
+	relayLocked()
+	siteSends(domain, "carol@mail.example")
+	waitMailLog(c, func(l mailLog) bool { return hasEmail(l, "carol@mail.example", "sent", "") })
+	fmt.Println("ok: turned on again with the saved password, and websites' emails go out")
+}
+
+// mailFinal runs after the panel updates and the rollback: website email is still on and still
+// sends. It stays on, so the support bundle is made with the email service's login on the server.
+func mailFinal(c *client, domain string) error {
+	st := getMail(c)
+	expect(st.Enabled && st.Server.Running, "website email after the updates: %+v", st)
+	defer os.Remove(writeMailScript(findSite(c, domain).Slug))
+	siteSends(domain, "dave@mail.example")
+	waitMailLog(c, func(l mailLog) bool { return hasEmail(l, "dave@mail.example", "sent", "") })
+	fmt.Println("ok: website email stays on through panel updates and still sends")
 	return nil
 }
 

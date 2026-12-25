@@ -21,6 +21,7 @@ func main() {
 	user := flag.String("user", "ci-user@ci-test.example", "the one account that may send")
 	pass := flag.String("pass", "", "its password")
 	dir := flag.String("dir", "mail", "where accepted messages are written")
+	busy := flag.String("busy-file", "", "while this file exists, later… addresses are asked to try again")
 	flag.Parse()
 	if *pass == "" {
 		log.Fatal("-pass is required")
@@ -35,7 +36,7 @@ func main() {
 	if err := os.MkdirAll(*dir, 0o755); err != nil {
 		log.Fatal(err)
 	}
-	s := &smtptest.Server{Name: *name, User: *user, Pass: *pass, Dir: *dir, TLS: cfg}
+	s := &smtptest.Server{Name: *name, User: *user, Pass: *pass, Dir: *dir, TLS: cfg, Busy: *busy}
 	plain, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatal(err)
