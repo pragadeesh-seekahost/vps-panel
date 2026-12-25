@@ -5,6 +5,7 @@ const all = [
   { id: "overview", label: "Overview" },
   { id: "app", label: "App" },
   { id: "wordpress", label: "WordPress" },
+  { id: "deploy", label: "Deploy" },
   { id: "stats", label: "Stats" },
   { id: "usage", label: "Disk usage" },
   { id: "files", label: "Files" },

@@ -198,11 +198,11 @@ func (svc *Service) depsSteps(site Site) []jobs.Step {
 	var what, failed, version string
 	switch site.Kind {
 	case "node":
-		what, failed, version = "Install dependencies and build with npm", "installing the dependencies or building the app failed; the output above says why", site.App.Version
+		what, failed, version = "Install dependencies and build with npm", "installing the dependencies or building the app failed; the log says why", site.App.Version
 	case "python":
-		what, failed, version = "Install dependencies with pip", "installing the dependencies failed; the output above says why", site.App.Version
+		what, failed, version = "Install dependencies with pip", "installing the dependencies failed; the log says why", site.App.Version
 	case "php":
-		what, failed, version = "Install packages with Composer", "installing the packages failed; the output above says why", site.PHP
+		what, failed, version = "Install packages with Composer", "installing the packages failed; the log says why", site.PHP
 	default:
 		return nil
 	}

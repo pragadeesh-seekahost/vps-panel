@@ -4,7 +4,7 @@ import { Mail } from "lucide-react";
 import { api, errorMessage, MailEmail, MailEmailStatus, MailLog, MailStatus } from "../../api";
 import { Alert, Badge, Button, Card, Row, SegmentBar, TableScroll, Td, Th, Tone } from "../../components/ui";
 import { navigate } from "../../router";
-import { formatDateTime } from "../../format";
+import { formatWhen } from "../../format";
 
 const statusLook: Record<MailEmailStatus, { text: string; tone: Tone }> = {
   sent: { text: "Sent", tone: "green" },
@@ -15,13 +15,6 @@ const statusLook: Record<MailEmailStatus, { text: string; tone: Tone }> = {
 const shownRows = 200;
 
 /** The time alone for today, the date and time before that. */
-export function when(iso: string): string {
-  const d = new Date(iso);
-  return d.toDateString() === new Date().toDateString()
-    ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-    : formatDateTime(iso);
-}
-
 function From({ e }: { e: MailEmail }) {
   if (e.source === "site" && e.site_id) {
     return (
@@ -137,7 +130,7 @@ export function Recent({ status, log, onRetried }: { status: MailStatus; log?: M
               <tbody className="divide-y divide-line">
                 {shown.slice(0, shownRows).map((e, i) => (
                   <tr key={`${e.time}-${e.to}-${i}`} className="align-top">
-                    <Td className="whitespace-nowrap tabular-nums text-ink-muted">{when(e.time)}</Td>
+                    <Td className="whitespace-nowrap tabular-nums text-ink-muted">{formatWhen(e.time)}</Td>
                     <Td className="whitespace-nowrap">
                       <From e={e} />
                     </Td>

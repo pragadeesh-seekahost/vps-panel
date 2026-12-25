@@ -4,8 +4,9 @@ import { Send } from "lucide-react";
 import { api, errorMessage, Job, MailLog } from "../../api";
 import JobProgress from "../../components/JobProgress";
 import { Alert, Button, Card, Field, Insight, Modal, PageHeader, Row } from "../../components/ui";
+import { formatWhen } from "../../format";
 import { useMe } from "../../session";
-import { Recent, Today, when } from "./Activity";
+import { Recent, Today } from "./Activity";
 import { Setup } from "./Setup";
 
 /** Website email: the email service every website sends through, and what happened to each email. */
@@ -148,7 +149,8 @@ function TestResult({ to, at, log }: { to: string; at: number; log?: MailLog }) 
     (x) => x.source === "test" && x.to.toLowerCase() === to.toLowerCase() && Date.parse(x.time) >= at - 60_000,
   );
   let text = `Sending the test email to ${to}…`;
-  if (e?.status === "sent") text = `The test email to ${to} was accepted by your email service at ${when(e.updated)}.`;
+  if (e?.status === "sent")
+    text = `The test email to ${to} was accepted by your email service at ${formatWhen(e.updated)}.`;
   if (e?.status === "waiting") text = `The test email to ${to} is waiting to be retried. ${e.reason ?? ""}`;
   if (e?.status === "failed") text = `The test email to ${to} failed. ${e.reason ?? ""}`;
   return (

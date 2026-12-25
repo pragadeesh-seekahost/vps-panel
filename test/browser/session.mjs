@@ -16,6 +16,7 @@ const siteTabs = [
   "overview",
   "app",
   "wordpress",
+  "deploy",
   "stats",
   "usage",
   "files",

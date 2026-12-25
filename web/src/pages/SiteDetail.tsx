@@ -10,6 +10,7 @@ import SiteBackups from "./site/Backups";
 import { useSiteJobs } from "./site/common";
 import Cron from "./site/Cron";
 import Databases from "./site/Databases";
+import DeployTab from "./site/deploy";
 import Files from "./site/Files";
 import Overview from "./site/Overview";
 import Redirects from "./site/Redirects";
@@ -38,6 +39,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
     void qc.invalidateQueries({ queryKey: ["sites"] });
     void qc.invalidateQueries({ queryKey: ["jobs"] });
     void qc.invalidateQueries({ queryKey: ["site-backups", id] });
+    void qc.invalidateQueries({ queryKey: ["deploy", id] });
     if (j.kind === "site.delete" && j.state === "succeeded") navigate("/sites");
   };
 
@@ -52,6 +54,7 @@ export default function SiteDetail({ id, tab }: { id: number; tab: string }) {
   else if (tab === "overview") content = <Overview site={site} />;
   else if (tab === "app" && site.app) content = <AppTab site={site} onJob={setJobId} />;
   else if (tab === "wordpress" && site.kind === "php") content = <WordPress site={site} />;
+  else if (tab === "deploy") content = <DeployTab site={site} onJob={setJobId} />;
   else if (tab === "stats") content = <Stats site={site} />;
   else if (tab === "usage") content = <Usage site={site} />;
   else if (tab === "files") content = <Files site={site} />;

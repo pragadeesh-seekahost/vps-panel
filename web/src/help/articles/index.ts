@@ -1,5 +1,6 @@
 import { apps } from "./apps";
 import { data } from "./data";
+import { deploy } from "./deploy";
 import { files } from "./files";
 import { operate } from "./operate";
 import { protect } from "./protect";
@@ -13,6 +14,7 @@ export const allArticles: Article[] = [
   ...start,
   ...websites,
   ...apps,
+  ...deploy,
   ...wordpress,
   ...files,
   ...data,
