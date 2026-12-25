@@ -129,6 +129,7 @@ type options struct {
 	ip          string
 	sftpUser    string
 	out         string
+	mailDir     string
 }
 
 func main() {
@@ -152,6 +153,7 @@ func main() {
 	fs.StringVar(&o.ip, "ip", "", "IP address (fail2ban-unban)")
 	fs.StringVar(&o.sftpUser, "sftp-user", "skpbackup", "SFTP account for remote backups")
 	fs.StringVar(&o.out, "out", "", "where to write the browser test's sessions")
+	fs.StringVar(&o.mailDir, "mail-dir", "", "where the test email service writes what it receives")
 	fs.Parse(os.Args[2:])
 
 	c := &client{st: &state{Base: *base}, path: *stateFile, http: &http.Client{
@@ -223,6 +225,7 @@ func commands(c *client, o options) map[string]func() error {
 		"vm-verify":           func() error { return vmVerify(c, o.domain) },
 		"crash":               func() error { return crash(c, o.domain) },
 		"remote-backups":      func() error { return remoteBackups(c, o.domain, o.sftpUser) },
+		"mail":                func() error { return siteMail(c, o.domain, o.mailDir) },
 		"policy":              func() error { return policy(c, o.autoUpd) },
 		"browser-accounts":    func() error { return browserAccounts(c, o.domain, o.out) },
 		"php-matrix":          func() error { return phpMatrix(c, o.domain) },

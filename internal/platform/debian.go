@@ -41,6 +41,7 @@ func debianBase() Profile {
 			Redis:      "redis-server",
 			ClamDaemon: "clamav-daemon",
 			FreshClam:  "clamav-freshclam",
+			Mail:       "postfix",
 		},
 		Firewall:     "ufw",
 		LogrotateDir: "/etc/logrotate.d",
@@ -55,6 +56,12 @@ func debianBase() Profile {
 			CompOpenSSH:     {"openssh-server"},
 			CompAppGuard:    {"nftables"},
 			CompPostgreSQL:  {"postgresql"},
+			// SASL PLAIN and LOGIN, which email services sign in with, are in libsasl2-modules,
+			// a recommendation apt would skip.
+			CompMailRelay: {"postfix", "libsasl2-modules", "ca-certificates"},
+		},
+		preseed: map[Component][]string{
+			CompMailRelay: {"postfix postfix/main_mailer_type select No configuration"},
 		},
 	}
 }

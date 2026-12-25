@@ -3,22 +3,19 @@ package alerts
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/mail"
-	"net/smtp"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/smtpclient"
 )
 
 type Message struct {
@@ -204,37 +201,11 @@ func (d DefaultSender) Send(ctx context.Context, kind string, c ChannelConfig, m
 }
 
 func sendMail(ctx context.Context, c ChannelConfig, m Message) error {
-	addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
-	dialer := &net.Dialer{Timeout: 15 * time.Second}
-	var conn net.Conn
-	var err error
-	if c.Security == "tls" {
-		conn, err = (&tls.Dialer{NetDialer: dialer, Config: &tls.Config{ServerName: c.Host, MinVersion: tls.VersionTLS12}}).DialContext(ctx, "tcp", addr)
-	} else {
-		conn, err = dialer.DialContext(ctx, "tcp", addr)
-	}
+	cl, err := smtpclient.Dial(ctx, smtpclient.Server{Host: c.Host, Port: c.Port, Security: c.Security, Username: c.Username, Password: c.Password})
 	if err != nil {
-		return err
-	}
-	if dl, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(dl)
-	}
-	cl, err := smtp.NewClient(conn, c.Host)
-	if err != nil {
-		conn.Close()
 		return err
 	}
 	defer cl.Close()
-	if c.Security == "starttls" {
-		if err := cl.StartTLS(&tls.Config{ServerName: c.Host, MinVersion: tls.VersionTLS12}); err != nil {
-			return fmt.Errorf("starttls: %w", err)
-		}
-	}
-	if c.Username != "" {
-		if err := cl.Auth(smtp.PlainAuth("", c.Username, c.Password, c.Host)); err != nil {
-			return fmt.Errorf("login: %w", err)
-		}
-	}
 	from, _ := mail.ParseAddress(c.From)
 	if err := cl.Mail(from.Address); err != nil {
 		return err

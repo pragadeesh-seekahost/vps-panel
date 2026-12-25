@@ -88,7 +88,7 @@ func TestProfilesIndependent(t *testing.T) {
 }
 
 func TestProfileContract(t *testing.T) {
-	comps := []Component{CompNginx, CompMariaDB, CompPythonApps, CompFirewall, CompFail2ban, CompClamAV, CompAutoUpdates, CompOpenSSH, CompAppGuard, CompPostgreSQL}
+	comps := []Component{CompNginx, CompMariaDB, CompPythonApps, CompFirewall, CompFail2ban, CompClamAV, CompAutoUpdates, CompOpenSSH, CompAppGuard, CompPostgreSQL, CompMailRelay}
 	keys := map[string]bool{}
 	for _, p := range All() {
 		t.Run(p.Key, func(t *testing.T) {
@@ -245,5 +245,34 @@ func TestOPcachePackage(t *testing.T) {
 		if p.PHP.Packages(v)[0] != p.PHP.FPMPackage(v) {
 			t.Errorf("PHP %s: %v does not start with the FPM package", v, p.PHP.Packages(v))
 		}
+	}
+}
+
+// The mail relay's answers reach debconf through a file the runner can read, which is gone after.
+func TestAptPreseed(t *testing.T) {
+	p, _ := ByKey("ubuntu-24.04")
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "run"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var file, seen string
+	run := func(_ context.Context, name string, args ...string) ([]byte, error) {
+		file = args[len(args)-1]
+		b, err := os.ReadFile(filepath.Join(root, file))
+		seen = name + " " + string(b)
+		return nil, err
+	}
+	step := func(_ string, _ []byte, err error) error { return err }
+	if err := p.PackageManager(run, root).Preseed(context.Background(), step, p.Preseed(CompMailRelay)); err != nil {
+		t.Fatal(err)
+	}
+	if seen != "debconf-set-selections postfix postfix/main_mailer_type select No configuration\n" || !strings.HasPrefix(file, "/run/") {
+		t.Fatalf("ran %q with %s", seen, file)
+	}
+	if _, err := os.Stat(filepath.Join(root, file)); !os.IsNotExist(err) {
+		t.Fatal("the answers file was left behind")
+	}
+	if err := p.PackageManager(run, root).Preseed(context.Background(), step, nil); err != nil {
+		t.Fatal(err)
 	}
 }

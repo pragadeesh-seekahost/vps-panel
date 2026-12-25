@@ -30,6 +30,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sitemail"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stats"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
@@ -168,6 +169,7 @@ type app struct {
 	alerts      *alerts.Engine
 	sites       *sites.Service
 	security    *security.Service
+	mail        *sitemail.Service
 	backups     *backup.Service
 	stats       *stats.Service
 	usage       *diskusage.Service
@@ -199,13 +201,14 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger, p *panel, 
 		}),
 	})
 	a.security = security.New(security.Config{DB: p.db, Agent: agent, Jobs: a.jobs, Sites: a.sites, Alerts: a.alerts, Log: log.With("component", "security")})
+	a.mail = sitemail.New(sitemail.Config{DB: p.db, Box: p.box, Agent: agent, Jobs: a.jobs, Sites: a.sites, Log: log.With("component", "mail")})
 	a.backups = backup.New(backup.Config{DB: p.db, Box: p.box, Agent: agent, Jobs: a.jobs, Sites: a.sites, Alerts: a.alerts,
 		Log: log.With("component", "backup"), DataDir: cfg.DataDir})
 	a.stats = stats.New(stats.Config{DB: p.db, Agent: agent, Log: log.With("component", "stats"), Sites: a.sites.Serving})
 	a.usage = diskusage.New(diskusage.Config{DB: p.db, Agent: agent, Jobs: a.jobs, Alerts: a.alerts, Log: log.With("component", "usage"),
 		Sites: a.sites.Serving, Backups: a.backups.SiteSizes})
 	a.api = api.New(api.Deps{
-		Sites: a.sites, Jobs: a.jobs, Security: a.security, Backups: a.backups, PanelPort: panelPort(cfg.Listen),
+		Sites: a.sites, Jobs: a.jobs, Security: a.security, Mail: a.mail, Backups: a.backups, PanelPort: panelPort(cfg.Listen),
 		Log: log, Agent: agent, UI: web.Dist(), Auth: p.auth, Audit: p.audit, Metrics: a.metrics, Alerts: a.alerts,
 		AuthLogPath: filepath.Join(cfg.LogDir, "auth.log"), Stats: a.stats, Usage: a.usage,
 	})
@@ -245,6 +248,7 @@ func (a *app) repairAfterStart(ctx context.Context) {
 	schedule.Retry(ctx, a.log, "repair after update", 40, 15*time.Second, func(ctx context.Context) error {
 		return a.sites.RepairAfterUpdate(ctx, version.Version)
 	})
+	schedule.Retry(ctx, a.log, "website email settings", 40, 15*time.Second, a.mail.Sync)
 }
 
 func (a *app) serve(ctx context.Context) error {

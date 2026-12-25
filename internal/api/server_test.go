@@ -26,6 +26,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sitemail"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stats"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
@@ -147,6 +148,7 @@ func newEnvIn(t *testing.T, agent *fakeAgent, dir string) *env {
 	backups := backup.New(backup.Config{DB: db, Box: box, Agent: agent, Jobs: runner, Sites: sitesSvc, Alerts: engine, Log: log, DataDir: dir})
 	s := New(Deps{Log: log, Agent: agent, UI: testUI, Auth: svc, Audit: al, Metrics: msvc, AuthLogPath: filepath.Join(dir, "auth.log"), Alerts: engine, Sites: sitesSvc, Jobs: runner,
 		Security: security.New(security.Config{DB: db, Agent: agent, Jobs: runner, Sites: sitesSvc, Alerts: engine, Log: log}),
+		Mail:     sitemail.New(sitemail.Config{DB: db, Box: box, Agent: agent, Jobs: runner, Sites: sitesSvc, Log: log}),
 		Backups:  backups,
 		Stats:    stats.New(stats.Config{DB: db, Agent: agent, Log: log, Sites: sitesSvc.Serving}),
 		Usage:    usage.New(usage.Config{DB: db, Agent: agent, Jobs: runner, Alerts: engine, Log: log, Sites: sitesSvc.Serving, Backups: backups.SiteSizes})})

@@ -24,6 +24,7 @@ const (
 	CompOpenSSH     Component = "openssh"
 	CompAppGuard    Component = "app-guard"
 	CompPostgreSQL  Component = "postgresql"
+	CompMailRelay   Component = "mail-relay"
 )
 
 type Profile struct {
@@ -41,12 +42,19 @@ type Profile struct {
 	Firewall     string
 	LogrotateDir string
 	packages     map[Component][]string
+	preseed      map[Component][]string
 
 	match func(OS) bool
 }
 
 func (p *Profile) Packages(c Component) []string {
 	return slices.Clone(p.packages[c])
+}
+
+// Preseed is the answers a component's packages need before they are installed, in
+// debconf-set-selections form, so the install asks nothing and starts nothing unconfigured.
+func (p *Profile) Preseed(c Component) []string {
+	return slices.Clone(p.preseed[c])
 }
 
 func (p *Profile) MainPackage(c Component) string {
@@ -139,6 +147,7 @@ type Services struct {
 	Redis      string
 	ClamDaemon string
 	FreshClam  string
+	Mail       string
 }
 
 type PostgreSQL struct {

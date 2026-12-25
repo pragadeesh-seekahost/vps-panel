@@ -86,6 +86,11 @@ func (j *Journal) args(p journalParams) []string {
 }
 
 func (j *Journal) Read(ctx context.Context, p journalParams) (agentproto.JournalResult, error) {
+	return j.query(ctx, j.args(p), p.Limit)
+}
+
+// query runs journalctl with args (which ask for JSON) and keeps the newest limit entries.
+func (j *Journal) query(ctx context.Context, args []string, limit int) (agentproto.JournalResult, error) {
 	bin := j.Path
 	if bin == "" {
 		bin = "journalctl"
@@ -107,11 +112,11 @@ func (j *Journal) Read(ctx context.Context, p journalParams) (agentproto.Journal
 			return out, nil
 		}
 	}
-	out, err := run(ctx, bin, j.args(p)...)
+	out, err := run(ctx, bin, args...)
 	if err != nil {
 		return agentproto.JournalResult{}, err
 	}
-	return parseJournal(out, p.Limit), nil
+	return parseJournal(out, limit), nil
 }
 
 func parseJournal(out []byte, limit int) agentproto.JournalResult {

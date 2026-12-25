@@ -23,6 +23,7 @@ type Installed struct {
 type PackageManager interface {
 	Query(ctx context.Context, names ...string) map[string]Installed
 	Refresh(ctx context.Context, step Step) error
+	Preseed(ctx context.Context, step Step, answers []string) error
 	Install(ctx context.Context, step Step, names ...string) error
 	UpgradeAll(ctx context.Context, step Step) error
 	Pending(ctx context.Context) (all, security int)
@@ -84,6 +85,26 @@ func (a *apt) Query(ctx context.Context, names ...string) map[string]Installed {
 func (a *apt) Refresh(ctx context.Context, step Step) error {
 	out, err := a.aptGet(ctx, "update")
 	return step("apt-get update", out, err)
+}
+
+func (a *apt) Preseed(ctx context.Context, step Step, answers []string) error {
+	if len(answers) == 0 {
+		return nil
+	}
+	f, err := os.CreateTemp(a.path("/run"), "skpanel-preseed-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.WriteString(strings.Join(answers, "\n") + "\n")
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	out, err := a.run(ctx, "debconf-set-selections", "--", filepath.Join("/run", filepath.Base(f.Name())))
+	return step("debconf-set-selections "+strings.Join(answers, "; "), out, err)
 }
 
 func (a *apt) Install(ctx context.Context, step Step, names ...string) error {

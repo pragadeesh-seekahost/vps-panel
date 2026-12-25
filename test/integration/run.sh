@@ -24,10 +24,13 @@ on_exit() {
 		ss -ltnp 2>&1 || true
 		tail -n 40 "$WORK/pebble.log" 2>/dev/null || true
 		tail -n 20 "$WORK/s3server.log" 2>/dev/null || true
+		tail -n 20 "$WORK/smtpserver.log" 2>/dev/null || true
+		journalctl -t postfix/smtp -t postfix/qmgr -t postfix/master --no-pager -n 40 2>&1 || true
 	fi
 	if [ -n "${HTTP_PID:-}" ]; then kill "$HTTP_PID" 2>/dev/null || true; fi
 	if [ -n "${PEBBLE_PID:-}" ]; then kill "$PEBBLE_PID" 2>/dev/null || true; fi
 	if [ -n "${S3_PID:-}" ]; then kill "$S3_PID" 2>/dev/null || true; fi
+	if [ -n "${SMTP_PID:-}" ]; then kill "$SMTP_PID" 2>/dev/null || true; fi
 	exit "$status"
 }
 trap on_exit EXIT
@@ -61,6 +64,18 @@ CGO_ENABLED=0 "$GO" build -o "$WORK/apiclient" ./test/integration/apiclient
 "$WORK/skpanel-release" init --repo "$WORK/repo" --keys "$WORK/keys" >/dev/null
 (cd "$WORK/repo" && exec python3 -m http.server "$UPDATE_PORT" --bind 127.0.0.1 >/dev/null 2>&1) &
 HTTP_PID=$!
+
+# The test email service website email goes out through. The panel reads the trusted certificates
+# when it starts, so the service's own CA is trusted before the panel is installed.
+CGO_ENABLED=0 "$GO" build -o "$WORK/smtpserver" ./test/integration/smtpserver
+mkdir -p "$WORK/mailbox"
+"$WORK/smtpserver" -name smtp.ci-test.example -pass 'ci mail:pass 1' -ca-out "$WORK/smtp-ca.pem" -dir "$WORK/mailbox" >"$WORK/smtpserver.log" 2>&1 &
+SMTP_PID=$!
+for _ in $(seq 1 50); do [ -s "$WORK/smtp-ca.pem" ] && break; sleep 0.2; done
+[ -s "$WORK/smtp-ca.pem" ] || fail "test email service did not start"
+cp "$WORK/smtp-ca.pem" /usr/local/share/ca-certificates/skpanel-test-smtp.crt
+update-ca-certificates >/dev/null
+grep -q "smtp.ci-test.example" /etc/hosts || echo "127.0.0.1 smtp.ci-test.example" >>/etc/hosts
 
 V1=1.0.0 V2=1.0.1 VBAD=1.0.2 V3=1.0.3
 T1=$(build $V1)
@@ -310,6 +325,9 @@ cp "$WORK/s3.pem" /usr/local/share/ca-certificates/skpanel-test-s3.crt
 update-ca-certificates >/dev/null
 id skpbackup >/dev/null 2>&1 || useradd --create-home --shell /bin/bash skpbackup
 "$WORK/apiclient" remote-backups --state "$STATE" --domain "$SITE" --sftp-user skpbackup
+
+log "website email: Postfix sends every website's email through an email service (a local test one)"
+"$WORK/apiclient" mail --state "$STATE" --domain "$SITE" --mail-dir "$WORK/mailbox"
 
 log "text that visitors, site users and logs control is shown as plain text in the browser test below"
 XSS='"><img src=x onerror=alert(1)><svg onload=alert(2)>'

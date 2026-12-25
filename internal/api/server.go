@@ -19,6 +19,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/metrics"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/security"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/sitemail"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stats"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sysinfo"
@@ -42,6 +43,7 @@ type Deps struct {
 	Sites       *sites.Service
 	Jobs        *jobs.Runner
 	Security    *security.Service
+	Mail        *sitemail.Service
 	Backups     *backup.Service
 	PanelPort   int
 	Stats       *stats.Service
@@ -60,6 +62,7 @@ type Server struct {
 	sites       *sites.Service
 	jobs        *jobs.Runner
 	security    *security.Service
+	mail        *sitemail.Service
 	backups     *backup.Service
 	stats       *stats.Service
 	usage       *usage.Service
@@ -70,7 +73,7 @@ type Server struct {
 }
 
 func New(d Deps) *Server {
-	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, sites: d.Sites, jobs: d.Jobs, security: d.Security, backups: d.Backups, stats: d.Stats, usage: d.Usage, panelPort: d.PanelPort, procRoot: "/", terms: make(chan struct{}, maxTerminal)}
+	return &Server{log: d.Log, agent: d.Agent, ui: d.UI, auth: d.Auth, audit: d.Audit, metrics: d.Metrics, authLogPath: d.AuthLogPath, alerts: d.Alerts, sites: d.Sites, jobs: d.Jobs, security: d.Security, mail: d.Mail, backups: d.Backups, stats: d.Stats, usage: d.Usage, panelPort: d.PanelPort, procRoot: "/", terms: make(chan struct{}, maxTerminal)}
 }
 
 type healthResponse struct {
