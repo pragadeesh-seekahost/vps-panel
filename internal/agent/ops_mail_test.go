@@ -222,3 +222,14 @@ func TestMailParams(t *testing.T) {
 		}
 	}
 }
+
+func TestMailRetry(t *testing.T) {
+	m, fs := newMailOps(t)
+	if err := m.Retry(context.Background()); err != nil || !fs.ran("postqueue -f") {
+		t.Fatalf("retry: %v %v", err, fs.cmds)
+	}
+	fs.fail["postqueue -f"] = "postqueue: fatal: Queue report unavailable - mail system is down"
+	if err := m.Retry(context.Background()); err == nil || !strings.Contains(err.Error(), "retrying waiting emails") {
+		t.Fatalf("a failed retry: %v", err)
+	}
+}

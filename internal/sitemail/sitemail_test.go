@@ -236,3 +236,10 @@ func TestLogAndTest(t *testing.T) {
 		}
 	}
 }
+
+func TestRetry(t *testing.T) {
+	svc, ag, _ := newTestService(t)
+	if err := svc.Retry(context.Background()); err != nil || !ag.ran(agentproto.OpMailRetry) {
+		t.Fatalf("retry: %v %v", err, ag.calls)
+	}
+}

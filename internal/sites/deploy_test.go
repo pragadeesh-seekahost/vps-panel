@@ -148,6 +148,7 @@ func TestDeploySteps(t *testing.T) {
 	}{
 		{CreateRequest{Domain: "docs.example.com", Kind: "static", WWW: "off"}, []string{"Get the code from priya/docs (main)"}},
 		{CreateRequest{Domain: "api.example.com", Kind: "node", Node: "24", WWW: "off"}, []string{"Get the code from priya/docs (main)", "Install dependencies and build with npm", "Restart the app"}},
+		{CreateRequest{Domain: "ml.example.com", Kind: "python", Python: "3.12", WWW: "off"}, []string{"Get the code from priya/docs (main)", "Install dependencies with pip", "Restart the app"}},
 	} {
 		req, want := c.req, c.want
 		site := deploySite(t, svc, r, req)
@@ -161,7 +162,7 @@ func TestDeploySteps(t *testing.T) {
 		if fetch := ag.deploys[len(ag.deploys)-1]; fetch.Kind != req.Kind {
 			t.Errorf("%s fetched as %+v", req.Kind, fetch)
 		}
-		if st, _ := svc.DeployStatus(ctx, site); st.SSH || (req.Kind == "node") != (st.Folder == "app") {
+		if st, _ := svc.DeployStatus(ctx, site); st.SSH || (req.Kind == "node" || req.Kind == "python") != (st.Folder == "app") {
 			t.Errorf("%s: %+v", req.Kind, st)
 		}
 	}
@@ -221,5 +222,49 @@ func TestAutoDeploy(t *testing.T) {
 	}
 	if st := round(agentproto.DeployResult{Commit: "c3"}, agentproto.DeployResult{}); st.CheckError != "" {
 		t.Fatalf("the check error stayed after the repository answered again: %q", st.CheckError)
+	}
+}
+
+// A website busy with another job is not deployed: by hand it says so, automatically it waits
+// for the next round.
+func TestDeployWhileBusy(t *testing.T) {
+	svc, ag, r := newService(t)
+	ctx := context.Background()
+	site := deploySite(t, svc, r, CreateRequest{Domain: "shop.example.com", Kind: "php", PHP: "8.3", WWW: "off"})
+	ag.deploy[agentproto.OpDeployCheck] = agentproto.DeployResult{Commit: "c1"}
+	ag.deploy[agentproto.OpDeployFetch] = agentproto.DeployResult{Commit: "c1", Subject: "First"}
+	job, err := svc.ConnectRepo(ctx, site, DeployRequest{Repo: "https://github.com/priya/shop", Branch: "main", Auto: true}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finished(t, r, *job)
+
+	release := make(chan struct{})
+	hold := []jobs.Step{{Name: "Back up", Run: func(context.Context, *jobs.Progress) error { <-release; return nil }}}
+	if _, err := r.Submit(ctx, "backup", site.target(), "Back up", 1, hold, nil); err != nil {
+		t.Fatal(err)
+	}
+	ag.deploy[agentproto.OpDeployCheck] = agentproto.DeployResult{Commit: "c2"}
+	ag.deploys = nil
+	_, nowErr := svc.DeployNow(ctx, site, 1)
+	_, changeErr := svc.ConnectRepo(ctx, site, DeployRequest{Repo: "https://github.com/priya/shop", Branch: "next", Auto: true}, 1)
+	autoErr := svc.AutoDeploy(ctx)
+	checked := len(ag.deploys)
+	close(release)
+	r.Wait()
+	if !errors.Is(nowErr, jobs.ErrBusy) || !errors.Is(changeErr, jobs.ErrBusy) || autoErr != nil || checked != 0 {
+		t.Fatalf("while busy: deploy now %v, change %v, automatic %v with %d checks", nowErr, changeErr, autoErr, checked)
+	}
+	if st, _ := svc.DeployStatus(ctx, site); st.Branch != "main" || len(st.Deploys) != 1 {
+		t.Fatalf("a refused change was saved: %+v", st)
+	}
+
+	ag.deploy[agentproto.OpDeployFetch] = agentproto.DeployResult{Commit: "c2", Subject: "Second"}
+	if err := svc.AutoDeploy(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if st, _ := svc.DeployStatus(ctx, site); len(st.Deploys) != 2 || st.Deploys[0].Commit != "c2" {
+		t.Fatalf("the next round did not deploy: %+v", st.Deploys)
 	}
 }

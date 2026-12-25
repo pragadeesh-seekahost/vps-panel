@@ -360,3 +360,42 @@ func TestApplyPythonVenv(t *testing.T) {
 	apply("3.13")
 	apply("3.14", stack.PythonBin("3.14")+" -m venv --clear .venv")
 }
+
+// A PHP site's packages install with Composer and the site's own PHP, only when it has a composer.json.
+func TestAppDepsComposer(t *testing.T) {
+	w, sys := newTestStack(t)
+	sys.users["s_shop"] = true
+	fakeComposer(t, w, "9.0.0")
+	var ran []string
+	fail := false
+	w.Proc = func(_ context.Context, p Proc) ([]byte, error) {
+		line := p.Name + " " + strings.Join(p.Args, " ")
+		ran = append(ran, line)
+		if p.Dir != w.path(stack.DocRoot("shop")) || !slices.Contains(p.Env, "PATH="+stack.PHPBinDir("8.3")+":"+stack.ToolsBinDir+":/usr/local/bin:/usr/bin:/bin") ||
+			!slices.Contains(p.Env, "COMPOSER_HOME="+stack.HomeDir("shop")+"/tmp/.composer") {
+			t.Errorf("%s runs with %v in %s", line, p.Env, p.Dir)
+		}
+		if fail {
+			return []byte("Your requirements could not be resolved"), errors.New("exit status 2")
+		}
+		return []byte("Generating optimized autoload files\n"), nil
+	}
+	ctx := context.Background()
+	params := agentproto.AppParams{Slug: "shop", Kind: "php", Version: "8.3"}
+	mustWrite(t, w.path(stack.DocRoot("shop")+"/index.php"), "<?php")
+
+	out, err := w.AppDeps(ctx, params)
+	if err != nil || out.Failed || len(ran) != 0 || !strings.Contains(out.Output, "no composer.json") {
+		t.Fatalf("without composer.json: ran %v: %+v %v", ran, out, err)
+	}
+	mustWrite(t, w.path(stack.DocRoot("shop")+"/composer.json"), "{}")
+	out, err = w.AppDeps(ctx, params)
+	want := stack.ToolsBinDir + "/composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader"
+	if err != nil || out.Failed || !slices.Equal(ran, []string{want}) || !strings.Contains(out.Output, "Generating optimized autoload files") {
+		t.Fatalf("with composer.json: ran %v: %+v %v", ran, out, err)
+	}
+	fail = true
+	if out, err := w.AppDeps(ctx, params); err != nil || !out.Failed || !strings.Contains(out.Output, "could not be resolved") {
+		t.Fatalf("a failed install: %+v %v", out, err)
+	}
+}
