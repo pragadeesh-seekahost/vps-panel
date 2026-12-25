@@ -83,7 +83,7 @@ export function AutoRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-4">
-      <div>
+      <div className="min-w-0 [overflow-wrap:anywhere]">
         <div className="text-sm font-medium">Deploy automatically</div>
         <div className="mt-0.5 text-sm text-ink-muted">
           When new code is pushed to {branch || "the branch"}. Checked every 2 minutes.
