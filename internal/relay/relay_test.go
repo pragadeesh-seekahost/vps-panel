@@ -69,7 +69,7 @@ func TestRenderOn(t *testing.T) {
 	s := good()
 	got := files(Render(&s, "vps1.example.net"))
 	main := string(got[MainCF].Data)
-	for _, want := range []string{"relayhost = [smtp-relay.brevo.com]:587\n", "smtp_tls_security_level = secure\n", "smtp_tls_wrappermode = no\n", "smtputf8_enable = no\n",
+	for _, want := range []string{"relayhost = [smtp-relay.brevo.com]:587\n", "smtp_tls_security_level = secure\n", "smtp_tls_wrappermode = no\n", "smtputf8_autodetect_classes = verify\n",
 		"inet_interfaces = loopback-only\n", "myhostname = vps1.example.net\n", "local_transport = discard\n", "smtp_sasl_password_maps = texthash:" + AuthFile + "\n"} {
 		if !strings.Contains(main, want) {
 			t.Errorf("main.cf lacks %q", want)

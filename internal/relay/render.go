@@ -92,9 +92,10 @@ func header(s *Settings) string {
 // and nothing is delivered here: mail for this server's own accounts is discarded, as it was
 // before Postfix was installed. Emails that cannot go out yet are retried for two days.
 //
-// Postfix marks a website's email whose subject or names have non-English letters as needing
-// SMTPUTF8, which many email services do not offer, and bounces it; without SMTPUTF8 it goes out
-// as 8-bit email, which every service takes.
+// Postfix marks an email handed to sendmail (PHP's mail()) whose subject or names have
+// non-English letters as needing SMTPUTF8, which many email services do not offer, and bounces
+// it. Only address checks are marked, so such emails go out as 8-bit email, which every service
+// takes. SMTPUTF8 itself stays on: without it Postfix logs those letters as "?".
 const baseCF = `compatibility_level = 3.6
 myhostname = %s
 myorigin = $myhostname
@@ -117,7 +118,7 @@ message_size_limit = 26214400
 maximal_queue_lifetime = 2d
 bounce_queue_lifetime = 2d
 header_checks = regexp:%s
-smtputf8_enable = no
+smtputf8_autodetect_classes = verify
 `
 
 // Postfix looks the email service up in DNS only; "native" also asks the system, so a name pinned
