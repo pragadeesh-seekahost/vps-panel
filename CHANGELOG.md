@@ -185,6 +185,11 @@
 - **Account menu:** clicking your name opens Account security, Help, the
   Terminal (owners and admins), the light or dark theme, and Sign out, so the
   main menu has room. Menu labels and icons are black in the light theme.
+- **Setting up the web server** starts from what the server will host:
+  WordPress and PHP sites (recommended), apps only, or everything. Other PHP
+  versions and the databases are one click away under "Change versions and
+  databases". The install shows its progress step by step, and one that
+  fails leads back to the choices.
 
 ### Fixed
 

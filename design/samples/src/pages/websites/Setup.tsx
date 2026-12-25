@@ -12,39 +12,21 @@ const phpVersions = [
   { v: "8.5", on: false },
 ];
 
-function Mark({ text, tone }: { text: string; tone: string }) {
-  return (
-    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-medium ${tone}`}>
-      {text}
-    </span>
-  );
-}
-
-const marks = {
-  nginx: <Mark text="Nx" tone="bg-green-soft text-green" />,
-  php: <Mark text="P" tone="bg-violet-soft text-violet" />,
-  mariadb: <Mark text="Ma" tone="bg-amber-soft text-amber" />,
-  postgres: <Mark text="Pg" tone="bg-brand-soft text-brand-strong" />,
-};
-
-/** One thing to install: its mark, name and what it is for, with its switch on the right. */
+/** One thing to install: its name and what it is for, with its switch on the right. */
 function Part({
-  mark,
   name,
   about,
   control,
   children,
 }: {
-  mark: ReactNode;
   name: string;
   about: string;
   control: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <li className="flex gap-4 py-5 first:pt-1 last:pb-1">
-      {mark}
-      <div className="min-w-0 flex-1">
+    <li className="py-5 first:pt-1 last:pb-1">
+      <div>
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="text-sm font-medium text-ink">{name}</div>
@@ -94,9 +76,8 @@ const hosts = ["WordPress", "PHP sites and Laravel", "Node.js apps", "Python app
 function ChoiceList() {
   return (
     <ul className="divide-y divide-line">
-      <Part mark={marks.nginx} name="Nginx" about="The web server that answers your visitors." control={<Always />} />
+      <Part name="Nginx" about="The web server that answers your visitors." control={<Always />} />
       <Part
-        mark={marks.php}
         name="PHP"
         about="Runs WordPress, Laravel and other PHP sites. Choose one or more versions."
         control={<Toggle on label="Install PHP" />}
@@ -104,13 +85,11 @@ function ChoiceList() {
         <VersionPills />
       </Part>
       <Part
-        mark={marks.mariadb}
         name="MariaDB"
         about="The database most websites need, WordPress included."
         control={<Toggle on label="Install MariaDB" />}
       />
       <Part
-        mark={marks.postgres}
         name="PostgreSQL"
         about="For apps built on PostgreSQL. You can add it later."
         control={<Toggle on={false} label="Install PostgreSQL" />}

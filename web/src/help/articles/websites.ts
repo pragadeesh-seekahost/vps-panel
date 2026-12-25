@@ -15,7 +15,8 @@ export const websites: Article[] = [
       {
         steps: [
           "Open [Websites](/sites). If nothing is installed yet you will see **Set up the web server**.",
-          "Choose **Install web server**. Tick **Install MariaDB** if your sites need databases (WordPress does).",
+          "Pick what the server will host: **WordPress and PHP sites** (recommended), **Apps only** for Node.js, Python and static sites, or **Everything**.",
+          "To choose other PHP versions or databases, open **Change versions and databases**. Then choose **Install web server**.",
           "Wait a few minutes while the panel installs everything. You can watch the progress.",
           "To add more PHP versions later, use the PHP buttons in the **Web stack** card.",
         ],

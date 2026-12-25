@@ -1,85 +1,274 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Layers, Server } from "lucide-react";
-import { api, errorMessage, StackStatus } from "../../api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ReactNode, useState } from "react";
+import { Check, Layers, Loader2, Lock } from "lucide-react";
+import { api, errorMessage, Job, StackStatus } from "../../api";
 import JobProgress from "../../components/JobProgress";
-import { Alert, Badge, Button, Card, Checkbox, Tile } from "../../components/ui";
+import { Alert, Badge, Button, Card, OptionBoxes, Row, Toggle } from "../../components/ui";
 
+type Choice = { php: string[]; mariadb: boolean; postgres: boolean };
+type Preset = "php" | "apps" | "all";
+
+const same = (a: Choice, b: Choice) =>
+  a.mariadb === b.mariadb && a.postgres === b.postgres && a.php.join() === b.php.join();
+
+/** The web server's first install: start from what the server will host, and fine-tune if wanted. */
 export function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
-  const qc = useQueryClient();
-  const native = stack.php.find((p) => p.native)?.version ?? "8.3";
-  const [php, setPHP] = useState<string[]>([native]);
-  const [mariadb, setMariaDB] = useState(true);
-  const [postgres, setPostgres] = useState(false);
+  const native = stack.php.find((p) => p.native)?.version;
+  const nativePHP = native ? [native] : [];
+  const presets: Record<Preset, Choice> = {
+    php: { php: nativePHP, mariadb: true, postgres: false },
+    apps: { php: [], mariadb: false, postgres: false },
+    all: { php: nativePHP, mariadb: true, postgres: true },
+  };
+  const [choice, setChoice] = useState<Choice>(presets.php);
   const [jobId, setJobId] = useState<string>();
   const install = useMutation({
-    mutationFn: () => api.installStack({ nginx: true, mariadb, postgres, php }),
+    mutationFn: () => api.installStack({ nginx: true, ...choice }),
     onSuccess: (r) => setJobId(r.job.id),
   });
-  const toggle = (v: string, on: boolean) => setPHP(on ? [...php, v].sort() : php.filter((x) => x !== v));
+
+  if (jobId || busy) return <Installing jobId={jobId} onBack={() => setJobId(undefined)} />;
+
+  const preset = (Object.keys(presets) as Preset[]).find((k) => same(presets[k], choice)) ?? "own";
+  const list = (names: string[]) =>
+    names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+  const parts = (c: Choice) => [
+    "Nginx",
+    ...c.php.map((v) => `PHP ${v}`),
+    ...(c.mariadb ? ["MariaDB"] : []),
+    ...(c.postgres ? ["PostgreSQL"] : []),
+  ];
+  const togglePHP = (v: string) =>
+    setChoice({
+      ...choice,
+      php: choice.php.includes(v) ? choice.php.filter((x) => x !== v) : [...choice.php, v].sort(),
+    });
 
   return (
-    <Card title="Set up the web server" icon={<Server />}>
-      <p className="mb-5 text-sm text-ink-muted">
-        Your server needs a web server before it can host websites. This installs everything in one go and takes a few
-        minutes.
-      </p>
-      {jobId ? (
-        <JobProgress jobId={jobId} onFinished={() => void qc.invalidateQueries({ queryKey: ["stack"] })} />
-      ) : busy ? (
-        <Alert tone="info">An installation is already running. This page updates when it finishes.</Alert>
-      ) : (
-        <div className="space-y-5">
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            <Tile>
-              <div className="text-sm font-medium">Nginx</div>
-              <p className="mt-1 text-sm text-ink-muted">The web server that answers visitors. Always installed.</p>
-            </Tile>
-            <Tile>
-              <div className="text-sm font-medium">PHP</div>
-              <p className="mt-1 text-sm text-ink-muted">Runs WordPress and other PHP sites.</p>
-              <div className="mt-3 space-y-2">
-                {stack.php
-                  .filter((p) => p.available)
-                  .map((p) => (
-                    <Checkbox
-                      key={p.version}
-                      label={`PHP ${p.version}${p.native ? " (recommended)" : ""}`}
-                      checked={php.includes(p.version)}
-                      onChange={(on) => toggle(p.version, on)}
-                    />
-                  ))}
-              </div>
-              <PHPNotYet stack={stack} className="mt-3" />
-            </Tile>
-            <Tile>
-              <div className="text-sm font-medium">MariaDB</div>
-              <p className="mt-1 text-sm text-ink-muted">The database most sites need, WordPress included.</p>
-              <div className="mt-3">
-                <Checkbox label="Install MariaDB" checked={mariadb} onChange={setMariaDB} />
-              </div>
-            </Tile>
-            <Tile>
-              <div className="text-sm font-medium">PostgreSQL</div>
-              <p className="mt-1 text-sm text-ink-muted">For apps built on PostgreSQL. You can add it later too.</p>
-              <div className="mt-3">
-                <Checkbox label="Install PostgreSQL" checked={postgres} onChange={setPostgres} />
-              </div>
-            </Tile>
-          </div>
-          {php.some((v) => !stack.php.find((p) => p.version === v)?.native) && (
-            <p className="text-xs text-ink-muted">
-              Versions not shipped with {stack.system} come from the widely used{" "}
-              <span className="font-mono">{stack.extra_php}</span> package archive.
-            </p>
-          )}
-          {install.isError && <Alert>{errorMessage(install.error)}</Alert>}
-          <Button disabled={install.isPending} onClick={() => install.mutate()}>
-            Install web server
-          </Button>
+    <Card title="Set up the web server">
+      <p className="-mt-1 mb-5 text-sm text-ink-muted">What will this server host? You can add more at any time.</p>
+      <OptionBoxes<Preset | "own">
+        label="What to install"
+        className="lg:grid-cols-3"
+        value={preset}
+        onChange={(k) => k !== "own" && setChoice(presets[k])}
+        options={[
+          {
+            value: "php",
+            label: "WordPress and PHP sites",
+            about: list(parts(presets.php)),
+            badge: <Badge tone="brand">Recommended</Badge>,
+          },
+          { value: "apps", label: "Apps only", about: "Nginx, for Node.js, Python and static sites" },
+          { value: "all", label: "Everything", about: list(parts(presets.all)) },
+        ]}
+      />
+
+      <details className="group mt-5 rounded-xl border-card border-line">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-5 py-3.5 text-sm font-medium text-ink">
+          Change versions and databases
+          <span className="text-right text-xs font-normal text-ink-muted group-open:hidden">
+            {list(parts(choice).slice(1)) ?? "Nginx only"}
+          </span>
+        </summary>
+        <ul className="divide-y divide-line border-t border-line px-5">
+          <Part name="Nginx" about="The web server that answers your visitors." control={<Always />} />
+          <Part name="PHP" about="Runs WordPress, Laravel and other PHP sites. Choose none, one or more versions.">
+            <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="PHP versions">
+              {stack.php
+                .filter((p) => p.available)
+                .map((p) => (
+                  <VersionPill
+                    key={p.version}
+                    on={choice.php.includes(p.version)}
+                    recommended={p.native}
+                    onClick={() => togglePHP(p.version)}
+                  >
+                    PHP {p.version}
+                  </VersionPill>
+                ))}
+            </div>
+            <PHPNotYet stack={stack} className="mt-3" />
+            {choice.php.some((v) => v !== native) && (
+              <p className="mt-3 text-xs text-ink-muted">
+                Versions not shipped with {stack.system} come from the widely used{" "}
+                <span className="font-mono">{stack.extra_php}</span> package archive.
+              </p>
+            )}
+          </Part>
+          <Part
+            name="MariaDB"
+            about="The database most websites need, WordPress included."
+            control={
+              <Toggle
+                label="Install MariaDB"
+                checked={choice.mariadb}
+                onChange={(on) => setChoice({ ...choice, mariadb: on })}
+              />
+            }
+          />
+          <Part
+            name="PostgreSQL"
+            about="For apps built on PostgreSQL. You can add it later."
+            control={
+              <Toggle
+                label="Install PostgreSQL"
+                checked={choice.postgres}
+                onChange={(on) => setChoice({ ...choice, postgres: on })}
+              />
+            }
+          />
+        </ul>
+      </details>
+
+      {install.isError && (
+        <div className="mt-5">
+          <Alert>{errorMessage(install.error)}</Alert>
         </div>
       )}
+      <div className="mt-6 flex flex-wrap items-center gap-4">
+        <Button disabled={install.isPending} onClick={() => install.mutate()}>
+          Install web server
+        </Button>
+        <span className="text-sm text-ink-muted">Takes a few minutes.</span>
+      </div>
     </Card>
+  );
+}
+
+/** One part of the web server: its name and what it is for, with its control on the right. */
+function Part({
+  name,
+  about,
+  control,
+  children,
+}: {
+  name: string;
+  about: string;
+  control?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <li className="py-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <div className="text-sm font-medium text-ink">{name}</div>
+          <p className="mt-0.5 text-sm text-ink-muted">{about}</p>
+        </div>
+        {control && <div className="shrink-0 pt-0.5">{control}</div>}
+      </div>
+      {children}
+    </li>
+  );
+}
+
+function Always() {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+      <Lock size={13} aria-hidden /> Always included
+    </span>
+  );
+}
+
+function VersionPill({
+  on,
+  recommended,
+  onClick,
+  children,
+}: {
+  on: boolean;
+  recommended?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors ${
+        on
+          ? "border-brand bg-brand-tint font-medium text-brand-strong"
+          : "border-line-strong bg-surface text-ink hover:bg-surface-muted"
+      }`}
+    >
+      {on && <Check size={14} strokeWidth={2.5} aria-hidden />}
+      {children}
+      {recommended && <span className="text-xs font-normal text-ink-muted">recommended</span>}
+    </button>
+  );
+}
+
+/**
+ * The install in progress. Opened from another browser or after a reload there is no job to follow:
+ * the page polls the stack and moves on by itself when the install ends.
+ */
+function Installing({ jobId, onBack }: { jobId?: string; onBack: () => void }) {
+  const qc = useQueryClient();
+  const [ended, setEnded] = useState<Job>();
+  const job = useQuery({ queryKey: ["job", jobId], queryFn: () => api.job(jobId!), enabled: !!jobId }).data?.job;
+  const done = job ? job.step + (job.state === "succeeded" ? 1 : 0) : 0;
+  return (
+    <Row className="xl:grid-cols-12">
+      <Card
+        className="xl:col-span-8"
+        title="Installing the web server"
+        actions={
+          job?.state === "running" ? (
+            <Badge tone="brand">
+              Step {job.step + 1} of {job.steps.length}
+            </Badge>
+          ) : (
+            ended && ended.state !== "succeeded" && <Badge tone="red">Stopped</Badge>
+          )
+        }
+      >
+        {jobId ? (
+          <>
+            <div
+              className="mb-5 h-1.5 overflow-hidden rounded-full bg-track"
+              role="progressbar"
+              aria-label="Install progress"
+              aria-valuemin={0}
+              aria-valuemax={job?.steps.length ?? 1}
+              aria-valuenow={done}
+            >
+              <div
+                className={`h-full rounded-full transition-[width] duration-500 ${ended && ended.state !== "succeeded" ? "bg-red" : "bg-brand"}`}
+                style={{ width: `${job ? (100 * done) / job.steps.length : 0}%` }}
+              />
+            </div>
+            <JobProgress
+              jobId={jobId}
+              onFinished={(j) => {
+                setEnded(j);
+                void qc.invalidateQueries({ queryKey: ["stack"] });
+              }}
+            />
+            {ended && ended.state !== "succeeded" && (
+              <div className="mt-5">
+                <Button variant="secondary" onClick={onBack}>
+                  Back to the choices
+                </Button>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="flex items-center gap-3 text-sm text-ink">
+            <Loader2 size={18} className="animate-spin text-brand" aria-hidden />
+            An install is already running. This page moves on when it finishes.
+          </p>
+        )}
+      </Card>
+      <Card className="xl:col-span-4" follow title="While you wait">
+        <p className="text-sm text-ink-muted">
+          You can leave this page. The install carries on, and this page shows the result when you come back.
+        </p>
+        <p className="mt-4 text-sm text-ink-muted">
+          Next, you add your first website and get its free HTTPS certificate.
+        </p>
+      </Card>
+    </Row>
   );
 }
 
