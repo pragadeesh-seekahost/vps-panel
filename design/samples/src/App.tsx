@@ -16,6 +16,8 @@ import WebsiteAccess from "./pages/website/Access";
 import WebsiteTerminal from "./pages/website/Terminal";
 import WebsiteBackups from "./pages/website/Backups";
 import WebsiteSettings from "./pages/website/Settings";
+import DeployConnect, { Deploy } from "./pages/website/Deploy";
+import EmailSetup, { EmailOn } from "./pages/Email";
 import { AddWebsite, Creating, InstallWordPress } from "./pages/website/Add";
 import SignIn from "./pages/SignIn";
 import Monitoring from "./pages/Monitoring";
@@ -56,6 +58,8 @@ const pages: Record<string, () => JSX.Element> = {
   "website-terminal": WebsiteTerminal,
   "website-backups": WebsiteBackups,
   "website-settings": WebsiteSettings,
+  "website-deploy-connect": DeployConnect,
+  "website-deploy": Deploy,
   "add-website": AddWebsite,
   "add-website-creating": Creating,
   "add-website-wordpress": InstallWordPress,
@@ -63,6 +67,8 @@ const pages: Record<string, () => JSX.Element> = {
   logs: Logs,
   alerts: Alerts,
   updates: Updates,
+  email: EmailOn,
+  "email-setup": EmailSetup,
   security: SecurityScore,
   "security-firewall": Firewall,
   "security-fail2ban": Fail2ban,

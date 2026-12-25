@@ -9,6 +9,7 @@ import {
   LayoutGrid,
   LifeBuoy,
   LogOut,
+  Mail,
   Moon,
   Menu,
   PanelLeftClose,
@@ -64,6 +65,7 @@ const groups: { heading?: string; items: Item[] }[] = [
       { id: "logs", label: "Logs", icon: FileText },
       { id: "alerts", label: "Alerts", icon: BellRing, count: 2, alert: true },
       { id: "updates", label: "Updates", icon: RefreshCw },
+      { id: "email", label: "Website email", icon: Mail },
     ],
   },
   {

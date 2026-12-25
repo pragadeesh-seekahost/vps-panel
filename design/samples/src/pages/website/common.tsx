@@ -39,6 +39,7 @@ function sections(site: SiteKey) {
   return [
     { label: "Overview", href: "#website" },
     sites[site].first,
+    ...(sites[site].kind === "wordpress" ? [] : [{ label: "Deploy", href: "#website-deploy" }]),
     { label: "Stats", href: "#website-stats" },
     { label: "Disk usage", href: "#website-usage" },
     { label: "Files", href: "#website-files" },
