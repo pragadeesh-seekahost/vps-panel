@@ -1,13 +1,13 @@
 import { Copy, GitBranch, History, KeyRound } from "lucide-react";
-import { Badge, Button, Card, Input, Row, Td, Th, Toggle } from "../../ui";
+import { Badge, Button, Card, Input, Row, Steps, StepsStyle, Td, Th, Toggle } from "../../ui";
 import { SiteTop } from "./common";
 
 const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM4s9yQe0Wk2bF7tXo1rP8nLzV3cJdHq6uYaG5mBvT2e deploy@shop.example";
 
-const steps = [
-  ["Get the code", "The latest version of the branch, from GitHub or any Git host."],
-  ["Install and build", "npm install, then npm run build if package.json has a build script."],
-  ["Restart the app", "Only after every step worked. A failed deploy leaves the app running and not restarted."],
+export const deploySteps: [string, string][] = [
+  ["Get the code", "The latest code from the branch."],
+  ["Install and build", "npm install, then npm run build when package.json has one."],
+  ["Restart the app", "The new version goes live."],
 ];
 
 /** A deploy key box: the key to paste into the Git host, with a copy button. */
@@ -30,6 +30,24 @@ function DeployKey() {
         {key}
       </code>
     </div>
+  );
+}
+
+/** What a deploy does, as the side card of the Deploy tab. */
+export function DeploySteps({
+  look = "plain",
+  className = "xl:col-span-5",
+  follow = true,
+}: {
+  look?: StepsStyle;
+  className?: string;
+  follow?: boolean;
+}) {
+  return (
+    <Card className={className} follow={follow} wash="brand" title="What a deploy does">
+      <Steps items={deploySteps} look={look} />
+      <p className="mt-5 text-sm text-ink-muted">Files that aren't in the repository, like uploads, are not touched.</p>
+    </Card>
   );
 }
 
@@ -58,32 +76,14 @@ export default function DeployConnect() {
             <Button>Connect and deploy</Button>
           </div>
         </Card>
-        <Card className="xl:col-span-5" follow wash="brand" title="What a deploy does">
-          <ol className="space-y-4">
-            {steps.map(([k, v], i) => (
-              <li key={k} className="flex gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-medium text-white">
-                  {i + 1}
-                </span>
-                <div>
-                  <div className="text-sm font-medium">{k}</div>
-                  <div className="mt-0.5 text-sm text-ink-muted">{v}</div>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-5 text-sm text-ink-muted">
-            Files that aren't in the repository, like uploads, stay as they are. One click rolls back to any earlier
-            version.
-          </p>
-        </Card>
+        <DeploySteps />
       </Row>
     </>
   );
 }
 
-type Status = "Live" | "Succeeded" | "Failed";
-const tone = { Live: "green", Succeeded: "grey", Failed: "red" } as const;
+type Status = "Live" | "Done" | "Failed";
+const tone = { Live: "green", Done: "grey", Failed: "red" } as const;
 
 const history: {
   commit: string;
@@ -109,7 +109,7 @@ const history: {
     when: "Today 11:05",
     took: "39 s",
     status: "Failed",
-    note: "npm run build failed. The app was not restarted.",
+    note: "npm run build failed.",
   },
   {
     commit: "9be0d14",
@@ -117,7 +117,7 @@ const history: {
     by: "Priya",
     when: "Yesterday 16:20",
     took: "1 min 12 s",
-    status: "Succeeded",
+    status: "Done",
   },
   {
     commit: "e01b7aa",
@@ -125,11 +125,11 @@ const history: {
     by: "Automatic",
     when: "22 Dec 10:41",
     took: "55 s",
-    status: "Succeeded",
+    status: "Done",
   },
 ];
 
-/** The Deploy tab once connected: what is live, deploy now, automatic deploys, and every deploy so far. */
+/** The Deploy tab once connected: what is live, deploy now, automatic deploys, the key, and every deploy so far. */
 export function Deploy() {
   return (
     <>
@@ -175,14 +175,16 @@ export function Deploy() {
             <Button variant="secondary">Change repository</Button>
           </div>
         </Card>
-        <Card className="xl:col-span-4" follow title="After each deploy">
-          <Input label="Command (optional)" value="npm run migrate" />
-          <p className="mt-1.5 text-sm text-ink-muted">
-            Runs as the website's user after the build and before the restart. A failure stops the deploy.
+        <Card className="xl:col-span-4" title="Deploy key" icon={<KeyRound />}>
+          <p className="text-sm text-ink-muted">
+            Added to the repository on GitHub, under Settings, then Deploy keys. Read access is enough.
           </p>
+          <code className="mt-3 block break-all rounded-lg bg-surface-muted px-3 py-2 font-mono text-[12px] text-ink-muted">
+            {key}
+          </code>
           <div className="mt-4">
-            <Button size="sm" variant="secondary">
-              Save
+            <Button size="sm" variant="secondary" icon={<Copy size={14} />}>
+              Copy
             </Button>
           </div>
         </Card>
@@ -216,12 +218,7 @@ export function Deploy() {
                       {d.note && <div className="mt-1.5 whitespace-normal text-xs text-ink-muted">{d.note}</div>}
                     </Td>
                     <Td right>
-                      {d.status === "Failed" && (
-                        <button className="text-xs font-medium text-brand hover:underline">View log</button>
-                      )}
-                      {d.status === "Succeeded" && (
-                        <button className="text-xs font-medium text-brand hover:underline">Roll back to this</button>
-                      )}
+                      <button className="text-xs font-medium text-brand hover:underline">View log</button>
                     </Td>
                   </tr>
                 ))}
