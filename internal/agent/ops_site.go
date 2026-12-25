@@ -388,6 +388,9 @@ func (w *WebStack) removeSiteFiles(slug string) error {
 		return err
 	}
 	w.removeSSH(slug)
+	if err := w.DeployForget(slug); err != nil {
+		return err
+	}
 	if err := os.RemoveAll(w.path(filepath.Join(stack.CertDir, slug))); err != nil {
 		return err
 	}

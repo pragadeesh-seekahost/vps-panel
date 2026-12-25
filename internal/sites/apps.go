@@ -121,7 +121,7 @@ func (svc *Service) UpdateApp(ctx context.Context, site Site, req AppRequest, ac
 			return site, jobs.Job{}, err
 		}
 		if site.Kind == "python" {
-			deps = svc.appDepsSteps(next)
+			deps = svc.depsSteps(next)
 		}
 	}
 	sealed, err := svc.sealAppEnv(site.ID, trimmed)
@@ -189,37 +189,46 @@ func (svc *Service) InstallAppDeps(ctx context.Context, site Site, actorID int64
 	if err := appOnly(site); err != nil {
 		return jobs.Job{}, err
 	}
-	return svc.jobs.Submit(ctx, "site.app_deps", site.target(), "Install dependencies for "+site.Display, actorID, svc.appDepsSteps(site), nil)
+	return svc.jobs.Submit(ctx, "site.app_deps", site.target(), "Install dependencies for "+site.Display, actorID, svc.depsSteps(site), nil)
 }
 
-// appDepsSteps installs the app's packages (and builds a Node.js app), then restarts it.
-func (svc *Service) appDepsSteps(site Site) []jobs.Step {
-	what, failed := "Install dependencies and build with npm", "installing the dependencies or building the app failed; the output above says why"
-	if site.Kind == "python" {
-		what, failed = "Install dependencies with pip", "installing the dependencies failed; the output above says why"
+// depsSteps installs the website's packages: npm (and the build) or pip, then a restart, for an
+// app; Composer for a PHP site. A static site has none.
+func (svc *Service) depsSteps(site Site) []jobs.Step {
+	var what, failed, version string
+	switch site.Kind {
+	case "node":
+		what, failed, version = "Install dependencies and build with npm", "installing the dependencies or building the app failed; the output above says why", site.App.Version
+	case "python":
+		what, failed, version = "Install dependencies with pip", "installing the dependencies failed; the output above says why", site.App.Version
+	case "php":
+		what, failed, version = "Install packages with Composer", "installing the packages failed; the output above says why", site.PHP
+	default:
+		return nil
 	}
-	return []jobs.Step{
-		{Name: what, Run: func(ctx context.Context, p *jobs.Progress) error {
-			var out agentproto.CommandOutput
-			err := svc.agent.Call(ctx, agentproto.OpAppDeps, agentproto.AppParams{Slug: site.Slug, Kind: site.Kind, Version: site.App.Version}, &out)
-			if out.Output != "" {
-				p.Logf("%s", out.Output)
-			}
-			if err == nil && out.Failed {
-				err = errors.New(failed)
-			}
+	steps := []jobs.Step{{Name: what, Run: func(ctx context.Context, p *jobs.Progress) error {
+		var out agentproto.CommandOutput
+		err := svc.agent.Call(ctx, agentproto.OpAppDeps, agentproto.AppParams{Slug: site.Slug, Kind: site.Kind, Version: version}, &out)
+		if out.Output != "" {
+			p.Logf("%s", out.Output)
+		}
+		if err == nil && out.Failed {
+			err = errors.New(failed)
+		}
+		return err
+	}}}
+	if site.App == nil {
+		return steps
+	}
+	return append(steps, jobs.Step{Name: "Restart the app", Run: func(ctx context.Context, p *jobs.Progress) error {
+		var st agentproto.AppStatus
+		if err := svc.agent.Call(ctx, agentproto.OpAppStatus, agentproto.AppParams{Slug: site.Slug}, &st); err != nil {
 			return err
-		}},
-		{Name: "Restart the app", Run: func(ctx context.Context, p *jobs.Progress) error {
-			var st agentproto.AppStatus
-			if err := svc.agent.Call(ctx, agentproto.OpAppStatus, agentproto.AppParams{Slug: site.Slug}, &st); err != nil {
-				return err
-			}
-			if st.Exists && !st.Enabled {
-				p.Logf("The app is stopped; start it when you are ready.")
-				return nil
-			}
-			return svc.agent.Call(ctx, agentproto.OpAppControl, agentproto.AppParams{Slug: site.Slug, Action: "restart"}, nil)
-		}},
-	}
+		}
+		if st.Exists && !st.Enabled {
+			p.Logf("The app is stopped; start it when you are ready.")
+			return nil
+		}
+		return svc.agent.Call(ctx, agentproto.OpAppControl, agentproto.AppParams{Slug: site.Slug, Action: "restart"}, nil)
+	}})
 }

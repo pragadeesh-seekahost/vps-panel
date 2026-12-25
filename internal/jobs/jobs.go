@@ -181,6 +181,9 @@ type Progress struct {
 	mu sync.Mutex
 }
 
+// JobID is the job the step belongs to.
+func (p *Progress) JobID() string { return p.id }
+
 func (p *Progress) setStep(i int) {
 	p.r.db.ExecLogged(context.Background(), p.r.log, `UPDATE jobs SET step = ? WHERE id = ?`, i, p.id)
 }

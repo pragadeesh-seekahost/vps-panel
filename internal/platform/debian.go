@@ -85,6 +85,7 @@ var debianPackages = map[Component][]string{
 	// SASL PLAIN and LOGIN, which email services sign in with, are in libsasl2-modules,
 	// a recommendation apt would skip.
 	CompMailRelay: {"postfix", "libsasl2-modules", "ca-certificates"},
+	CompGit:       {"git", "openssh-client"},
 }
 
 var debianPreseed = map[Component][]string{

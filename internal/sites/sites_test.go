@@ -27,6 +27,9 @@ type fakeAgent struct {
 	fail      map[string]error
 	stack     agentproto.StackStatus
 	checks    [][]agentproto.ConfigProblem
+	// deploy is what the agent answers a deploy check or fetch with; deploys lists what it was asked.
+	deploy  map[string]agentproto.DeployResult
+	deploys []agentproto.DeployParams
 }
 
 func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error {
@@ -55,6 +58,11 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 		f.challenge[p.Token] = p.KeyAuth
 	case agentproto.OpACMEClear:
 		delete(f.challenge, params.(agentproto.ACMEClearParams).Token)
+	case agentproto.OpDeployKey:
+		*result.(*agentproto.DeployKey) = agentproto.DeployKey{PublicKey: "ssh-ed25519 AAAAC3Nz skpanel-deploy-" + params.(agentproto.DeployParams).Slug}
+	case agentproto.OpDeployCheck, agentproto.OpDeployFetch:
+		f.deploys = append(f.deploys, params.(agentproto.DeployParams))
+		*result.(*agentproto.DeployResult) = f.deploy[op]
 	}
 	return nil
 }
@@ -67,7 +75,7 @@ func newService(t *testing.T) (*Service, *fakeAgent, *jobs.Runner) {
 	}
 	t.Cleanup(func() { db.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	ag := &fakeAgent{challenge: map[string]string{}, fail: map[string]error{}, stack: agentproto.StackStatus{
+	ag := &fakeAgent{challenge: map[string]string{}, fail: map[string]error{}, deploy: map[string]agentproto.DeployResult{}, stack: agentproto.StackStatus{
 		Nginx: agentproto.Package{Installed: true},
 		PHP:   []agentproto.PHPStatus{{Version: "8.3", Installed: true}, {Version: "8.4"}},
 	}}

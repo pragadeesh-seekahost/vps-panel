@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -256,6 +254,10 @@ func (p appParams) Validate() error {
 	}
 	switch p.Kind {
 	case "":
+	case "php":
+		if err := stack.ValidPHP(p.Version); err != nil {
+			return err
+		}
 	case "python":
 		if _, ok := stack.PythonReleases[p.Version]; !ok && p.Version != stack.ServerPython {
 			return errors.New("unknown Python version")
@@ -265,7 +267,7 @@ func (p appParams) Validate() error {
 			return errors.New("unknown Node.js version")
 		}
 	default:
-		return errors.New("kind must be node or python")
+		return errors.New("kind must be node, python or php")
 	}
 	if p.Lines < 0 || p.Lines > 2000 {
 		return errors.New("lines must be 0-2000")
@@ -363,84 +365,6 @@ func (w *WebStack) AppLog(ctx context.Context, slug string, lines int) (agentpro
 		}
 	}
 	return res, nil
-}
-
-func (w *WebStack) AppDeps(ctx context.Context, p agentproto.AppParams) (agentproto.CommandOutput, error) {
-	uid, gid, err := w.siteUser(p.Slug)
-	if err != nil {
-		return agentproto.CommandOutput{}, err
-	}
-	home := stack.HomeDir(p.Slug)
-	dir := stack.AppDir(p.Slug)
-	if _, err := os.Stat(w.path(dir)); err != nil {
-		return agentproto.CommandOutput{}, &agentproto.Error{Code: agentproto.CodeNotFound, Message: "the app folder does not exist yet"}
-	}
-	if err := w.requireFree(home, spaceAppDeps, "install the app's packages"); err != nil {
-		return agentproto.CommandOutput{}, err
-	}
-	env := []string{"HOME=" + home, "USER=" + stack.SystemUser(p.Slug), "LANG=C.UTF-8", "CI=1"}
-	// Each step runs only when the one before it worked. A Node.js app is built after its packages are
-	// installed, with the app's own variables (Next.js and Nuxt bake some into the build); npm skips the
-	// build when package.json has no build script.
-	type step struct {
-		name string
-		args []string
-		env  []string
-	}
-	var steps []step
-	var log strings.Builder
-	switch p.Kind {
-	case "node":
-		if err := w.ensureNode(ctx, p.Version); err != nil {
-			return agentproto.CommandOutput{}, err
-		}
-		if _, err := os.Stat(w.path(dir + "/package.json")); err != nil {
-			return agentproto.CommandOutput{Output: "There is no package.json in the app folder, so there is nothing to install.\n"}, nil
-		}
-		env = append(env, "PATH="+stack.NodeDir(p.Version)+"/bin:/usr/local/bin:/usr/bin:/bin", "npm_config_cache="+home+"/tmp/.npm", "npm_config_update_notifier=false")
-		appEnv, err := os.ReadFile(w.path(stack.AppEnvFile(p.Slug)))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return agentproto.CommandOutput{}, fmt.Errorf("reading the app's environment variables: %w", err)
-		}
-		npm := stack.NodeDir(p.Version) + "/bin/npm"
-		steps = []step{
-			{npm, []string{"install", "--no-audit", "--no-fund"}, env},
-			{npm, []string{"run", "build", "--if-present"}, append(stack.ParseAppEnv(appEnv), env...)},
-		}
-	default:
-		if err := w.ensureAppPython(ctx, p.Version); err != nil {
-			return agentproto.CommandOutput{}, err
-		}
-		made, out, err := w.ensureVenv(ctx, p.Slug, p.Version, uid, gid)
-		if made {
-			log.WriteString("$ " + filepath.Base(stack.PythonBin(p.Version)) + " " + strings.Join(venvArgs, " ") + "\n")
-			log.Write(tailBytes(out, 12000))
-			if err != nil {
-				log.WriteString("\n" + err.Error() + "\n")
-				return agentproto.CommandOutput{Output: log.String(), Failed: true}, nil
-			}
-			log.WriteString("\n")
-		}
-		if _, err := os.Stat(w.path(dir + "/requirements.txt")); err != nil {
-			log.WriteString("There is no requirements.txt in the app folder, so there is nothing to install.\n")
-			return agentproto.CommandOutput{Output: log.String()}, nil
-		}
-		venv := stack.AppVenv(p.Slug)
-		env = append(env, "PATH="+venv+"/bin:/usr/local/bin:/usr/bin:/bin", "VIRTUAL_ENV="+venv, "PIP_CACHE_DIR="+home+"/tmp/.pip-cache", "PIP_DISABLE_PIP_VERSION_CHECK=1")
-		steps = append(steps, step{venv + "/bin/pip", []string{"install", "--no-input", "-r", "requirements.txt"}, env})
-	}
-	for _, st := range steps {
-		var out bytes.Buffer
-		stderr, err := w.proc(ctx, Proc{Name: st.name, Args: st.args, UID: uid, GID: gid, Dir: w.path(dir), Env: st.env, Stdout: &out})
-		log.WriteString("$ " + filepath.Base(st.name) + " " + strings.Join(st.args, " ") + "\n")
-		log.Write(tailBytes(append(out.Bytes(), stderr...), 12000))
-		if err != nil {
-			log.WriteString("\n" + err.Error() + "\n")
-			return agentproto.CommandOutput{Output: log.String(), Failed: true}, nil
-		}
-		log.WriteString("\n")
-	}
-	return agentproto.CommandOutput{Output: log.String()}, nil
 }
 
 func registerAppOps(s *Server, w *WebStack) {

@@ -21,6 +21,8 @@ const (
 	spaceNode        uint64 = 250 << 20
 	spacePython      uint64 = 400 << 20
 	spaceAppDeps     uint64 = 1 << 30
+	spaceDeploy      uint64 = 512 << 20
+	spaceGit         uint64 = 60 << 20
 	spacePMA         uint64 = 150 << 20
 	spaceWordPress   uint64 = 300 << 20
 	spaceSecurityApp uint64 = 300 << 20

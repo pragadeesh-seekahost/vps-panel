@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -110,16 +111,17 @@ func (w *WebStack) installRuntime(ctx context.Context, a runtimeArchive) error {
 func (w *WebStack) ensurePython(ctx context.Context) error {
 	pythonMu.Lock()
 	defer pythonMu.Unlock()
-	want := w.OS.Packages(platform.CompPythonApps)
+	return w.ensurePackages(ctx, platform.CompPythonApps, spacePython, "install Python for apps")
+}
+
+// ensurePackages installs a component's packages when any of them is missing.
+func (w *WebStack) ensurePackages(ctx context.Context, c platform.Component, space uint64, what string) error {
+	want := w.OS.Packages(c)
 	pk := w.packages(ctx, want...)
-	missing := false
-	for _, name := range want {
-		missing = missing || !pk[name].Installed
-	}
-	if !missing {
+	if !slices.ContainsFunc(want, func(name string) bool { return !pk[name].Installed }) {
 		return nil
 	}
-	if err := w.requireFree("/", spacePython, "install Python for apps"); err != nil {
+	if err := w.requireFree("/", space, what); err != nil {
 		return err
 	}
 	w.aptMu.Lock()

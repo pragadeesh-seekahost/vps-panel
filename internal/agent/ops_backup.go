@@ -51,7 +51,7 @@ func resticURL(arch string) string {
 
 func (b *BackupOps) systemPaths() []string {
 	paths := []string{
-		"/etc/skpanel", stack.AppConfDir, sshKeyDir, b.Stack.sshdDropIn(),
+		"/etc/skpanel", stack.AppConfDir, stack.DeployDir, sshKeyDir, b.Stack.sshdDropIn(),
 		stack.SitesDir, stack.PanelConf, stack.CertDir, f2bJailFile,
 	}
 	if b.Stack.OS.Firewall == "ufw" {

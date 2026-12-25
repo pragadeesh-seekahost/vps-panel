@@ -11,7 +11,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/format"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
-	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
@@ -142,11 +141,4 @@ func (svc *Service) RenewDue(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-func (svc *Service) Tasks() []schedule.Task {
-	if svc.acme == nil {
-		return nil
-	}
-	return []schedule.Task{{Name: "certificate renewals", First: 2 * time.Minute, Every: 12 * time.Hour, Run: svc.RenewDue}}
 }

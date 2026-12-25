@@ -172,6 +172,7 @@ func RegisterDefaultOps(s *Server, d Deps) {
 		registerPMAOps(s, &PMAOps{Stack: d.Stack, DB: d.Stack.DB, PanelUser: d.PanelUser})
 		registerTerminalOps(s, &TerminalOps{Stack: d.Stack})
 		registerMailOps(s, &MailOps{Stack: d.Stack, Journal: d.Journal})
+		registerDeployOps(s, d.Stack)
 		if d.Security != nil {
 			if d.Security.Stack == nil {
 				d.Security.Stack = d.Stack

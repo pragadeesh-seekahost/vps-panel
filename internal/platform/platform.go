@@ -25,6 +25,7 @@ const (
 	CompAppGuard    Component = "app-guard"
 	CompPostgreSQL  Component = "postgresql"
 	CompMailRelay   Component = "mail-relay"
+	CompGit         Component = "git"
 )
 
 type Profile struct {

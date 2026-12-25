@@ -36,7 +36,7 @@ var everyParams = []paramsTarget{
 	target[backupRestoreParams](), target[backupRunParams](), target[backupSnapshotsParams](), target[cronLogParams](),
 	target[cronRunParams](), target[cronSetParams](), target[dbNameParams](), target[dbSiteParams](),
 	target[dbUserApplyParams](), target[fail2banApplyParams](), target[fail2banUnbanParams](), target[firewallChangeParams](), target[firewallConfirmParams](), target[fsParams](),
-	target[journalParams](), target[mailApplyParams](), target[mailLogParams](), target[mailTestParams](), target[malwareAckParams](), target[malwareFileParams](), target[malwareItemParams](),
+	target[deployRepoParams](), target[deploySiteParams](), target[journalParams](), target[mailApplyParams](), target[mailLogParams](), target[mailTestParams](), target[malwareAckParams](), target[malwareFileParams](), target[malwareItemParams](),
 	target[malwareRecentParams](), target[malwareSiteParams](), target[pmaLoginParams](), target[pmaLogoutParams](),
 	target[rootPasswordParams](), target[securityInstallParams](), target[securityUpdatesParams](), target[serviceActionParams](),
 	target[serviceParams](), target[siteCertParams](), target[siteCopyParams](), target[siteDeleteParams](),

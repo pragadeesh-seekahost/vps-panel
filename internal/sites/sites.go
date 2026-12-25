@@ -18,6 +18,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/secretbox"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
@@ -125,6 +126,15 @@ type Service struct {
 
 func New(c Config) *Service {
 	return &Service{db: c.DB, agent: c.Agent, jobs: c.Jobs, log: c.Log, acme: c.ACME, box: c.Box, now: time.Now}
+}
+
+// Tasks are the website work done on a schedule.
+func (svc *Service) Tasks() []schedule.Task {
+	tasks := []schedule.Task{{Name: "automatic deploys", First: autoDeployEvery, Every: autoDeployEvery, Run: svc.AutoDeploy}}
+	if svc.acme != nil {
+		tasks = append(tasks, schedule.Task{Name: "certificate renewals", First: 2 * time.Minute, Every: 12 * time.Hour, Run: svc.RenewDue})
+	}
+	return tasks
 }
 
 func NormalizeDomain(in string) (string, error) {
