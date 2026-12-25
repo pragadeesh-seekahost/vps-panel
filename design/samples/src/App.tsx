@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Shell, { Theme } from "./Shell";
 import Overview from "./pages/Overview";
 import Websites from "./pages/Websites";
+import SetupA, { SetupB, SetupInstalling } from "./pages/websites/Setup";
 import WebsiteOverview from "./pages/website/Overview";
 import WebsiteApp from "./pages/website/App";
 import WebsiteWordPress from "./pages/website/WordPress";
@@ -39,6 +40,9 @@ import { AccountStep, ClaimStep, CodesStep, Enrol, TwoStepStep, Welcome } from "
 const pages: Record<string, () => JSX.Element> = {
   overview: Overview,
   websites: Websites,
+  "websites-setup-a": SetupA,
+  "websites-setup-b": SetupB,
+  "websites-setup-installing": SetupInstalling,
   website: WebsiteOverview,
   "website-app": WebsiteApp,
   "website-wordpress": WebsiteWordPress,
