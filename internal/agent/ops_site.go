@@ -62,8 +62,9 @@ func (w *WebStack) ensureUser(ctx context.Context, slug string) (int, int, error
 		return 0, 0, err
 	}
 	if err != nil {
+		// No full name: Postfix puts it in the From line of emails that have none.
 		out, err := w.run(ctx, "useradd", "--no-create-home", "--home-dir", stack.HomeDir(slug),
-			"--shell", w.OS.SSH.NoLogin, "--user-group", "--comment", "skpanel site", name)
+			"--shell", w.OS.SSH.NoLogin, "--user-group", name)
 		if err != nil {
 			return 0, 0, cmdError("creating system user "+name, out, err)
 		}

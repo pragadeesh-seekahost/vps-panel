@@ -36,6 +36,10 @@ func readRoot(t *testing.T, w *WebStack, path string) (string, os.FileMode) {
 func TestMailApply(t *testing.T) {
 	m, fs := newMailOps(t)
 	ctx := context.Background()
+	mustWrite(t, m.Stack.path("/etc/passwd"), "root:x:0:0:root:/root:/bin/bash\n"+
+		"s_shop:x:30035:30035:skpanel site:/home/s_shop:/usr/sbin/nologin\n"+
+		"s_blog:x:30036:30036::/home/s_blog:/usr/sbin/nologin\n"+
+		"anna:x:1000:1000:skpanel site:/home/anna:/bin/bash\n")
 	if err := m.Apply(ctx, agentproto.MailApplyParams{Relay: testRelay()}); err != nil {
 		t.Fatal(err)
 	}
@@ -45,6 +49,10 @@ func TestMailApply(t *testing.T) {
 	}
 	if auth, mode := readRoot(t, m.Stack, relay.AuthFile); mode != 0o600 || !strings.Contains(auth, "me@example.com:secret pw") {
 		t.Fatalf("login file %v: %q", mode, auth)
+	}
+	// Only site users lose the old full name Postfix would put in their emails' From line.
+	if !fs.ran("usermod --comment  s_shop") || fs.ran("usermod --comment  s_blog") || fs.ran("usermod --comment  anna") {
+		t.Fatalf("full names: %v", fs.cmds)
 	}
 	want := []string{"postfix check", "systemctl enable postfix@-.service", "systemctl restart postfix@-.service", "systemctl is-active postfix@-.service", "postqueue -f"}
 	for _, c := range want {

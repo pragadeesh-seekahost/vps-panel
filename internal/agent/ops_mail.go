@@ -16,6 +16,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/platform"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/relay"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
 const (
@@ -110,6 +111,11 @@ func (m *MailOps) Apply(ctx context.Context, p agentproto.MailApplyParams) error
 	defer m.mu.Unlock()
 	if !m.installed(ctx) {
 		return &agentproto.Error{Code: agentproto.CodeInvalidParams, Message: "the mail relay is not installed yet"}
+	}
+	if p.Relay != nil {
+		if err := m.clearSiteNames(ctx); err != nil {
+			return err
+		}
 	}
 	files := relay.Render(p.Relay, m.mailName())
 	txn := &fileTxn{root: m.Stack.Root}
@@ -206,22 +212,44 @@ func (m *MailOps) Log(ctx context.Context, p agentproto.MailLogParams) (agentpro
 // users maps uids to account names from /etc/passwd.
 func (m *MailOps) users() map[int]string {
 	out := map[int]string{}
-	f, err := os.Open(m.Stack.path("/etc/passwd"))
-	if err != nil {
-		return out
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		fields := strings.Split(sc.Text(), ":")
-		if len(fields) < 3 {
-			continue
-		}
+	for _, fields := range m.passwd() {
 		if uid, err := strconv.Atoi(fields[2]); err == nil {
 			out[uid] = fields[0]
 		}
 	}
 	return out
+}
+
+// passwd is /etc/passwd's entries, each split into its fields.
+func (m *MailOps) passwd() [][]string {
+	f, err := os.Open(m.Stack.path("/etc/passwd"))
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var out [][]string
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		if fields := strings.Split(sc.Text(), ":"); len(fields) >= 7 {
+			out = append(out, fields)
+		}
+	}
+	return out
+}
+
+// oldSiteName is the full name site users were once created with. Postfix puts a sender's full
+// name in the From line of an email that has none, so recipients would see it.
+const oldSiteName = "skpanel site"
+
+func (m *MailOps) clearSiteNames(ctx context.Context) error {
+	for _, fields := range m.passwd() {
+		if fields[4] == oldSiteName && strings.HasPrefix(fields[0], stack.SystemUser("")) {
+			if out, err := m.Stack.run(ctx, "usermod", "--comment", "", fields[0]); err != nil {
+				return cmdError("clearing the full name of "+fields[0], out, err)
+			}
+		}
+	}
+	return nil
 }
 
 var mailTestID = regexp.MustCompile(`^` + relay.TestPrefix + `[0-9a-f]{16}$`)
