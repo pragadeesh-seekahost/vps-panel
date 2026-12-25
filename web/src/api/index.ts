@@ -10,6 +10,7 @@ import { filesApi } from "./files";
 import { wordpressApi } from "./wordpress";
 import { securityApi } from "./security";
 import { backupsApi } from "./backups";
+import { mailApi } from "./mail";
 
 export * from "./client";
 export * from "./account";
@@ -24,6 +25,7 @@ export * from "./files";
 export * from "./wordpress";
 export * from "./security";
 export * from "./backups";
+export * from "./mail";
 
 export const api = {
   ...accountApi,
@@ -38,4 +40,5 @@ export const api = {
   ...wordpressApi,
   ...securityApi,
   ...backupsApi,
+  ...mailApi,
 };

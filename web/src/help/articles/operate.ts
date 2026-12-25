@@ -405,4 +405,68 @@ export const operate: Article[] = [
     ],
     related: ["locked-out", "support-file"],
   },
+  {
+    id: "website-email",
+    title: "Website email: make websites' emails arrive",
+    category: "Websites",
+    admin: true,
+    summary:
+      "Send every website's emails (password resets, contact forms, orders) through an email service such as Gmail or Brevo.",
+    keywords: [
+      "email",
+      "mail",
+      "smtp",
+      "send email",
+      "emails not arriving",
+      "contact form",
+      "password reset email",
+      "wp_mail",
+      "php mail",
+      "postfix",
+      "relay",
+      "gmail",
+      "brevo",
+      "amazon ses",
+      "mailgun",
+      "sendgrid",
+    ],
+    body: [
+      {
+        p: "Websites send emails on their own: WordPress password resets, contact forms, shop orders. A new server has no way to deliver them, and email sent straight from a server is usually treated as spam. Website email hands every one of them to an email service you already have, which delivers it.",
+      },
+      { h: "Turn it on" },
+      {
+        steps: [
+          "Open [Website email](/email).",
+          "Choose your email service. The panel fills in its server and port; pick **Other** for any service not listed.",
+          "Enter the username and password the service gives you for SMTP. For Gmail, use an app password, not your normal one.",
+          "Enter the **Send-from address**: an address your email service lets you send from, such as noreply@yourdomain.com.",
+          "Choose **Check and turn on**. The panel signs in to the service first; if that fails it says why and nothing changes.",
+          "Choose **Send test email** and check that it arrives.",
+        ],
+      },
+      {
+        list: [
+          "PHP websites (WordPress, Laravel, contact forms) need no change: PHP's mail() goes through the email service.",
+          "Node.js and Python apps send to **localhost**, port **25**, with no login and no encryption. Only this server can use that port.",
+          "Emails that name no sender go out from the send-from address. Notices about emails that could not be delivered come back to it.",
+        ],
+      },
+      { h: "Recent emails" },
+      {
+        list: [
+          "**Sent**: your email service accepted the email. Delivery to the inbox is then up to it; its own dashboard shows the rest.",
+          "**Waiting**: the email service or the receiving side asked to try later. The panel retries for two days; **Retry waiting emails now** tries at once.",
+          "**Failed**: it was refused for good. The reason under it says why, for example an address that does not exist.",
+        ],
+      },
+      {
+        tip: 'If every email fails with "could not be reached", your server provider may block outgoing email ports. Try port 465 with TLS, or ask the provider to open port 587.',
+      },
+      {
+        p: "**Turn off website email** (under Change settings) makes the server refuse websites' emails, with a reason in the list. Your settings are kept for turning it on again.",
+      },
+    ],
+    related: ["services"],
+  },
 ];

@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   LifeBuoy,
   LogOut,
+  Mail,
   Menu,
   Moon,
   PanelLeftClose,
@@ -60,6 +61,7 @@ function useMenu(isAdmin: boolean) {
               alert: alertCount > 0,
             },
             { path: "/updates", label: "Updates", icon: RefreshCw },
+            { path: "/email", label: "Website email", icon: Mail },
           ],
         },
         {

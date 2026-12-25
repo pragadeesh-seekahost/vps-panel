@@ -18,6 +18,7 @@ const AddSite = lazy(() => import("./pages/sites/AddSite"));
 const Activity = lazy(() => import("./pages/Activity"));
 const Alerts = lazy(() => import("./pages/Alerts"));
 const Backups = lazy(() => import("./pages/backups"));
+const Email = lazy(() => import("./pages/email"));
 const Help = lazy(() => import("./pages/Help"));
 const Logs = lazy(() => import("./pages/Logs"));
 const Monitoring = lazy(() => import("./pages/Monitoring"));
@@ -52,6 +53,7 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     else if (path === "/users") page = <Users />;
     else if (path === "/terminal") page = <ServerTerminal />;
     else if (path === "/updates") page = <Updates />;
+    else if (path === "/email") page = <Email />;
     else if (/^\/security(\/[a-z0-9]+)?$/.test(path))
       page = <ServerSecurity tab={securitySections.some((t) => t.id === sub) ? sub! : "overview"} />;
     else if (/^\/backups(\/[a-z]+)?$/.test(path))

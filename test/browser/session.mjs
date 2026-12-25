@@ -41,6 +41,7 @@ export function pages(cfg) {
       "/users",
       "/terminal",
       "/updates",
+      "/email",
       ...["overview", "firewall", "fail2ban", "ssh", "malware"].map((t) => `/security/${t}`),
       ...["plans", "snapshots", "destinations"].map((t) => `/backups/${t}`),
     ],
