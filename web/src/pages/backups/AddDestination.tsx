@@ -1,8 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
-import { Copy } from "lucide-react";
 import { api, DestinationInput, DestinationKind, errorMessage } from "../../api";
-import { Alert, Button, Checkbox, Choice, copyText, Field, Modal, Tile } from "../../components/ui";
+import { Alert, Button, Checkbox, Choice, CopyButton, Field, Modal, Tile } from "../../components/ui";
 import { emptyDest } from "./common";
 
 const defaultName: Record<DestinationKind, string> = {
@@ -153,9 +152,7 @@ export function AddDestination({
                   <code className="min-w-0 flex-1 break-all rounded-control border border-line bg-surface px-3 py-2 font-mono text-xs">
                     {key.data.public_key}
                   </code>
-                  <Button size="sm" variant="secondary" onClick={() => void copyText(key.data.public_key)}>
-                    <Copy size={14} aria-hidden /> Copy
-                  </Button>
+                  <CopyButton text={key.data.public_key} />
                 </div>
               )}
             </Tile>

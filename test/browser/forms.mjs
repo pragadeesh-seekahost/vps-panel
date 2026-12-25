@@ -78,16 +78,18 @@ async function covered(area) {
   );
 }
 
+// The form's own submit button, else the first button named like an action.
 async function sendButton(area) {
   const buttons = area.locator("button:visible");
+  let named = null;
   for (let i = 0; i < (await buttons.count()); i++) {
     const button = buttons.nth(i);
     const name = await label(button);
     if (risky.test(name)) continue;
-    if ((await button.getAttribute("type")) === "submit" || sender.test(name))
-      return (await button.isEnabled()) ? { button, name } : null;
+    if ((await button.getAttribute("type")) === "submit") return (await button.isEnabled()) ? { button, name } : null;
+    if (!named && sender.test(name)) named = { button, name };
   }
-  return null;
+  return named && (await named.button.isEnabled()) ? named : null;
 }
 
 const browser = await launch();

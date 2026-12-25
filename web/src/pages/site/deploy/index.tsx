@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReactNode, useState } from "react";
 import { GitBranch, KeyRound } from "lucide-react";
 import { api, Deploy, DeployStatus, errorMessage, Site } from "../../../api";
-import { Alert, Badge, Button, Card, Modal, Row } from "../../../components/ui";
+import { Alert, Badge, Button, Card, CopyButton, Modal, Row } from "../../../components/ui";
 import { timeAgo } from "../../../format";
 import { useCanEdit } from "../../../session";
-import { AutoRow, CopyKey, DeploySteps, KeyText } from "./common";
+import { AutoRow, DeploySteps, KeyText } from "./common";
 import Connect from "./Connect";
 import History, { Version } from "./History";
 
@@ -155,7 +155,7 @@ function KeyCard({ st }: { st: DeployStatus }) {
       </p>
       <KeyText text={st.public_key} />
       <div className="mt-4">
-        <CopyKey text={st.public_key} />
+        <CopyButton text={st.public_key} />
       </div>
     </Card>
   );

@@ -1,7 +1,7 @@
-import { Copy, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { ReactNode } from "react";
 import { DeployStatus, Site } from "../../../api";
-import { Button, Card, copyText, Steps, Toggle } from "../../../components/ui";
+import { Card, CopyButton, Steps, Toggle } from "../../../components/ui";
 
 const deploySteps: Record<Site["kind"], [string, string][]> = {
   node: [
@@ -48,14 +48,6 @@ export function KeyText({ text, inset = false }: { text: string; inset?: boolean
   );
 }
 
-export function CopyKey({ text }: { text: string }) {
-  return (
-    <Button size="sm" variant="secondary" onClick={() => void copyText(text)}>
-      <Copy size={14} aria-hidden /> Copy
-    </Button>
-  );
-}
-
 /** The deploy key box inside the connect form. */
 export function DeployKeyBox({ status }: { status: DeployStatus }) {
   return (
@@ -64,7 +56,7 @@ export function DeployKeyBox({ status }: { status: DeployStatus }) {
         <span className="flex items-center gap-2 text-sm font-medium">
           <KeyRound size={16} className="text-ink-muted" aria-hidden /> Deploy key
         </span>
-        <CopyKey text={status.public_key} />
+        <CopyButton text={status.public_key} />
       </div>
       <p className="mt-1.5 text-sm text-ink-muted">
         For a private repository, use its SSH address and add this key to it: on GitHub, the repository's Settings, then
