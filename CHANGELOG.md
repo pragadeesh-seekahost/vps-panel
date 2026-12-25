@@ -4,6 +4,23 @@
 
 ### Added
 
+- **Website email:** every website's emails (password resets, contact
+  forms, orders) go out through an email service the owner already has,
+  such as Gmail, Brevo, Amazon SES, Mailgun or SendGrid. The panel signs in
+  to the service before turning it on, and says why when it cannot. PHP's
+  mail() works with no change; apps send to localhost, port 25. The
+  Website email page shows today's emails (sent, waiting, failed, with the
+  reason), each website's share, a test email and a retry of waiting ones.
+
+- **Deploy from Git:** a website's Deploy tab connects a branch of a Git
+  repository over https, or over SSH with the website's own deploy key.
+  A deploy puts the code in the website's code folder, leaves files the
+  repository doesn't have (uploads, .env) alone, then installs the
+  packages: npm and its build, or pip, and a restart for an app; Composer
+  for a PHP site. Automatic deploys check the branch every 2 minutes. Every
+  deploy is listed with its commit, who started it, how it ended and its
+  log.
+
 - **Ubuntu 26.04 LTS:** the panel installs and runs on Ubuntu 26.04, as on
   22.04 and 24.04, from the same download. Websites use the PHP 8.5 that
   comes with it; databases use its MariaDB 11.8 and PostgreSQL 18. The

@@ -329,6 +329,10 @@ id skpbackup >/dev/null 2>&1 || useradd --create-home --shell /bin/bash skpbacku
 log "website email: Postfix sends every website's email through an email service (a local test one)"
 "$WORK/apiclient" mail --state "$STATE" --domain "$SITE" --mail-dir "$WORK/mailbox"
 
+log "Git deploy: an app deploys from a repository on a Git host (a local SSH one) with its deploy key"
+grep -q "deploy.ci-test.example" /etc/hosts || echo "127.0.0.1 deploy.ci-test.example git.ci-test.example" >>/etc/hosts
+"$WORK/apiclient" deploy --state "$STATE"
+
 log "text that visitors, site users and logs control is shown as plain text in the browser test below"
 XSS='"><img src=x onerror=alert(1)><svg onload=alert(2)>'
 touch "/home/$U1/public/$XSS.php" && chown "$U1:$U1" "/home/$U1/public/$XSS.php"

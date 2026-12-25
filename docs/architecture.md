@@ -17,6 +17,8 @@ One Go binary, `skpanel`, holds every process below. `web/` is the React app, em
 | `internal/auth`, `internal/audit` | Accounts, logins, sessions, claim; the hash-chained activity log |
 | `internal/sites`, `internal/stack` | Websites (panel side); validation and Nginx/PHP templates |
 | `internal/backup`, `internal/security`, `internal/stats`, `internal/usage` | Backups, protection and malware scans, visitor stats, disk usage |
+| `internal/sitemail`, `internal/relay`, `internal/smtpclient` | Website email: settings and log (panel side); Postfix's files and log reading; signing in to an email service |
+| `internal/gitrepo` | Git deploy: repository addresses and branch names, and Git's errors in plain words |
 | `internal/metrics`, `internal/alerts` | Monitoring history; alert rules and notifications |
 | `internal/jobs`, `internal/schedule` | Background jobs with logs; the one timer loop for all periodic work |
 | `internal/store` | `state.db`: the schema (`migrations/0001_schema.sql`, later steps only add so the release before can still run on it) and history clean-up |
@@ -231,6 +233,18 @@ Firing and resolving are recorded in `alert_events`, and every enabled channel i
 
 **Panel.** Every 6 hours (first 3 minutes after start) and on "Measure now" (a job, `usage:<slug>`), the panel adds the files, the site's MariaDB and PostgreSQL databases (`db.list`) and its backups (the space each destination's snapshots tagged `site:<slug>` added, from `backup.snapshots`). A database server that is stopped or fails keeps its last known sizes and is reported, so it does not read as the databases gone; one that is installed but stopped, on which the site had no databases, is skipped. A failed file walk saves nothing. The last measure is kept in `site_usage_detail`, one row a day in `site_usage` (13 months); both go with the site. "On this server" is files, databases and the backups kept on this server; backups on S3 or SFTP are shown apart. When a site's files and databases grew by 1 GB and half its size since the day before, a "Website growing fast" notice goes to the alert channels, once a day at most. `GET /sites/{id}/usage` (anyone who can see the site), `POST /sites/{id}/usage/measure` (who can change it), and `GET /sites` adds each site's last summary.
 
+## Website email (`internal/sitemail`, `internal/relay`, `internal/agent/ops_mail.go`)
+
+**Agent.** Postfix runs send-only: it listens on the loopback alone, delivers nothing on this server (mail to its own accounts is discarded) and hands every email to the owner's email service (`relayhost`, TLS `secure` against the system CA store, SASL login). `mail.apply` writes `main.cf` and the panel's maps in one file transaction, runs `postfix check` and restarts the release's Postfix unit (`postfix@-.service` before Postfix 3.9.1, `postfix.service` after); a failure puts the files back. Senders on the server's own name get the send-from address. SMTPUTF8 is off, so an email with a non-English subject goes out as 8-bit email to services that do not offer the extension. `mail.log` reads Postfix's journal lines into one entry per email with a plain-words reason; the site comes from the sending user.
+
+**Panel.** Settings live in `mail_relay`, the password sealed with `secret.key`. Before anything on the server changes, the panel signs in to the service and checks it accepts the send-from address. PHP's `mail()` uses `sendmail`; apps send to `localhost:25` without a login.
+
+## Git deploy (`internal/gitrepo`, `internal/sites/deploy*.go`, `internal/agent/ops_git.go`)
+
+**Agent.** Each site has an ed25519 deploy key in `/etc/skpanel-git/<slug>/` (root:`s_<slug>` 0750; the key 0640, so the site can read it but not replace it; `known_hosts` 0660, pinned on first use). Git runs as the site user, in its home, with `GIT_ALLOW_PROTOCOL=https:ssh`, no prompts, a stall limit, and SSH using only that key and `known_hosts`. Addresses are https or SSH without credentials; every user value follows `--`. `deploy.check` runs `ls-remote` for the branch; `deploy.fetch` initialises the repository in the code folder (`app/` for apps, `public/` otherwise) when needed, fetches the one branch and checks it out with `--force`, so tracked files match the commit and untracked ones (uploads, `.env`) stay; submodules follow. Git is installed on first use.
+
+**Panel.** `site_git` holds the repository, branch and whether to deploy automatically; `site_deploys` ties each deploy job to its commit. Connecting checks the branch first. A deploy is a `site:<slug>` job: get the code, then the site's package steps (npm and its build, or pip, then a restart; Composer for PHP). The `automatic deploys` task checks each site every 2 minutes and deploys a new head once; a deploy records its commit when it starts, so a failing commit is not retried. Disconnecting deletes the key and keeps the code and the history; deleting the site removes both.
+
 ## Signed updates (`internal/updater`, `internal/release`)
 
 The update server is a static TUF repository (see `docs/runbooks/update-server.md`):
@@ -306,3 +320,5 @@ The panel reaches the updater through the agent:
 | `/etc/ssh/sshd_config.d/10-skpanel.conf` | root 0644 | SFTP chroot / shell / password rules for site users |
 | `/etc/ssh/skpanel_keys/s_<slug>.keys` | root 0644 | Site user's authorized keys (panel-managed) |
 | `/var/spool/cron/crontabs/s_<slug>` | s_<slug> | Site's crontab (generated by the panel) |
+| `/etc/postfix/main.cf`, `/etc/postfix/skpanel_*` | root 0644 (login file 0600) | Website email: Postfix sends through the owner's email service |
+| `/etc/skpanel-git/<slug>/` | root:s_<slug> 0750 | Site's deploy key (0640) and Git hosts it has met (`known_hosts`, 0660) |
