@@ -149,6 +149,15 @@ func TestUbuntuPHPLayout(t *testing.T) {
 	}
 }
 
+// Postfix 3.9.1 moved the default instance from postfix@-.service into postfix.service.
+func TestUbuntuMailUnit(t *testing.T) {
+	for key, want := range map[string]string{"ubuntu-22.04": "postfix@-.service", "ubuntu-24.04": "postfix@-.service", "ubuntu-26.04": "postfix.service"} {
+		if p, _ := ByKey(key); p.Services.Mail != want {
+			t.Errorf("%s runs Postfix in %q, want %q", key, p.Services.Mail, want)
+		}
+	}
+}
+
 type fakeRun struct {
 	cmds []string
 	out  map[string]string

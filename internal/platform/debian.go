@@ -41,40 +41,52 @@ func debianBase() Profile {
 			Redis:      "redis-server",
 			ClamDaemon: "clamav-daemon",
 			FreshClam:  "clamav-freshclam",
-			Mail:       "postfix",
 		},
 		Firewall:     "ufw",
 		LogrotateDir: "/etc/logrotate.d",
-		packages: map[Component][]string{
-			CompNginx:       {"nginx"},
-			CompMariaDB:     {"mariadb-server", "mariadb-client"},
-			CompPythonApps:  {"python3", "python3-venv", "python3-pip", "python3-dev"},
-			CompFirewall:    {"ufw"},
-			CompFail2ban:    {"fail2ban", "python3-systemd", "whois"},
-			CompClamAV:      {"clamav", "clamav-freshclam"},
-			CompAutoUpdates: {"unattended-upgrades"},
-			CompOpenSSH:     {"openssh-server"},
-			CompAppGuard:    {"nftables"},
-			CompPostgreSQL:  {"postgresql"},
-			// SASL PLAIN and LOGIN, which email services sign in with, are in libsasl2-modules,
-			// a recommendation apt would skip.
-			CompMailRelay: {"postfix", "libsasl2-modules", "ca-certificates"},
-		},
-		preseed: map[Component][]string{
-			CompMailRelay: {"postfix postfix/main_mailer_type select No configuration"},
-		},
+		packages:     debianPackages,
+		preseed:      debianPreseed,
 	}
 }
 
-func ubuntu(version, name, nativePHP, postgres string) Profile {
+// release is what one Ubuntu release does differently.
+type release struct {
+	version, name, nativePHP, postgres string
+	// mailUnit runs Postfix: its default instance's own unit until Postfix 3.9.1, then
+	// postfix.service itself.
+	mailUnit string
+}
+
+func ubuntu(r release) Profile {
 	p := debianBase()
-	p.Key = "ubuntu-" + version
-	p.Name = name
-	p.PHP.Native = nativePHP
-	p.Postgres = PostgreSQL{Version: postgres}
-	p.Services.PostgreSQL = "postgresql@" + postgres + "-main"
+	p.Key = "ubuntu-" + r.version
+	p.Name = r.name
+	p.PHP.Native = r.nativePHP
+	p.Postgres = PostgreSQL{Version: r.postgres}
+	p.Services.PostgreSQL = "postgresql@" + r.postgres + "-main"
+	p.Services.Mail = r.mailUnit
 	p.PHP.Extra = Repo{Name: "ppa:ondrej/php", Marker: "/etc/apt/sources.list.d/ondrej-ubuntu-php*",
 		Index: "https://ppa.launchpadcontent.net/ondrej/php/ubuntu/dists/%s/main/binary-%s/Packages.gz"}
-	p.match = func(o OS) bool { return o.ID == "ubuntu" && o.VersionID == version }
+	p.match = func(o OS) bool { return o.ID == "ubuntu" && o.VersionID == r.version }
 	return p
+}
+
+var debianPackages = map[Component][]string{
+	CompNginx:       {"nginx"},
+	CompMariaDB:     {"mariadb-server", "mariadb-client"},
+	CompPythonApps:  {"python3", "python3-venv", "python3-pip", "python3-dev"},
+	CompFirewall:    {"ufw"},
+	CompFail2ban:    {"fail2ban", "python3-systemd", "whois"},
+	CompClamAV:      {"clamav", "clamav-freshclam"},
+	CompAutoUpdates: {"unattended-upgrades"},
+	CompOpenSSH:     {"openssh-server"},
+	CompAppGuard:    {"nftables"},
+	CompPostgreSQL:  {"postgresql"},
+	// SASL PLAIN and LOGIN, which email services sign in with, are in libsasl2-modules,
+	// a recommendation apt would skip.
+	CompMailRelay: {"postfix", "libsasl2-modules", "ca-certificates"},
+}
+
+var debianPreseed = map[Component][]string{
+	CompMailRelay: {"postfix postfix/main_mailer_type select No configuration"},
 }

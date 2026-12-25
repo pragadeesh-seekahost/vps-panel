@@ -46,7 +46,7 @@ func TestMailApply(t *testing.T) {
 	if auth, mode := readRoot(t, m.Stack, relay.AuthFile); mode != 0o600 || !strings.Contains(auth, "me@example.com:secret pw") {
 		t.Fatalf("login file %v: %q", mode, auth)
 	}
-	want := []string{"postfix check", "systemctl enable postfix.service", "systemctl restart postfix.service postfix@-.service", "systemctl is-active postfix@-.service", "postqueue -f"}
+	want := []string{"postfix check", "systemctl enable postfix@-.service", "systemctl restart postfix@-.service", "systemctl is-active postfix@-.service", "postqueue -f"}
 	for _, c := range want {
 		if !fs.ran(c) {
 			t.Fatalf("did not run %q: %v", c, fs.cmds)

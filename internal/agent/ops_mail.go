@@ -40,7 +40,7 @@ func (m *MailOps) installed(ctx context.Context) bool {
 	return m.Stack.packages(ctx, pkg)[pkg].Installed
 }
 
-func (m *MailOps) unit() string { return m.Stack.OS.Services.Mail + "@-.service" }
+func (m *MailOps) unit() string { return m.Stack.OS.Services.Mail }
 
 func (m *MailOps) Status(ctx context.Context) agentproto.MailStatus {
 	st := agentproto.MailStatus{Installed: m.installed(ctx)}
@@ -152,11 +152,10 @@ func (m *MailOps) restart(ctx context.Context) error {
 	if out, err := w.run(ctx, "postfix", "check"); err != nil {
 		return cmdError("checking the mail relay's settings", out, err)
 	}
-	svc := w.OS.Services.Mail + ".service"
-	if out, err := w.run(ctx, "systemctl", "enable", svc); err != nil {
+	if out, err := w.run(ctx, "systemctl", "enable", m.unit()); err != nil {
 		return cmdError("enabling the mail relay", out, err)
 	}
-	if out, err := w.run(ctx, "systemctl", "restart", svc, m.unit()); err != nil {
+	if out, err := w.run(ctx, "systemctl", "restart", m.unit()); err != nil {
 		return cmdError("restarting the mail relay", out, err)
 	}
 	if out, err := w.run(ctx, "systemctl", "is-active", m.unit()); err != nil {

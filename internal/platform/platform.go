@@ -147,7 +147,8 @@ type Services struct {
 	Redis      string
 	ClamDaemon string
 	FreshClam  string
-	Mail       string
+	// Mail is the systemd unit that runs Postfix.
+	Mail string
 }
 
 type PostgreSQL struct {
@@ -167,9 +168,9 @@ func (e *UnsupportedError) Error() string {
 }
 
 var supported = []Profile{
-	ubuntu("22.04", "Ubuntu 22.04 LTS", "8.1", "14"),
-	ubuntu("24.04", "Ubuntu 24.04 LTS", "8.3", "16"),
-	ubuntu("26.04", "Ubuntu 26.04 LTS", "8.5", "18"),
+	ubuntu(release{version: "22.04", name: "Ubuntu 22.04 LTS", nativePHP: "8.1", postgres: "14", mailUnit: "postfix@-.service"}),
+	ubuntu(release{version: "24.04", name: "Ubuntu 24.04 LTS", nativePHP: "8.3", postgres: "16", mailUnit: "postfix@-.service"}),
+	ubuntu(release{version: "26.04", name: "Ubuntu 26.04 LTS", nativePHP: "8.5", postgres: "18", mailUnit: "postfix.service"}),
 }
 
 func Detect(root string) (*Profile, error) {

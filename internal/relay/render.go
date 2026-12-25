@@ -91,6 +91,10 @@ func header(s *Settings) string {
 // Only this server can hand Postfix an email (port 25 on the loopback, or the sendmail command),
 // and nothing is delivered here: mail for this server's own accounts is discarded, as it was
 // before Postfix was installed. Emails that cannot go out yet are retried for two days.
+//
+// Postfix marks a website's email whose subject or names have non-English letters as needing
+// SMTPUTF8, which many email services do not offer, and bounces it; without SMTPUTF8 it goes out
+// as 8-bit email, which every service takes.
 const baseCF = `compatibility_level = 3.6
 myhostname = %s
 myorigin = $myhostname
@@ -113,6 +117,7 @@ message_size_limit = 26214400
 maximal_queue_lifetime = 2d
 bounce_queue_lifetime = 2d
 header_checks = regexp:%s
+smtputf8_enable = no
 `
 
 // Postfix looks the email service up in DNS only; "native" also asks the system, so a name pinned
