@@ -3,6 +3,7 @@ import { ArrowLeft, BookOpen, X } from "lucide-react";
 import { navigate } from "../router";
 import { type Article, type Block } from "./types";
 import { HelpContext } from "./Help";
+import { Steps } from "../components/ui";
 
 export function Inline({ text }: { text: string }) {
   const help = useContext(HelpContext);
@@ -59,18 +60,11 @@ function BlockView({ b }: { b: Block }) {
   if ("h" in b) return <h3 className="pt-2 text-sm font-medium text-ink">{b.h}</h3>;
   if ("steps" in b)
     return (
-      <ol className="space-y-3">
-        {b.steps.map((s, i) => (
-          <li key={i} className="flex gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand/15 text-xs font-medium text-brand-strong">
-              {i + 1}
-            </span>
-            <span className="pt-0.5">
-              <Inline text={s} />
-            </span>
-          </li>
+      <Steps
+        items={b.steps.map((s, i) => (
+          <Inline key={i} text={s} />
         ))}
-      </ol>
+      />
     );
   if ("list" in b)
     return (

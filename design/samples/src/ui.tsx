@@ -452,47 +452,23 @@ export function SectionTabs({
 
 /* ---------- Steps ---------- */
 
-export type StepsStyle = "plain" | "line" | "label";
-
 /**
- * Steps done in order. Three looks are on trial: `plain` puts the number in blue text before
- * each step, `line` joins the steps with a thin line and a dot each, `label` names each step
- * ("Step 1") above it, with a rule between steps.
+ * Steps done in order: a blue dot on each step's title line, joined by a line through the dots'
+ * centres. Titles are 14px text on 22px lines, so the 10px dot sits 6px down and the 2px line
+ * runs from one dot's centre (11px down) to the next.
  */
-export function Steps({ items, look }: { items: [string, string][]; look: StepsStyle }) {
-  if (look === "label")
-    return (
-      <ol className="divide-y divide-line">
-        {items.map(([k, v], i) => (
-          <li key={k} className="py-3 first:pt-0 last:pb-0">
-            <div className="text-xs text-ink-faint">Step {i + 1}</div>
-            <div className="mt-1 text-sm font-medium">{k}</div>
-            <div className="mt-0.5 text-sm text-ink-muted">{v}</div>
-          </li>
-        ))}
-      </ol>
-    );
-  if (look === "line")
-    return (
-      <ol>
-        {items.map(([k, v], i) => (
-          <li key={k} className="relative flex gap-4 pb-5 last:pb-0">
-            {i < items.length - 1 && <span className="absolute left-[3.5px] top-3 h-full w-px bg-line-strong" />}
-            <span className="relative mt-[7px] h-2 w-2 shrink-0 rounded-full bg-brand" />
-            <div>
-              <div className="text-sm font-medium">{k}</div>
-              <div className="mt-0.5 text-sm text-ink-muted">{v}</div>
-            </div>
-          </li>
-        ))}
-      </ol>
-    );
+export function Steps({ items }: { items: [string, string][] }) {
   return (
-    <ol className="space-y-4">
+    <ol>
       {items.map(([k, v], i) => (
-        <li key={k} className="flex gap-3">
-          <span className="w-4 shrink-0 text-sm font-medium tabular-nums text-brand">{i + 1}</span>
-          <div>
+        <li key={k} className="flex gap-3.5">
+          <span aria-hidden className="relative w-[10px] shrink-0">
+            {i < items.length - 1 && (
+              <span className="absolute -bottom-[11px] left-[4px] top-[11px] w-[2px] rounded-full bg-line-strong" />
+            )}
+            <span className="absolute left-0 top-[6px] h-[10px] w-[10px] rounded-full bg-brand" />
+          </span>
+          <div className={`min-w-0 flex-1 ${i < items.length - 1 ? "pb-4" : ""}`}>
             <div className="text-sm font-medium">{k}</div>
             <div className="mt-0.5 text-sm text-ink-muted">{v}</div>
           </div>

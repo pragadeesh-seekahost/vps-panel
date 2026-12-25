@@ -18,7 +18,6 @@ import WebsiteBackups from "./pages/website/Backups";
 import WebsiteSettings from "./pages/website/Settings";
 import DeployConnect, { Deploy } from "./pages/website/Deploy";
 import EmailSetup, { EmailOn } from "./pages/Email";
-import StepsStyles from "./pages/StepsStyles";
 import { AddWebsite, Creating, InstallWordPress } from "./pages/website/Add";
 import SignIn from "./pages/SignIn";
 import Monitoring from "./pages/Monitoring";
@@ -70,7 +69,6 @@ const pages: Record<string, () => JSX.Element> = {
   updates: Updates,
   email: EmailOn,
   "email-setup": EmailSetup,
-  steps: StepsStyles,
   security: SecurityScore,
   "security-firewall": Firewall,
   "security-fail2ban": Fail2ban,

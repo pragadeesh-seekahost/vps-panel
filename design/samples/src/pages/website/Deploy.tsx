@@ -1,10 +1,10 @@
 import { Copy, GitBranch, History, KeyRound } from "lucide-react";
-import { Badge, Button, Card, Input, Row, Steps, StepsStyle, Td, Th, Toggle } from "../../ui";
+import { Badge, Button, Card, Input, Row, Steps, Td, Th, Toggle } from "../../ui";
 import { SiteTop } from "./common";
 
 const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM4s9yQe0Wk2bF7tXo1rP8nLzV3cJdHq6uYaG5mBvT2e deploy@shop.example";
 
-export const deploySteps: [string, string][] = [
+const deploySteps: [string, string][] = [
   ["Get the code", "The latest code from the branch."],
   ["Install and build", "npm install, then npm run build when package.json has one."],
   ["Restart the app", "The new version goes live."],
@@ -33,19 +33,11 @@ function DeployKey() {
   );
 }
 
-/** What a deploy does, as the side card of the Deploy tab. */
-export function DeploySteps({
-  look = "plain",
-  className = "xl:col-span-5",
-  follow = true,
-}: {
-  look?: StepsStyle;
-  className?: string;
-  follow?: boolean;
-}) {
+/** What a deploy does: the side card of the Deploy tab before a repository is connected. */
+function DeploySteps() {
   return (
-    <Card className={className} follow={follow} wash="brand" title="What a deploy does">
-      <Steps items={deploySteps} look={look} />
+    <Card className="xl:col-span-5" follow wash="brand" title="What a deploy does">
+      <Steps items={deploySteps} />
       <p className="mt-5 text-sm text-ink-muted">Files that aren't in the repository, like uploads, are not touched.</p>
     </Card>
   );
