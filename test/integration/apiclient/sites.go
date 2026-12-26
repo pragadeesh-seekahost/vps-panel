@@ -90,6 +90,7 @@ type stackStatus struct {
 			Version       string `json:"version"`
 			Installed     bool   `json:"installed"`
 			Native        bool   `json:"native"`
+			Recommended   bool   `json:"recommended"`
 			Available     bool   `json:"available"`
 			SecurityUntil string `json:"security_until"`
 		} `json:"php"`
@@ -103,10 +104,16 @@ func getStack(c *client) stackStatus {
 	var st stackStatus
 	code, err := c.do("GET", "/api/v1/stack", nil, &st)
 	expect(err == nil && code == 200, "stack status: %d %v", code, err)
+	recommended := 0
 	for _, p := range st.Stack.PHP {
 		_, err := time.Parse(time.DateOnly, p.SecurityUntil)
 		expect(err == nil, "PHP %s has no end of security fixes: %q", p.Version, p.SecurityUntil)
+		if p.Recommended {
+			recommended++
+			expect(p.Available, "the recommended PHP %s cannot be installed", p.Version)
+		}
 	}
+	expect(recommended == 1, "%d PHP versions are recommended: %+v", recommended, st.Stack.PHP)
 	return st
 }
 

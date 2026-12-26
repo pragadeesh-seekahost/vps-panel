@@ -12,11 +12,11 @@ export const phpEnded = (p: PHPStatus) => dayFromNow(0) > p.security_until;
 /** A version picker's label, marked when the version no longer gets security fixes. */
 export const phpLabel = (p: PHPStatus) => (phpEnded(p) ? `${p.version} (no security fixes)` : p.version);
 
-/** The version a new site starts with: the server's own PHP, unless it no longer gets security fixes. */
+/** The version a new site starts with: the recommended one, else the newest that still gets security fixes. */
 export function preferredPHP(installed: PHPStatus[]): string {
   const fixed = installed.filter((p) => !phpEnded(p));
-  const pick = fixed.find((p) => p.native) ?? fixed[fixed.length - 1] ?? installed.find((p) => p.native);
-  return (pick ?? installed[installed.length - 1])?.version ?? "";
+  const pick = fixed.find((p) => p.recommended) ?? fixed[fixed.length - 1] ?? installed[installed.length - 1];
+  return pick?.version ?? "";
 }
 
 /** Under a PHP version picker: when the chosen version's security fixes have ended, or end soon. */

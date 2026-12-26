@@ -52,6 +52,9 @@ func debianBase() Profile {
 // release is what one Ubuntu release does differently.
 type release struct {
 	version, name, nativePHP, postgres string
+	// recommendedPHP is offered first for PHP sites: the release's own PHP, unless PHP's
+	// developers no longer fix it.
+	recommendedPHP string
 	// mailUnit runs Postfix: its default instance's own unit until Postfix 3.9.1, then
 	// postfix.service itself.
 	mailUnit string
@@ -62,6 +65,7 @@ func ubuntu(r release) Profile {
 	p.Key = "ubuntu-" + r.version
 	p.Name = r.name
 	p.PHP.Native = r.nativePHP
+	p.PHP.Recommended = r.recommendedPHP
 	p.Postgres = PostgreSQL{Version: r.postgres}
 	p.Services.PostgreSQL = "postgresql@" + r.postgres + "-main"
 	p.Services.Mail = r.mailUnit

@@ -105,7 +105,8 @@ func (w *WebStack) Status(ctx context.Context) agentproto.StackStatus {
 	for _, v := range stack.PHPVersions {
 		p := pk[w.OS.PHP.FPMPackage(v)]
 		st.PHP = append(st.PHP, agentproto.PHPStatus{Version: v, Installed: p.Installed, Package: p.Version, Native: w.OS.PHP.IsNative(v),
-			Available: p.Installed || w.phpAvailable(ctx, v), SecurityUntil: stack.PHPSecurityUntil(v).Format(time.DateOnly)})
+			Recommended: v == w.OS.PHP.Recommended,
+			Available:   p.Installed || w.phpAvailable(ctx, v), SecurityUntil: stack.PHPSecurityUntil(v).Format(time.DateOnly)})
 	}
 	_, err := os.Stat(w.path(stack.PanelConf))
 	st.Configured = st.Nginx.Installed && err == nil

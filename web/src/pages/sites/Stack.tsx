@@ -15,11 +15,12 @@ const same = (a: Choice, b: Choice) =>
 /** The web server's first install: start from what the server will host, and fine-tune if wanted. */
 export function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean }) {
   const native = stack.php.find((p) => p.native)?.version;
-  const nativePHP = native ? [native] : [];
+  const recommended = stack.php.find((p) => p.recommended && p.available)?.version ?? native;
+  const firstPHP = recommended ? [recommended] : [];
   const presets: Record<Preset, Choice> = {
-    php: { php: nativePHP, mariadb: true, postgres: false },
+    php: { php: firstPHP, mariadb: true, postgres: false },
     apps: { php: [], mariadb: false, postgres: false },
-    all: { php: nativePHP, mariadb: true, postgres: true },
+    all: { php: firstPHP, mariadb: true, postgres: true },
   };
   const [choice, setChoice] = useState<Choice>(presets.php);
   const [jobId, setJobId] = useState<string>();
@@ -82,7 +83,7 @@ export function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean 
                   <VersionPill
                     key={p.version}
                     on={choice.php.includes(p.version)}
-                    note={phpEnded(p) ? "no security fixes" : p.native ? "recommended" : undefined}
+                    note={phpEnded(p) ? "no security fixes" : p.version === recommended ? "recommended" : undefined}
                     onClick={() => togglePHP(p.version)}
                   >
                     PHP {p.version}

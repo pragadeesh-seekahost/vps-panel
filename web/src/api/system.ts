@@ -110,6 +110,8 @@ export interface PHPStatus {
   installed: boolean;
   package?: string;
   native: boolean;
+  /** Offered first for PHP sites on this server. */
+  recommended: boolean;
   /** Installed, or an install would find its packages. */
   available: boolean;
   /** The last day PHP's developers fix security problems in it (YYYY-MM-DD). */

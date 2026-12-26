@@ -90,6 +90,8 @@ type PHPStatus struct {
 	Installed bool   `json:"installed"`
 	Package   string `json:"package,omitempty"`
 	Native    bool   `json:"native"`
+	// Recommended: offered first for PHP sites on this server.
+	Recommended bool `json:"recommended"`
 	// Available: installed, or an install would find its packages.
 	Available bool `json:"available"`
 	// SecurityUntil is the last day PHP's developers fix security problems in it (YYYY-MM-DD).

@@ -66,10 +66,11 @@ func (p *Profile) MainPackage(c Component) string {
 }
 
 type PHP struct {
-	Native    string
-	Extra     Repo
-	SocketDir string
-	SharedDir string
+	Native      string
+	Recommended string
+	Extra       Repo
+	SocketDir   string
+	SharedDir   string
 
 	confRoot   string
 	unit       string
@@ -169,9 +170,9 @@ func (e *UnsupportedError) Error() string {
 }
 
 var supported = []Profile{
-	ubuntu(release{version: "22.04", name: "Ubuntu 22.04 LTS", nativePHP: "8.1", postgres: "14", mailUnit: "postfix@-.service"}),
-	ubuntu(release{version: "24.04", name: "Ubuntu 24.04 LTS", nativePHP: "8.3", postgres: "16", mailUnit: "postfix@-.service"}),
-	ubuntu(release{version: "26.04", name: "Ubuntu 26.04 LTS", nativePHP: "8.5", postgres: "18", mailUnit: "postfix.service"}),
+	ubuntu(release{version: "22.04", name: "Ubuntu 22.04 LTS", nativePHP: "8.1", recommendedPHP: "8.3", postgres: "14", mailUnit: "postfix@-.service"}),
+	ubuntu(release{version: "24.04", name: "Ubuntu 24.04 LTS", nativePHP: "8.3", recommendedPHP: "8.3", postgres: "16", mailUnit: "postfix@-.service"}),
+	ubuntu(release{version: "26.04", name: "Ubuntu 26.04 LTS", nativePHP: "8.5", recommendedPHP: "8.5", postgres: "18", mailUnit: "postfix.service"}),
 }
 
 func Detect(root string) (*Profile, error) {
