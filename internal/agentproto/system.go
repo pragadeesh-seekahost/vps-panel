@@ -92,6 +92,8 @@ type PHPStatus struct {
 	Native    bool   `json:"native"`
 	// Available: installed, or an install would find its packages.
 	Available bool `json:"available"`
+	// SecurityUntil is the last day PHP's developers fix security problems in it (YYYY-MM-DD).
+	SecurityUntil string `json:"security_until"`
 }
 
 type ServerRepairResult struct {

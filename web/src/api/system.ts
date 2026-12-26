@@ -112,6 +112,8 @@ export interface PHPStatus {
   native: boolean;
   /** Installed, or an install would find its packages. */
   available: boolean;
+  /** The last day PHP's developers fix security problems in it (YYYY-MM-DD). */
+  security_until: string;
 }
 
 export interface StackStatus {

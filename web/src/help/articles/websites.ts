@@ -278,7 +278,7 @@ export const websites: Article[] = [
         p: "Only installed versions are listed. Owners and admins can install more from the **Web stack** card on the [Websites](/sites) page.",
       },
       {
-        warn: "Old PHP versions stop getting security fixes. The security score warns when a site uses one. Before upgrading WordPress or another app, update its plugins first; very old plugins may not support new PHP.",
+        warn: "Each PHP version gets security fixes for a few years. The panel marks a version **no security fixes** once they end, says when they end in the last six months before, and the security score warns when a site uses an old one. Before upgrading WordPress or another app, update its plugins first; very old plugins may not support new PHP.",
       },
     ],
     related: ["php-settings", "web-stack"],

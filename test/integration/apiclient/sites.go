@@ -87,19 +87,26 @@ type stackStatus struct {
 			Installed bool `json:"installed"`
 		} `json:"mariadb"`
 		PHP []struct {
-			Version   string `json:"version"`
-			Installed bool   `json:"installed"`
-			Native    bool   `json:"native"`
-			Available bool   `json:"available"`
+			Version       string `json:"version"`
+			Installed     bool   `json:"installed"`
+			Native        bool   `json:"native"`
+			Available     bool   `json:"available"`
+			SecurityUntil string `json:"security_until"`
 		} `json:"php"`
 		Configured bool `json:"configured"`
 	} `json:"stack"`
 }
 
+// getStack also checks that every PHP version comes with the day its security fixes end, which
+// the panel shows next to each version.
 func getStack(c *client) stackStatus {
 	var st stackStatus
 	code, err := c.do("GET", "/api/v1/stack", nil, &st)
 	expect(err == nil && code == 200, "stack status: %d %v", code, err)
+	for _, p := range st.Stack.PHP {
+		_, err := time.Parse(time.DateOnly, p.SecurityUntil)
+		expect(err == nil, "PHP %s has no end of security fixes: %q", p.Version, p.SecurityUntil)
+	}
 	return st
 }
 

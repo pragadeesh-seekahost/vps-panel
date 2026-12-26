@@ -4,6 +4,7 @@ import { api, errorMessage, Site, WWWMode } from "../../../api";
 import { SlidersHorizontal } from "lucide-react";
 import { Alert, Button, Card, Choice, Field, Select, TextArea } from "../../../components/ui";
 import { parseAliases, wwwOptions } from "../common";
+import { PHPSupportNote, phpLabel } from "../../sites/php";
 
 export function Settings({
   site,
@@ -74,8 +75,9 @@ export function Settings({
             label="PHP version"
             value={php}
             onChange={setPHP}
-            options={installed.map((p) => ({ value: p.version, label: p.version }))}
+            options={installed.map((p) => ({ value: p.version, label: phpLabel(p) }))}
           />
+          <PHPSupportNote php={installed.find((p) => p.version === php)} installed={installed} />
         </div>
       )}
       <TextArea

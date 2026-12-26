@@ -4,6 +4,7 @@ import { Check, Layers, Loader2, Lock } from "lucide-react";
 import { api, errorMessage, Job, StackStatus } from "../../api";
 import JobProgress from "../../components/JobProgress";
 import { Alert, Badge, Button, Card, OptionBoxes, Row, Toggle } from "../../components/ui";
+import { phpEnded } from "./php";
 
 type Choice = { php: string[]; mariadb: boolean; postgres: boolean };
 type Preset = "php" | "apps" | "all";
@@ -81,7 +82,7 @@ export function StackSetup({ stack, busy }: { stack: StackStatus; busy: boolean 
                   <VersionPill
                     key={p.version}
                     on={choice.php.includes(p.version)}
-                    recommended={p.native}
+                    note={phpEnded(p) ? "no security fixes" : p.native ? "recommended" : undefined}
                     onClick={() => togglePHP(p.version)}
                   >
                     PHP {p.version}
@@ -172,12 +173,12 @@ function Always() {
 
 function VersionPill({
   on,
-  recommended,
+  note,
   onClick,
   children,
 }: {
   on: boolean;
-  recommended?: boolean;
+  note?: string;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -194,7 +195,7 @@ function VersionPill({
     >
       {on && <Check size={14} strokeWidth={2.5} aria-hidden />}
       {children}
-      {recommended && <span className="text-xs font-normal text-ink-muted">recommended</span>}
+      {note && <span className="text-xs font-normal text-ink-muted">{note}</span>}
     </button>
   );
 }
@@ -287,11 +288,17 @@ export function StackSummary({ stack, busy }: { stack: StackStatus; busy: boolea
         <Badge tone="green">Nginx {shortVersion(stack.nginx.version)}</Badge>
         {stack.php
           .filter((p) => p.installed)
-          .map((p) => (
-            <Badge key={p.version} tone="green">
-              PHP {p.version}
-            </Badge>
-          ))}
+          .map((p) =>
+            phpEnded(p) ? (
+              <Badge key={p.version} tone="amber">
+                PHP {p.version} (no security fixes)
+              </Badge>
+            ) : (
+              <Badge key={p.version} tone="green">
+                PHP {p.version}
+              </Badge>
+            ),
+          )}
         {stack.mariadb.installed ? (
           <Badge tone="green">MariaDB {shortVersion(stack.mariadb.version)}</Badge>
         ) : (

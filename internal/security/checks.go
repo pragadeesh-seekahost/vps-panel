@@ -9,17 +9,8 @@ import (
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
-
-var PHPEndOfLife = map[string]time.Time{
-	"7.4": time.Date(2022, 11, 28, 0, 0, 0, 0, time.UTC),
-	"8.0": time.Date(2023, 11, 26, 0, 0, 0, 0, time.UTC),
-	"8.1": time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC),
-	"8.2": time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC),
-	"8.3": time.Date(2027, 12, 31, 0, 0, 0, 0, time.UTC),
-	"8.4": time.Date(2028, 12, 31, 0, 0, 0, 0, time.UTC),
-	"8.5": time.Date(2029, 12, 31, 0, 0, 0, 0, time.UTC),
-}
 
 type facts struct {
 	audit     agentproto.SecurityAudit
@@ -216,7 +207,7 @@ func phpCheck(f facts) Check {
 			continue
 		}
 		phpSites++
-		if eol, ok := PHPEndOfLife[s.PHP]; ok && f.now.After(eol) {
+		if stack.PHPEnded(s.PHP, f.now) {
 			old = append(old, s.Display+" (PHP "+s.PHP+")")
 		}
 	}

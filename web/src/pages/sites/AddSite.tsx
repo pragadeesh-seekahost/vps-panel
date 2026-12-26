@@ -18,6 +18,7 @@ import {
 } from "../../components/ui";
 import { navigate } from "../../router";
 import { parseAliases, serverAddress, wwwOptions } from "../site/common";
+import { PHPSupportNote, phpLabel, preferredPHP } from "./php";
 
 export default function AddSitePage() {
   const stackQ = useQuery({ queryKey: ["stack"], queryFn: api.stack });
@@ -57,9 +58,7 @@ function AddSite({
   const [kind, setKind] = useState<SiteKind>(installed.length ? "php" : "static");
   const [node, setNode] = useState(defaultNode);
   const [python, setPython] = useState(defaultPython);
-  const [php, setPHP] = useState(
-    installed.find((p) => p.native)?.version ?? installed[installed.length - 1]?.version ?? "",
-  );
+  const [php, setPHP] = useState(preferredPHP(installed));
   const [www, setWWW] = useState<WWWMode>("apex");
   const [aliases, setAliases] = useState("");
   const create = useMutation({
@@ -128,13 +127,16 @@ function AddSite({
 
             <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
               {kind === "php" && (
-                <Choice
-                  showLabel
-                  label="PHP version"
-                  value={php}
-                  onChange={setPHP}
-                  options={installed.map((p) => ({ value: p.version, label: p.version }))}
-                />
+                <div>
+                  <Choice
+                    showLabel
+                    label="PHP version"
+                    value={php}
+                    onChange={setPHP}
+                    options={installed.map((p) => ({ value: p.version, label: phpLabel(p) }))}
+                  />
+                  <PHPSupportNote php={installed.find((p) => p.version === php)} installed={installed} />
+                </div>
               )}
               {kind === "node" && (
                 <Choice

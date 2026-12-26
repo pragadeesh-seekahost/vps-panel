@@ -10,8 +10,6 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 )
 
-var PHPVersions = []string{"8.1", "8.2", "8.3", "8.4", "8.5"}
-
 const (
 	SitesDir    = "/etc/nginx/skpanel/sites"
 	PanelConf   = "/etc/nginx/conf.d/skpanel.conf"
