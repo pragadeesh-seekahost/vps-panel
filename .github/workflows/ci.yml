@@ -18,7 +18,9 @@ name: CI
 #   (every app on every Node.js, Python and PHP version; with full manual
 #   runs too while the repository is public), or the web stack install
 #   ten times on each Ubuntu (the "nginx" repeat, to catch a rare port
-#   clash). A release is built only from a commit whose full run is green.
+#   clash), or "soak": a panel kept busy like a real server for five hours
+#   on each Ubuntu, checking it stops growing (manual runs only, never in
+#   "all"). A release is built only from a commit whose full run is green.
 # Runs are never cancelled by a newer push: each push is compared with the
 # one before it, so a cancelled run would leave its changes untested.
 on:
@@ -32,7 +34,7 @@ on:
         description: Which real-server jobs to run
         type: choice
         default: all
-        options: [all, frameworks, arm, versions, nginx]
+        options: [all, frameworks, arm, versions, nginx, soak]
 
 permissions:
   contents: read
@@ -49,6 +51,7 @@ jobs:
       arm: ${{ steps.f.outputs.arm }}
       nginx: ${{ steps.f.outputs.nginx }}
       versions: ${{ steps.f.outputs.versions }}
+      soak: ${{ steps.f.outputs.soak }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,11 +63,11 @@ jobs:
           PUBLIC: ${{ !github.event.repository.private }}
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
-          only() { printf 'server=false\nvm=false\nframeworks=false\narm=false\nnginx=false\nversions=false\n%s=true\n' "$1" >> "$GITHUB_OUTPUT"; echo "the $1 jobs only"; exit 0; }
+          only() { printf 'server=false\nvm=false\nframeworks=false\narm=false\nnginx=false\nversions=false\nsoak=false\n%s=true\n' "$1" >> "$GITHUB_OUTPUT"; echo "the $1 jobs only"; exit 0; }
           all() {
             versions=false
             if [ "$EVENT" = workflow_dispatch ]; then versions=$PUBLIC; fi
-            printf 'server=true\nvm=true\nframeworks=true\narm=%s\nnginx=false\nversions=%s\n' "$PUBLIC" "$versions" >> "$GITHUB_OUTPUT"; echo "everything: $1"; exit 0
+            printf 'server=true\nvm=true\nframeworks=true\narm=%s\nnginx=false\nversions=%s\nsoak=false\n' "$PUBLIC" "$versions" >> "$GITHUB_OUTPUT"; echo "everything: $1"; exit 0
           }
           if [ "$EVENT" = workflow_dispatch ] && [ -n "$ONLY" ] && [ "$ONLY" != all ]; then only "$ONLY"; fi
           [ "$EVENT" != workflow_dispatch ] || all "manual run"
@@ -78,7 +81,7 @@ jobs:
           if grep -qE '^(internal/(agent|sites|stack|platform)/|test/integration/(lib|frameworks)\.sh$|test/integration/apiclient/frameworks|\.github/workflows/)' <<<"$files"; then frameworks=true; fi
           arm=false
           if [ "$server" = true ] && [ "$PUBLIC" = true ]; then arm=true; fi
-          printf 'server=%s\nvm=%s\nframeworks=%s\narm=%s\nnginx=false\nversions=false\n' "$server" "$vm" "$frameworks" "$arm" >> "$GITHUB_OUTPUT"
+          printf 'server=%s\nvm=%s\nframeworks=%s\narm=%s\nnginx=false\nversions=false\nsoak=false\n' "$server" "$vm" "$frameworks" "$arm" >> "$GITHUB_OUTPUT"
           echo "real-server jobs: $server; real-VM job: $vm; framework job: $frameworks; ARM jobs: $arm"
 
   web:
@@ -373,6 +376,40 @@ jobs:
   # A real Ubuntu VM (QEMU/KVM inside the runner) for what the runner cannot
   # do to itself: a real reboot, a completely full disk (and a reboot with
   # it), and the out-of-memory killer.
+  # A panel kept busy like a real server for five hours: two websites
+  # deploying from Git by themselves, website email, backups and visitors.
+  # Memory, open files and threads must level off, and the panel's data and
+  # logs must grow slowly; the measurements are kept as an artifact.
+  soak:
+    needs: [web, changes]
+    if: needs.changes.outputs.soak == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist/
+      - name: Warm the Go build cache as the runner user
+        run: go build ./cmd/... ./test/...
+      - name: Five hours busy
+        run: |
+          sudo env "PATH=$PATH" "HOME=$HOME" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
+            SOAK_MINUTES=300 SOAK_OUT=/tmp/soak test/integration/soak.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-${{ matrix.os }}
+          path: /tmp/soak/
+
   vm:
     needs: [web, changes]
     if: needs.changes.outputs.vm == 'true'
@@ -420,7 +457,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck -x packaging/install.sh packaging/motd/90-skpanel test/integration/lib.sh test/integration/run.sh test/integration/upgrade.sh test/integration/frameworks.sh test/integration/stack.sh test/vm/run.sh scripts/install-on-vps.sh
+      - run: shellcheck -x packaging/install.sh packaging/motd/90-skpanel test/integration/lib.sh test/integration/run.sh test/integration/upgrade.sh test/integration/frameworks.sh test/integration/stack.sh test/integration/soak.sh test/vm/run.sh scripts/install-on-vps.sh
 
   image-template:
     runs-on: ubuntu-24.04

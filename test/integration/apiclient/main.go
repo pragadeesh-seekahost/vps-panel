@@ -131,6 +131,7 @@ type options struct {
 	out         string
 	mailDir     string
 	mailBusy    string
+	minutes     int
 }
 
 func main() {
@@ -156,6 +157,7 @@ func main() {
 	fs.StringVar(&o.out, "out", "", "where to write the browser test's sessions")
 	fs.StringVar(&o.mailDir, "mail-dir", "", "where the test email service writes what it receives")
 	fs.StringVar(&o.mailBusy, "mail-busy", "", "the file that keeps the test email service asking later… addresses to try again")
+	fs.IntVar(&o.minutes, "minutes", 300, "how long the soak test keeps the panel busy")
 	fs.Parse(os.Args[2:])
 
 	c := &client{st: &state{Base: *base}, path: *stateFile, http: &http.Client{
@@ -231,6 +233,7 @@ func commands(c *client, o options) map[string]func() error {
 		"deploy":              func() error { return gitDeploy(c) },
 		"deploy-final":        func() error { return deployFinal(c) },
 		"mail-final":          func() error { return mailFinal(c, o.domain) },
+		"soak":                func() error { return soak(c, o.minutes, o.out) },
 		"policy":              func() error { return policy(c, o.autoUpd) },
 		"browser-accounts":    func() error { return browserAccounts(c, o.domain, o.out) },
 		"php-matrix":          func() error { return phpMatrix(c, o.domain) },
