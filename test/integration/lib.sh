@@ -116,12 +116,19 @@ port443_report() {
 	grep -o '("[^"]*",pid=[0-9]*' "$WORK/port443.log" | tr -d '(' | sort -u | sed 's/^/  /' || echo "  none"
 }
 
-# CI runner images ship MySQL, which conflicts with MariaDB, and may run Apache on port 80.
+# CI runner images ship MySQL, which conflicts with MariaDB, and a stopped PostgreSQL, which the
+# panel would take for the owner's own and refuse to back up websites without; they may also run
+# Apache on port 80. A customer's fresh server has none of these.
 clear_runner_services() {
 	if dpkg -l 'mysql-server*' 2>/dev/null | grep -q '^ii'; then
 		systemctl stop mysql 2>/dev/null || true
 		DEBIAN_FRONTEND=noninteractive apt-get purge -y -q 'mysql-server*' 'mysql-client*' mysql-common >/dev/null
 		rm -rf /var/lib/mysql /var/log/mysql
+	fi
+	if dpkg -l 'postgresql*' 2>/dev/null | grep -q '^ii'; then
+		systemctl stop postgresql 2>/dev/null || true
+		DEBIAN_FRONTEND=noninteractive apt-get purge -y -q 'postgresql*' >/dev/null
+		rm -rf /var/lib/postgresql /etc/postgresql /var/log/postgresql
 	fi
 	systemctl stop apache2 2>/dev/null || true
 }
