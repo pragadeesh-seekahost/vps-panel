@@ -95,7 +95,7 @@ func soakRoundWork(c *client, s soakServer, round int) {
 		code, body := appGetPath(soakPHP, "/ci-mail.php?to="+to, "queued")
 		expect(code == 200 && body == "queued", "PHP mail() in round %d: %d %q", round, code, body)
 	}
-	for _, path := range []string{"/api/v1/system/info", "/api/v1/metrics", "/api/v1/sites", "/api/v1/mail/log", "/api/v1/backups", "/api/v1/audit?limit=50",
+	for _, path := range []string{"/api/v1/system/info", "/api/v1/metrics?range=24h&series=mem.used_pct,cpu.used_pct,fs.used_pct:*", "/api/v1/sites", "/api/v1/mail/log", "/api/v1/backups", "/api/v1/audit?limit=50",
 		fmt.Sprintf("/api/v1/sites/%d/deploy", s.app.ID), fmt.Sprintf("/api/v1/sites/%d/deploy", s.php.ID), fmt.Sprintf("/api/v1/sites/%d/stats?range=7d", s.php.ID)} {
 		code, err := c.do("GET", path, nil, nil)
 		expect(err == nil && code == 200, "GET %s in round %d: %d %v", path, round, code, err)
