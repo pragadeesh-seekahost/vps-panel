@@ -152,6 +152,7 @@ func TestSensitiveActionsNeedPassword(t *testing.T) {
 	for _, c := range []struct{ method, path string }{
 		{"DELETE", "/api/v1/sites/1"}, {"POST", "/api/v1/users"}, {"POST", "/api/v1/firewall/change"},
 		{"POST", "/api/v1/backups/destinations/1/password"}, {"POST", "/api/v1/updates/apply"},
+		{"PUT", "/api/v1/mail"},
 	} {
 		rec := owner.do(c.method, c.path, map[string]any{})
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "confirm_required") {

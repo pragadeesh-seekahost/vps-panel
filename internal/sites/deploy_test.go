@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
@@ -267,4 +268,45 @@ func TestDeployWhileBusy(t *testing.T) {
 	if st, _ := svc.DeployStatus(ctx, site); len(st.Deploys) != 2 || st.Deploys[0].Commit != "c2" {
 		t.Fatalf("the next round did not deploy: %+v", st.Deploys)
 	}
+}
+
+// A Git host that stops answering holds up only its own website's automatic deploys.
+func TestAutoDeployPastHungHost(t *testing.T) {
+	svc, ag, r := newService(t)
+	ctx := context.Background()
+	stuck := deploySite(t, svc, r, CreateRequest{Domain: "stuck.example.com", Kind: "php", PHP: "8.3", WWW: "off"})
+	shop := deploySite(t, svc, r, CreateRequest{Domain: "shop.example.com", Kind: "php", PHP: "8.3", WWW: "off"})
+	ag.deploy[agentproto.OpDeployCheck] = agentproto.DeployResult{Commit: "c1"}
+	ag.deploy[agentproto.OpDeployFetch] = agentproto.DeployResult{Commit: "c1", Subject: "First"}
+	for _, s := range []Site{stuck, shop} {
+		job, err := svc.ConnectRepo(ctx, s, DeployRequest{Repo: "https://github.com/priya/" + s.Slug, Branch: "main", Auto: true}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		finished(t, r, *job)
+	}
+	ag.mu.Lock()
+	ag.deploy[agentproto.OpDeployCheck] = agentproto.DeployResult{Commit: "c2"}
+	ag.deploy[agentproto.OpDeployFetch] = agentproto.DeployResult{Commit: "c2", Subject: "Second"}
+	ag.hangSlug, ag.hang = stuck.Slug, make(chan struct{})
+	ag.mu.Unlock()
+	done := make(chan error)
+	go func() { done <- svc.AutoDeploy(ctx) }()
+
+	fetched := func() bool {
+		ag.mu.Lock()
+		defer ag.mu.Unlock()
+		return slices.ContainsFunc(ag.deploys, func(p agentproto.DeployParams) bool { return p.Slug == shop.Slug && p.Kind != "" && p.Repo != "" })
+	}
+	for deadline := time.Now().Add(5 * time.Second); !fetched(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			close(ag.hang)
+			t.Fatal("a website whose Git host stopped answering held up another website's automatic deploy")
+		}
+	}
+	close(ag.hang)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
 }

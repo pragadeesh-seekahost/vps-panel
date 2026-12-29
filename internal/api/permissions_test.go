@@ -199,7 +199,7 @@ var (
 		"POST /api/v1/firewall/change", "POST /api/v1/security/fix/{fix}", "POST /api/v1/sites/{id}/backups/restore",
 		"POST /api/v1/sites/{id}/staging/push", "POST /api/v1/sites/{id}/wordpress/uninstall", "POST /api/v1/terminal/ready",
 		"POST /api/v1/updates/apply", "POST /api/v1/users", "POST /api/v1/users/{id}/reset-password", "POST /api/v1/users/{id}/reset-totp",
-		"PUT /api/v1/ssh-server", "PUT /api/v1/users/{id}",
+		"PUT /api/v1/mail", "PUT /api/v1/ssh-server", "PUT /api/v1/users/{id}",
 	}
 )
 

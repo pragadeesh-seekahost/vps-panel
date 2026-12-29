@@ -163,7 +163,7 @@ func (s *Server) serverRoutes(r chi.Router) {
 	r.Delete("/alerts/channels/{id}", s.deleteNotifier)
 	r.Post("/alerts/channels/{id}/test", s.testNotifier)
 	r.Get("/mail", s.mailStatus)
-	r.Put("/mail", s.mailTurnOn)
+	r.With(s.requireConfirmed).Put("/mail", s.mailTurnOn)
 	r.Post("/mail/off", s.mailTurnOff)
 	r.Get("/mail/log", s.mailLog)
 	r.Post("/mail/test", s.mailTest)

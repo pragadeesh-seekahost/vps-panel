@@ -30,9 +30,16 @@ type fakeAgent struct {
 	// deploy is what the agent answers a deploy check or fetch with; deploys lists what it was asked.
 	deploy  map[string]agentproto.DeployResult
 	deploys []agentproto.DeployParams
+	// A deploy check of the website hangSlug waits until hang is closed, as with a Git host that
+	// stops answering.
+	hangSlug string
+	hang     chan struct{}
 }
 
 func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error {
+	if p, ok := params.(agentproto.DeployParams); ok && op == agentproto.OpDeployCheck && f.hangSlug != "" && p.Slug == f.hangSlug {
+		<-f.hang
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, op)
