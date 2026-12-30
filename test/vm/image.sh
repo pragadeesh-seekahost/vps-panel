@@ -24,7 +24,7 @@ on_exit() {
 			tail -n 60 "$WORK/$n.serial" || true
 			on "$n" 'journalctl -b --no-pager -n 80 -u skpanel-firstboot -u skpanel -u skpanel-agent -u cloud-init' 2>/dev/null || true
 		fi
-		[ -f "$WORK/$n.pid" ] && kill "$(cat "$WORK/$n.pid")" 2>/dev/null || true
+		if [ -f "$WORK/$n.pid" ]; then kill "$(cat "$WORK/$n.pid")" 2>/dev/null || true; fi
 	done
 	rm -rf "$WORK"
 	exit "$status"
