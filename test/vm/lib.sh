@@ -27,7 +27,11 @@ wait_panel() {
 	fail "server $1: the panel does not answer"
 }
 
-servers() { for p in "$WORK"/*.port; do [ -e "$p" ] && basename "$p" .port; done; }
+servers() {
+	for p in "$WORK"/*.port; do
+		if [ -e "$p" ]; then basename "$p" .port; fi
+	done
+}
 
 # boot starts server n from a base image on a disk of the plan's size, with root's password and
 # SSH key set by cloud-init as Virtualizor does. Extra cloud-config lines come from the third
