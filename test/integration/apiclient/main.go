@@ -99,10 +99,12 @@ func (c *client) send(method, path string, body any, out any) (int, []byte, erro
 	return resp.StatusCode, raw, nil
 }
 
+// nextCode returns a code the panel has not taken yet. The panel takes codes at most one step
+// ahead of its clock, so a step further ahead is waited for, as a person waits for a new code.
 func (c *client) nextCode() string {
-	step := auth.TOTPStep(time.Now())
-	if step <= c.st.LastStep {
-		step = c.st.LastStep + 1
+	step := max(auth.TOTPStep(time.Now()), c.st.LastStep+1)
+	for auth.TOTPStep(time.Now())+1 < step {
+		time.Sleep(time.Second)
 	}
 	c.st.LastStep = step
 	code, _ := auth.TOTPCode(c.st.TOTPSecret, step)
