@@ -55,8 +55,11 @@ source "qemu" "ubuntu" {
 
   ssh_username     = "packer"
   ssh_password     = "packer-build-only"
-  ssh_timeout      = "15m"
-  shutdown_command = "sudo shutdown -P now"
+  ssh_timeout = "15m"
+  # The build user goes as the machine powers off: once it is gone, nothing more can be run as it.
+  # The image boots with whatever access Virtualizor provisions (root password / SSH key via
+  # cloud-init).
+  shutdown_command = "sudo sh -c 'rm -f /etc/sudoers.d/90-cloud-init-users; userdel -rf packer; shutdown -P now'"
 }
 
 build {
@@ -83,11 +86,7 @@ build {
       "sudo /tmp/skpanel/install.sh",
       "sudo /opt/skpanel/current/skpanel doctor || true",
       "sudo /opt/skpanel/current/skpanel image-prep --yes",
-      # Remove the build user last; the image boots with whatever access
-      # Virtualizor provisions (root password / SSH key via cloud-init).
       "sudo rm -rf /tmp/skpanel /tmp/skpanel.tar.gz",
-      "sudo sed -i '/^packer:/d' /etc/sudoers.d/90-cloud-init-users 2>/dev/null || true",
-      "sudo userdel -rf packer || true",
     ]
   }
 }
