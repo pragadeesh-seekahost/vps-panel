@@ -1,6 +1,6 @@
 # OS image with the panel pre-installed
 
-This directory builds the Ubuntu images (22.04 and 24.04) that new VPS
+This directory builds the Ubuntu images (22.04, 24.04 and 26.04) that new VPS
 orders are provisioned from. Every server built from them boots with the
 panel installed but unclaimed, and with no secrets shared with any other
 server.
@@ -15,6 +15,7 @@ make dist VERSION=1.0.0 UPDATE_ROOT=/secure/update-repo/metadata/1.root.json
 packer init image/
 packer build -var ubuntu=24.04 -var panel_tarball=dist/skpanel_1.0.0_linux_amd64.tar.gz image/
 packer build -var ubuntu=22.04 -var panel_tarball=dist/skpanel_1.0.0_linux_amd64.tar.gz image/
+packer build -var ubuntu=26.04 -var panel_tarball=dist/skpanel_1.0.0_linux_amd64.tar.gz image/
 ```
 
 The output is `output/skpanel-ubuntu-<version>/skpanel-ubuntu-<version>.qcow2`.

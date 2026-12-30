@@ -24,6 +24,8 @@ import (
 
 	"github.com/sigstore/sigstore/pkg/signature"
 	"github.com/theupdateframework/go-tuf/v2/metadata"
+
+	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 )
 
 var roles = []string{"root", "targets", "snapshot", "timestamp"}
@@ -178,6 +180,9 @@ type PublishOptions struct {
 	MinVersion     string
 	NotesURL       string
 	AllowDowngrade bool
+	// InstallURL is the address the repository is served from. With it, a stable release also
+	// gets the install script behind the one-line install command.
+	InstallURL string
 }
 
 func Publish(dir, keysDir string, o PublishOptions, now time.Time) error {
@@ -200,14 +205,15 @@ func Publish(dir, keysDir string, o PublishOptions, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	if err := addArtifacts(dir, targets, o, &m); err != nil {
+	builds, err := addArtifacts(dir, targets, o, &m)
+	if err != nil {
 		return err
 	}
 	mb, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := addTarget(dir, targets, ChannelTarget(o.Channel), mb, nil); err != nil {
+	if _, err := addTarget(dir, targets, ChannelTarget(o.Channel), mb, nil); err != nil {
 		return err
 	}
 	targets.Signed.Version++
@@ -215,7 +221,22 @@ func Publish(dir, keysDir string, o PublishOptions, now time.Time) error {
 	if err := signAndWrite(dir, keysDir, "targets", targets, fmt.Sprintf("%d.targets.json", targets.Signed.Version)); err != nil {
 		return err
 	}
-	return resignSnapshotAndTimestamp(dir, keysDir, targets.Signed.Version, now)
+	if err := resignSnapshotAndTimestamp(dir, keysDir, targets.Signed.Version, now); err != nil {
+		return err
+	}
+	return writeInstaller(dir, o, builds)
+}
+
+// writeInstaller writes the install script once everything it points at is in place.
+func writeInstaller(dir string, o PublishOptions, builds []InstallerRelease) error {
+	if o.Channel != "stable" || o.InstallURL == "" {
+		return nil
+	}
+	script, err := Installer(o.InstallURL, o.Version, builds)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(filepath.Join(dir, InstallerFile), script, 0o644)
 }
 
 func (o PublishOptions) validate() error {
@@ -227,6 +248,11 @@ func (o PublishOptions) validate() error {
 	}
 	if len(o.Artifacts) == 0 {
 		return errors.New("at least one artifact is required")
+	}
+	if o.InstallURL != "" {
+		if err := ValidInstallURL(o.InstallURL); err != nil {
+			return err
+		}
 	}
 	for arch := range o.Artifacts {
 		if arch != "amd64" && arch != "arm64" {
@@ -268,26 +294,31 @@ func newManifest(o PublishOptions, prev *Manifest, now time.Time) (Manifest, err
 	return m, nil
 }
 
-func addArtifacts(dir string, targets *metadata.Metadata[metadata.TargetsType], o PublishOptions, m *Manifest) error {
+func addArtifacts(dir string, targets *metadata.Metadata[metadata.TargetsType], o PublishOptions, m *Manifest) ([]InstallerRelease, error) {
+	var builds []InstallerRelease
 	for _, arch := range slices.Sorted(maps.Keys(o.Artifacts)) {
 		data, err := os.ReadFile(o.Artifacts[arch])
 		if err != nil {
-			return err
+			return nil, err
 		}
 		name := ArtifactTarget(o.Version, arch)
 		custom, _ := json.Marshal(map[string]string{"version": o.Version, "arch": arch})
-		if err := addTarget(dir, targets, name, data, custom); err != nil {
-			return err
+		stored, err := addTarget(dir, targets, name, data, custom)
+		if err != nil {
+			return nil, err
 		}
 		m.Artifacts[arch] = name
+		sum := sha256.Sum256(data)
+		builds = append(builds, InstallerRelease{Arch: arch, Path: stored, SHA256: hex.EncodeToString(sum[:])})
 	}
-	return nil
+	return builds, nil
 }
 
-func addTarget(dir string, targets *metadata.Metadata[metadata.TargetsType], name string, data, custom []byte) error {
+// addTarget stores data under its hashed name and returns that name's path in the repository.
+func addTarget(dir string, targets *metadata.Metadata[metadata.TargetsType], name string, data, custom []byte) (string, error) {
 	info, err := metadata.TargetFile().FromBytes(name, data, "sha256")
 	if err != nil {
-		return err
+		return "", err
 	}
 	if custom != nil {
 		raw := json.RawMessage(custom)
@@ -295,11 +326,12 @@ func addTarget(dir string, targets *metadata.Metadata[metadata.TargetsType], nam
 	}
 	targets.Signed.Targets[name] = info
 	sum := sha256.Sum256(data)
-	out := filepath.Join(dir, "targets", filepath.FromSlash(path.Dir(name)), hex.EncodeToString(sum[:])+"."+path.Base(name))
+	stored := path.Join("targets", path.Dir(name), hex.EncodeToString(sum[:])+"."+path.Base(name))
+	out := filepath.Join(dir, filepath.FromSlash(stored))
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
-		return err
+		return "", err
 	}
-	return os.WriteFile(out, data, 0o644)
+	return stored, os.WriteFile(out, data, 0o644)
 }
 
 func readManifest(dir string, targets *metadata.Metadata[metadata.TargetsType], channel string) (*Manifest, error) {

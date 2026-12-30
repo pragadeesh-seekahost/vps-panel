@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Installs SeekaDock {{.Version}} on an Ubuntu server:
+#   curl -fsSL {{.Base}}/install.sh | sudo bash
+# skpanel-release writes this script for each stable release. The release is downloaded from the
+# same server and must match the SHA-256 below before anything in it runs.
+set -euo pipefail
+
+# The script is one function called on its last line, so a download cut short runs nothing.
+main() {
+	local base="{{.Base}}" version="{{.Version}}" arch file sum
+	[ "$(id -u)" -eq 0 ] || fail "run it as root: curl -fsSL $base/install.sh | sudo bash"
+	case "$(uname -m)" in
+	x86_64) arch=amd64 ;;
+	aarch64 | arm64) arch=arm64 ;;
+	*) fail "SeekaDock runs on 64-bit Intel or AMD (x86_64) and ARM (aarch64) servers; this one is $(uname -m)" ;;
+	esac
+	case "$arch" in
+{{- range .Files}}
+	{{.Arch}}) file="{{.Path}}" sum="{{.SHA256}}" ;;
+{{- end}}
+	*) fail "SeekaDock $version has no build for $arch servers yet" ;;
+	esac
+	for tool in curl tar sha256sum; do
+		command -v "$tool" >/dev/null || fail "$tool is needed: apt-get install -y $tool"
+	done
+	# work is global: the exit trap runs after main has returned.
+	work=$(mktemp -d)
+	trap 'rm -rf "$work"' EXIT
+	echo "==> downloading SeekaDock $version for $arch"
+	curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
+		--retry 3 --connect-timeout 20 -o "$work/release.tar.gz" "$base/$file" ||
+		fail "could not download $base/$file"
+	echo "$sum  $work/release.tar.gz" | sha256sum --check --status ||
+		fail "the download does not match this release's SHA-256, so nothing was installed"
+	tar -xzf "$work/release.tar.gz" -C "$work"
+	# The installer reads nothing from the terminal; the rest of this script stays out of its way.
+	SKPANEL_UPDATE_URL="$base" "$work/skpanel_${version}_linux_$arch/install.sh" "$@" </dev/null
+}
+
+fail() {
+	echo "install: $*" >&2
+	exit 1
+}
+
+main "$@"

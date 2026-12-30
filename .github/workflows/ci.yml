@@ -471,4 +471,7 @@ jobs:
       - run: packer init image/
         env:
           PACKER_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - run: touch /tmp/placeholder.tar.gz && packer validate -var panel_tarball=/tmp/placeholder.tar.gz image/
+      - name: Validate the image for each Ubuntu release
+        run: |
+          touch /tmp/placeholder.tar.gz
+          for v in 22.04 24.04 26.04; do packer validate -var ubuntu="$v" -var panel_tarball=/tmp/placeholder.tar.gz image/; done

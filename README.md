@@ -102,7 +102,23 @@ make dev-serve            # API on https://127.0.0.1:8443
 cd web && npm run dev     # optional: Vite dev server with hot reload, proxies /api
 ```
 
-## Installing a test build
+## Installing
+
+There are three ways, and each installs the same release tarball on Ubuntu 22.04, 24.04 or 26.04:
+
+- **A SeekaHost VPS** comes with the panel already installed, from the image in `image/`.
+- **The one-line install command** on any other Ubuntu server (64-bit Intel/AMD or ARM):
+
+  ```sh
+  curl -fsSL https://updates.seekahost.com/skpanel/install.sh | sudo bash
+  ```
+
+  `skpanel-release publish` writes this script for every stable release. It downloads that
+  release from the update server and checks it against the SHA-256 in the script before
+  anything in it runs. The panel then takes its updates from the same server.
+- **By hand:** download the release tarball, unpack it and run `./install.sh` in it (below).
+
+### Installing a test build
 
 Use an Ubuntu 22.04, 24.04 or 26.04 test VPS:
 

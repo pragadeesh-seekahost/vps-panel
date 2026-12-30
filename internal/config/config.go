@@ -15,6 +15,9 @@ import (
 
 const DefaultPath = "/etc/skpanel/config.toml"
 
+// DefaultUpdateURL is where panels get updates and the one-line install command gets the panel.
+const DefaultUpdateURL = "https://updates.seekahost.com/skpanel"
+
 type Config struct {
 	Listen                string `toml:"listen"`
 	DataDir               string `toml:"data_dir"`
@@ -57,8 +60,8 @@ func Default() Config {
 		ClaimWithRootPassword: true,
 
 		Update: Update{
-			MetadataURL: "https://updates.seekahost.com/skpanel/metadata",
-			TargetsURL:  "https://updates.seekahost.com/skpanel/targets",
+			MetadataURL: DefaultUpdateURL + "/metadata",
+			TargetsURL:  DefaultUpdateURL + "/targets",
 			RootFile:    "/etc/skpanel/update/root.json",
 			PolicyFile:  "/etc/skpanel/update.json",
 			StateDir:    "/var/lib/skpanel/update",

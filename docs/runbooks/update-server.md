@@ -45,8 +45,20 @@ make dist VERSION=1.2.0 UPDATE_ROOT=update-repo/metadata/1.root.json
 bin/skpanel-release publish --repo update-repo --keys keys --channel beta --version 1.2.0 \
   --artifact amd64=dist/skpanel_1.2.0_linux_amd64.tar.gz \
   --artifact arm64=dist/skpanel_1.2.0_linux_arm64.tar.gz
-# upload update-repo/metadata and update-repo/targets to the static host
+# upload update-repo/metadata, update-repo/targets and, for stable, update-repo/install.sh
 ```
+
+Publishing to `stable` also writes `install.sh`, the script behind the
+one-line install command:
+
+```sh
+curl -fsSL https://updates.seekahost.com/skpanel/install.sh | sudo bash
+```
+
+It names that release's tarballs and their SHA-256, so upload it after the
+targets, and serve it with a short cache time (5 minutes or less) so new
+servers get the new release soon after it is published. `--url` sets the
+address it downloads from, when the repository is served elsewhere.
 
 Promote to stable by publishing the same tarballs with `--channel stable`.
 

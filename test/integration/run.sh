@@ -5,6 +5,7 @@ set -euo pipefail
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 WORK=$(mktemp -d /tmp/skpanel-it.XXXXXX)
 UPDATE_PORT=8099
+UPDATE_URL="https://updates.ci-test.example:$UPDATE_PORT"
 ROOT_PASSWORD="Ci-Root-Pass-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 STATE="$WORK/session.json"
 GO=${GO:-go}
@@ -25,6 +26,7 @@ on_exit() {
 		tail -n 40 "$WORK/pebble.log" 2>/dev/null || true
 		tail -n 20 "$WORK/s3server.log" 2>/dev/null || true
 		tail -n 20 "$WORK/smtpserver.log" 2>/dev/null || true
+		tail -n 20 "$WORK/updates.log" 2>/dev/null || true
 		journalctl -t postfix/smtp -t postfix/qmgr -t postfix/master --no-pager -n 40 2>&1 || true
 	fi
 	if [ -n "${HTTP_PID:-}" ]; then kill "$HTTP_PID" 2>/dev/null || true; fi
@@ -45,7 +47,7 @@ build() { build_tarball "$REPO_ROOT" "$1" "$WORK/repo/metadata/1.root.json"; }
 publish() {
 	local v=$1 t=$2
 	shift 2
-	"$WORK/skpanel-release" publish --repo "$WORK/repo" --keys "$WORK/keys" --channel stable --version "$v" --artifact "$ARCH=$t" "$@"
+	"$WORK/skpanel-release" publish --repo "$WORK/repo" --keys "$WORK/keys" --url "$UPDATE_URL" --channel stable --version "$v" --artifact "$ARCH=$t" "$@" >/dev/null
 }
 # Output is captured first, so an early-exiting grep cannot SIGPIPE the command.
 expect_output() {
@@ -62,11 +64,26 @@ log "building the release tool, API client and a signed update repository"
 CGO_ENABLED=0 "$GO" build -o "$WORK/skpanel-release" ./cmd/skpanel-release
 CGO_ENABLED=0 "$GO" build -o "$WORK/apiclient" ./test/integration/apiclient
 "$WORK/skpanel-release" init --repo "$WORK/repo" --keys "$WORK/keys" >/dev/null
-(cd "$WORK/repo" && exec python3 -m http.server "$UPDATE_PORT" --bind 127.0.0.1 >/dev/null 2>&1) &
+
+# The update server, over HTTPS as a real one is, under its own name. The panel reads the trusted
+# certificates when it starts, so this one and the test email service's are trusted before the
+# panel is installed.
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=updates.ci-test.example \
+	-addext subjectAltName=DNS:updates.ci-test.example -keyout "$WORK/updates.key" -out "$WORK/updates.crt" 2>/dev/null
+cp "$WORK/updates.crt" /usr/local/share/ca-certificates/skpanel-test-updates.crt
+grep -q "updates.ci-test.example" /etc/hosts || echo "127.0.0.1 updates.ci-test.example" >>/etc/hosts
+python3 -c '
+import functools, http.server, ssl, sys
+port, root, cert, key = sys.argv[1:]
+server = http.server.ThreadingHTTPServer(("127.0.0.1", int(port)), functools.partial(http.server.SimpleHTTPRequestHandler, directory=root))
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain(cert, key)
+server.socket = tls.wrap_socket(server.socket, server_side=True)
+server.serve_forever()
+' "$UPDATE_PORT" "$WORK/repo" "$WORK/updates.crt" "$WORK/updates.key" >"$WORK/updates.log" 2>&1 &
 HTTP_PID=$!
 
-# The test email service website email goes out through. The panel reads the trusted certificates
-# when it starts, so the service's own CA is trusted before the panel is installed.
+# The test email service website email goes out through.
 CGO_ENABLED=0 "$GO" build -o "$WORK/smtpserver" ./test/integration/smtpserver
 mkdir -p "$WORK/mailbox"
 touch "$WORK/smtp-busy"
@@ -76,6 +93,8 @@ for _ in $(seq 1 50); do [ -s "$WORK/smtp-ca.pem" ] && break; sleep 0.2; done
 [ -s "$WORK/smtp-ca.pem" ] || fail "test email service did not start"
 cp "$WORK/smtp-ca.pem" /usr/local/share/ca-certificates/skpanel-test-smtp.crt
 update-ca-certificates >/dev/null
+for _ in $(seq 1 50); do curl -fsS -o /dev/null "$UPDATE_URL/metadata/1.root.json" 2>/dev/null && break; sleep 0.2; done
+curl -fsS -o /dev/null "$UPDATE_URL/metadata/1.root.json" || fail "the update server does not answer over HTTPS: $(cat "$WORK/updates.log")"
 grep -q "smtp.ci-test.example" /etc/hosts || echo "127.0.0.1 smtp.ci-test.example" >>/etc/hosts
 
 V1=1.0.0 V2=1.0.1 VBAD=1.0.2 V3=1.0.3
@@ -91,10 +110,10 @@ tar -C "$WORK/bad" -czf "$TBAD" "skpanel_${VBAD}_linux_${ARCH}"
 # A real update server always offers the installed release.
 publish $V1 "$T1"
 
-log "installing $V1 from its tarball"
-mkdir -p "$WORK/install" && tar -C "$WORK/install" -xzf "$T1"
-SKPANEL_UPDATE_URL="http://127.0.0.1:$UPDATE_PORT" "$WORK/install/skpanel_${V1}_linux_${ARCH}/install.sh" --force
+log "installing $V1 with the one-line install command, as a customer would"
+curl -fsSL "$UPDATE_URL/install.sh" | bash
 wait_healthy $V1
+grep -qF "metadata_url = \"$UPDATE_URL/metadata\"" /etc/skpanel/config.toml || fail "the panel does not update from where it was installed from: $(grep _url /etc/skpanel/config.toml)"
 [ "$(current)" = $V1 ] || fail "current is $(current)"
 [ "$(command -v skpanel)" = /usr/local/bin/skpanel ] || fail "skpanel is not on PATH"
 [ "$(systemctl is-enabled skpanel-update.timer)" = enabled ] || fail "update timer not enabled"

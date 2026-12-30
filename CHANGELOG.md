@@ -4,6 +4,13 @@
 
 ### Added
 
+- **One-line install command:** `curl -fsSL
+  https://updates.seekahost.com/skpanel/install.sh | sudo bash` installs the
+  panel on any Ubuntu 22.04, 24.04 or 26.04 server, Intel/AMD or ARM. The
+  script is written with each stable release, downloads it from the update
+  server and checks it against the release's SHA-256 before anything in it
+  runs; the panel then updates from the same server.
+
 - **Website email:** every website's emails (password resets, contact
   forms, orders) go out through an email service the owner already has,
   such as Gmail, Brevo, Amazon SES, Mailgun or SendGrid. The panel signs in
