@@ -15,63 +15,16 @@ ROOT_PASSWORD="img-Root-$(head -c 9 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
 
 # shellcheck source=test/integration/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../integration/lib.sh"
+# shellcheck source=test/vm/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 on_exit() {
 	status=$?
-	for n in a b; do
-		if [ "$status" -ne 0 ] && [ -f "$WORK/$n.serial" ]; then
-			echo "---- server $n console (last lines) ----"
-			tail -n 60 "$WORK/$n.serial" || true
-			on "$n" 'journalctl -b --no-pager -n 80 -u skpanel-firstboot -u skpanel -u skpanel-agent -u cloud-init' 2>/dev/null || true
-		fi
-		if [ -f "$WORK/$n.pid" ]; then kill "$(cat "$WORK/$n.pid")" 2>/dev/null || true; fi
-	done
+	stop_servers "$status"
 	rm -rf "$WORK"
 	exit "$status"
 }
 trap on_exit EXIT
-
-port() { case $1 in a) echo 2231 ;; b) echo 2232 ;; esac; }
-
-on() {
-	local n=$1
-	shift
-	ssh -i "$WORK/key" -p "$(port "$n")" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-		-o ConnectTimeout=5 -o ServerAliveInterval=10 -o LogLevel=ERROR root@127.0.0.1 "$@"
-}
-
-wait_ssh() {
-	local end=$((SECONDS + 600))
-	until on "$1" true 2>/dev/null; do
-		[ $SECONDS -lt $end ] || fail "server $1 did not come up over SSH in 10 minutes"
-		sleep 3
-	done
-}
-
-# boot starts a server from the image on a disk of the plan's size, with the order's root password
-# and SSH key, as Virtualizor does.
-boot() {
-	local n=$1
-	qemu-img create -q -f qcow2 -b "$(realpath "$IMAGE")" -F qcow2 "$WORK/$n.qcow2" 25G
-	cat >"$WORK/$n.user-data" <<EOF
-#cloud-config
-disable_root: false
-ssh_pwauth: false
-users:
-  - name: root
-    ssh_authorized_keys: ["$(cat "$WORK/key.pub")"]
-chpasswd:
-  expire: false
-  users:
-    - {name: root, password: "$ROOT_PASSWORD", type: text}
-EOF
-	printf 'instance-id: vps-%s\nlocal-hostname: vps-%s\n' "$n" "$n" >"$WORK/$n.meta-data"
-	cloud-localds "$WORK/$n.seed.iso" "$WORK/$n.user-data" "$WORK/$n.meta-data"
-	qemu-system-x86_64 -machine accel=kvm -cpu host -smp 2 -m 2048 \
-		-drive "file=$WORK/$n.qcow2,if=virtio" -drive "file=$WORK/$n.seed.iso,if=virtio,format=raw" \
-		-nic "user,model=virtio,hostfwd=tcp:127.0.0.1:$(port "$n")-:22" \
-		-display none -serial "file:$WORK/$n.serial" -daemonize -pidfile "$WORK/$n.pid"
-}
 
 # identity prints what must differ between any two servers built from the image and stay the same
 # on each: its machine id, SSH host key and panel certificate.
@@ -84,8 +37,7 @@ identity() {
 first_boot() {
 	local n=$1
 	on "$n" 'cloud-init status --wait >/dev/null || true'
-	for _ in $(seq 1 60); do on "$n" 'curl -fsk -o /dev/null https://127.0.0.1:8443/healthz' 2>/dev/null && break; sleep 2; done
-	on "$n" 'curl -fsk -o /dev/null https://127.0.0.1:8443/healthz' || fail "server $n: the panel does not answer"
+	wait_panel "$n"
 	on "$n" 'systemctl is-active --quiet skpanel-firstboot && test -f /var/lib/skpanel/.initialized' ||
 		fail "server $n: first-boot setup did not run"
 	on "$n" 'test "$(wc -c </etc/machine-id)" -eq 33' || fail "server $n has no machine id"
@@ -96,8 +48,7 @@ first_boot() {
 		fail "server $n does not take updates"
 	on "$n" 'sh /etc/update-motd.d/90-skpanel' | grep -F "Claim code:" >/dev/null || fail "server $n: the login message shows no claim code"
 	on "$n" '/opt/skpanel/current/skpanel doctor' || fail "server $n: doctor reports failures"
-	scp -q -i "$WORK/key" -P "$(port "$n")" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
-		"$CLIENT" root@127.0.0.1:/root/apiclient
+	copy_to "$n" "$CLIENT" /root/apiclient
 }
 
 log "building the Ubuntu $UBUNTU image with the panel pre-installed"
@@ -107,9 +58,8 @@ packer build -var ubuntu="$UBUNTU" -var panel_tarball="$TARBALL" image/
 ls -lh "$IMAGE"
 
 log "booting two servers from the image, as Virtualizor provisions a VPS"
-ssh-keygen -q -t ed25519 -N '' -f "$WORK/key"
-boot a
-boot b
+boot a "$IMAGE"
+boot b "$IMAGE"
 wait_ssh a
 wait_ssh b
 first_boot a
@@ -132,7 +82,7 @@ log "a claimed server keeps its identity and setup across a reboot"
 on a 'systemctl reboot' || true
 sleep 10
 wait_ssh a
-for _ in $(seq 1 60); do on a 'curl -fsk -o /dev/null https://127.0.0.1:8443/healthz' 2>/dev/null && break; sleep 2; done
+wait_panel a
 [ "$(identity a)" = "$ID_A" ] || fail "server a changed identity on reboot"
 on a '/root/apiclient login --state /root/st.json' || fail "sign-in after the reboot"
 

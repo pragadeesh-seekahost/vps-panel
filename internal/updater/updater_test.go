@@ -96,10 +96,13 @@ type env struct {
 	now      time.Time
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvAt(t, time.Now()) }
+
+// newEnvAt sets the update server up as it was at now, which may be in the past.
+func newEnvAt(t *testing.T, now time.Time) *env {
 	t.Helper()
 	e := &env{t: t, repo: t.TempDir(), keys: t.TempDir(), work: t.TempDir(), prefix: t.TempDir(),
-		services: &fakeServices{}, db: &fakeDB{}, broken: map[string]bool{}, now: time.Now()}
+		services: &fakeServices{}, db: &fakeDB{}, broken: map[string]bool{}, now: now}
 	if err := release.Init(e.repo, e.keys, e.now); err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +308,7 @@ func TestExpiredTimestampIsRefused(t *testing.T) {
 	if _, err := e.updater("1.0.0").Check(context.Background()); err == nil {
 		t.Fatal("expired metadata accepted")
 	}
-	if err := release.RefreshTimestamp(e.repo, e.keys, time.Now()); err != nil {
+	if err := release.Refresh(e.repo, e.keys, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.updater("1.0.0").Check(context.Background()); err != nil {

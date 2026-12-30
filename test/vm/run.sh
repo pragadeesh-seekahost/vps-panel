@@ -63,12 +63,7 @@ client() {
 }
 
 log "Ubuntu $CODENAME cloud image"
-mkdir -p "$CACHE"
-IMG="$CACHE/$CODENAME.img"
-if [ ! -s "$IMG" ]; then
-	curl -fsSL --retry 3 -o "$IMG.part" "https://cloud-images.ubuntu.com/$CODENAME/current/$CODENAME-server-cloudimg-amd64.img"
-	mv "$IMG.part" "$IMG"
-fi
+IMG=$(cloud_image "$CODENAME")
 qemu-img create -q -f qcow2 -b "$IMG" -F qcow2 "$WORK/disk.qcow2" 16G
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/key"
 cat >"$WORK/user-data" <<EOF

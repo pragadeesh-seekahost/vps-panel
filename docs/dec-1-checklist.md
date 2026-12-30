@@ -271,20 +271,24 @@ visitors, but no customer needs this yet.
 
 ## 7. Before customers get it (Phase R in docs/PLAN.md)
 
-- [ ] Update server: pick the update hostname, static host and CDN, the
-      signing-key ceremony (`docs/runbooks/update-server.md`), a release
-      workflow (tag, `make dist`, sign, publish to `beta`) and the daily
-      timestamp job with an alert. Until then automatic updates cannot run
-      ("no update root" in `skpanel doctor`).
+- [ ] Update server: pick the static host and CDN for
+      `updates.seekahost.com`, hold the signing-key ceremony
+      (`docs/runbooks/update-server.md`), and run the daily `refresh` job
+      with an alert. Until then automatic updates cannot run ("no update
+      root" in `skpanel doctor`). Done in code: the release tool renews
+      every signature before it expires and the root keys once a year,
+      and can replace a leaked online key; the whole runbook is rehearsed
+      in CI on test servers (`test/release/rehearsal.sh`).
 - [ ] Test fleet: 2 or 3 spare VPSes (Ubuntu 22.04 and 24.04) that run the
       integration test nightly and follow `beta`.
-- [ ] Virtualizor OS template: build with Packer (`image/README.md`), import
-      with cloud-init; two VPSes from one template must get different claim
-      codes, certificates, machine ids and host keys.
+- [ ] Virtualizor OS template: import the Packer image (`image/README.md`)
+      with cloud-init. CI already builds it for 22.04, 24.04 and 26.04 and
+      checks two servers from one image get different claim codes,
+      certificates, machine ids and host keys.
 - [ ] Internal trial: 5 to 10 SeekaHost servers on `beta` for two weeks,
       with `docs/runbooks/test-on-vps.md`.
-- [ ] Existing customers: a one-command `install.sh` that checks the signed
-      tarball first, and a help article.
+- [ ] Existing customers: a help article for the one-line install command
+      (built: it checks the signed tarball before running anything).
 
 ## 8. Features postponed for later
 

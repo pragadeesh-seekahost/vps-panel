@@ -124,6 +124,7 @@ type options struct {
 	unit        string
 	action      string
 	autoUpd     bool
+	channel     string
 	claimCode   string
 	domain      string
 	aliases     string
@@ -150,6 +151,7 @@ func main() {
 	fs.StringVar(&o.unit, "unit", "cron", "service")
 	fs.StringVar(&o.action, "action", "restart", "service action")
 	fs.BoolVar(&o.autoUpd, "auto", true, "auto-update policy")
+	fs.StringVar(&o.channel, "channel", "stable", "update channel")
 	fs.StringVar(&o.claimCode, "code", "", "claim code (instead of the root password)")
 	fs.StringVar(&o.domain, "domain", "", "site domain")
 	fs.StringVar(&o.aliases, "aliases", "", "comma-separated extra domains")
@@ -236,7 +238,7 @@ func commands(c *client, o options) map[string]func() error {
 		"deploy-final":        func() error { return deployFinal(c) },
 		"mail-final":          func() error { return mailFinal(c, o.domain) },
 		"soak":                func() error { return soak(c, o.minutes, o.out) },
-		"policy":              func() error { return policy(c, o.autoUpd) },
+		"policy":              func() error { return policy(c, o.autoUpd, o.channel) },
 		"browser-accounts":    func() error { return browserAccounts(c, o.domain, o.out) },
 		"php-matrix":          func() error { return phpMatrix(c, o.domain) },
 		"more-routes":         func() error { return moreRoutes(c, o.domain) },
@@ -245,11 +247,11 @@ func commands(c *client, o options) map[string]func() error {
 	}
 }
 
-func policy(c *client, auto bool) error {
+func policy(c *client, auto bool, channel string) error {
 	var info map[string]any
-	code, err := c.do("PUT", "/api/v1/updates/policy", map[string]any{"auto": auto, "channel": "stable", "window": "", "pin": ""}, &info)
+	code, err := c.do("PUT", "/api/v1/updates/policy", map[string]any{"auto": auto, "channel": channel, "window": "", "pin": ""}, &info)
 	expect(err == nil && code == 200, "set policy: %d %v", code, err)
-	fmt.Println("ok: update policy auto =", auto)
+	fmt.Println("ok: update policy auto =", auto, "channel =", channel)
 	return nil
 }
 

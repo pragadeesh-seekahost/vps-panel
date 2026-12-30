@@ -57,6 +57,18 @@ func writeKey(keysDir, role string, k ed25519.PrivateKey) error {
 	return f.Close()
 }
 
+// newKey writes a new signing key for role into keysDir and returns its public half.
+func newKey(keysDir, role string) (*metadata.Key, error) {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	if err := writeKey(keysDir, role, priv); err != nil {
+		return nil, err
+	}
+	return metadata.KeyFromPublicKey(priv.Public())
+}
+
 func LoadSigner(keysDir, role string) (signature.Signer, error) {
 	raw, err := os.ReadFile(keyPath(keysDir, role))
 	if err != nil {
@@ -92,14 +104,7 @@ func Init(dir, keysDir string, now time.Time) error {
 
 	root := metadata.Root(now.Add(DefaultRootExpiry))
 	for _, role := range roles {
-		_, priv, err := ed25519.GenerateKey(rand.Reader)
-		if err != nil {
-			return err
-		}
-		if err := writeKey(keysDir, role, priv); err != nil {
-			return err
-		}
-		k, err := metadata.KeyFromPublicKey(priv.Public())
+		k, err := newKey(keysDir, role)
 		if err != nil {
 			return err
 		}
@@ -189,11 +194,7 @@ func Publish(dir, keysDir string, o PublishOptions, now time.Time) error {
 	if err := o.validate(); err != nil {
 		return err
 	}
-	tp, err := latest(dir, "targets")
-	if err != nil {
-		return err
-	}
-	targets, err := metadata.Targets().FromFile(tp)
+	targets, err := loadTargets(dir)
 	if err != nil {
 		return err
 	}
@@ -216,12 +217,7 @@ func Publish(dir, keysDir string, o PublishOptions, now time.Time) error {
 	if _, err := addTarget(dir, targets, ChannelTarget(o.Channel), mb, nil); err != nil {
 		return err
 	}
-	targets.Signed.Version++
-	targets.Signed.Expires = now.Add(DefaultTargetsExpiry).UTC()
-	if err := signAndWrite(dir, keysDir, "targets", targets, fmt.Sprintf("%d.targets.json", targets.Signed.Version)); err != nil {
-		return err
-	}
-	if err := resignSnapshotAndTimestamp(dir, keysDir, targets.Signed.Version, now); err != nil {
+	if err := signTargets(dir, keysDir, targets, now); err != nil {
 		return err
 	}
 	return writeInstaller(dir, o, builds)
@@ -350,39 +346,4 @@ func readManifest(dir string, targets *metadata.Metadata[metadata.TargetsType], 
 		return nil, err
 	}
 	return &m, nil
-}
-
-func resignSnapshotAndTimestamp(dir, keysDir string, targetsVersion int64, now time.Time) error {
-	sp, err := latest(dir, "snapshot")
-	if err != nil {
-		return err
-	}
-	snapshot, err := metadata.Snapshot().FromFile(sp)
-	if err != nil {
-		return err
-	}
-	snapshot.Signed.Meta["targets.json"] = &metadata.MetaFiles{Version: targetsVersion}
-	snapshot.Signed.Version++
-	snapshot.Signed.Expires = now.Add(DefaultSnapshotExpiry).UTC()
-	if err := signAndWrite(dir, keysDir, "snapshot", snapshot, fmt.Sprintf("%d.snapshot.json", snapshot.Signed.Version)); err != nil {
-		return err
-	}
-	return resignTimestamp(dir, keysDir, snapshot.Signed.Version, now)
-}
-
-func resignTimestamp(dir, keysDir string, snapshotVersion int64, now time.Time) error {
-	timestamp, err := metadata.Timestamp().FromFile(filepath.Join(dir, "metadata", "timestamp.json"))
-	if err != nil {
-		return err
-	}
-	if snapshotVersion > 0 {
-		timestamp.Signed.Meta["snapshot.json"] = &metadata.MetaFiles{Version: snapshotVersion}
-	}
-	timestamp.Signed.Version++
-	timestamp.Signed.Expires = now.Add(DefaultTimestampExpiry).UTC()
-	return signAndWrite(dir, keysDir, "timestamp", timestamp, "timestamp.json")
-}
-
-func RefreshTimestamp(dir, keysDir string, now time.Time) error {
-	return resignTimestamp(dir, keysDir, 0, now)
 }

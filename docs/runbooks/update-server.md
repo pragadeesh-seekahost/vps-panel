@@ -17,11 +17,13 @@ release if the hostname differs.
 | `root.key` | which keys may sign each role | **Offline**: hardware token or an air-gapped machine, held by 2 named people | 1 year |
 | `targets.key` | what can be installed (releases, channel manifests) | Release pipeline secret | 90 days |
 | `snapshot.key` | a consistent view of `targets` | Release pipeline secret | 30 days |
-| `timestamp.key` | freshness | Daily job secret | 3 days |
+| `timestamp.key` | freshness | Release pipeline secret | 3 days |
 
-If the timestamp is not re-signed for 3 days, panels stop accepting
-metadata. They keep running, but they won't update. This expiry is what
-stops an attacker from freezing servers on an old release.
+Panels refuse signed files past their expiry. They keep running, but they
+won't update. The short timestamp expiry is what stops an attacker from
+freezing servers on an old release. The daily job (below) renews every
+signature before it expires, so a quiet stretch without releases is safe;
+the root keys are renewed once a year by hand.
 
 ## One-time setup (key ceremony)
 
@@ -35,7 +37,7 @@ bin/skpanel-release init --repo update-repo --keys keys
 Then:
 
 1. Store `keys/root.key` offline, with a sealed backup.
-2. Move `targets.key`, `snapshot.key` and `timestamp.key` into the pipeline's secret store.
+2. Move `targets.key`, `snapshot.key` and `timestamp.key` into the pipeline's secret store. The release pipeline and the daily job both use them.
 3. Commit `update-repo/metadata/1.root.json` to the release process. Every build bundles it with `make dist UPDATE_ROOT=...`, and installs pin it as `/etc/skpanel/update/root.json`.
 
 ## Publishing a release
@@ -45,8 +47,15 @@ make dist VERSION=1.2.0 UPDATE_ROOT=update-repo/metadata/1.root.json
 bin/skpanel-release publish --repo update-repo --keys keys --channel beta --version 1.2.0 \
   --artifact amd64=dist/skpanel_1.2.0_linux_amd64.tar.gz \
   --artifact arm64=dist/skpanel_1.2.0_linux_arm64.tar.gz
-# upload update-repo/metadata, update-repo/targets and, for stable, update-repo/install.sh
 ```
+
+Upload in this order, so a server never sees a signed file that points at
+something not there yet:
+
+1. `update-repo/targets/`
+2. the numbered files in `update-repo/metadata/` (`N.root.json`, `N.targets.json`, `N.snapshot.json`)
+3. `update-repo/metadata/timestamp.json`
+4. for stable, `update-repo/install.sh`
 
 Publishing to `stable` also writes `install.sh`, the script behind the
 one-line install command:
@@ -64,9 +73,15 @@ Promote to stable by publishing the same tarballs with `--channel stable`.
 
 ## Emergency: withdraw a bad release
 
+Publish the replacement to every channel that has the bad release: a
+server reads only its own channel's list.
+
 ```sh
-bin/skpanel-release publish --repo update-repo --keys keys --channel stable --version 1.2.1 \
-  --artifact amd64=dist/skpanel_1.2.1_linux_amd64.tar.gz --revoke 1.2.0
+for channel in beta stable; do
+  bin/skpanel-release publish --repo update-repo --keys keys --channel $channel --version 1.2.1 \
+    --artifact amd64=dist/skpanel_1.2.1_linux_amd64.tar.gz \
+    --artifact arm64=dist/skpanel_1.2.1_linux_arm64.tar.gz --revoke 1.2.0
+done
 ```
 
 Servers running a withdrawn version install the replacement on their next
@@ -76,17 +91,48 @@ hourly check. That happens even when automatic updates are off. Use
 ## Daily job
 
 ```sh
-bin/skpanel-release timestamp --repo update-repo --keys keys   # then upload metadata/timestamp.json
+bin/skpanel-release refresh --repo update-repo --keys keys   # then upload metadata, as above
 ```
 
-Alert if it has not run in 24 hours.
+It signs the timestamp, and the targets and snapshot when they are within
+30 and 7 days of expiring. Alert if it has not succeeded in 24 hours. From
+30 days before the root keys expire it fails, saying so, until they are
+renewed: that alert is the reminder for the yearly renewal.
 
-## Rotating a compromised online key
+## Yearly: renew the root keys
 
-1. Bring the root key out.
-2. Generate a replacement key and add it to a new `N.root.json` (version + 1) in place of the old one.
-3. Sign the new root with the old and new root keys.
-4. Publish it.
+On the offline machine, with a copy of `update-repo/metadata`:
 
-Panels follow root rotations automatically. Tooling for this step is still
-to be added to `skpanel-release` (tracked in PLAN.md).
+```sh
+bin/skpanel-release renew-root --repo update-repo --keys offline-keys
+```
+
+It writes the next `N.root.json`, valid for another year. Upload it with
+the metadata. Panels pick it up on their next check, including servers
+installed from an older image or tarball.
+
+## Replacing a leaked online key
+
+Do this with the yearly renewal, at once if a key may have leaked:
+
+```sh
+bin/skpanel-release renew-root --repo update-repo --keys offline-keys --rotate timestamp
+```
+
+`--rotate` takes `targets`, `snapshot` or `timestamp` (repeat it for more).
+The new key is written to `offline-keys`: move it into the pipeline's
+secret store in place of the old one, run the daily job there, and upload
+the metadata. Panels trust the new key and stop trusting the old one as
+soon as they see the new root.
+
+The root key itself cannot be replaced this way. If it leaks, a new key
+ceremony is needed, and every server needs the new `root.json`.
+
+## Rehearsal
+
+`test/release/rehearsal.sh` runs this runbook step by step on test
+servers: the key ceremony, `make dist`, publishing to beta and promoting to
+stable, the one-line install and the OS image, the daily job, withdrawing a
+release and the yearly renewal with a replaced key. CI runs it ("release"
+in "Run workflow"); run it before the first real release and after any
+change to these steps.

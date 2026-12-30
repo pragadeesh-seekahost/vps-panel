@@ -28,12 +28,12 @@ func main() {
 type options struct {
 	repo, keys, channel, version, minVersion, notes, url string
 	downgrade                                            bool
-	artifacts, revoke                                    multi
+	artifacts, revoke, rotate                            multi
 }
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: skpanel-release <init|publish|timestamp|root> [flags]")
+		return errors.New("usage: skpanel-release <init|publish|refresh|renew-root|root> [flags]")
 	}
 	var o options
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
@@ -47,6 +47,7 @@ func run(args []string) error {
 	fs.BoolVar(&o.downgrade, "allow-downgrade", false, "publish a version not newer than the channel's latest")
 	fs.Var(&o.artifacts, "artifact", "ARCH=PATH of a release tarball (repeatable)")
 	fs.Var(&o.revoke, "revoke", "version to withdraw (repeatable)")
+	fs.Var(&o.rotate, "rotate", "renew-root: give this role (targets, snapshot or timestamp) a new key (repeatable)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -65,11 +66,13 @@ func run(args []string) error {
 		fmt.Printf("Repository created in %s; keys in %s.\nInstall %s/metadata/1.root.json on servers as /etc/skpanel/update/root.json.\n", o.repo, o.keys, o.repo)
 	case "publish":
 		return publish(o, now)
-	case "timestamp":
-		if err := release.RefreshTimestamp(o.repo, o.keys, now); err != nil {
+	case "refresh":
+		if err := release.Refresh(o.repo, o.keys, now); err != nil {
 			return err
 		}
-		fmt.Println("Timestamp re-signed.")
+		fmt.Println("Signatures renewed.")
+	case "renew-root":
+		return renewRoot(o, now)
 	case "root":
 		b, err := release.RootJSON(o.repo)
 		if err != nil {
@@ -104,6 +107,17 @@ func publish(o options, now time.Time) error {
 	fmt.Printf("Published %s to %s.\n", o.version, o.channel)
 	if o.channel == "stable" {
 		fmt.Printf("Install command: curl -fsSL %s/%s | sudo bash\n", o.url, release.InstallerFile)
+	}
+	return nil
+}
+
+func renewRoot(o options, now time.Time) error {
+	if err := release.RenewRoot(o.repo, o.keys, o.rotate, now); err != nil {
+		return err
+	}
+	fmt.Printf("Root keys renewed until %s. Upload the new root.json with the metadata.\n", now.Add(release.DefaultRootExpiry).Format(time.DateOnly))
+	if len(o.rotate) > 0 {
+		fmt.Printf("New keys for %s are in %s: move them to the release pipeline, then run refresh there.\n", o.rotate.String(), o.keys)
 	}
 	return nil
 }

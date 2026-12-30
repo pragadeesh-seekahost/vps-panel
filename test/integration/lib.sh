@@ -33,6 +33,41 @@ build_tarball() {
 	echo "$WORK/$name.tar.gz"
 }
 
+# cloud_image prints the path of Ubuntu's cloud image for codename, downloaded once into CACHE.
+cloud_image() {
+	local img="$CACHE/$1.img"
+	mkdir -p "$CACHE"
+	if [ ! -s "$img" ]; then
+		curl -fsSL --retry 3 -o "$img.part" "https://cloud-images.ubuntu.com/$1/current/$1-server-cloudimg-amd64.img"
+		mv "$img.part" "$img"
+	fi
+	echo "$img"
+}
+
+# serve_https serves dir over HTTPS as name on port of this machine, under a certificate this
+# machine trusts (also left in $WORK/name.crt for other machines), and sets HTTPS_PID.
+serve_https() {
+	local name=$1 port=$2 dir=$3
+	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj "/CN=$name" \
+		-addext "subjectAltName=DNS:$name" -keyout "$WORK/$name.key" -out "$WORK/$name.crt" 2>/dev/null
+	cp "$WORK/$name.crt" "/usr/local/share/ca-certificates/skpanel-test-$name.crt"
+	update-ca-certificates >/dev/null
+	grep -q " $name\$" /etc/hosts || echo "127.0.0.1 $name" >>/etc/hosts
+	python3 -c '
+import functools, http.server, ssl, sys
+port, root, cert, key = sys.argv[1:]
+server = http.server.ThreadingHTTPServer(("127.0.0.1", int(port)), functools.partial(http.server.SimpleHTTPRequestHandler, directory=root))
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain(cert, key)
+server.socket = tls.wrap_socket(server.socket, server_side=True)
+server.serve_forever()
+' "$port" "$dir" "$WORK/$name.crt" "$WORK/$name.key" >"$WORK/$name.log" 2>&1 &
+	# shellcheck disable=SC2034 # read by the calling script
+	HTTPS_PID=$!
+	for _ in $(seq 1 50); do curl -fsS -o /dev/null "https://$name:$port/" 2>/dev/null && return 0; sleep 0.2; done
+	fail "the HTTPS server for $name does not answer: $(cat "$WORK/$name.log")"
+}
+
 # Installs the web stack through the panel while recording every program that listens on port 443,
 # even for a moment, so a clash over the port can be traced to its program.
 stack_install() {
