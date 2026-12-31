@@ -178,12 +178,27 @@ func (s *SecurityOps) applyFail2ban(ctx context.Context, st agentproto.Fail2banS
 	}
 	s.f2bMu.Lock()
 	defer s.f2bMu.Unlock()
-	authLog := s.authLog()
-	s.ensureLog(authLog)
+	s.ensureLog(s.authLog())
 	s.ensureLog(f2bLog)
+	_, err := os.Stat(s.Stack.path(s.authLog()))
+	return s.writeFail2ban(ctx, st, err == nil)
+}
+
+// DetachFail2ban stops Fail2ban watching the panel's sign-in log, which goes with the panel, and
+// keeps the owner's other jails as they are.
+func (s *SecurityOps) DetachFail2ban(ctx context.Context) error {
+	if _, err := os.Stat(s.Stack.path(f2bJailFile)); err != nil || !s.f2bInstalled() {
+		return nil
+	}
+	s.f2bMu.Lock()
+	defer s.f2bMu.Unlock()
+	_, err := s.writeFail2ban(ctx, s.fail2banSettings(), false)
+	return err
+}
+
+func (s *SecurityOps) writeFail2ban(ctx context.Context, st agentproto.Fail2banSettings, panelLog bool) (bool, error) {
 	logs, _ := filepath.Glob(s.Stack.path(nginxSiteLogs))
-	_, err := os.Stat(s.Stack.path(authLog))
-	env := JailEnv{SSHPort: s.sshPort(ctx), PanelPort: s.PanelPort, PanelLog: authLog, HavePanelLog: err == nil, HaveSiteLogs: len(logs) > 0}
+	env := JailEnv{SSHPort: s.sshPort(ctx), PanelPort: s.PanelPort, PanelLog: s.authLog(), HavePanelLog: panelLog, HaveSiteLogs: len(logs) > 0}
 	txn := &fileTxn{root: s.Stack.Root}
 	changed := false
 	for _, f := range []struct {

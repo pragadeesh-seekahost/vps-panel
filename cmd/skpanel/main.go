@@ -31,6 +31,7 @@ commands:
   support-bundle [--out FILE]  collect diagnostics for SeekaHost support, secrets removed (root)
   firstboot                    first-boot setup on a server built from the image (root)
   image-prep --yes             wipe machine-specific data before capturing an OS image (root)
+  uninstall --yes              remove the panel from this server; websites keep running (root)
   version                      print version information
 
 common flags: --config PATH (default /etc/skpanel/config.toml)
@@ -63,6 +64,8 @@ func main() {
 		err = runFirstboot(args)
 	case "image-prep":
 		err = runImagePrep(args)
+	case "uninstall":
+		err = runUninstall(args)
 	case "fs-worker":
 		err = runFSWorker(args)
 	case "platform":

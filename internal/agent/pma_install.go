@@ -20,26 +20,28 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/stack"
 )
 
-func (p *PMAOps) ensureUser(ctx context.Context) (int, int, error) {
-	lookup := func() (int, int, error) {
-		if p.Stack.LookupUser != nil {
-			return p.Stack.LookupUser(pmaUser)
-		}
-		u, err := user.Lookup(pmaUser)
-		if err != nil {
-			return 0, 0, err
-		}
-		if u.HomeDir != pmaState {
-			return 0, 0, &agentproto.Error{Code: agentproto.CodeForbidden, Message: "system user " + pmaUser + " exists but was not created by the panel"}
-		}
-		uid, err := strconv.Atoi(u.Uid)
-		if err != nil {
-			return 0, 0, err
-		}
-		gid, err := strconv.Atoi(u.Gid)
-		return uid, gid, err
+// lookupUser finds phpMyAdmin's system user, refusing one of the same name the panel did not make.
+func (p *PMAOps) lookupUser() (int, int, error) {
+	if p.Stack.LookupUser != nil {
+		return p.Stack.LookupUser(pmaUser)
 	}
-	uid, gid, err := lookup()
+	u, err := user.Lookup(pmaUser)
+	if err != nil {
+		return 0, 0, err
+	}
+	if u.HomeDir != pmaState {
+		return 0, 0, &agentproto.Error{Code: agentproto.CodeForbidden, Message: "system user " + pmaUser + " exists but was not created by the panel"}
+	}
+	uid, err := strconv.Atoi(u.Uid)
+	if err != nil {
+		return 0, 0, err
+	}
+	gid, err := strconv.Atoi(u.Gid)
+	return uid, gid, err
+}
+
+func (p *PMAOps) ensureUser(ctx context.Context) (int, int, error) {
+	uid, gid, err := p.lookupUser()
 	var ae *agentproto.Error
 	if errors.As(err, &ae) {
 		return 0, 0, err
@@ -50,7 +52,7 @@ func (p *PMAOps) ensureUser(ctx context.Context) (int, int, error) {
 		if err != nil {
 			return 0, 0, cmdError("creating system user "+pmaUser, out, err)
 		}
-		return lookup()
+		return p.lookupUser()
 	}
 	return uid, gid, nil
 }
@@ -329,8 +331,14 @@ func (p *PMAOps) applyPool(ctx context.Context, php string) error {
 		}
 		w.waitFor(ctx, p.socket(php), w.socketWait)
 	}
+	return p.removePools(ctx, php)
+}
+
+// removePools removes phpMyAdmin's pool from every PHP version but keep.
+func (p *PMAOps) removePools(ctx context.Context, keep string) error {
+	w := p.Stack
 	for _, v := range stack.PHPVersions {
-		if v == php {
+		if v == keep {
 			continue
 		}
 		if _, err := os.Stat(w.path(p.poolFile(v))); err != nil {

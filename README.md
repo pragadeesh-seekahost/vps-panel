@@ -71,7 +71,7 @@ Every push installs the panel on real Ubuntu 22.04, 24.04 and 26.04 VMs in CI an
 ## Layout
 
 ```
-cmd/skpanel/          the single binary: serve | agent | update | doctor | firstboot | image-prep | claim-token | admin | db | version
+cmd/skpanel/          the single binary: serve | agent | update | doctor | firstboot | image-prep | uninstall | claim-token | admin | db | version
 cmd/skpanel-release/  update repository tool (never shipped to servers)
 internal/             one package per area; see docs/architecture.md (Code layout)
 web/                  React + TypeScript + Vite UI, embedded via go:embed
@@ -137,3 +137,18 @@ The installer:
 - waits for `/healthz`, then prints the URL and the certificate fingerprint
 
 Updates will come from the signed TUF repository rather than apt. The updater owns `/opt/skpanel`, so the panel is shipped as a tarball, not a `.deb`.
+
+### Removing the panel
+
+Over SSH, as root:
+
+```sh
+skpanel uninstall --yes
+```
+
+Without `--yes` it only says what goes and what stays. It removes the panel's services, files,
+settings, logs and system user, phpMyAdmin, its port in UFW and its Fail2ban jail. Websites keep
+running: their files, databases, Nginx, PHP, MariaDB, apps, certificates, email relay, SSH and
+firewall settings and backups stay. Nothing renews the certificates, takes backups or scans for
+malware after that. Copy each backup storage's password from the Backups page first, as the
+backups cannot be opened without it.

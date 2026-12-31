@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Removing the panel:** `skpanel uninstall --yes`, run as root over SSH,
+  removes the panel and leaves the websites running with their files,
+  databases, web server, apps, certificates, email, SSH and firewall
+  settings and backups. Without `--yes` it says what goes and what stays,
+  and asks the owner to copy the backup passwords first.
+
 - **One-line install command:** `curl -fsSL
   https://updates.seekahost.com/skpanel/install.sh | sudo bash` installs the
   panel on any Ubuntu 22.04, 24.04 or 26.04 server, Intel/AMD or ARM. The

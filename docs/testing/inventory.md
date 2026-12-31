@@ -9,7 +9,7 @@ Made in block 1 (9 December). The checklist the other areas work through.
 | API routes | 140 (5 public, 5 own-account before the gates, 130 behind them) |
 | Agent operations | 84, with 48 request types that each have an allow-list check (`Validate`) |
 | Web pages | 14 top-level pages; a website has 13 tabs (overview, app, WordPress, stats, disk usage, files, databases, redirects, cron, access, terminal, backups); backups 3 tabs; security 5 tabs |
-| Commands | `serve`, `agent`, `claim-token`, `admin`, `update`, `db`, `support-bundle`, `doctor`, `firstboot`, `image-prep`, `fs-worker`, `platform`, `version` |
+| Commands | `serve`, `agent`, `claim-token`, `admin`, `update`, `db`, `support-bundle`, `doctor`, `firstboot`, `image-prep`, `uninstall`, `fs-worker`, `platform`, `version` |
 | Ubuntu releases | 22.04, 24.04 |
 | PHP versions | 8.1, 8.2, 8.3, 8.4 |
 | Site kinds | static, PHP, WordPress (on PHP), Node.js app, Python app |

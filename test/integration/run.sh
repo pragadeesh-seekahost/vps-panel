@@ -480,4 +480,28 @@ done
 grep -q '"name"' "$WORK/support/skpanel-support/doctor.json" || fail "support bundle has no health checks"
 ! grep -rqF -e "integration-test-owner-pass-42" -e "$ROOT_PASSWORD" -e "$NEWPW" -e "PRIVATE KEY-----" -e "ci mail:pass 1" "$WORK/support" || fail "a secret reached the support bundle"
 
+log "uninstall: the panel goes, websites and their setup stay"
+if /opt/skpanel/current/skpanel uninstall >"$WORK/uninstall.out" 2>&1; then fail "uninstall ran without --yes"; fi
+grep -q "Backups page" "$WORK/uninstall.out" || fail "uninstall did not warn about backup passwords: $(cat "$WORK/uninstall.out")"
+systemctl is-active --quiet skpanel || fail "uninstall without --yes stopped the panel"
+APPS=$(systemctl list-units --state=active --no-legend 'skpanel-app-*' | wc -l)
+/opt/skpanel/current/skpanel uninstall --yes
+for p in /opt/skpanel /etc/skpanel /var/lib/skpanel /var/log/skpanel /run/skpanel /usr/local/bin/skpanel \
+	/etc/systemd/system/skpanel.service /etc/systemd/system/skpanel-update.timer /etc/logrotate.d/skpanel \
+	/etc/update-motd.d/90-skpanel /usr/local/lib/skpanel/phpmyadmin /var/lib/skpanel-pma; do
+	[ ! -e "$p" ] || fail "uninstall left $p"
+done
+! id skpanel >/dev/null 2>&1 || fail "uninstall left the skpanel user"
+! id skpanel-pma >/dev/null 2>&1 || fail "uninstall left phpMyAdmin's user"
+[[ "$(ss -ltn)" != *":8443 "* ]] || fail "something still listens on the panel's port"
+[[ "$(ufw show added)" != *" 8443/tcp"* ]] || fail "the panel's port is still open in the firewall: $(ufw show added)"
+[ -z "$(mariadb -N -e "SELECT User FROM mysql.user WHERE User LIKE 'skppma%'")" ] || fail "uninstall left a phpMyAdmin login"
+expect_output "CI shop" curl -fsS --cacert "$WORK/pebble-root.pem" "https://$SITE/"
+[ "$(systemctl list-units --state=active --no-legend 'skpanel-app-*' | wc -l)" = "$APPS" ] || fail "apps stopped with the panel"
+fail2ban-client status sshd >/dev/null || fail "Fail2ban lost its SSH jail"
+! fail2ban-client status skpanel >/dev/null 2>&1 || fail "Fail2ban still watches the panel's sign-in log"
+[ -e /var/backups/skpanel-ci/config ] || fail "uninstall removed the backups"
+nginx -t 2>/dev/null || fail "Nginx's configuration broke without the panel"
+sshd -t || fail "SSH's configuration broke without the panel"
+
 log "all integration checks passed on $(os_name)"
