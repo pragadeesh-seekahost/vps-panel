@@ -28,9 +28,10 @@ var (
 )
 
 // InstallerRelease is one build the install script can download: its path under the
-// repository's URL and its SHA-256.
+// repository's URL, its SHA-256 and its size in bytes.
 type InstallerRelease struct {
 	Arch, Path, SHA256 string
+	Size               int
 }
 
 // ValidInstallURL checks the address the repository is served from, as the install script and the

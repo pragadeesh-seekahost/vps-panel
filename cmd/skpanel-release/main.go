@@ -106,7 +106,7 @@ func publish(o options, now time.Time) error {
 	}
 	fmt.Printf("Published %s to %s.\n", o.version, o.channel)
 	if o.channel == "stable" {
-		fmt.Printf("Install command: curl -fsSL %s/%s | sudo bash\n", o.url, release.InstallerFile)
+		fmt.Printf("Install command: %s\n", release.InstallCommand(o.url))
 	}
 	return nil
 }

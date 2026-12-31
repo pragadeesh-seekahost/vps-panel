@@ -55,7 +55,7 @@ something not there yet:
 1. `update-repo/targets/`
 2. the numbered files in `update-repo/metadata/` (`N.root.json`, `N.targets.json`, `N.snapshot.json`)
 3. `update-repo/metadata/timestamp.json`
-4. for stable, `update-repo/install.sh`
+4. for stable, `update-repo/install.sh`, then `update-repo/latest.json`
 
 Publishing to `stable` also writes `install.sh`, the script behind the
 one-line install command:
@@ -68,6 +68,13 @@ It names that release's tarballs and their SHA-256, so upload it after the
 targets, and serve it with a short cache time (5 minutes or less) so new
 servers get the new release soon after it is published. `--url` sets the
 address it downloads from, when the repository is served elsewhere.
+
+Publishing to `stable` also writes `latest.json`, which the website's
+download page reads: the version, release date, release notes link
+(`--notes-url`), the install command, and each tarball's download address,
+SHA-256 and size. Serve it with the same short cache as `install.sh`, and
+with `Access-Control-Allow-Origin: https://seekahost.com` (the website's
+address) if the page reads it from the visitor's browser.
 
 Promote to stable by publishing the same tarballs with `--channel stable`.
 

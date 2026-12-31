@@ -52,13 +52,14 @@ publish() {
 }
 
 # upload copies the repository to the static host in the order the runbook gives: what a new
-# timestamp points at is in place before the timestamp, and the install script comes last.
+# timestamp points at is in place before the timestamp, then the install script and the download
+# page's description of the release.
 upload() {
 	mkdir -p "$WWW/skpanel/targets" "$WWW/skpanel/metadata"
 	cp -a "$REPO/targets/." "$WWW/skpanel/targets/"
 	find "$REPO/metadata" -name '*.*.json' -exec cp {} "$WWW/skpanel/metadata/" \;
 	cp "$REPO/metadata/timestamp.json" "$WWW/skpanel/metadata/"
-	if [ -f "$REPO/install.sh" ]; then cp "$REPO/install.sh" "$WWW/skpanel/"; fi
+	if [ -f "$REPO/install.sh" ]; then cp "$REPO/install.sh" "$REPO/latest.json" "$WWW/skpanel/"; fi
 }
 
 version_on() { on "$1" 'basename "$(readlink /opt/skpanel/current)"'; }
@@ -144,6 +145,20 @@ upload
 hourly_check one=1.0.1 img=1.0.1 beta=1.0.1
 for n in one img beta; do client "$n" login >/dev/null; done
 [[ "$(curl -fsS https://updates.seekahost.com/skpanel/install.sh)" == *"skpanel_1.0.1_linux_amd64"* ]] || fail "install.sh does not give 1.0.1"
+# The download page's links fetch exactly the release's tarballs.
+curl -fsS -o "$WORK/latest.json" https://updates.seekahost.com/skpanel/latest.json
+python3 - "$WORK/latest.json" "$WORK/dist-1.0.1/SHA256SUMS" <<'PY' || fail "latest.json does not describe 1.0.1: $(cat "$WORK/latest.json")"
+import hashlib, json, sys, urllib.request
+latest = json.load(open(sys.argv[1]))
+sums = {line.split()[1]: line.split()[0] for line in open(sys.argv[2])}
+assert latest["version"] == "1.0.1", latest["version"]
+assert latest["install_command"] == "curl -fsSL https://updates.seekahost.com/skpanel/install.sh | sudo bash"
+assert sorted(d["arch"] for d in latest["downloads"]) == ["amd64", "arm64"]
+for d in latest["downloads"]:
+    data = urllib.request.urlopen(d["url"]).read()
+    want = sums["skpanel_1.0.1_linux_%s.tar.gz" % d["arch"]]
+    assert hashlib.sha256(data).hexdigest() == d["sha256"] == want and len(data) == d["size"], d
+PY
 
 log "the daily job, with the release pipeline's keys"
 bin/skpanel-release refresh --repo "$REPO" --keys "$WORK/pipeline"

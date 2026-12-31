@@ -24,8 +24,6 @@ import (
 
 	"github.com/sigstore/sigstore/pkg/signature"
 	"github.com/theupdateframework/go-tuf/v2/metadata"
-
-	"github.com/pragadeesh-seekahost/vps-panel/internal/atomicfile"
 )
 
 var roles = []string{"root", "targets", "snapshot", "timestamp"}
@@ -220,19 +218,7 @@ func Publish(dir, keysDir string, o PublishOptions, now time.Time) error {
 	if err := signTargets(dir, keysDir, targets, now); err != nil {
 		return err
 	}
-	return writeInstaller(dir, o, builds)
-}
-
-// writeInstaller writes the install script once everything it points at is in place.
-func writeInstaller(dir string, o PublishOptions, builds []InstallerRelease) error {
-	if o.Channel != "stable" || o.InstallURL == "" {
-		return nil
-	}
-	script, err := Installer(o.InstallURL, o.Version, builds)
-	if err != nil {
-		return err
-	}
-	return atomicfile.Write(filepath.Join(dir, InstallerFile), script, 0o644)
+	return writeInstaller(dir, o, m, builds)
 }
 
 func (o PublishOptions) validate() error {
@@ -305,7 +291,7 @@ func addArtifacts(dir string, targets *metadata.Metadata[metadata.TargetsType], 
 		}
 		m.Artifacts[arch] = name
 		sum := sha256.Sum256(data)
-		builds = append(builds, InstallerRelease{Arch: arch, Path: stored, SHA256: hex.EncodeToString(sum[:])})
+		builds = append(builds, InstallerRelease{Arch: arch, Path: stored, SHA256: hex.EncodeToString(sum[:]), Size: len(data)})
 	}
 	return builds, nil
 }
