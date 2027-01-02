@@ -32,7 +32,7 @@ import { GuideSearch } from "../help/GuideSearch";
 import { Theme, useStoredFlag, useTheme } from "../theme";
 import { Brand, BrandMark } from "./ui";
 
-type Item = { path: string; label: string; icon: LucideIcon; count?: number; alert?: boolean };
+type Item = { path: string; label: string; icon: LucideIcon; alerts?: number };
 
 function isCurrent(item: Item, path: string) {
   return item.path === "/" ? path === "/" : path === item.path || path.startsWith(item.path + "/");
@@ -40,11 +40,9 @@ function isCurrent(item: Item, path: string) {
 
 /** The menu, in groups by what the owner is looking after. The first group has no heading. */
 function useMenu(isAdmin: boolean) {
-  const sites = useQuery({ queryKey: ["sites"], queryFn: api.sites });
   const alerts = useQuery({ queryKey: ["alerts"], queryFn: api.alerts, refetchInterval: 30_000, enabled: isAdmin });
-  const siteCount = sites.data?.sites.length;
   const alertCount = alerts.data?.active.length ?? 0;
-  const websites: Item = { path: "/sites", label: "Websites", icon: Globe, count: siteCount };
+  const websites: Item = { path: "/sites", label: "Websites", icon: Globe };
   const groups: { heading?: string; items: Item[] }[] = isAdmin
     ? [
         { items: [{ path: "/", label: "Overview", icon: LayoutGrid }, websites] },
@@ -53,13 +51,7 @@ function useMenu(isAdmin: boolean) {
           items: [
             { path: "/monitoring", label: "Monitoring", icon: Activity },
             { path: "/logs", label: "Logs", icon: FileText },
-            {
-              path: "/alerts",
-              label: "Alerts",
-              icon: BellRing,
-              count: alertCount || undefined,
-              alert: alertCount > 0,
-            },
+            { path: "/alerts", label: "Alerts", icon: BellRing, alerts: alertCount },
             { path: "/updates", label: "Updates", icon: RefreshCw },
             { path: "/email", label: "Website email", icon: Mail },
           ],
@@ -89,7 +81,7 @@ function useMenu(isAdmin: boolean) {
   return { groups, personal, alertCount };
 }
 
-/** One menu line. Closed, it is just the icon, with its name as a tooltip and its count as a dot. */
+/** One menu line. Closed, it is just the icon, with its name as a tooltip and active alerts as a dot. */
 function NavItem({ item, current, open, onGo }: { item: Item; current: boolean; open: boolean; onGo: () => void }) {
   const Icon = item.icon;
   return (
@@ -104,28 +96,18 @@ function NavItem({ item, current, open, onGo }: { item: Item; current: boolean; 
       aria-label={open ? undefined : item.label}
       aria-current={current ? "page" : undefined}
       className={`relative flex h-10 items-center rounded-full text-sm transition-colors ${open ? "gap-3 px-3.5" : "w-10 justify-center"} ${
-        current ? "bg-brand font-medium text-white" : "text-ink hover:bg-surface-muted"
+        current ? "bg-active font-medium text-white" : "text-ink hover:bg-surface-muted"
       }`}
     >
       <Icon size={18} strokeWidth={1.75} aria-hidden className="shrink-0" />
       {open && <span className="flex-1 truncate">{item.label}</span>}
-      {item.count !== undefined &&
+      {!!item.alerts &&
         (open ? (
-          <span
-            className={`rounded-full px-1.5 text-2xs font-medium ${
-              current
-                ? "bg-white/25 text-white"
-                : item.alert
-                  ? "bg-red text-white"
-                  : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-line"
-            }`}
-          >
-            {item.count}
+          <span className={`rounded-full px-1.5 text-2xs font-medium text-white ${current ? "bg-white/25" : "bg-red"}`}>
+            {item.alerts}
           </span>
         ) : (
-          item.alert && (
-            <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red ring-2 ring-surface" aria-hidden />
-          )
+          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red ring-2 ring-surface" aria-hidden />
         ))}
     </a>
   );

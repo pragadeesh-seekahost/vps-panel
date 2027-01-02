@@ -1,9 +1,9 @@
 import { KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
 import { navigate, usePath } from "../router";
 import { search } from "./search";
 import { type Article } from "./types";
 import { useHelp } from "./Help";
+import GuideIcon from "./GuideIcon";
 
 /** How far down the page the search may shrink, and the smallest scroll that counts as a direction. */
 const SHRINK_BELOW = 80;
@@ -148,12 +148,12 @@ export function GuideSearch({ menuOpen }: { menuOpen: boolean }) {
             className={`absolute inset-0 flex items-center justify-center text-ink transition-opacity duration-300 ${full ? "opacity-0" : "opacity-100"}`}
             aria-hidden
           >
-            <Sparkles size={19} />
+            <GuideIcon size={19} />
           </span>
           <span
             className={`flex min-w-0 flex-1 items-center gap-3 pl-5 pr-2 transition-opacity duration-300 ${full ? "opacity-100 delay-150" : "pointer-events-none opacity-0"}`}
           >
-            <Sparkles size={18} className="shrink-0 text-ink-muted" aria-hidden />
+            <GuideIcon size={17} />
             <input
               ref={input}
               type="text"
