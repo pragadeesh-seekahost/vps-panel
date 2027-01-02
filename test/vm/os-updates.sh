@@ -96,15 +96,23 @@ WAITING=$(on u 'apt-get -qq update && apt-get -s dist-upgrade | grep -c "^Inst "
 echo "$WAITING updates waiting"
 [ "$WAITING" -ge 100 ] || fail "only $WAITING updates wait on the first release image"
 
-log "1. GRUB's saved boot disk is gone, as on a VPS made from a template, and GRUB's update failed on it"
+log "1. GRUB's saved boot disk is gone, as on a VPS made from a template, then GRUB updates"
 on u 'dpkg-query -W -f="\${db:Status-Abbrev}" grub-pc | grep -q "^ii" && test -e /boot/grub/i386-pc/core.img' ||
 	fail "the image boots without grub-pc, so the test cannot break it"
 on u 'printf "grub-pc grub-pc/install_devices multiselect /dev/disk/by-id/ata-GONE\ngrub-pc grub-pc/cloud_style_installation boolean false\n" | debconf-set-selections'
-if on u 'DEBIAN_FRONTEND=noninteractive apt-get install -y -q --reinstall grub-pc >/root/grub-fail.log 2>&1'; then
-	fail "GRUB installed on a disk that does not exist"
+# 22.04's GRUB checks the saved disk only when reconfigured, never on an update; later releases
+# check it on every update and stop there without a person.
+if [ "$CODENAME" = jammy ]; then
+	on u 'DEBIAN_FRONTEND=noninteractive apt-get install -y -q --reinstall grub-pc >/root/grub.log 2>&1' ||
+		fail "22.04's GRUB update checked the saved disk: $(on u 'tail -n 20 /root/grub.log')"
+	echo "22.04's GRUB update does not check the saved disk; it stays wrong until GRUB is reconfigured"
+else
+	if on u 'DEBIAN_FRONTEND=noninteractive apt-get install -y -q --reinstall grub-pc >/root/grub.log 2>&1'; then
+		fail "GRUB installed on a disk that does not exist"
+	fi
+	[ "$(status_of grub-pc)" = iF ] || fail "grub-pc is $(status_of grub-pc) after its failed update, not half set up"
+	echo "GRUB's update stops without a person, as on the owner's server: grub-pc is left half set up"
 fi
-[ "$(status_of grub-pc)" = iF ] || fail "grub-pc is $(status_of grub-pc) after its failed update, not half set up"
-echo "GRUB's update stops without a person, as on the owner's server: grub-pc is left half set up"
 
 log "2. an install was cut off earlier, and the owner changed the SSH settings file"
 make_packages
