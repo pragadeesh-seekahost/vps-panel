@@ -141,7 +141,7 @@ export function GuideSearch({ menuOpen }: { menuOpen: boolean }) {
           </div>
         )}
         <label
-          className={`guide-fill relative flex items-center overflow-hidden rounded-full transition-[height] focus-within:ring-4 focus-within:ring-brand/15 ${ease} ${full ? "h-[52px]" : "h-14 cursor-pointer"}`}
+          className={`guide-fill relative flex items-center overflow-hidden rounded-full transition-[height] ${ease} ${full ? "h-[52px]" : "h-14 cursor-pointer"}`}
           onClick={() => input.current?.focus()}
         >
           <span
@@ -165,7 +165,7 @@ export function GuideSearch({ menuOpen }: { menuOpen: boolean }) {
               }}
               onBlur={() => setFocused(false)}
               onKeyDown={onKeyDown}
-              placeholder="Search the guides: what do you want to do?"
+              placeholder="Search the guides"
               aria-label="Search the help guides"
               aria-controls={showResults ? "guide-results" : undefined}
               aria-expanded={showResults}
