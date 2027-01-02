@@ -89,7 +89,7 @@ KERNEL=$(on u 'uname -r')
 copy_to u "$TARBALL" /root/
 copy_to u "$CLIENT" /root/apiclient
 on u "cd /root && tar -xzf $(basename "$TARBALL") && ./$(basename "$TARBALL" .tar.gz)/install.sh" || fail "install.sh failed"
-on u "echo '127.0.0.1 $DOMAIN' >> /etc/hosts"
+on u "echo '127.0.0.1 $DOMAIN py.$DOMAIN node.$DOMAIN' >> /etc/hosts"
 client claim --root-password "'$ROOT_PASSWORD'" || fail "claim"
 client vm-setup || fail "setting the server up"
 WAITING=$(on u 'apt-get -qq update && apt-get -s dist-upgrade | grep -c "^Inst "')
