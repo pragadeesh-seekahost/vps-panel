@@ -47,7 +47,7 @@ export default {
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       backgroundImage: {
-        active: "radial-gradient(50% 50% at 50% 50%, rgb(var(--active-centre)) 0%, rgb(var(--active-edge)) 100%)",
+        accent: "radial-gradient(50% 50% at 50% 50%, rgb(var(--accent-centre)) 0%, rgb(var(--accent-edge)) 100%)",
       },
       borderRadius: { card: "16px", control: "10px" },
       borderWidth: { card: "1.5px" },

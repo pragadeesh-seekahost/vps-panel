@@ -297,7 +297,7 @@ export function SegmentBar({
         {items.map((t) => {
           const on = t.id === current;
           const dot = t.tone === "red" ? "bg-red" : t.tone === "amber" ? "bg-amber" : "";
-          const look = `inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border-card px-3.5 text-sm transition-colors ${on ? "border-brand bg-brand font-medium text-white" : "border-edge bg-surface text-ink-muted hover:border-line-strong hover:text-ink"}`;
+          const look = `inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border-card px-3.5 text-sm transition-colors ${on ? "border-transparent bg-accent font-medium text-white" : "border-edge bg-surface text-ink-muted hover:border-line-strong hover:text-ink"}`;
           const inner = (
             <>
               {dot && <span className={`h-1.5 w-1.5 rounded-full ${on ? "bg-white" : dot}`} aria-hidden />}
@@ -410,7 +410,7 @@ export function AuthButton({
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className="h-12 w-full rounded-full bg-brand text-sm font-medium text-white transition-colors hover:bg-brand/90 disabled:cursor-not-allowed disabled:bg-track disabled:text-ink-faint"
+      className="h-12 w-full rounded-full bg-accent text-sm font-medium text-white transition-colors enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:bg-track disabled:bg-none disabled:text-ink-faint"
     >
       {children}
     </button>

@@ -28,9 +28,9 @@
   --brand-strong: 4 92 189;
   --brand-soft: 230 240 253;
   --brand-tint: 242 247 255;
-  /* The selected menu line: cyan at its centre, blue at its edge, on both themes. */
-  --active-centre: 0 198 255;
-  --active-edge: 33 150 243;
+  /* Main buttons, chosen tabs and the selected menu line: cyan at the centre, blue at the edge, on both themes. */
+  --accent-centre: 0 198 255;
+  --accent-edge: 33 150 243;
   --green: 17 115 54;
   --green-soft: 220 245 228;
   --amber: 165 76 8;

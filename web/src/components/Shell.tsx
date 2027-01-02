@@ -96,7 +96,7 @@ function NavItem({ item, current, open, onGo }: { item: Item; current: boolean; 
       aria-label={open ? undefined : item.label}
       aria-current={current ? "page" : undefined}
       className={`relative flex h-10 items-center rounded-full text-sm transition-colors ${open ? "gap-3 px-3.5" : "w-10 justify-center"} ${
-        current ? "bg-active font-medium text-white" : "text-ink hover:bg-surface-muted"
+        current ? "bg-accent font-medium text-white" : "text-ink hover:bg-surface-muted"
       }`}
     >
       <Icon size={18} strokeWidth={1.75} aria-hidden className="shrink-0" />

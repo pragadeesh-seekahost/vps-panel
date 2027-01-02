@@ -127,7 +127,7 @@ export function Choice<T extends string>({
             aria-checked={on}
             disabled={o.disabled}
             onClick={() => onChange(o.value)}
-            className={`rounded-full px-3 py-1 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${on ? "bg-brand font-medium text-white" : "border-card border-edge text-ink-muted hover:border-line-strong hover:text-ink"}`}
+            className={`rounded-full px-3 py-1 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${on ? "bg-accent font-medium text-white" : "border-card border-edge text-ink-muted hover:border-line-strong hover:text-ink"}`}
           >
             {o.label}
           </button>
