@@ -1,6 +1,7 @@
 // usage: node test/browser/crawl.mjs SESSIONS.json OUT_DIR
 // Opens every page as every role and fails on script errors, server errors, refused requests,
-// error messages, broken text, sideways scrolling and serious accessibility problems.
+// error messages, broken text, sideways scrolling and serious accessibility problems, on the dark
+// starting theme and on light.
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -18,6 +19,7 @@ const phone = { width: 390, height: 844 };
 const runs = [
   { role: "owner", viewport: desktop, pages: [...server, ...everyone, ...otherSites] },
   { role: "owner", viewport: phone, pages: [...server, ...everyone, ...otherSites] },
+  { role: "owner", viewport: desktop, theme: "light", pages: [...server, ...everyone, ...otherSites] },
   { role: "admin", viewport: desktop, pages: [...server, ...everyone] },
   { role: "site_manager", viewport: desktop, pages: [...server, ...everyone] },
   { role: "viewer", viewport: phone, pages: [...server, ...everyone] },
@@ -26,7 +28,7 @@ const runs = [
 const browser = await launch();
 const problems = [];
 for (const run of runs) {
-  const { ctx, page, found } = await openAs(browser, cfg, run.role, run.viewport);
+  const { ctx, page, found } = await openAs(browser, cfg, run.role, run.viewport, run.theme);
   for (const p of run.pages) {
     found.length = 0;
     await visit(cfg, page, p);
@@ -52,12 +54,12 @@ for (const run of runs) {
         );
     });
     found.push(...a11y.map((v) => `accessibility: ${v}`));
-    const where = `${run.role} ${run.viewport.width}px ${p}`;
+    const where = `${run.role} ${run.viewport.width}px${run.theme ? ` ${run.theme}` : ""} ${p}`;
     // Taken before the screenshot, which adds a style of its own that the panel's CSP refuses.
     const seen = [...new Set(found)];
     if (seen.length) {
       await page.screenshot({
-        path: path.join(outDir, `${run.role}-${run.viewport.width}${p.replaceAll("/", "_")}.png`),
+        path: path.join(outDir, `${run.role}-${run.viewport.width}${run.theme ?? ""}${p.replaceAll("/", "_")}.png`),
         fullPage: true,
       });
       problems.push(...seen.map((f) => `${where}: ${f}`));
@@ -67,4 +69,4 @@ for (const run of runs) {
   await ctx.close();
 }
 await browser.close();
-report(outDir, problems, "ok: every page, every role, desktop and phone");
+report(outDir, problems, "ok: every page, every role, desktop and phone, dark and light");

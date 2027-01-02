@@ -2,7 +2,7 @@ import { useState } from "react";
 import { History as HistoryIcon } from "lucide-react";
 import { Deploy } from "../../../api";
 import JobProgress from "../../../components/JobProgress";
-import { Badge, Card, Modal, Td, Th, Tone } from "../../../components/ui";
+import { Badge, Card, LinkButton, Modal, Td, Th, Tone } from "../../../components/ui";
 import { formatDuration, formatWhen } from "../../../format";
 
 /** A deploy's status in a word: the newest one that worked is what's live. */
@@ -67,13 +67,7 @@ export default function History({ deploys, live }: { deploys: Deploy[]; live?: D
                       )}
                     </Td>
                     <Td right>
-                      <button
-                        type="button"
-                        className="whitespace-nowrap text-xs font-medium text-brand hover:underline"
-                        onClick={() => setShown(d)}
-                      >
-                        View log
-                      </button>
+                      <LinkButton onClick={() => setShown(d)}>View log</LinkButton>
                     </Td>
                   </tr>
                 );

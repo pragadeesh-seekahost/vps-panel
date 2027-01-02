@@ -59,8 +59,10 @@ export function pages(cfg) {
   };
 }
 
-export async function openAs(browser, cfg, role, viewport) {
+export async function openAs(browser, cfg, role, viewport, theme) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport });
+  // No theme leaves the panel on its own starting theme; a theme is what a person picked.
+  if (theme) await ctx.addInitScript((t) => localStorage.setItem("skp-theme", t), theme);
   await ctx.addCookies([
     {
       name: "__Host-skp_session",

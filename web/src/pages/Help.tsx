@@ -25,10 +25,10 @@ function Guides({ items, columns = false }: { items: Article[]; columns?: boolea
             type="button"
             onClick={() => open(a.id)}
             aria-current={article?.id === a.id ? "true" : undefined}
-            className="group flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:text-brand aria-[current=true]:text-brand"
+            className="group flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:text-brand-strong aria-[current=true]:text-brand-strong"
           >
             <span className="min-w-0">{a.title}</span>
-            <ChevronRight size={16} className="shrink-0 text-ink-faint group-hover:text-brand" aria-hidden />
+            <ChevronRight size={16} className="shrink-0 text-ink-faint group-hover:text-brand-strong" aria-hidden />
           </button>
         </li>
       ))}
