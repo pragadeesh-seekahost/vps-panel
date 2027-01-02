@@ -22,6 +22,10 @@ DOMAIN=shop.vm-test.example
 
 on_exit() {
 	status=$?
+	if [ "$status" -ne 0 ]; then
+		echo "---- updates: dpkg, GRUB and apt's log ----"
+		on u 'dpkg --audit; debconf-show grub-pc; grub-probe --target=disk /boot; ls -l /dev/disk/by-id; tail -n 60 /var/log/apt/term.log' 2>/dev/null || true
+	fi
 	stop_servers "$status"
 	rm -rf "$WORK"
 	exit "$status"
@@ -51,6 +55,10 @@ client() {
 	shift
 	on u "/root/apiclient $cmd --state /root/st.json --domain $DOMAIN $*"
 }
+
+# The panel's own dist-upgrade, not the dry runs that count waiting updates; the brackets keep the
+# pattern from matching the shell that runs pgrep.
+UPGRADING='[D]Pkg::Lock::Timeout=600 .*dist-upgrade'
 
 status_of() { on u "dpkg-query -W -f='\${db:Status-Abbrev}' $1" | tr -d ' '; }
 
@@ -123,15 +131,15 @@ on u 'echo "# skpanel-test: the owner changed this file" >> /etc/ssh/sshd_config
 log "3. Install updates, with the agent restarted while the packages install"
 client os-updates >"$WORK/first.log" 2>&1 &
 FIRST=$!
-for _ in $(seq 1 600); do on u 'pgrep -f "apt-get .*dist-upgrade" >/dev/null' && break; sleep 3; done
-on u 'pgrep -f "apt-get .*dist-upgrade" >/dev/null' || fail "the update never started: $(cat "$WORK/first.log")"
+for _ in $(seq 1 600); do on u "pgrep -f '$UPGRADING' >/dev/null" && break; sleep 3; done
+on u "pgrep -f '$UPGRADING' >/dev/null" || fail "the update never started: $(cat "$WORK/first.log")"
 sleep 20
 on u 'systemctl restart skpanel-agent'
-on u 'pgrep -f "apt-get .*dist-upgrade" >/dev/null' || fail "restarting the agent stopped the update"
+on u "pgrep -f '$UPGRADING' >/dev/null" || fail "restarting the agent stopped the update"
 echo "the update goes on after the agent restarted"
 wait "$FIRST" || true
 sed 's/^/  first try: /' "$WORK/first.log"
-for _ in $(seq 1 900); do on u '! pgrep -f "apt-get .*dist-upgrade" >/dev/null' && break; sleep 3; done
+for _ in $(seq 1 900); do on u "! pgrep -f '$UPGRADING' >/dev/null" && break; sleep 3; done
 client os-updates || fail "Install updates after the agent restart"
 for p in grub-pc skpanel-test-cut; do [ "$(status_of $p)" = ii ] || fail "$p is $(status_of $p) after Install updates"; done
 [ -z "$(on u 'dpkg --audit')" ] || fail "dpkg reports unfinished packages: $(on u 'dpkg --audit')"

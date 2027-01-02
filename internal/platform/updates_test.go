@@ -99,6 +99,9 @@ func TestRepairBootDisk(t *testing.T) {
 		err                             error
 	}{
 		{name: "no GRUB for BIOS", installed: "grub-pc|un |\n", debconf: saved, probe: "/dev/sda"},
+		{name: "GRUB removed, settings kept", installed: "grub-pc|rc |2.12\n", debconf: saved, probe: "/dev/sda"},
+		{name: "GRUB's update failed at the question", installed: "grub-pc|iF |2.14\n", debconf: saved, probe: "/dev/sda",
+			want: "grub-pc grub-pc/install_devices multiselect /dev/disk/by-id/ata-QEMU_HARDDISK_QM00001"},
 		{name: "saved disk still there", installed: "grub-pc|ii |2.12\n", debconf: "* grub-pc/install_devices: /dev/sda\n", probe: "/dev/sda"},
 		{name: "debconf busy", installed: "grub-pc|ii |2.12\n", debconfFails: true, probe: "/dev/sda"},
 		{name: "template disk gone", installed: "grub-pc|ii |2.12\n", debconf: saved, probe: "/dev/sda",

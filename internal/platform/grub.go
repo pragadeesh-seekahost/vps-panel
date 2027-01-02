@@ -22,7 +22,7 @@ var plainDisk = regexp.MustCompile(`^/dev/(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|
 // itself at a question, and an unattended one fails halfway. The answer is the one a person gives
 // at that question: the whole disk holding /boot, by its stable name.
 func (a *apt) RepairBootDisk(ctx context.Context, step Step) error {
-	if !a.Query(ctx, "grub-pc")["grub-pc"].Installed {
+	if !a.unpacked(ctx, "grub-pc") {
 		return nil
 	}
 	if _, err := os.Stat(a.path(grubCoreImage)); err != nil {
@@ -38,6 +38,18 @@ func (a *apt) RepairBootDisk(ctx context.Context, step Step) error {
 		return ErrBootDiskUnknown
 	}
 	return a.Preseed(ctx, step, []string{"grub-pc grub-pc/install_devices multiselect " + a.stableName(disk)})
+}
+
+// unpacked reports whether dpkg has the package's files, set up or not: a GRUB update that failed
+// at its question leaves grub-pc half set up, and that is when its disk needs repairing.
+func (a *apt) unpacked(ctx context.Context, name string) bool {
+	out, _ := a.run(ctx, "dpkg-query", "-W", "-f", "${Package}|${db:Status-Abbrev}\n", name)
+	for line := range strings.SplitSeq(string(out), "\n") {
+		if pkg, st, ok := strings.Cut(line, "|"); ok && pkg == name && len(st) >= 2 {
+			return !strings.ContainsRune("nc", rune(st[1]))
+		}
+	}
+	return false
 }
 
 // grubInstallDevices reads the saved answer; ok is false when debconf could not be read, as while
