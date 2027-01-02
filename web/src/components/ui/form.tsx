@@ -2,7 +2,7 @@ import { InputHTMLAttributes, ReactNode, useId, useState } from "react";
 import { ChevronDown, Eye, EyeOff, Search } from "lucide-react";
 
 const box =
-  "rounded-control border-card border-edge bg-surface text-sm text-ink transition-colors placeholder:text-ink-faint hover:border-line-strong focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15";
+  "rounded-control border-card border-edge bg-surface text-sm text-ink transition-colors placeholder:text-ink-faint focus-within:border-brand [&:not(:focus-within)]:hover:border-line-strong";
 
 function Label({ htmlFor, children }: { htmlFor: string; children: ReactNode }) {
   return (
