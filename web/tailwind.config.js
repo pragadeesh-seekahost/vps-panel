@@ -26,7 +26,6 @@ export default {
         line: { DEFAULT: token("line"), strong: token("line-strong") },
         edge: token("edge"),
         ink: { DEFAULT: token("ink"), muted: token("ink-muted"), faint: token("ink-faint") },
-        menu: { DEFAULT: token("menu"), icon: token("menu-icon") },
         brand: {
           DEFAULT: token("brand"),
           strong: token("brand-strong"),

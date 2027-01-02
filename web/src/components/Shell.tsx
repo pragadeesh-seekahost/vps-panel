@@ -103,16 +103,11 @@ function NavItem({ item, current, open, onGo }: { item: Item; current: boolean; 
       title={open ? undefined : item.label}
       aria-label={open ? undefined : item.label}
       aria-current={current ? "page" : undefined}
-      className={`group relative flex h-10 items-center rounded-full text-sm transition-colors ${open ? "gap-3 px-3.5" : "w-10 justify-center"} ${
-        current ? "bg-brand font-medium text-white" : "text-menu hover:bg-surface-muted hover:text-ink"
+      className={`relative flex h-10 items-center rounded-full text-sm transition-colors ${open ? "gap-3 px-3.5" : "w-10 justify-center"} ${
+        current ? "bg-brand font-medium text-white" : "text-ink hover:bg-surface-muted"
       }`}
     >
-      <Icon
-        size={18}
-        strokeWidth={1.75}
-        aria-hidden
-        className={`shrink-0 ${current ? "" : "text-menu-icon group-hover:text-ink"}`}
-      />
+      <Icon size={18} strokeWidth={1.75} aria-hidden className="shrink-0" />
       {open && <span className="flex-1 truncate">{item.label}</span>}
       {item.count !== undefined &&
         (open ? (
@@ -192,9 +187,9 @@ function MenuLine({ item, current, onClick }: { item: Item; current?: boolean; o
         onClick();
       }}
       aria-current={current ? "page" : undefined}
-      className={`flex h-10 items-center gap-3 rounded-xl px-3 text-sm hover:bg-surface-muted hover:text-ink ${current ? "bg-surface-muted font-medium text-ink" : "text-menu"}`}
+      className={`flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-ink hover:bg-surface-muted ${current ? "bg-surface-muted font-medium" : ""}`}
     >
-      <Icon size={18} strokeWidth={1.75} aria-hidden className="shrink-0 text-menu-icon" />
+      <Icon size={18} strokeWidth={1.75} aria-hidden className="shrink-0" />
       {item.label}
     </a>
   );
@@ -274,9 +269,9 @@ function Account({
           <button
             type="button"
             onClick={onSignOut}
-            className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-sm text-menu hover:bg-surface-muted hover:text-ink"
+            className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-sm text-ink hover:bg-surface-muted"
           >
-            <LogOut size={18} strokeWidth={1.75} aria-hidden className="shrink-0 text-menu-icon" />
+            <LogOut size={18} strokeWidth={1.75} aria-hidden className="shrink-0" />
             Sign out
           </button>
         </div>
@@ -307,7 +302,7 @@ function Account({
               <span className="block truncate text-sm font-medium">{me.user.email}</span>
               <span className="block text-xs text-ink-muted">{role}</span>
             </span>
-            <ChevronsUpDown size={16} aria-hidden className="shrink-0 text-menu-icon" />
+            <ChevronsUpDown size={16} aria-hidden className="shrink-0" />
           </>
         )}
       </button>
@@ -343,7 +338,7 @@ function Sidebar({
       title={open ? "Close the menu" : "Open the menu"}
       aria-label={open ? "Close the menu" : "Open the menu"}
       aria-expanded={open}
-      className="flex h-9 w-9 items-center justify-center rounded-full text-menu-icon hover:bg-surface-muted hover:text-ink"
+      className="flex h-9 w-9 items-center justify-center rounded-full text-ink hover:bg-surface-muted"
     >
       <Toggle size={18} aria-hidden />
     </button>
@@ -431,7 +426,7 @@ export default function Shell({
 
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-edge bg-surface px-4 lg:hidden">
         <Brand />
-        <div className="flex items-center gap-1 text-menu-icon">
+        <div className="flex items-center gap-1 text-ink">
           {isAdmin && (
             <a
               href="/alerts"
