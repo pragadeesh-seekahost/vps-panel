@@ -152,11 +152,11 @@ export default function SecurityOverview() {
             icon={<Wrench />}
             bodyClass="flex flex-col"
           >
-            <ul className="flex flex-1 flex-col justify-between gap-3">
+            <ul className="flex flex-1 flex-col gap-3">
               {toFix.map((c) => (
                 <li
                   key={c.id}
-                  className="flex flex-wrap items-center gap-4 rounded-xl border-card border-edge bg-surface px-4 py-3"
+                  className="flex flex-1 flex-wrap items-center gap-4 rounded-xl border-card border-edge bg-surface px-4 py-3"
                 >
                   <span className="shrink-0">{statusIcon(c.status)}</span>
                   <div className="min-w-0 flex-1 basis-60">
