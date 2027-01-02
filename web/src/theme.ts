@@ -13,9 +13,9 @@ function stored(): Theme | undefined {
   }
 }
 
-/** The theme to show: the one the person chose, else what their system prefers. */
+/** The theme to show: the one the person chose, else dark. */
 export function initialTheme(): Theme {
-  return stored() ?? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  return stored() ?? "dark";
 }
 
 export function applyTheme(t: Theme) {
