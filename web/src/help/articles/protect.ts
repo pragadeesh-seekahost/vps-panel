@@ -380,6 +380,10 @@ export const protect: Article[] = [
       "unattended upgrades",
       "reboot",
       "restart required",
+      "grub",
+      "dpkg",
+      "update stuck",
+      "finish in terminal",
     ],
     body: [
       {
@@ -391,6 +395,19 @@ export const protect: Article[] = [
           "Use the install button to install all waiting updates now.",
           "Some updates (such as a new kernel) need a restart. The score tells you when; restart the server from your VPS control panel at a quiet time.",
         ],
+      },
+      { h: "What the panel checks" },
+      {
+        list: [
+          "Before installing, it makes sure there is enough free space, including the small boot area, and finishes any update that was cut off earlier.",
+          "It keeps the disk GRUB starts the server from right, so a new GRUB never stops to ask which disk to use.",
+          "Settings files you changed yourself, such as the SSH settings, are kept.",
+          "After installing, it checks that every update finished and that your web server, PHP, databases and apps are running again.",
+        ],
+      },
+      { h: "When an update stops at a question" },
+      {
+        p: "Rarely, an update asks something only you can answer. The security score then shows **No update is stuck** as failed. Use **Finish in terminal**: the update goes on from where it stopped and shows the question. Closing the page does not stop it; open it again to see where it is.",
       },
       {
         tip: "These are updates for the operating system. The panel's own updates are on the [Updates](/updates) page.",

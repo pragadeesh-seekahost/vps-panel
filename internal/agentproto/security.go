@@ -148,6 +148,7 @@ type SecurityAudit struct {
 	PendingUpdates    int             `json:"pending_updates"`
 	SecurityUpdates   int             `json:"security_updates"`
 	RebootRequired    bool            `json:"reboot_required"`
+	UnfinishedUpdates []string        `json:"unfinished_updates"`
 	Listening         []ListeningPort `json:"listening"`
 	WorldWritable     []string        `json:"world_writable"`
 }

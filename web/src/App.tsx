@@ -9,7 +9,6 @@ import Claim from "./pages/Claim";
 import EnrollTOTP from "./pages/EnrollTOTP";
 import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
-import { securitySections } from "./pages/security/sections";
 import { backupSections } from "./pages/backups/sections";
 import { MeContext } from "./session";
 import { navigate, usePath } from "./router";
@@ -54,8 +53,7 @@ function Routes({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     else if (path === "/terminal") page = <ServerTerminal />;
     else if (path === "/updates") page = <Updates />;
     else if (path === "/email") page = <Email />;
-    else if (/^\/security(\/[a-z0-9]+)?$/.test(path))
-      page = <ServerSecurity tab={securitySections.some((t) => t.id === sub) ? sub! : "overview"} />;
+    else if (/^\/security(\/[a-z0-9]+)?$/.test(path)) page = <ServerSecurity tab={sub ?? "overview"} />;
     else if (/^\/backups(\/[a-z]+)?$/.test(path))
       page = <Backups tab={backupSections.some((t) => t.id === sub) ? sub! : "plans"} />;
   }

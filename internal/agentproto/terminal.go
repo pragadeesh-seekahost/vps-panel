@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	OpTerminalSite = "terminal.site"
-	OpTerminalRoot = "terminal.root"
+	OpTerminalSite    = "terminal.site"
+	OpTerminalRoot    = "terminal.root"
+	OpTerminalUpdates = "terminal.updates"
 
 	TermData   byte = 'd'
 	TermResize byte = 'r'

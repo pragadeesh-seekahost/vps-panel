@@ -89,7 +89,7 @@ var (
 	siteRoute       = regexp.MustCompile(`^/api/v1/sites/\{id\}(/|$)`)
 	serverOnly      = map[string]bool{"DELETE /api/v1/sites/{id}": true, "POST /api/v1/sites/{id}/staging": true, "POST /api/v1/sites/{id}/staging/push": true}
 	viewerReadsNot  = map[string]bool{"GET /api/v1/sites/{id}/check": true, "GET /api/v1/sites/{id}/terminal": true, "GET /api/v1/sites/{id}/app/log": true}
-	streams         = map[string]bool{"GET /api/v1/metrics/live": true, "GET /api/v1/terminal": true, "GET /api/v1/sites/{id}/terminal": true}
+	streams         = map[string]bool{"GET /api/v1/metrics/live": true, "GET /api/v1/terminal": true, "GET /api/v1/sites/{id}/terminal": true, "GET /api/v1/security/updates/terminal": true}
 )
 
 // permissionWorld builds the same panel for every actor, so the same requests

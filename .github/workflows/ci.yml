@@ -12,6 +12,9 @@ name: CI
 #   servers following a local copy of the update server) runs only when the
 #   release tool, the updater, packaging, the image, the Makefile, the
 #   rehearsal or this workflow changed;
+# - the Ubuntu updates job (Install updates on Ubuntu's first release image,
+#   with GRUB's boot disk gone, a cut-off install and a question only a
+#   person can answer) runs only when the update code or its test changed;
 # - the framework job (real Express, Next.js, Nuxt, NestJS, FastAPI, Django
 #   and Laravel apps) runs only when the agent, sites or stack code, or the
 #   test itself, changed;
@@ -20,7 +23,7 @@ name: CI
 #   machines are for public repositories);
 # - "Run workflow" (workflow_dispatch) runs everything, or with "only:"
 #   just the framework job, just the ARM jobs, just the real-VM jobs
-#   ("vm"), just the release rehearsal ("release"), just the "versions" jobs
+#   ("vm"), just the Ubuntu updates job ("updates"), just the release rehearsal ("release"), just the "versions" jobs
 #   (every app on every Node.js, Python and PHP version; with full manual
 #   runs too while the repository is public), or the web stack install
 #   ten times on each Ubuntu (the "nginx" repeat, to catch a rare port
@@ -40,7 +43,7 @@ on:
         description: Which real-server jobs to run
         type: choice
         default: all
-        options: [all, frameworks, arm, vm, release, versions, nginx, soak]
+        options: [all, frameworks, arm, vm, updates, release, versions, nginx, soak]
 
 permissions:
   contents: read
@@ -59,6 +62,7 @@ jobs:
       nginx: ${{ steps.f.outputs.nginx }}
       versions: ${{ steps.f.outputs.versions }}
       soak: ${{ steps.f.outputs.soak }}
+      updates: ${{ steps.f.outputs.updates }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,11 +74,11 @@ jobs:
           PUBLIC: ${{ !github.event.repository.private }}
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
-          only() { printf 'server=false\nvm=false\nrelease=false\nframeworks=false\narm=false\nnginx=false\nversions=false\nsoak=false\n%s=true\n' "$1" >> "$GITHUB_OUTPUT"; echo "the $1 jobs only"; exit 0; }
+          only() { printf 'server=false\nvm=false\nupdates=false\nrelease=false\nframeworks=false\narm=false\nnginx=false\nversions=false\nsoak=false\n%s=true\n' "$1" >> "$GITHUB_OUTPUT"; echo "the $1 jobs only"; exit 0; }
           all() {
             versions=false
             if [ "$EVENT" = workflow_dispatch ]; then versions=$PUBLIC; fi
-            printf 'server=true\nvm=true\nrelease=true\nframeworks=true\narm=%s\nnginx=false\nversions=%s\nsoak=false\n' "$PUBLIC" "$versions" >> "$GITHUB_OUTPUT"; echo "everything: $1"; exit 0
+            printf 'server=true\nvm=true\nupdates=true\nrelease=true\nframeworks=true\narm=%s\nnginx=false\nversions=%s\nsoak=false\n' "$PUBLIC" "$versions" >> "$GITHUB_OUTPUT"; echo "everything: $1"; exit 0
           }
           if [ "$EVENT" = workflow_dispatch ] && [ -n "$ONLY" ] && [ "$ONLY" != all ]; then only "$ONLY"; fi
           [ "$EVENT" != workflow_dispatch ] || all "manual run"
@@ -82,15 +86,16 @@ jobs:
           git cat-file -e "$BASE^{commit}" 2>/dev/null || all "earlier commit $BASE not in history"
           files=$(git diff --name-only "$BASE" HEAD)
           printf 'changed:\n%s\n' "$files"
-          server=false vm=false release=false frameworks=false
+          server=false vm=false updates=false release=false frameworks=false
           if [ -n "$files" ] && grep -qvE '^(docs/|web/)|\.md$' <<<"$files"; then server=true; fi
           if grep -qE '^(packaging/|image/|test/vm/|test/integration/apiclient/vm\.go$|\.github/workflows/)' <<<"$files"; then vm=true; fi
+          if grep -qE '^(internal/platform/(packages|grub)\.go|internal/agent/(os_updates|update_terminal|ops_security)\.go|internal/security/|test/vm/(lib|os-updates)\.sh$|test/integration/apiclient/osupdates\.go$|\.github/workflows/)' <<<"$files"; then updates=true; fi
           if grep -qE '^(cmd/skpanel-release/|internal/(release|updater)/|packaging/|image/|Makefile$|test/release/|test/vm/lib\.sh$|test/integration/(lib\.sh|apiclient/)|\.github/workflows/)' <<<"$files"; then release=true; fi
           if grep -qE '^(internal/(agent|sites|stack|platform)/|test/integration/(lib|frameworks)\.sh$|test/integration/apiclient/frameworks|\.github/workflows/)' <<<"$files"; then frameworks=true; fi
           arm=false
           if [ "$server" = true ] && [ "$PUBLIC" = true ]; then arm=true; fi
-          printf 'server=%s\nvm=%s\nrelease=%s\nframeworks=%s\narm=%s\nnginx=false\nversions=false\nsoak=false\n' "$server" "$vm" "$release" "$frameworks" "$arm" >> "$GITHUB_OUTPUT"
-          echo "real-server jobs: $server; real-VM job: $vm; release rehearsal: $release; framework job: $frameworks; ARM jobs: $arm"
+          printf 'server=%s\nvm=%s\nupdates=%s\nrelease=%s\nframeworks=%s\narm=%s\nnginx=false\nversions=false\nsoak=false\n' "$server" "$vm" "$updates" "$release" "$frameworks" "$arm" >> "$GITHUB_OUTPUT"
+          echo "real-server jobs: $server; real-VM job: $vm; Ubuntu updates job: $updates; release rehearsal: $release; framework job: $frameworks; ARM jobs: $arm"
 
   web:
     runs-on: ubuntu-24.04
@@ -461,6 +466,43 @@ jobs:
           VM_MEMORY_MB: ${{ matrix.memory }}
         run: test/vm/run.sh ${{ matrix.codename }} build/skpanel_1.0.0_linux_amd64.tar.gz build/apiclient
 
+  os-updates:
+    needs: [web, changes]
+    if: needs.changes.outputs.updates == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        codename: [jammy, noble, resolute]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist/
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/skpanel-vm
+          key: vm-first-image-${{ matrix.codename }}
+      - name: Build the release and the test client
+        run: |
+          WORK=build GO=go && . test/integration/lib.sh && build_tarball "$PWD" 1.0.0
+          CGO_ENABLED=0 go build -o build/apiclient ./test/integration/apiclient
+      - name: Ubuntu updates from the first release image, with GRUB, a cut-off install and a question
+        run: test/vm/os-updates.sh ${{ matrix.codename }} build/skpanel_1.0.0_linux_amd64.tar.gz build/apiclient
+
   image:
     needs: [web, changes]
     if: needs.changes.outputs.vm == 'true'
@@ -542,7 +584,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck -x packaging/install.sh packaging/motd/90-skpanel test/integration/lib.sh test/integration/run.sh test/integration/upgrade.sh test/integration/frameworks.sh test/integration/stack.sh test/integration/soak.sh test/vm/lib.sh test/vm/run.sh test/vm/image.sh test/release/rehearsal.sh scripts/install-on-vps.sh
+      - run: shellcheck -x packaging/install.sh packaging/motd/90-skpanel test/integration/lib.sh test/integration/run.sh test/integration/upgrade.sh test/integration/frameworks.sh test/integration/stack.sh test/integration/soak.sh test/vm/lib.sh test/vm/run.sh test/vm/image.sh test/vm/os-updates.sh test/release/rehearsal.sh scripts/install-on-vps.sh
 
   image-template:
     runs-on: ubuntu-24.04

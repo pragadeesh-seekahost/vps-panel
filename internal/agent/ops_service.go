@@ -184,6 +184,7 @@ func RegisterDefaultOps(s *Server, d Deps) {
 				d.Security.PanelUser = d.PanelUser
 			}
 			registerSecurityOps(s, d.Security)
+			registerUpdateTerminalOps(s, &UpdateTerminal{Stack: d.Stack})
 			registerBackupOps(s, &BackupOps{Stack: d.Stack, Files: files, DB: d.Stack.DB, StateDir: d.Security.StateDir})
 		}
 	}

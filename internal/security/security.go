@@ -76,6 +76,12 @@ func (svc *Service) SetAutoUpdates(ctx context.Context, on bool) error {
 	return svc.agent.Call(ctx, agentproto.OpSecurityUpdates, agentproto.SecurityUpdatesParams{Action: action}, &out)
 }
 
+// prepareUpdates fixes what would stop Ubuntu's own nightly updates at a question, before they run.
+func (svc *Service) prepareUpdates(ctx context.Context) error {
+	var out agentproto.CommandOutput
+	return svc.agent.Call(ctx, agentproto.OpSecurityUpdates, agentproto.SecurityUpdatesParams{Action: "prepare"}, &out)
+}
+
 func (svc *Service) InstallUpdates(ctx context.Context, actorID int64) (jobs.Job, error) {
 	return svc.jobs.SubmitTimeout(ctx, time.Hour, "security.updates", JobTarget, "Install system updates", actorID, []jobs.Step{{
 		Name: "Install updates",

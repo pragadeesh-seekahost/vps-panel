@@ -110,6 +110,7 @@ func (s *SecurityOps) Audit(ctx context.Context) agentproto.SecurityAudit {
 	a.AutoUpdates = pm.AutoUpdates(ctx)
 	a.PendingUpdates, a.SecurityUpdates = pm.Pending(ctx)
 	a.RebootRequired = pm.RebootRequired()
+	a.UnfinishedUpdates = s.unfinishedUpdates(ctx)
 	a.Listening = s.listening(ctx)
 	a.WorldWritable = s.worldWritable(ctx)
 	return a
@@ -193,10 +194,10 @@ type securityUpdatesParams agentproto.SecurityUpdatesParams
 
 func (p securityUpdatesParams) Validate() error {
 	switch p.Action {
-	case "auto_on", "auto_off", "install":
+	case "auto_on", "auto_off", "install", "prepare":
 		return nil
 	}
-	return errors.New("action must be auto_on, auto_off or install")
+	return errors.New("action must be auto_on, auto_off, install or prepare")
 }
 
 func (s *SecurityOps) Updates(ctx context.Context, action string) (agentproto.CommandOutput, error) {
@@ -211,8 +212,10 @@ func (s *SecurityOps) Updates(ctx context.Context, action string) (agentproto.Co
 	case "auto_on", "auto_off":
 		err = pm.SetAutoUpdates(ctx, step, action == "auto_on")
 	case "install":
-		if err = pm.Refresh(ctx, step); err == nil {
-			err = pm.UpgradeAll(ctx, step)
+		err = s.installUpdates(ctx, step)
+	case "prepare":
+		if err = pm.RepairBootDisk(ctx, step); errors.Is(err, platform.ErrBootDiskUnknown) {
+			err = nil
 		}
 	}
 	return agentproto.CommandOutput{Output: log.String()}, err

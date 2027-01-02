@@ -26,6 +26,10 @@ type PackageManager interface {
 	Preseed(ctx context.Context, step Step, answers []string) error
 	Install(ctx context.Context, step Step, names ...string) error
 	UpgradeAll(ctx context.Context, step Step) error
+	Unfinished(ctx context.Context) []string
+	Finish(ctx context.Context, step Step) error
+	RepairBootDisk(ctx context.Context, step Step) error
+	AnsweredSteps() [][]string
 	Pending(ctx context.Context) (all, security int)
 	HasRepo(r Repo) bool
 	AddRepo(ctx context.Context, step Step, r Repo) error
@@ -51,19 +55,35 @@ type apt struct {
 const (
 	aptAutoUpgradesFile = "/etc/apt/apt.conf.d/20auto-upgrades"
 	aptRebootFile       = "/var/run/reboot-required"
+	aptLogDir           = "/run/skpanel/apt"
 )
 
 func (a *apt) path(p string) string { return filepath.Join(a.root, p) }
 
-// A transient unit gives package scripts a clean environment (not the agent's sandbox) and survives
-// an agent restart. needrestart is suspended so unrelated services are not restarted. Mirrors and
-// PPAs answer 503 at busy times, so downloads are retried with apt's own backoff.
+// A transient unit gives package scripts a clean environment (not the agent's sandbox), and its
+// output goes to a file rather than the agent: a package install the agent started finishes even
+// if the agent stops meanwhile, where a closed pipe would kill dpkg halfway. needrestart is
+// suspended so unrelated services are not restarted, and ucf, which manages files such as
+// sshd_config outside dpkg, keeps the owner's copy as dpkg does. Mirrors and PPAs answer 503 at
+// busy times, so downloads are retried with apt's own backoff.
 func (a *apt) aptGet(ctx context.Context, args ...string) ([]byte, error) {
-	base := []string{"--quiet", "--wait", "--pipe", "--collect", "--service-type=exec",
-		fmt.Sprintf("--unit=skpanel-apt-%x", time.Now().UnixNano()),
-		"--setenv=DEBIAN_FRONTEND=noninteractive", "--setenv=NEEDRESTART_SUSPEND=1",
-		"--", "apt-get", "-q", "-o", "DPkg::Lock::Timeout=600", "-o", "Acquire::Retries=5"}
-	return a.run(ctx, "systemd-run", append(base, args...)...)
+	return a.unit(ctx, append([]string{"apt-get", "-q", "-o", "DPkg::Lock::Timeout=600", "-o", "Acquire::Retries=5"}, args...)...)
+}
+
+func (a *apt) unit(ctx context.Context, cmd ...string) ([]byte, error) {
+	name := fmt.Sprintf("skpanel-apt-%x", time.Now().UnixNano())
+	log := aptLogDir + "/" + name + ".log"
+	if err := os.MkdirAll(a.path(aptLogDir), 0o700); err != nil {
+		return nil, err
+	}
+	defer os.Remove(a.path(log))
+	args := []string{"--quiet", "--wait", "--collect", "--service-type=exec", "--unit=" + name,
+		"--property=StandardOutput=file:" + log, "--property=StandardError=inherit",
+		"--setenv=DEBIAN_FRONTEND=noninteractive", "--setenv=NEEDRESTART_SUSPEND=1", "--setenv=APT_LISTCHANGES_FRONTEND=none",
+		"--setenv=UCF_FORCE_CONFFOLD=1", "--"}
+	_, err := a.run(ctx, "systemd-run", append(args, cmd...)...)
+	out, _ := os.ReadFile(a.path(log))
+	return out, err
 }
 
 var aptKeepConfig = []string{"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}
@@ -116,6 +136,43 @@ func (a *apt) Install(ctx context.Context, step Step, names ...string) error {
 func (a *apt) UpgradeAll(ctx context.Context, step Step) error {
 	out, err := a.aptGet(ctx, append(append([]string{"-y"}, aptKeepConfig...), "dist-upgrade")...)
 	return step("apt-get dist-upgrade", out, err)
+}
+
+// Unfinished lists the packages dpkg left half done, as after an install that stopped at a question
+// nobody could answer: unpacked, half-configured, waiting for triggers or needing a reinstall.
+func (a *apt) Unfinished(ctx context.Context) []string {
+	out, _ := a.run(ctx, "dpkg-query", "-W", "-f", "${Package}|${db:Status-Abbrev}\n")
+	var names []string
+	for line := range strings.SplitSeq(string(out), "\n") {
+		name, st, ok := strings.Cut(line, "|")
+		if ok && len(st) >= 3 && (strings.ContainsRune("HUFWt", rune(st[1])) || st[2] == 'R') {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// Finish completes what an earlier install left half done, answering its questions with their
+// defaults, as unattended-upgrades does before it starts.
+func (a *apt) Finish(ctx context.Context, step Step) error {
+	out, err := a.unit(ctx, append([]string{"dpkg"}, dpkgKeepConfig...)...)
+	if err := step("dpkg --configure -a", out, err); err != nil {
+		return err
+	}
+	out, err = a.aptGet(ctx, append(append([]string{"-y"}, aptKeepConfig...), "-f", "install")...)
+	return step("apt-get -f install", out, err)
+}
+
+var dpkgKeepConfig = []string{"--force-confdef", "--force-confold", "--configure", "-a"}
+
+// AnsweredSteps finish an update with a person at the terminal: the same steps as Finish and
+// UpgradeAll, with the questions only a person can answer shown, and the owner's changed files
+// still kept without asking.
+func (a *apt) AnsweredSteps() [][]string {
+	get := func(args ...string) []string {
+		return append(append([]string{"apt-get", "-o", "DPkg::Lock::Timeout=600", "-y"}, aptKeepConfig...), args...)
+	}
+	return [][]string{append([]string{"dpkg"}, dpkgKeepConfig...), get("-f", "install"), get("update"), get("dist-upgrade")}
 }
 
 func (a *apt) Pending(ctx context.Context) (all, security int) {

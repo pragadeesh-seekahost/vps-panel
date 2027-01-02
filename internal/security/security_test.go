@@ -16,6 +16,7 @@ import (
 	"github.com/pragadeesh-seekahost/vps-panel/internal/agentproto"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/fault"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/jobs"
+	"github.com/pragadeesh-seekahost/vps-panel/internal/schedule"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/sites"
 	"github.com/pragadeesh-seekahost/vps-panel/internal/store"
 )
@@ -60,7 +61,7 @@ func TestEvaluate(t *testing.T) {
 
 	a := agentproto.SecurityAudit{
 		SSH:            agentproto.SSHDStatus{Installed: true, Port: 22, PermitRootLogin: "yes", PasswordAuth: true},
-		PendingUpdates: 12, SecurityUpdates: 3, RebootRequired: true,
+		PendingUpdates: 12, SecurityUpdates: 3, RebootRequired: true, UnfinishedUpdates: []string{"grub-pc"},
 		Listening: []agentproto.ListeningPort{
 			{Proto: "tcp", Address: "0.0.0.0", Port: 3306, Public: true, Process: "mariadbd"},
 			{Proto: "tcp", Address: "0.0.0.0", Port: 6379, Public: true, Process: "redis-server"},
@@ -73,25 +74,29 @@ func TestEvaluate(t *testing.T) {
 	old.SSLExpires = now.Add(5 * 24 * time.Hour)
 	cs = Evaluate(a, []sites.Site{old}, MalwareSummary{}, 8443, now)
 	want := map[string]struct{ status, fix string }{
-		"firewall":        {Fail, "install_ufw"},
-		"fail2ban":        {Fail, "install_fail2ban"},
-		"ssh_root":        {Fail, ""},
-		"ssh_password":    {Warn, ""},
-		"auto_updates":    {Fail, "auto_updates_on"},
-		"pending_updates": {Fail, "install_updates"},
-		"reboot":          {Warn, ""},
-		"mariadb_public":  {Fail, ""},
-		"open_ports":      {Warn, ""},
-		"certificates":    {Fail, ""},
-		"php_versions":    {Fail, ""},
-		"world_writable":  {Fail, ""},
-		"malware":         {Fail, "install_clamav"},
+		"firewall":         {Fail, "install_ufw"},
+		"fail2ban":         {Fail, "install_fail2ban"},
+		"ssh_root":         {Fail, ""},
+		"ssh_password":     {Warn, ""},
+		"auto_updates":     {Fail, "auto_updates_on"},
+		"pending_updates":  {Fail, "install_updates"},
+		"updates_finished": {Fail, ""},
+		"reboot":           {Warn, ""},
+		"mariadb_public":   {Fail, ""},
+		"open_ports":       {Warn, ""},
+		"certificates":     {Fail, ""},
+		"php_versions":     {Fail, ""},
+		"world_writable":   {Fail, ""},
+		"malware":          {Fail, "install_clamav"},
 	}
 	for id, w := range want {
 		c := check(t, cs, id)
 		if c.Status != w.status || c.Fix != w.fix {
 			t.Errorf("%s: got %s/%q, want %s/%q (%s)", id, c.Status, c.Fix, w.status, w.fix, c.Detail)
 		}
+	}
+	if u := check(t, cs, "updates_finished"); !strings.Contains(u.Detail, "(grub-pc)") || u.Link != "/security/updates" || u.FixLabel != "Finish in terminal" {
+		t.Errorf("stuck update: %+v", u)
 	}
 	if p := check(t, cs, "open_ports"); !strings.Contains(p.Detail, "tcp/6379 (redis-server)") || strings.Contains(p.Detail, "/68") {
 		t.Errorf("open ports: %s", p.Detail)
@@ -448,5 +453,21 @@ func TestCollectWatch(t *testing.T) {
 	}
 	if !slices.ContainsFunc(ag.calls, func(c string) bool { return strings.HasPrefix(c, agentproto.OpMalwareAllow+" ") }) {
 		t.Fatalf("watcher not told about the ignored file: %v", ag.calls)
+	}
+}
+
+// Ubuntu's own nightly updates must not stop at GRUB's question either, so the panel keeps the
+// boot disk right on a schedule.
+func TestBootDiskIsKeptRightOnASchedule(t *testing.T) {
+	svc, ag, _, _ := newTestService(t)
+	i := slices.IndexFunc(svc.Tasks(), func(task schedule.Task) bool { return strings.Contains(task.Name, "boot disk") })
+	if i < 0 {
+		t.Fatal("no boot disk task")
+	}
+	if err := svc.Tasks()[i].Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(ag.calls, agentproto.OpSecurityUpdates+` {"action":"prepare"}`) {
+		t.Fatalf("calls %v", ag.calls)
 	}
 }

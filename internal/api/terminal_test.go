@@ -114,6 +114,9 @@ func TestTerminals(t *testing.T) {
 	if _, resp, err := dial("/api/v1/terminal", owner); err == nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("root terminal without password: %v", resp)
 	}
+	if _, resp, err := dial("/api/v1/security/updates/terminal", owner); err == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("update terminal without password: %v", resp)
+	}
 	if rec := owner.do("POST", "/api/v1/terminal/ready", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("ready without password: %d", rec.Code)
 	}
@@ -121,6 +124,11 @@ func TestTerminals(t *testing.T) {
 	ws, _, err = dial("/api/v1/terminal", owner)
 	if err != nil {
 		t.Fatalf("root terminal after password: %v", err)
+	}
+	ws.CloseNow()
+	ws, _, err = dial("/api/v1/security/updates/terminal", owner)
+	if err != nil {
+		t.Fatalf("update terminal after password: %v", err)
 	}
 	ws.CloseNow()
 

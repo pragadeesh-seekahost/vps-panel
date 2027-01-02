@@ -189,6 +189,7 @@ func (s *Server) securityRoutes(r chi.Router) {
 	r.With(s.requireConfirmed).Post("/security/fix/{fix}", s.securityFix)
 	r.Post("/security/install/{tool}", s.securityInstall)
 	r.Post("/security/updates", s.securityUpdates)
+	r.With(s.requireConfirmed).Get("/security/updates/terminal", s.terminalUpdates)
 	r.Get("/firewall", s.firewallStatus)
 	r.With(s.requireConfirmed).Post("/firewall/change", s.firewallChange)
 	r.Post("/firewall/confirm", s.firewallConfirm)

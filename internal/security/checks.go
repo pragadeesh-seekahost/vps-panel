@@ -22,7 +22,7 @@ type facts struct {
 
 var checks = []func(facts) Check{
 	firewallCheck, fail2banCheck, sshRootCheck, sshPasswordCheck, autoUpdatesCheck, pendingUpdatesCheck,
-	rebootCheck, databasesCheck, openPortsCheck, certificatesCheck, phpCheck, worldWritableCheck, malwareCheck,
+	updatesFinishedCheck, rebootCheck, databasesCheck, openPortsCheck, certificatesCheck, phpCheck, worldWritableCheck, malwareCheck,
 }
 
 func Evaluate(a agentproto.SecurityAudit, list []sites.Site, mal MalwareSummary, panelPort int, now time.Time) []Check {
@@ -116,6 +116,14 @@ func pendingUpdatesCheck(f facts) Check {
 			fixedBy("install_updates", "Install updates")
 	}
 	return c.is(Pass, "Every installed package is up to date.")
+}
+
+func updatesFinishedCheck(f facts) Check {
+	c := Check{ID: "updates_finished", Title: "No update is stuck", Weight: 10, Link: "/security/updates", FixLabel: "Finish in terminal"}
+	if left := f.audit.UnfinishedUpdates; len(left) > 0 {
+		return c.is(Fail, "An update stopped at a question it cannot answer by itself ("+strings.Join(left, ", ")+"). Nothing else installs until it is answered.")
+	}
+	return c.is(Pass, "Every update finished.")
 }
 
 func rebootCheck(f facts) Check {

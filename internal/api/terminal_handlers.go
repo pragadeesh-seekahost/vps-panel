@@ -46,6 +46,10 @@ func (s *Server) terminalRoot(w http.ResponseWriter, r *http.Request) {
 	s.runTerminal(w, r, agentproto.OpTerminalRoot, "", "server", isAdmin)
 }
 
+func (s *Server) terminalUpdates(w http.ResponseWriter, r *http.Request) {
+	s.runTerminal(w, r, agentproto.OpTerminalUpdates, "", "system updates", isAdmin)
+}
+
 var termRecheck = 30 * time.Second
 
 func (s *Server) stillAllowed(r *http.Request, allowed func(*http.Request) bool) bool {

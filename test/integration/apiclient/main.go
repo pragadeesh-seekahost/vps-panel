@@ -135,6 +135,10 @@ type options struct {
 	mailDir     string
 	mailBusy    string
 	minutes     int
+	pkg         string
+	question    string
+	answer      string
+	wantErr     string
 }
 
 func main() {
@@ -161,6 +165,10 @@ func main() {
 	fs.StringVar(&o.out, "out", "", "where to write the browser test's sessions")
 	fs.StringVar(&o.mailDir, "mail-dir", "", "where the test email service writes what it receives")
 	fs.StringVar(&o.mailBusy, "mail-busy", "", "the file that keeps the test email service asking later… addresses to try again")
+	fs.StringVar(&o.pkg, "package", "", "the package an update stops at")
+	fs.StringVar(&o.question, "question", "", "text of the question the update terminal shows")
+	fs.StringVar(&o.answer, "answer", "", "what to type for it")
+	fs.StringVar(&o.wantErr, "error", "", "text the refusal must contain")
 	fs.IntVar(&o.minutes, "minutes", 300, "how long the soak test keeps the panel busy")
 	fs.Parse(os.Args[2:])
 
@@ -244,6 +252,10 @@ func commands(c *client, o options) map[string]func() error {
 		"more-routes":         func() error { return moreRoutes(c, o.domain) },
 		"frameworks":          func() error { return frameworks(c) },
 		"frameworks-delete":   func() error { return deleteFrameworkSites(c) },
+		"os-updates":          func() error { return osUpdates(c) },
+		"os-updates-stuck":    func() error { return osUpdatesStuck(c, o.pkg) },
+		"update-terminal":     func() error { return updateTerminal(c, o.question, o.answer) },
+		"os-updates-refused":  func() error { return osUpdatesRefused(c, o.wantErr) },
 	}
 }
 

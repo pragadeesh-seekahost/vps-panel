@@ -170,7 +170,7 @@ export default function SecurityOverview() {
                   ) : (
                     c.link && (
                       <Button size="sm" variant="secondary" onClick={() => navigate(c.link!)}>
-                        Open
+                        {c.fix_label ?? "Open"}
                       </Button>
                     )
                   )}

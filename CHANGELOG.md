@@ -4,6 +4,18 @@
 
 ### Added
 
+- **Ubuntu updates that do not stop at questions:** Install updates checks
+  first that the disk and /boot have room, finishes an install cut off
+  earlier and keeps GRUB's boot disk right (also every 6 hours, for
+  Ubuntu's own nightly updates), so GRUB's "which disk?" question never
+  stops an update. Settings files the owner changed, such as sshd_config,
+  are kept. Afterwards it checks every update finished and the web server,
+  PHP, databases and apps run again. Packages now install in their own
+  systemd unit, so an update finishes even if the agent restarts. If an
+  update still stops at a question only a person can answer, the score
+  shows **No update is stuck** and **Finish in terminal** carries the update
+  on with the question shown; closing the page does not stop it.
+
 - **Removing the panel:** `skpanel uninstall --yes`, run as root over SSH,
   removes the panel and leaves the websites running with their files,
   databases, web server, apps, certificates, email, SSH and firewall
