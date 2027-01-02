@@ -160,7 +160,8 @@ client vm-verify || fail "the websites after the updates and the reboot"
 
 log "5. an update that stops at a question, finished in the update terminal"
 on u 'dpkg -i /root/pkgs/skpanel-test-ask-1.deb >/dev/null && cp /root/pkgs/skpanel-test-ask-2.deb /srv/skpanel-test-repo/ &&
-	cd /srv/skpanel-test-repo && apt-ftparchive packages . >Packages &&
+	cd /srv/skpanel-test-repo && { dpkg-deb -f skpanel-test-ask-2.deb; echo "Filename: ./skpanel-test-ask-2.deb";
+		echo "Size: $(stat -c %s skpanel-test-ask-2.deb)"; echo "SHA256: $(sha256sum skpanel-test-ask-2.deb | cut -d" " -f1)"; echo; } >Packages &&
 	echo "deb [trusted=yes] file:/srv/skpanel-test-repo ./" >/etc/apt/sources.list.d/skpanel-test.list'
 client os-updates-stuck --package skpanel-test-ask || fail "the stuck update"
 [ "$(status_of skpanel-test-ask)" = iF ] || fail "skpanel-test-ask is $(status_of skpanel-test-ask)"
