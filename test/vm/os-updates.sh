@@ -52,7 +52,7 @@ client() {
 	on u "/root/apiclient $cmd --state /root/st.json --domain $DOMAIN $*"
 }
 
-status_of() { on u "dpkg-query -W -f='\${db:Status-Abbrev}' $1"; }
+status_of() { on u "dpkg-query -W -f='\${db:Status-Abbrev}' $1" | tr -d ' '; }
 
 # make_packages builds the test's own packages on the server: one whose install is cut off, and
 # one whose new version asks a question at critical priority, as GRUB does, and fails unanswered.
