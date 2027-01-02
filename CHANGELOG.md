@@ -197,6 +197,16 @@
 
 ### Changed
 
+- **Adding a backup destination that already holds backups:** the panel
+  now says the place already holds backups from the panel and offers the
+  two ways on: connect them with their repository password, or pick
+  another folder for new ones. Before, it tried the new password on the old
+  backups and reported "the repository password is wrong". Ticking that a
+  destination already holds backups now only connects: where there are
+  none, it says so instead of starting new ones. A new guide, **The
+  repository password**, covers seeing the password again, starting fresh
+  and starting over with a new one.
+
 - **Faster first page:** the panel downloads 82 KB of script on the first
   visit instead of 190 KB (compressed). Each page and the help guides load
   when first opened.

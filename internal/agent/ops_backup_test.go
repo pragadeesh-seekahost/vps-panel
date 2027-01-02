@@ -102,17 +102,25 @@ func TestBackupRestoreWithRestic(t *testing.T) {
 	ctx := context.Background()
 	repo := agentproto.BackupRepo{Kind: "local", Path: "/var/backups/skpanel", Password: "correct horse battery staple"}
 
-	if r, err := b.Init(ctx, repo); err != nil || !r.Created {
-		t.Fatalf("init: %+v %v", r, err)
+	if err := b.Init(ctx, agentproto.BackupInitParams{Repo: repo}); err != nil {
+		t.Fatalf("init: %v", err)
 	}
-	if r, err := b.Init(ctx, repo); err != nil || r.Created {
-		t.Fatalf("second init: %+v %v", r, err)
-	}
-	wrong := repo
-	wrong.Password = "a different password!!"
+	fresh := repo
+	fresh.Password = "a new password for new backups"
 	var ae *agentproto.Error
-	if _, err := b.Init(ctx, wrong); !errors.As(err, &ae) || !strings.Contains(ae.Message, "password is wrong") {
-		t.Fatalf("wrong password: %v", err)
+	if err := b.Init(ctx, agentproto.BackupInitParams{Repo: fresh}); !errors.As(err, &ae) || ae.Code != agentproto.CodeConflict || !strings.Contains(ae.Message, "already holds backups") {
+		t.Fatalf("new backups where some already are: %v", err)
+	}
+	if err := b.Init(ctx, agentproto.BackupInitParams{Repo: repo, Connect: true}); err != nil {
+		t.Fatalf("connecting with the right password: %v", err)
+	}
+	if err := b.Init(ctx, agentproto.BackupInitParams{Repo: fresh, Connect: true}); !errors.As(err, &ae) || !strings.Contains(ae.Message, "password is wrong") {
+		t.Fatalf("connecting with a wrong password: %v", err)
+	}
+	empty := repo
+	empty.Path = "/var/backups/nothing-here"
+	if err := b.Init(ctx, agentproto.BackupInitParams{Repo: empty, Connect: true}); !errors.As(err, &ae) || !strings.Contains(ae.Message, "no backup repository") {
+		t.Fatalf("connecting where there are no backups: %v", err)
 	}
 
 	snap1, err := b.Run(ctx, agentproto.BackupRunParams{Repo: repo, Slug: "shop"})
@@ -242,7 +250,7 @@ func TestPruneAfterCrashedBackup(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	repo := agentproto.BackupRepo{Kind: "local", Path: "/var/backups/skpanel", Password: "correct horse battery staple"}
-	if _, err := b.Init(ctx, repo); err != nil {
+	if err := b.Init(ctx, agentproto.BackupInitParams{Repo: repo}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.Run(ctx, agentproto.BackupRunParams{Repo: repo, Slug: "shop"}); err != nil {

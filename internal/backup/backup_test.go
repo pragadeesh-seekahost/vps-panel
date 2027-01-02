@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -25,6 +26,7 @@ type fakeAgent struct {
 	mu       sync.Mutex
 	calls    []string
 	repos    []agentproto.BackupRepo
+	connects []bool
 	failSlug map[string]bool
 	failAll  bool
 }
@@ -40,9 +42,9 @@ func (f *fakeAgent) Call(_ context.Context, op string, params, result any) error
 	}
 	switch op {
 	case agentproto.OpBackupInit:
-		p := params.(agentproto.BackupRepoParams)
+		p := params.(agentproto.BackupInitParams)
 		f.repos = append(f.repos, p.Repo)
-		set(agentproto.BackupInitResult{Created: true})
+		f.connects = append(f.connects, p.Connect)
 	case agentproto.OpBackupRun:
 		p := params.(agentproto.BackupRunParams)
 		if f.failAll || f.failSlug[p.Slug] {
@@ -204,8 +206,11 @@ func TestDestinationsAndPlans(t *testing.T) {
 		t.Fatal("duplicate name accepted")
 	}
 	s3, err := svc.CreateDestination(ctx, DestinationInput{Name: "Offsite", Kind: "s3", Endpoint: "https://s3.eu-central-1.amazonaws.com/", Bucket: "bk1", AccessKey: "AK", SecretKey: "secretsecret", Password: "an existing password 123"})
-	if err != nil || s3.Password != "an existing password 123" || s3.Destination.Summary != "s3.eu-central-1.amazonaws.com/bk1" {
+	if err != nil || s3.Password != "an existing password 123" || s3.Created || s3.Destination.Summary != "s3.eu-central-1.amazonaws.com/bk1" {
 		t.Fatalf("s3: %+v %v", s3, err)
+	}
+	if !reflect.DeepEqual(ag.connects, []bool{false, true}) {
+		t.Fatalf("a new destination must start new backups and one with a password connect the old ones: %v", ag.connects)
 	}
 	if ag.repos[1].Endpoint != "s3.eu-central-1.amazonaws.com" {
 		t.Fatalf("endpoint not cleaned: %q", ag.repos[1].Endpoint)

@@ -80,7 +80,36 @@ func localRepository(c *client) (int64, string) {
 	expect(err == nil && code == 201 && created.Created && len(created.Password) == 32, "destination: %d %v %+v", code, err, created)
 	expect(fileExists("/var/backups/skpanel-ci/config"), "no restic repository was created")
 	expect(fileExists("/usr/local/lib/skpanel/restic-0.18.1"), "pinned restic not installed")
+	connectExisting(c, "/var/backups/skpanel-ci", created.Password)
 	return created.Destination.ID, created.Password
+}
+
+// Adding a place that already holds the panel's backups: new backups are refused there, and
+// connecting them takes their password.
+func connectExisting(c *client, path, password string) {
+	add := func(path, password string, out any) int {
+		code, _ := c.do("POST", "/api/v1/backups/destinations", map[string]any{"name": "Again", "kind": "local", "path": path, "password": password}, out)
+		return code
+	}
+	var e struct{ Error struct{ Message string } }
+	code := add(path, "", &e)
+	expect(code == 409 && strings.Contains(e.Error.Message, "already holds backups"), "new backups over existing ones: %d %q", code, e.Error.Message)
+	code = add(path, "not the password of these backups", &e)
+	expect(code >= 400 && strings.Contains(e.Error.Message, "password is wrong"), "connected with a wrong password: %d %q", code, e.Error.Message)
+	code = add(path+"-none", password, &e)
+	expect(code >= 400 && strings.Contains(e.Error.Message, "no backup repository"), "connected where there are no backups: %d %q", code, e.Error.Message)
+	expect(!fileExists(path+"-none"), "connecting made a folder where there were no backups")
+	var again struct {
+		Destination struct {
+			ID int64 `json:"id"`
+		} `json:"destination"`
+		Created bool `json:"created"`
+	}
+	code = add(path, password, &again)
+	expect(code == 201 && !again.Created, "connecting the existing backups: %d %+v", code, again)
+	code, err := c.do("DELETE", fmt.Sprintf("/api/v1/backups/destinations/%d", again.Destination.ID), nil, nil)
+	expect(err == nil && code == 204, "removing the connected destination: %d %v", code, err)
+	expect(fileExists(filepath.Join(path, "config")), "removing a destination deleted its backups")
 }
 
 func backupAllSites(c *client, s site, dest int64) string {

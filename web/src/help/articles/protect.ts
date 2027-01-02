@@ -75,7 +75,71 @@ export const protect: Article[] = [
         tip: "Connecting a destination that already holds backups from the panel? Tick that it already holds backups and enter its repository password.",
       },
     ],
-    related: ["backup-plan", "disaster-recovery"],
+    related: ["backup-password", "backup-plan", "disaster-recovery"],
+  },
+  {
+    id: "backup-password",
+    title: "The repository password: keep it, find it, start over",
+    category: "Backups",
+    admin: true,
+    summary:
+      "Where to see the backup password again, what to do when a destination already holds backups, and how to start over with a new password.",
+    keywords: [
+      "repository password",
+      "backup password",
+      "forgot backup password",
+      "lost backup password",
+      "already holds backups",
+      "password is wrong",
+      "start over",
+      "new backup password",
+      "change backup password",
+      "change storage keys",
+    ],
+    body: [
+      { h: "See it again" },
+      {
+        steps: [
+          "Go to [Destinations](/backups/destinations) and choose **Show password** next to the destination.",
+          "Enter your panel password when asked.",
+          "Choose **Download** and keep the file somewhere outside this server, such as your computer or a password manager.",
+        ],
+      },
+      {
+        warn: "If this server is lost and no copy of the password was kept, nobody can open those backups. That is what the encryption is for, so keep a copy.",
+      },
+      { h: "When the destination already holds backups" },
+      {
+        p: "Adding a destination where the panel has stored backups before, for example after removing it, says it **already holds backups from the panel**. New backups are not started on top of them. Choose one:",
+      },
+      {
+        list: [
+          "**Use the old backups**: tick **This destination already holds backups from the panel** and enter their repository password.",
+          "**Start fresh**: choose another folder (or another path in the bucket or on the SFTP server) for the new backups.",
+        ],
+      },
+      {
+        p: "To start fresh in the same folder of this server instead, delete the old backups first in the [Terminal](/terminal), then add the destination again:",
+      },
+      { code: "rm -rf /var/backups/skpanel" },
+      { warn: "This deletes the old backups in that folder for good. Do it only if you will never need them." },
+      { h: "Start over with a new password" },
+      {
+        p: "The password cannot be changed in place. To use a new one:",
+      },
+      {
+        steps: [
+          "In [Plans](/backups), delete the plans that use the destination, or point them to another one.",
+          "In [Destinations](/backups/destinations), choose **Remove**. The backups stored there are kept.",
+          "Add the destination again with a new folder or path. The panel makes a new password.",
+          "Create the plans again.",
+        ],
+      },
+      {
+        tip: "New keys for your storage (for example a new access key at the provider)? Follow the same steps, but in step 3 keep the same folder or path, tick that it already holds backups and enter the old repository password, so the old backups stay in use.",
+      },
+    ],
+    related: ["backup-destination", "disaster-recovery", "locked-out"],
   },
   {
     id: "backup-plan",

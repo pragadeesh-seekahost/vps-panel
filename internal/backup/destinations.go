@@ -102,7 +102,8 @@ func (svc *Service) CreateDestination(ctx context.Context, in DestinationInput) 
 	if repo.Kind == "s3" {
 		repo.Endpoint = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(repo.Endpoint, "https://"), "http://"), "/")
 	}
-	if repo.Password == "" {
+	connect := repo.Password != ""
+	if !connect {
 		repo.Password = generatePassword()
 	} else if len(repo.Password) < 16 {
 		return res, fault.Invalid("the existing repository's password must have at least 16 characters")
@@ -114,8 +115,7 @@ func (svc *Service) CreateDestination(ctx context.Context, in DestinationInput) 
 	if exists > 0 {
 		return res, fault.Invalid("a destination with that name already exists")
 	}
-	var init agentproto.BackupInitResult
-	if err := svc.agent.Call(ctx, agentproto.OpBackupInit, agentproto.BackupRepoParams{Repo: repo}, &init); err != nil {
+	if err := svc.agent.Call(ctx, agentproto.OpBackupInit, agentproto.BackupInitParams{Repo: repo, Connect: connect}, nil); err != nil {
 		return res, err
 	}
 	plain, _ := json.Marshal(repo)
@@ -142,7 +142,7 @@ func (svc *Service) CreateDestination(ctx context.Context, in DestinationInput) 
 		return res, err
 	}
 	d, err := svc.Destination(ctx, id)
-	return CreatedDestination{Destination: d, Password: repo.Password, Created: init.Created}, err
+	return CreatedDestination{Destination: d, Password: repo.Password, Created: !connect}, err
 }
 
 func (svc *Service) Destinations(ctx context.Context) ([]Destination, error) {

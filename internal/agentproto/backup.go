@@ -29,8 +29,11 @@ type BackupStatsResult struct {
 	Snapshots int   `json:"snapshots"`
 }
 
-type BackupInitResult struct {
-	Created bool `json:"created"`
+// BackupInitParams sets up a destination: a new repository there, or, with Connect, the one that
+// already holds the panel's backups.
+type BackupInitParams struct {
+	Repo    BackupRepo `json:"repo"`
+	Connect bool       `json:"connect,omitempty"`
 }
 
 type BackupRunParams struct {

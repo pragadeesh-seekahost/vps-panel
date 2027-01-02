@@ -79,36 +79,40 @@ type BackupOps struct {
 	mu sync.Mutex
 }
 
-func (b *BackupOps) Init(ctx context.Context, r agentproto.BackupRepo) (agentproto.BackupInitResult, error) {
-	if r.Kind == "local" {
+// Init starts a new repository at the destination, or, when connecting, opens the one already there.
+func (b *BackupOps) Init(ctx context.Context, p agentproto.BackupInitParams) error {
+	r := p.Repo
+	if r.Kind == "local" && !p.Connect {
 		if err := os.MkdirAll(b.Stack.path(r.Path), 0o700); err != nil {
-			return agentproto.BackupInitResult{}, &agentproto.Error{Code: agentproto.CodeInternal, Message: "creating the folder: " + err.Error()}
+			return &agentproto.Error{Code: agentproto.CodeInternal, Message: "creating the folder: " + err.Error()}
 		}
 	}
 	if r.Kind == "sftp" {
 		if _, err := b.SSHKey(ctx); err != nil {
-			return agentproto.BackupInitResult{}, err
+			return err
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, initTimeout)
 	defer cancel()
+	if p.Connect {
+		run, err := b.restic(ctx, r, nil, "cat", "config")
+		return initFailure(ctx, "opening the backups there", run, err)
+	}
 	run, err := b.restic(ctx, r, nil, "init")
+	if err != nil && ctx.Err() == nil && (strings.Contains(string(run.stderr), "already exists") || strings.Contains(string(run.stderr), "already initialized")) {
+		return &agentproto.Error{Code: agentproto.CodeConflict, Message: "this destination already holds backups from the panel: connect them with their repository password, or choose another folder for new backups"}
+	}
+	return initFailure(ctx, "creating the repository", run, err)
+}
+
+func initFailure(ctx context.Context, what string, run resticRun, err error) error {
 	if err == nil {
-		return agentproto.BackupInitResult{Created: true}, nil
+		return nil
 	}
 	if ctx.Err() != nil {
-		return agentproto.BackupInitResult{}, &agentproto.Error{Code: agentproto.CodeTimeout, Message: "the destination did not answer within " + initTimeout.String() + "; check the address, port and credentials"}
+		return &agentproto.Error{Code: agentproto.CodeTimeout, Message: "the destination did not answer within " + initTimeout.String() + "; check the address, port and credentials"}
 	}
-	if !strings.Contains(string(run.stderr), "already exists") && !strings.Contains(string(run.stderr), "already initialized") {
-		return agentproto.BackupInitResult{}, resticError("creating the repository", run, err)
-	}
-	if run, err := b.restic(ctx, r, nil, "cat", "config"); err != nil {
-		if ctx.Err() != nil {
-			return agentproto.BackupInitResult{}, &agentproto.Error{Code: agentproto.CodeTimeout, Message: "the destination did not answer within " + initTimeout.String()}
-		}
-		return agentproto.BackupInitResult{}, resticError("opening the existing repository", run, err)
-	}
-	return agentproto.BackupInitResult{Created: false}, nil
+	return resticError(what, run, err)
 }
 
 func (b *BackupOps) stagingDir(name string) string {
@@ -379,8 +383,8 @@ func registerBackupOps(s *Server, b *BackupOps) {
 		_ = os.RemoveAll(filepath.Join(b.Stack.path(b.StateDir), backupStaging))
 	}
 	long := 6 * time.Hour
-	s.Register(Op{Name: agentproto.OpBackupInit, Timeout: 10 * time.Minute, Handle: Typed(func(ctx context.Context, p backupRepoParams) (agentproto.BackupInitResult, error) {
-		return b.Init(ctx, p.Repo)
+	s.Register(Op{Name: agentproto.OpBackupInit, Timeout: 10 * time.Minute, Handle: Typed(func(ctx context.Context, p backupInitParams) (struct{}, error) {
+		return struct{}{}, b.Init(ctx, agentproto.BackupInitParams(p))
 	})})
 	s.Register(Op{Name: agentproto.OpBackupRun, Timeout: long, Handle: Typed(func(ctx context.Context, p backupRunParams) (agentproto.BackupRunResult, error) {
 		return b.Run(ctx, agentproto.BackupRunParams(p))

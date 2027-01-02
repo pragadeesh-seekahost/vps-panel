@@ -119,6 +119,10 @@ type backupRepoParams agentproto.BackupRepoParams
 
 func (p backupRepoParams) Validate() error { return validRepo(p.Repo) }
 
+type backupInitParams agentproto.BackupInitParams
+
+func (p backupInitParams) Validate() error { return validRepo(p.Repo) }
+
 type backupRunParams agentproto.BackupRunParams
 
 func (p backupRunParams) Validate() error {
