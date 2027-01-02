@@ -1,13 +1,34 @@
-import Wordmark from "../Wordmark";
+import { MARK, NAME, NAME_ACCENT } from "./brand-art";
 
-/** The SeekaDock mark: three docked bars on a blue tile. */
-export function BrandMark({ size = 30 }: { size?: number }) {
+const ink = "rgb(var(--ink))";
+const accent = "#2196F3";
+
+/** The SeekaDock mark, drawn in the text colour so it reads on light and dark. */
+export function BrandMark({ height = 28 }: { height?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden>
-      <rect width="36" height="36" rx="10" fill="rgb(var(--brand))" />
-      <rect x="9" y="10" width="13" height="4.5" rx="2.25" fill="#fff" fillOpacity="0.55" />
-      <rect x="12" y="16" width="15" height="4.5" rx="2.25" fill="#fff" />
-      <rect x="9" y="22" width="18" height="4.5" rx="2.25" fill="#fff" fillOpacity="0.8" />
+    <svg
+      height={height}
+      width={(height * MARK.width) / MARK.height}
+      viewBox={`0 0 ${MARK.width} ${MARK.height}`}
+      aria-hidden
+      className="block shrink-0"
+    >
+      <path d={MARK.d} fill={ink} />
+    </svg>
+  );
+}
+
+function BrandName({ height }: { height: number }) {
+  return (
+    <svg
+      height={height}
+      width={(height * NAME.width) / NAME.height}
+      viewBox={`0 0 ${NAME.width} ${NAME.height}`}
+      aria-hidden
+      className="block shrink-0"
+    >
+      <path d={NAME.d} fill={ink} />
+      <path d={NAME_ACCENT} fill={accent} />
     </svg>
   );
 }
@@ -16,7 +37,7 @@ export function Brand() {
   return (
     <span className="flex select-none items-center gap-2.5" role="img" aria-label="SeekaDock">
       <BrandMark />
-      <Wordmark height={14} />
+      <BrandName height={20} />
     </span>
   );
 }
