@@ -83,6 +83,8 @@ boot u "$(first_image "$CODENAME")" 'bootcmd:
   - [systemctl, mask, --now, apt-daily.timer, apt-daily-upgrade.timer]'
 wait_ssh u
 on u 'cloud-init status --wait >/dev/null || true; . /etc/os-release; echo "$PRETTY_NAME, kernel $(uname -r)"'
+# cloud-init before 22.2, on the first 22.04 image, does not read the chpasswd users list.
+on u "echo 'root:$ROOT_PASSWORD' | chpasswd"
 KERNEL=$(on u 'uname -r')
 copy_to u "$TARBALL" /root/
 copy_to u "$CLIENT" /root/apiclient
